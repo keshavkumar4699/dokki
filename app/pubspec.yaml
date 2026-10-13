@@ -4,7 +4,7 @@ description: >-
   DOCUMENT entries with client-side encryption and optional Google Drive
   sync.
 publish_to: 'none'
-version: 1.0.0+2
+version: 1.0.1+4
 
 environment:
   sdk: ^3.10.4
