@@ -8,6 +8,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -24,6 +25,48 @@ abstract final class DokkiCurves {
 
   /// A hint of overshoot for small elements (PIN dots, chips).
   static const pop = Curves.easeOutBack;
+
+  /// A softly under-damped spring: settles with a ~3% overshoot, the
+  /// "fluid" feel for things that move under the finger (indicators,
+  /// pills, pressed tiles). Never used for sheets or pages, whose edge
+  /// would lift off the screen on the overshoot.
+  static const spring = SpringCurve();
+}
+
+/// A damped harmonic oscillator normalised to settle at `t = 1`.
+///
+/// [damping] is the damping ratio ζ (1 = no overshoot); the natural
+/// frequency is picked so the envelope has decayed to ~0.2% by the end,
+/// whatever the duration.
+final class SpringCurve extends Curve {
+  const SpringCurve({this.damping = 0.72});
+
+  final double damping;
+
+  @override
+  double transformInternal(double t) {
+    // e^(-ζω·1) = 0.002  →  ζω ≈ 6.2
+    final omega = 6.2 / damping;
+    final decay = math.exp(-damping * omega * t);
+    if (damping >= 1) {
+      return 1 - decay * (1 + omega * t);
+    }
+    final damped = omega * math.sqrt(1 - damping * damping);
+    return 1 -
+        decay *
+            (math.cos(damped * t) +
+                (damping * omega / damped) * math.sin(damped * t));
+  }
+}
+
+abstract final class DokkiMotion {
+  /// Bottom sheets rise on the emphasized curve and drop away quickly.
+  static const sheet = AnimationStyle(
+    duration: DokkiDuration.page,
+    reverseDuration: Duration(milliseconds: 260),
+    curve: DokkiCurves.enter,
+    reverseCurve: DokkiCurves.exit,
+  );
 }
 
 abstract final class DokkiStagger {
@@ -162,14 +205,18 @@ class _PressScaleState extends State<PressScale> {
     if (!widget.enabled || reduceMotion(context)) {
       return widget.child;
     }
+    // Down is quick and plain; the release springs back with a hint of
+    // overshoot, which is what makes a tap feel physical.
     return Listener(
       onPointerDown: (_) => _set(true),
       onPointerUp: (_) => _set(false),
       onPointerCancel: (_) => _set(false),
       child: AnimatedScale(
         scale: _down ? widget.scale : 1,
-        duration: _down ? const Duration(milliseconds: 90) : DokkiDuration.fast,
-        curve: Curves.easeOut,
+        duration: _down
+            ? const Duration(milliseconds: 100)
+            : DokkiDuration.slow,
+        curve: _down ? Curves.easeOut : DokkiCurves.spring,
         child: widget.child,
       ),
     );

@@ -90,9 +90,6 @@ object Primitives {
 
     data class Argon2Params(val memoryKiB: Int, val iterations: Int, val parallelism: Int)
 
-    /** PIN path (§15.3): m=64 MiB, t=3, p=2. */
-    val pinParams = Argon2Params(memoryKiB = 64 * 1024, iterations = 3, parallelism = 2)
-
     /** Recovery path (§8.2): m=256 MiB, t=4, p=2. */
     val recoveryParams = Argon2Params(memoryKiB = 256 * 1024, iterations = 4, parallelism = 2)
 

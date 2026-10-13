@@ -9,6 +9,7 @@ library;
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:meta/meta.dart';
 import 'package:vault_domain/vault_domain.dart'
     show EnvelopePurpose, RandomSource;
 
@@ -29,6 +30,7 @@ final class EnvelopeCipher {
     required int keyEpoch,
     required EnvelopePurpose purpose,
     bool compress = false,
+    @visibleForTesting int algorithmId = algId,
   }) async* {
     final bound = await primitive.generateAndBind(
       keyEpoch: keyEpoch,
@@ -42,9 +44,11 @@ final class EnvelopeCipher {
       purpose: purpose,
       wrappedDek: bound.wrappedDek,
       compress: compress,
+      algorithmId: algorithmId,
     );
     yield header;
 
+    final parsed = EnvelopeHeader.parse(header);
     final saltPrefix = salt.sublist(0, 7);
     var counter = 0;
     var carry = <int>[];
@@ -61,6 +65,7 @@ final class EnvelopeCipher {
             saltPrefix: saltPrefix,
             counter: counter++,
             finalFlag: 0,
+            header: parsed,
             plaintext: carry,
           );
           carry = <int>[];
@@ -76,6 +81,7 @@ final class EnvelopeCipher {
           saltPrefix: saltPrefix,
           counter: counter++,
           finalFlag: 0,
+          header: parsed,
           plaintext: chunk.sublist(offset, offset + chunkSize),
         );
         offset += chunkSize;
@@ -94,6 +100,7 @@ final class EnvelopeCipher {
       saltPrefix: saltPrefix,
       counter: counter,
       finalFlag: 1,
+      header: parsed,
       plaintext: carry,
     );
   }
@@ -104,6 +111,7 @@ final class EnvelopeCipher {
     List<int> plaintext, {
     required int keyEpoch,
     required EnvelopePurpose purpose,
+    @visibleForTesting int algorithmId = algId,
   }) async {
     final bound = await primitive.generateAndBind(
       keyEpoch: keyEpoch,
@@ -117,6 +125,7 @@ final class EnvelopeCipher {
       purpose: purpose,
       wrappedDek: bound.wrappedDek,
       compress: false,
+      algorithmId: algorithmId,
     );
     final body = await _encryptChunk(
       keyId: bound.keyId,
@@ -124,6 +133,7 @@ final class EnvelopeCipher {
       saltPrefix: salt.sublist(0, 7),
       counter: 0,
       finalFlag: 1,
+      header: EnvelopeHeader.parse(header),
       plaintext: plaintext,
     );
     return SealedBytes(
@@ -205,7 +215,7 @@ final class EnvelopeCipher {
           keyId,
           salt: header.streamSalt,
           nonce: _chunkNonce(saltPrefix, counter, finalFlag),
-          aad: _chunkAad(header.streamSalt, counter, finalFlag),
+          aad: header.chunkAad(counter, finalFlag),
           ciphertext: Uint8List.fromList(current),
         );
         if (finalFlag == 0 && plaintext.length != chunkSize) {
@@ -248,10 +258,11 @@ final class EnvelopeCipher {
     required EnvelopePurpose purpose,
     required Uint8List wrappedDek,
     required bool compress,
+    required int algorithmId,
   }) async {
     final withoutTag = EnvelopeHeader(
       headerVersion: envelopeVersion,
-      algorithmId: algId,
+      algorithmId: algorithmId,
       compressed: compress,
       keyEpoch: keyEpoch,
       purpose: purpose,
@@ -262,7 +273,7 @@ final class EnvelopeCipher {
     final tag = await primitive.sealHeader(keyId, salt: salt, aad: withoutTag);
     return EnvelopeHeader(
       headerVersion: envelopeVersion,
-      algorithmId: algId,
+      algorithmId: algorithmId,
       compressed: compress,
       keyEpoch: keyEpoch,
       purpose: purpose,
@@ -278,12 +289,13 @@ final class EnvelopeCipher {
     required Uint8List saltPrefix,
     required int counter,
     required int finalFlag,
+    required EnvelopeHeader header,
     required List<int> plaintext,
   }) => primitive.encryptChunk(
     keyId,
     salt: salt,
     nonce: _chunkNonce(saltPrefix, counter, finalFlag),
-    aad: _chunkAad(salt, counter, finalFlag),
+    aad: header.chunkAad(counter, finalFlag),
     plaintext: Uint8List.fromList(plaintext),
   );
 
@@ -292,18 +304,6 @@ final class EnvelopeCipher {
     ByteData.sublistView(nonce).setUint32(7, counter);
     nonce[11] = finalFlag;
     return nonce;
-  }
-
-  /// The chunk AAD anchors to the IMMUTABLE stream salt, not the header
-  /// tag: rotation (§8.6) rewrites the header (new epoch, rewrapped DEK,
-  /// fresh tag) while the body must keep verifying. The salt is the
-  /// per-file random anchor that never changes, and the header's own tag
-  /// still protects the header fields from downgrade.
-  Uint8List _chunkAad(Uint8List streamSalt, int counter, int finalFlag) {
-    final aad = Uint8List(21)..setRange(0, 16, streamSalt);
-    ByteData.sublistView(aad).setUint32(16, counter);
-    aad[20] = finalFlag;
-    return aad;
   }
 
   Uint8List _randomBytes(int length) {

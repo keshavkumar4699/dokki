@@ -20,7 +20,12 @@ enum SyncCycleOutcome {
 abstract interface class SyncRunner {
   /// Runs one full cycle: seal due segments → drain uploads → fetch and
   /// replay remote segments → queue and drain downloads.
+  ///
+  /// [sealNow] seals the open segment regardless of its age or size — a
+  /// manual "Sync now" or the first cycle after connecting means "upload
+  /// everything", not "upload what is five minutes old" (§9.3).
   Future<Result<SyncCycleOutcome, VaultFailure>> syncNow({
     CancellationToken? cancel,
+    bool sealNow = false,
   });
 }

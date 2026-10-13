@@ -679,7 +679,8 @@ void main() {
       expect(pins.pins, isEmpty);
     });
 
-    test('a non-retained artifact is released on the next sweep', () async {
+    test('a non-retained artifact without an expiry is released on the '
+        'next sweep', () async {
       final blob = artifact();
       unwrap(await repo.recordExport(record('x4', blob)));
       final released = unwrap(
@@ -687,6 +688,104 @@ void main() {
       );
       expect(released, [blob.id]);
       expect(unwrap(await repo.findExportRecord('x4'))!.artifactBlobId, isNull);
+    });
+
+    test('a non-retained artifact stays shareable through its share window '
+        'and pins nothing', () async {
+      final asset = entry.assets.single;
+      final blob = artifact();
+      unwrap(
+        await repo.recordExport(
+          record(
+            'x5',
+            blob,
+            expires: fx.clock.now().add(const Duration(hours: 1)),
+          ),
+        ),
+      );
+      expect(unwrap(await repo.loadPins(asset.id)).pins, isEmpty);
+      expect(
+        unwrap(await repo.releaseExportArtifacts(now: fx.clock.now())),
+        isEmpty,
+      );
+      final listed = unwrap(await repo.listExportRecords(entry.id)).single;
+      expect(listed.artifactBlobId, blob.id);
+      expect(listed.retainArtifact, isFalse);
+      expect(listed.artifactExpiresAt, isNotNull);
+
+      fx.clock.advance(const Duration(hours: 2));
+      expect(unwrap(await repo.releaseExportArtifacts(now: fx.clock.now())), [
+        blob.id,
+      ]);
+    });
+
+    test('a custom-paper page spec survives the request codec', () async {
+      unwrap(
+        await repo.recordExport(
+          ExportRecord(
+            id: 'x7',
+            entryId: entry.id,
+            request: const ExportRequest(
+              source: CurrentOfEntrySource('e'),
+              format: OutputFormat.pdf,
+              quality: QualitySpec(quality: 90),
+              page: PageLayoutSpec(
+                paper: PaperSize.custom,
+                customWidthMm: 101.6,
+                customHeightMm: 152.4,
+                orientation: Orientation.landscape,
+                layout: LayoutMode.grid,
+                gridColumns: 3,
+                gridRows: 1,
+              ),
+            ),
+            format: 'PDF',
+            status: 'SUCCESS',
+            createdAt: fx.clock.now(),
+            originDevice: deviceA,
+          ),
+        ),
+      );
+      final page = unwrap(await repo.findExportRecord('x7'))!.request.page!;
+      expect(page.paper, PaperSize.custom);
+      expect(page.customWidthMm, 101.6);
+      expect(page.customHeightMm, 152.4);
+      expect(page.orientation, Orientation.landscape);
+      expect(page.layout, LayoutMode.grid);
+      expect((page.gridColumns, page.gridRows), (3, 1));
+    });
+
+    test('the history summary carries the denormalised columns', () async {
+      final blob = artifact();
+      unwrap(
+        await repo.recordExport(
+          ExportRecord(
+            id: 'x6',
+            entryId: entry.id,
+            request: record('x6', null).request,
+            format: 'JPEG',
+            status: 'SUCCESS',
+            createdAt: fx.clock.now(),
+            originDevice: deviceA,
+            artifactBlobId: blob.id,
+            artifactBlob: blob,
+            outWidth: 1600,
+            outHeight: 1000,
+            targetBytes: 204800,
+            actualBytes: 53248,
+            pageCount: 1,
+            warningsJson: '["targetSizeMissed","bogusFromTheFuture"]',
+            sources: [
+              (versionId: entry.assets.single.currentVersionId, ordinal: 0),
+            ],
+          ),
+        ),
+      );
+      final listed = unwrap(await repo.listExportRecords(entry.id)).single;
+      expect(listed.outWidth, 1600);
+      expect(listed.outHeight, 1000);
+      expect(listed.targetBytes, 204800);
+      expect(listed.warnings, [ExportWarning.targetSizeMissed]);
     });
   });
 
@@ -716,7 +815,9 @@ void main() {
     });
 
     test('commitVersion emits version, pointer and eviction ops', () async {
-      final created = unwrap(await repo.createEntry(fx.newEntry(EntryType.photo)));
+      final created = unwrap(
+        await repo.createEntry(fx.newEntry(EntryType.photo)),
+      );
       final asset = created.assets.single;
       final (version, blob) = fx.derived(
         assetId: asset.id,
@@ -738,15 +839,14 @@ void main() {
         ),
       );
       final ops = await emittedOps();
-      expect(
-        ops.where((op) => op.opType == 'addVersion'),
-        hasLength(2),
-      );
+      expect(ops.where((op) => op.opType == 'addVersion'), hasLength(2));
       expect(ops.whereType<SetCurrentOp>().last.versionId, version.id);
     });
 
     test('deleteEntry emits a tombstone op', () async {
-      final created = unwrap(await repo.createEntry(fx.newEntry(EntryType.photo)));
+      final created = unwrap(
+        await repo.createEntry(fx.newEntry(EntryType.photo)),
+      );
       unwrap(
         await repo.deleteEntry(
           created.id,
@@ -765,5 +865,208 @@ void main() {
       expect(tombstone.entityKind, TombstoneEntityKind.entry);
       expect(tombstone.entityId, created.id);
     });
+  });
+
+  group('stage-two purge (§6.5)', () {
+    test('an expired tombstone hard-deletes the entry, its versions, '
+        'pins, export history and blob rows, and names the files', () async {
+      final syncState = SyncStateRepositoryImpl(db);
+      final created = unwrap(
+        await repo.createEntry(fx.newEntry(EntryType.photo)),
+      );
+      final asset = created.assets.single;
+      final original = asset.currentVersion!;
+      // A derived version (parent link = RESTRICT) and a pin on it.
+      final (version, versionBlob) = fx.derived(
+        assetId: asset.id,
+        parentId: original.id,
+        seq: 1,
+      );
+      final edited = unwrap(
+        await repo.commitVersion(
+          VersionCommit(
+            assetId: asset.id,
+            version: version,
+            blob: versionBlob,
+            hlc: fx.nextHlc(),
+            now: fx.clock.now(),
+            pinsToAdd: const [],
+            pinsToRemove: const [],
+            evictable: const {},
+          ),
+        ),
+      );
+      final derived = edited.asset.currentVersion!;
+      expect(derived.parentVersionId, original.id);
+      unwrap(
+        await repo.addPin(
+          Pin(versionId: derived.id, reason: PinReason.user, refId: 'u'),
+          now: fx.clock.now(),
+        ),
+      );
+      // Export history referencing the version (I5 RESTRICT).
+      final blob = fx.blob(size: 100);
+      unwrap(
+        await repo.recordExport(
+          ExportRecord(
+            id: 'exp-1',
+            entryId: created.id,
+            request: const ExportRequest(
+              source: CurrentOfEntrySource('e'),
+              format: OutputFormat.jpeg,
+              quality: QualitySpec(quality: 85),
+            ),
+            format: 'JPEG',
+            status: 'SUCCESS',
+            createdAt: fx.clock.now(),
+            originDevice: deviceA,
+            artifactBlobId: blob.id,
+            artifactBlob: BlobRef(
+              id: blob.id,
+              storageClass: StorageClass.exportArtifact,
+              relPath: 'exports/${blob.id.substring(0, 2)}/${blob.id}',
+              keyEpoch: 1,
+              wrappedDek: blob.wrappedDek,
+              plaintextSize: blob.plaintextSize,
+              ciphertextSize: blob.ciphertextSize,
+              ciphertextSha256: blob.ciphertextSha256,
+              plaintextSha256: blob.plaintextSha256,
+            ),
+            retainArtifact: true,
+            artifactExpiresAt: fx.clock.now().add(const Duration(days: 7)),
+            sources: [(versionId: derived.id, ordinal: 0)],
+          ),
+        ),
+      );
+      unwrap(
+        await repo.deleteEntry(
+          created.id,
+          Tombstone.of(
+            entityKind: TombstoneEntityKind.entry,
+            entityId: created.id,
+            deletedHlc: fx.nextHlc(),
+            originDevice: deviceA,
+            deletedAt: fx.clock.now(),
+          ),
+          now: fx.clock.now(),
+        ),
+      );
+      // Not yet: the tombstone is fresh.
+      expect(
+        unwrap(await syncState.expiredTombstones(fx.clock.now())),
+        isEmpty,
+      );
+      fx.clock.advance(const Duration(days: 181));
+      final expired = unwrap(await syncState.expiredTombstones(fx.clock.now()));
+      expect(expired.map((t) => t.entityId), [created.id]);
+
+      final released = unwrap(
+        await syncState.purgeTombstonedEntity(
+          TombstoneEntityKind.entry,
+          created.id,
+        ),
+      );
+      expect(released.toSet(), {
+        original.blobId,
+        derived.blobId,
+        blob.id,
+      }, reason: 'every file the entry owned, artifact included');
+      expect(unwrap(await repo.listEntries(includeDeleted: true)), isEmpty);
+      expect(unwrap(await repo.findVersion(derived.id)), isNull);
+      expect(unwrap(await repo.findExportRecord('exp-1')), isNull);
+      expect(await db.versionsDao.blobById(original.blobId!), isNull);
+      expect(
+        unwrap(await syncState.expiredTombstones(fx.clock.now())),
+        isEmpty,
+      );
+      // Idempotent: purging again releases nothing and does not fail.
+      expect(
+        unwrap(
+          await syncState.purgeTombstonedEntity(
+            TombstoneEntityKind.entry,
+            created.id,
+          ),
+        ),
+        isEmpty,
+      );
+    });
+  });
+
+  group('sync queue leases (§9.7)', () {
+    late SyncStateRepositoryImpl syncState;
+
+    setUp(() => syncState = SyncStateRepositoryImpl(db));
+
+    Future<void> enqueue(String blobId) => syncState.enqueueUploadBlob(
+      blobId: blobId,
+      remoteName: 'b_$blobId.bin',
+      idempotencyKey: 'upload:$blobId',
+      priority: 100,
+      now: fx.clock.now(),
+    );
+
+    test('an op whose worker died is reclaimed once its lease expires; '
+        'the attempt is counted once per claim', () async {
+      await enqueue('b1');
+      final first = unwrap(
+        await syncState.claimNext(
+          workerId: 'w1',
+          now: fx.clock.now(),
+          lease: const Duration(minutes: 2),
+        ),
+      )!;
+      expect(first.attempts, 1);
+      // Still leased: nobody else gets it.
+      expect(
+        unwrap(
+          await syncState.claimNext(
+            workerId: 'w2',
+            now: fx.clock.now(),
+            lease: const Duration(minutes: 2),
+          ),
+        ),
+        isNull,
+      );
+      // Process death: the lease runs out, the op is claimable again.
+      fx.clock.advance(const Duration(minutes: 3));
+      final second = unwrap(
+        await syncState.claimNext(
+          workerId: 'w2',
+          now: fx.clock.now(),
+          lease: const Duration(minutes: 2),
+        ),
+      )!;
+      expect(second.id, first.id);
+      expect(second.attempts, 2);
+      // A failure releases without counting another attempt.
+      await syncState.failOp(
+        second.id,
+        errorCode: 'X',
+        retryAt: fx.clock.now(),
+      );
+      final third = unwrap(
+        await syncState.claimNext(
+          workerId: 'w1',
+          now: fx.clock.now(),
+          lease: const Duration(minutes: 2),
+        ),
+      )!;
+      expect(third.attempts, 3);
+    });
+
+    test(
+      'in-flight ops still count as pending for the status surface',
+      () async {
+        await enqueue('b2');
+        unwrap(
+          await syncState.claimNext(
+            workerId: 'w1',
+            now: fx.clock.now(),
+            lease: const Duration(minutes: 2),
+          ),
+        );
+        expect(unwrap(await syncState.pendingOps()), hasLength(1));
+      },
+    );
   });
 }

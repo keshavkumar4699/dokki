@@ -157,12 +157,27 @@ void main() {
       Future<void> commit(List<ImageOp> ops) async => asset = unwrap(
         await CommitEditUseCase(services).execute(asset.id, EditRecipe(ops)),
       );
-      await commit(const [BackgroundOp(BackgroundSpec(color: 0xFFFFFFFF))]);
+      // A learned matte: nothing to rebuild it from (§10.3). Retention
+      // will not evict one any more, so this is the state a row written
+      // by an older build — or sent by a peer — arrives in.
+      await commit(const [
+        BackgroundOp(
+          BackgroundSpec(color: 0xFFFFFFFF, method: BackgroundMethod.segment),
+        ),
+      ]);
       for (var i = 0; i < 5; i++) {
         await commit(const [RotateOp(2)]);
       }
       final evicted = asset.versions.firstWhere((v) => v.seq == 1);
-      expect(evicted.isEvicted, isTrue);
+      unwrap(
+        await repo.evictVersions(
+          [evicted.id],
+          hlc: services.context.nextHlc(),
+          at: services.context.now(),
+        ),
+      );
+      asset = unwrap(await repo.findAsset(asset.id));
+      expect(asset.versions.firstWhere((v) => v.seq == 1).isEvicted, isTrue);
       final sources = unwrap(
         await resolver.resolve(SingleVersionSource(evicted.id)),
       );
@@ -211,12 +226,20 @@ void main() {
 
     test('quick export builds the preset request over the entry', () async {
       final entry = await photo();
-      unwrap(await useCases.quick(entry.id, presetId: 'email'));
+      unwrap(await useCases.quick(entry.id, presetId: 'full'));
       final request = engine.requests.single;
       expect(request.source, isA<CurrentOfEntrySource>());
       expect(request.format, OutputFormat.jpeg);
-      expect(request.quality.targetBytes, EmailFriendlyPreset.targetBytes);
+      expect(request.quality.quality, 92);
       expect(engine.retain.single, isFalse);
+    });
+
+    test('only full quality and the A4 PDF ship as presets', () async {
+      expect(builtInExportPresets().forType(EntryType.photo).map((p) => p.id), [
+        'full',
+        'a4pdf',
+      ]);
+      expect((await useCases.quick('x', presetId: 'email')).isErr, isTrue);
     });
 
     test('quick export of one version narrows the source', () async {
@@ -248,6 +271,172 @@ void main() {
       );
       unwrap(await useCases.quick(signature.id, presetId: 'full'));
       expect(engine.requests.single.format, OutputFormat.png);
+    });
+
+    test('the A4 PDF preset puts front beside back at card width only '
+        'with both sides', () async {
+      final id = unwrap(
+        await create.execute(
+          CreateEntryCommand(type: EntryType.id, source: sourceOf(400, 250)),
+        ),
+      );
+      // Front only: one image gets the whole page, not half of it.
+      unwrap(await useCases.quick(id.id, presetId: 'a4pdf'));
+      expect(engine.requests.last.page!.layout, LayoutMode.single);
+
+      unwrap(
+        await AddAssetUseCase(
+          context: context,
+          entries: repo,
+          importer: AssetImporter(
+            context: context,
+            blobStore: store,
+            images: images,
+          ),
+        ).execute(id.id, role: AssetRole.idBack, source: sourceOf(400, 250)),
+      );
+      unwrap(await useCases.quick(id.id, presetId: 'a4pdf'));
+      final both = engine.requests.last.page!;
+      expect(both.layout, LayoutMode.tile);
+      expect(both.contentWidthMm, A4PdfPreset.idCardWidthMm);
+      expect(both.centerContent, isFalse);
+      // Normal margins, the same 10 mm every other page gets.
+      expect(both.margins.left, 10);
+      expect(both.margins.top, 10);
+
+      // Narrowed to one side: single again.
+      final front = unwrap(
+        await repo.findEntry(id.id),
+      ).assets.firstWhere((a) => a.role == AssetRole.idFront).currentVersionId;
+      unwrap(
+        await useCases.quick(id.id, presetId: 'a4pdf', onlyVersion: front),
+      );
+      expect(engine.requests.last.page!.layout, LayoutMode.single);
+
+      // A photo never gets the photocopy layout.
+      final entry = await photo();
+      unwrap(await useCases.quick(entry.id, presetId: 'a4pdf'));
+      expect(engine.requests.last.page!.layout, LayoutMode.single);
+    });
+
+    test('chosen pages export in the given order; one page narrows to a '
+        'single-version raster source', () async {
+      final doc = unwrap(
+        await create.execute(
+          CreateEntryCommand(
+            type: EntryType.document,
+            source: sourceOf(400, 300),
+            extraPages: [sourceOf(400, 300), sourceOf(400, 300)],
+          ),
+        ),
+      );
+      final pages = doc.liveAssets.map((a) => a.currentVersionId).toList();
+      unwrap(
+        await useCases.quick(
+          doc.id,
+          presetId: 'a4pdf',
+          pages: [pages[2], pages[0]],
+        ),
+      );
+      final source = engine.requests.last.source;
+      expect(source, isA<DocumentPagesSource>());
+      expect((source as DocumentPagesSource).pages, [pages[2], pages[0]]);
+
+      unwrap(await useCases.quick(doc.id, presetId: 'full', pages: [pages[1]]));
+      final one = engine.requests.last.source;
+      expect(one, isA<SingleVersionSource>());
+      expect((one as SingleVersionSource).versionId, pages[1]);
+      expect(engine.requests.last.format, OutputFormat.jpeg);
+    });
+
+    test('a page override replaces a PDF preset\'s paper and layout, and '
+        'is ignored for rasters', () async {
+      final entry = await photo();
+      const letterGrid = PageLayoutSpec(
+        paper: PaperSize.letter,
+        orientation: Orientation.landscape,
+        layout: LayoutMode.grid,
+      );
+      unwrap(
+        await useCases.quick(entry.id, presetId: 'a4pdf', page: letterGrid),
+      );
+      final page = engine.requests.last.page!;
+      expect(page.paper, PaperSize.letter);
+      expect(page.orientation, Orientation.landscape);
+      expect(page.layout, LayoutMode.grid);
+      expect(engine.requests.last.quality.quality, 90); // preset kept
+
+      unwrap(
+        await useCases.quick(entry.id, presetId: 'full', page: letterGrid),
+      );
+      expect(engine.requests.last.page, isNull);
+    });
+
+    test('a raster override replaces a preset\'s dimensions, and is ignored '
+        'for pdf', () async {
+      final entry = await photo();
+      const passport = RasterSpec(
+        width: 35,
+        height: 45,
+        unit: DimensionUnit.mm,
+        dpi: 300,
+      );
+      unwrap(
+        await useCases.quick(entry.id, presetId: 'full', raster: passport),
+      );
+      final raster = engine.requests.last.raster!;
+      expect(raster.width, 35);
+      expect(raster.height, 45);
+      expect(raster.unit, DimensionUnit.mm);
+      expect(engine.requests.last.quality.quality, 92); // preset kept
+
+      unwrap(
+        await useCases.quick(entry.id, presetId: 'a4pdf', raster: passport),
+      );
+      expect(engine.requests.last.raster, isNull);
+    });
+
+    test(
+      'a quality override carries a size range on top of a preset',
+      () async {
+        final entry = await photo();
+        unwrap(
+          await useCases.quick(
+            entry.id,
+            presetId: 'full',
+            quality: const QualitySpec(
+              minBytes: 50 * 1024,
+              maxBytes: 300 * 1024,
+            ),
+          ),
+        );
+        final quality = engine.requests.last.quality;
+        expect(quality.minBytes, 50 * 1024);
+        expect(quality.maxBytes, 300 * 1024);
+        // The override replaces the preset's QualitySpec wholesale — the
+        // preset's own pinned quality does not leak through alongside
+        // it, matching how a page override replaces the whole spec too.
+        expect(quality.quality, isNull);
+      },
+    );
+
+    test('raster and quality overrides combine with a page override', () async {
+      final id = unwrap(
+        await create.execute(
+          CreateEntryCommand(type: EntryType.id, source: sourceOf(400, 250)),
+        ),
+      );
+      unwrap(
+        await useCases.quick(
+          id.id,
+          presetId: 'a4pdf',
+          page: const PageLayoutSpec(paper: PaperSize.a5),
+          quality: const QualitySpec(minBytes: 1024),
+        ),
+      );
+      final request = engine.requests.last;
+      expect(request.page!.paper, PaperSize.a5);
+      expect(request.quality.minBytes, 1024);
     });
 
     test('an unknown preset is rejected', () async {

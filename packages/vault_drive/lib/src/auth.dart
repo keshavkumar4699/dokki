@@ -3,16 +3,27 @@
 /// The scope is the sensitive one: production use needs Google's OAuth
 /// app verification (R4) — started in Phase 0, not here. Tokens come from
 /// `google_sign_in` per call, so expiry is Google's problem, not ours.
+///
+/// Every entry point answers with a [Result]: a sign-in the user backed
+/// out of is [OperationCancelled]; a build whose OAuth client is not
+/// registered for its package and signing key (Play Services'
+/// `DEVELOPER_ERROR`, code 10), a revoked grant, or a network failure is
+/// [SyncAuthRequired] with the cause kept for the log — the UI must never
+/// see a raw `PlatformException`.
 library;
 
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:googleapis_auth/googleapis_auth.dart';
-import 'package:http/http.dart' as http;
+import 'package:vault_domain/vault_domain.dart';
 
-final class GoogleDriveAuth {
-  GoogleDriveAuth({GoogleSignIn? signIn})
-    : _signIn =
+import 'error_boundary.dart';
+import 'pinned_client.dart';
+
+final class GoogleDriveAuth implements AccountAuth {
+  GoogleDriveAuth({required Clock clock, GoogleSignIn? signIn})
+    : _clock = clock,
+      _signIn =
           signIn ??
           GoogleSignIn(
             scopes: const ['https://www.googleapis.com/auth/drive.appdata'],
@@ -22,13 +33,38 @@ final class GoogleDriveAuth {
 
   final GoogleSignIn _signIn;
 
-  /// The current account, or null when signed out.
-  Future<GoogleSignInAccount?> account() => _signIn.signInSilently();
+  /// Only for the pin-set expiry check (§13.2: no wall clock here).
+  final Clock _clock;
 
-  /// Interactive sign-in (user tapped "Connect Google Drive").
-  Future<GoogleSignInAccount?> signIn() => _signIn.signIn();
+  @override
+  AccountKind get kind => AccountKind.google;
 
-  Future<void> signOut() => _signIn.signOut();
+  /// The current account, or null when signed out (no interaction).
+  @override
+  Future<Result<CloudAccount?, VaultFailure>> currentAccount() =>
+      guardSignIn(() async => _toAccount(await _signIn.signInSilently()));
+
+  /// Interactive sign-in. `Ok(null)` never happens: backing out is
+  /// [OperationCancelled].
+  @override
+  Future<Result<CloudAccount, VaultFailure>> signIn() => guardSignIn(() async {
+    final account = _toAccount(await _signIn.signIn());
+    if (account == null) {
+      throw const SignInCancelled();
+    }
+    return account;
+  });
+
+  @override
+  Future<Result<void, VaultFailure>> signOut() => guardSignIn(_signIn.signOut);
+
+  static CloudAccount? _toAccount(GoogleSignInAccount? a) => a == null
+      ? null
+      : CloudAccount(
+          email: a.email,
+          displayName: a.displayName,
+          kind: AccountKind.google,
+        );
 
   /// A Drive API client for the signed-in account, or null when no
   /// account is available without interaction.
@@ -56,6 +92,9 @@ final class GoogleDriveAuth {
       null, // google_sign_in refreshes on demand; no refresh token here
       const [scope],
     );
-    return drive.DriveApi(authenticatedClient(http.Client(), credentials));
+    // Every API call rides a client that trusts only the GTS roots.
+    return drive.DriveApi(
+      authenticatedClient(pinnedGoogleClient(now: _clock.now()), credentials),
+    );
   }
 }

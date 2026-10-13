@@ -6,6 +6,7 @@ library;
 
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:cryptography/cryptography.dart';
 import 'package:test/test.dart';
 import 'package:vault_crypto/vault_crypto.dart';
@@ -101,8 +102,7 @@ final class _SealedMemBlobStore implements BlobStore {
   }) async => Ok(blobs[id]!);
 
   @override
-  Future<Result<void, VaultFailure>> verify(BlobId id) async =>
-      const Ok(null);
+  Future<Result<void, VaultFailure>> verify(BlobId id) async => const Ok(null);
 
   @override
   Future<Result<void, VaultFailure>> evict(BlobId id) => purge(id);
@@ -163,9 +163,39 @@ final class _Device {
   Hlc nextHlc() => Hlc(clock.now().millisecondsSinceEpoch, _hlcCounter++, id);
 
   /// Emits the create-entry op set into the local log (what
-  /// `EntryRepositoryImpl` does in production).
-  Future<void> createEntry(String entryId, String assetId) async {
+  /// `EntryRepositoryImpl` does in production). With [withBlob], the
+  /// version's sealed bytes exist locally and their upload is queued, so
+  /// a peer can really fetch them.
+  Future<void> createEntry(
+    String entryId,
+    String assetId, {
+    bool withBlob = false,
+  }) async {
     final hlc = nextHlc();
+    var ciphertextSha = 'ab' * 32;
+    if (withBlob) {
+      final sealed = <int>[];
+      await crypto
+          .sealStream(
+            Stream.value(utf8.encode('pixels-of-$assetId')),
+            keyEpoch: 1,
+            purpose: EnvelopePurpose.asset,
+          )
+          .forEach(sealed.addAll);
+      ciphertextSha = shaHex(sealed);
+      await blobStore.writeSealed(
+        'blob-v0-$assetId',
+        Stream.value(sealed),
+        expectedCiphertextSha256: ciphertextSha,
+      );
+      await syncState.enqueueUploadBlob(
+        blobId: 'blob-v0-$assetId',
+        remoteName: 'b_blob-v0-$assetId.bin',
+        idempotencyKey: 'upload:blob-v0-$assetId',
+        priority: 100,
+        now: clock.now(),
+      );
+    }
     for (final op in <SyncOp>[
       UpsertEntryOp(
         hlc: hlc,
@@ -208,7 +238,7 @@ final class _Device {
         createdAtMillis: hlc.physicalMillis,
         blobKeyEpoch: 1,
         blobWrappedDekBase64: base64Encode(const [1, 2, 3]),
-        blobCiphertextSha256: 'ab' * 32,
+        blobCiphertextSha256: ciphertextSha,
         blobCiphertextSize: 160,
       ),
       SetCurrentOp(
@@ -220,6 +250,38 @@ final class _Device {
     ]) {
       await syncState.appendLogOp(op, now: clock.now());
     }
+  }
+
+  /// Emits a retention eviction of [versionId] (§10.3 replicated).
+  Future<void> evict(String versionId) async {
+    await syncState.appendLogOp(
+      EvictVersionOp(hlc: nextHlc(), origin: id, versionId: versionId),
+      now: clock.now(),
+    );
+  }
+
+  /// What `EntryRepositoryImpl` does alongside emitting: the device's own
+  /// state moves too. Replaying its own ops through the reducer is the
+  /// cheapest faithful stand-in.
+  Future<void> applyOwnLog() async {
+    final ops = (await syncState.openSegmentOps(id)).okOrNull!;
+    await MergeReducer(
+      apply: apply,
+      syncState: syncState,
+      ids: SequenceIds(),
+      clock: clock,
+    ).replay(ops);
+  }
+
+  /// Seals whatever is in the open segment right now.
+  Future<void> seal() async {
+    final sealer = SegmentSealer(
+      syncState: syncState,
+      blobStore: blobStore,
+      clock: clock,
+      maxAge: Duration.zero,
+    );
+    (await sealer.sealIfDue(id)).fold((_) {}, (f) => throw StateError('$f'));
   }
 
   /// Emits an edit (new version + pointer move), the §9.5 v7/v8 shape.
@@ -261,10 +323,16 @@ final class _Device {
     }
   }
 
-  Future<SyncCycleReport> sync() => engine
-      .syncNow()
-      .then((r) => r.fold((v) => v, (f) => throw StateError('$f')));
+  Future<SyncCycleReport> sync() => engine.syncNow().then(
+    (r) => r.fold((v) => v, (f) => throw StateError('$f')),
+  );
 }
+
+String shaHex(List<int> bytes) => sha256
+    .convert(bytes)
+    .bytes
+    .map((b) => b.toRadixString(16).padLeft(2, '0'))
+    .join();
 
 void main() {
   late FakeCloudProvider cloud;
@@ -313,51 +381,185 @@ void main() {
     expect(pointer.versionId, 'v0-asset-1');
     // Downloads were queued for the remote-only blob.
     expect(
-      (await b.syncState.pendingOps()).okOrNull!
-          .map((op) => op.opType),
+      (await b.syncState.pendingOps()).okOrNull!.map((op) => op.opType),
       contains(SyncQueueOpType.downloadBlob),
     );
   });
 
-  test('offline divergence: both edits survive, one deterministic winner', () async {
-    await a.createEntry('entry-1', 'asset-1');
-    final sealer = SegmentSealer(
-      syncState: a.syncState,
-      blobStore: a.blobStore,
-      clock: a.clock,
-      maxAge: Duration.zero,
+  test('a peer\'s blob lands on the other device: fetched by name, verified, '
+      'flipped to PRESENT, and the version is materialized', () async {
+    await a.createEntry('entry-1', 'asset-1', withBlob: true);
+    await a.seal();
+    await a.sync(); // uploads the segment AND the blob
+    expect(
+      cloud.objects.values.map((o) => o.name),
+      containsAll(['b_blob-v0-asset-1.bin']),
     );
-    await sealer.sealIfDue(a.id);
-    await a.sync();
-    await b.sync();
-    // Partition. A writes v7 (newer), B writes v8 (older).
-    a.clock.advance(const Duration(minutes: 2));
-    await a.edit('asset-1', 'v7', 'v0-asset-1');
-    await b.edit('asset-1', 'v8', 'v0-asset-1');
-    // Heal: two rounds to quiesce.
-    final sealerB = SegmentSealer(
-      syncState: b.syncState,
-      blobStore: b.blobStore,
-      clock: b.clock,
-      maxAge: Duration.zero,
-    );
-    await sealer.sealIfDue(a.id);
-    await sealerB.sealIfDue(b.id);
-    await a.sync();
-    await b.sync();
-    await a.sync();
-    await b.sync();
 
-    final pa = (await a.apply.currentPointer('asset-1')).okOrNull!;
-    final pb = (await b.apply.currentPointer('asset-1')).okOrNull!;
-    expect(pa.versionId, pb.versionId, reason: 'pointers converge');
-    expect(pa.versionId, 'v7', reason: 'higher HLC wins on both devices');
-    // Both versions exist on both devices — nothing was overwritten (M2).
-    for (final d in [a, b]) {
-      expect(d.apply.versions.keys, containsAll(['v7', 'v8']));
-    }
-    // Exactly one conflict, same provisional winner on both.
-    expect(a.syncState.conflicts.values.single.provisionalWinner,
-        b.syncState.conflicts.values.single.provisionalWinner);
+    final report = await b.sync();
+    expect(report.segmentsApplied, 1);
+    expect(report.downloads, 1, reason: 'the download ran in this cycle');
+    expect(b.blobStore.blobs, contains('blob-v0-asset-1'));
+    expect(b.syncState.presentBlobs, contains('blob-v0-asset-1'));
+    final cloudObject = b.syncState.cloudObjects['blob-v0-asset-1']!;
+    expect(cloudObject.remoteId, isNotNull);
+    expect(cloudObject.state, CloudObjectState.uploaded);
+    // The bytes are the uploader's, byte for byte.
+    expect(
+      b.blobStore.blobs['blob-v0-asset-1'],
+      a.blobStore.blobs['blob-v0-asset-1'],
+    );
+    // Nothing pending: no dead-lettered download row left behind.
+    expect((await b.syncState.pendingOps()).okOrNull, isEmpty);
   });
+
+  test(
+    'a blob whose upload has not landed yet is retried, not dead-lettered',
+    () async {
+      await a.createEntry('entry-1', 'asset-1', withBlob: true);
+      await a.seal();
+      // Only the segment reaches the cloud this time: the blob's bytes
+      // are briefly unreadable (transient), so the peer sees the op
+      // before the bytes.
+      final stashed = a.blobStore.blobs.remove('blob-v0-asset-1')!;
+      await a.sync();
+      a.blobStore.blobs['blob-v0-asset-1'] = stashed;
+      expect(
+        cloud.objects.values.map((o) => o.name),
+        isNot(contains('b_blob-v0-asset-1.bin')),
+      );
+
+      final first = await b.sync();
+      expect(first.downloads, 0);
+      expect(b.syncState.presentBlobs, isNot(contains('blob-v0-asset-1')));
+      final pending = (await b.syncState.pendingOps()).okOrNull!;
+      expect(
+        pending.map((op) => op.opType),
+        contains(SyncQueueOpType.downloadBlob),
+      );
+      expect(pending.single.attempts, 1);
+
+      // The uploader recovers; the download row is due again.
+      a.clock.advance(const Duration(hours: 1));
+      await a.sync();
+      expect(
+        cloud.objects.values.map((o) => o.name),
+        contains('b_blob-v0-asset-1.bin'),
+      );
+      b.clock.advance(const Duration(hours: 1));
+      await b.sync();
+      expect(b.syncState.presentBlobs, contains('blob-v0-asset-1'));
+      expect((await b.syncState.pendingOps()).okOrNull, isEmpty);
+    },
+  );
+
+  test('a stale pointer echo is not a fork', () async {
+    await a.createEntry('entry-1', 'asset-1');
+    await a.seal();
+    await a.sync();
+    await b.sync();
+    // B edits on top of A's v0, syncs; A applies it (fast-forward).
+    await b.edit('asset-1', 'v8', 'v0-asset-1');
+    await b.applyOwnLog();
+    await b.seal();
+    await b.sync();
+    await a.sync();
+    expect((await a.apply.currentPointer('asset-1')).okOrNull!.versionId, 'v8');
+    // A edits on top of v8. Then a late echo of "current = v8" from B's
+    // next segment must be a no-op, not a conflict against v9.
+    a.clock.advance(const Duration(minutes: 1));
+    await a.edit('asset-1', 'v9', 'v8');
+    await a.applyOwnLog();
+    await b.syncState.appendLogOp(
+      SetCurrentOp(
+        hlc: b.nextHlc(),
+        origin: b.id,
+        assetId: 'asset-1',
+        versionId: 'v8',
+      ),
+      now: b.clock.now(),
+    );
+    await b.seal();
+    await b.sync();
+    await a.sync();
+    expect((await a.apply.currentPointer('asset-1')).okOrNull!.versionId, 'v9');
+    expect(a.syncState.conflicts, isEmpty);
+  });
+
+  test('a peer\'s eviction drops the local file too', () async {
+    await a.createEntry('entry-1', 'asset-1', withBlob: true);
+    await a.seal();
+    await a.sync();
+    await b.sync();
+    expect(b.blobStore.blobs, contains('blob-v0-asset-1'));
+    await a.edit('asset-1', 'v1', 'v0-asset-1');
+    await a.evict('v0-asset-1');
+    await a.seal();
+    await a.sync();
+    await b.sync();
+    expect(b.apply.versions['v0-asset-1']!.evicted, isTrue);
+    expect(b.blobStore.blobs, isNot(contains('blob-v0-asset-1')));
+  });
+
+  test('a listing failure is the cycle\'s outcome, not "up to date"', () async {
+    cloud.listFailure = const SyncTransportFailure(httpStatus: 503);
+    final result = await a.engine.syncNow();
+    expect(result.errOrNull, isA<SyncTransportFailure>());
+  });
+
+  test('sealNow uploads an open segment younger than the seal age', () async {
+    await a.createEntry('entry-1', 'asset-1');
+    final lazy = await a.sync();
+    expect(lazy.sealedSegment, isFalse);
+    final forced = (await a.engine.syncNow(sealNow: true)).okOrNull!;
+    expect(forced.sealedSegment, isTrue);
+    expect(cloud.objects.values.map((o) => o.name), contains(startsWith('l_')));
+  });
+
+  test(
+    'offline divergence: both edits survive, one deterministic winner',
+    () async {
+      await a.createEntry('entry-1', 'asset-1');
+      final sealer = SegmentSealer(
+        syncState: a.syncState,
+        blobStore: a.blobStore,
+        clock: a.clock,
+        maxAge: Duration.zero,
+      );
+      await sealer.sealIfDue(a.id);
+      await a.sync();
+      await b.sync();
+      // Partition. A writes v7 (newer), B writes v8 (older).
+      a.clock.advance(const Duration(minutes: 2));
+      await a.edit('asset-1', 'v7', 'v0-asset-1');
+      await b.edit('asset-1', 'v8', 'v0-asset-1');
+      // Heal: two rounds to quiesce.
+      final sealerB = SegmentSealer(
+        syncState: b.syncState,
+        blobStore: b.blobStore,
+        clock: b.clock,
+        maxAge: Duration.zero,
+      );
+      await sealer.sealIfDue(a.id);
+      await sealerB.sealIfDue(b.id);
+      await a.sync();
+      await b.sync();
+      await a.sync();
+      await b.sync();
+
+      final pa = (await a.apply.currentPointer('asset-1')).okOrNull!;
+      final pb = (await b.apply.currentPointer('asset-1')).okOrNull!;
+      expect(pa.versionId, pb.versionId, reason: 'pointers converge');
+      expect(pa.versionId, 'v7', reason: 'higher HLC wins on both devices');
+      // Both versions exist on both devices — nothing was overwritten (M2).
+      for (final d in [a, b]) {
+        expect(d.apply.versions.keys, containsAll(['v7', 'v8']));
+      }
+      // Exactly one conflict, same provisional winner on both.
+      expect(
+        a.syncState.conflicts.values.single.provisionalWinner,
+        b.syncState.conflicts.values.single.provisionalWinner,
+      );
+    },
+  );
 }

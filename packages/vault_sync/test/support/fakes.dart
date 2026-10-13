@@ -63,8 +63,7 @@ final class FakeCloudProvider implements CloudProvider {
   /// Byte corruption applied to every `get` payload (T12 simulation).
   bool corruptDownloads = false;
 
-  VaultFailure? _nextFailure() =>
-      script.isEmpty ? null : script.removeAt(0);
+  VaultFailure? _nextFailure() => script.isEmpty ? null : script.removeAt(0);
 
   @override
   String get providerId => 'fake';
@@ -74,8 +73,7 @@ final class FakeCloudProvider implements CloudProvider {
       const Ok(CloudAuthState.signedIn);
 
   @override
-  Future<Result<void, VaultFailure>> ensureAuthorized() async =>
-      const Ok(null);
+  Future<Result<void, VaultFailure>> ensureAuthorized() async => const Ok(null);
 
   @override
   Future<Result<RemoteObject, VaultFailure>> put(
@@ -112,7 +110,9 @@ final class FakeCloudProvider implements CloudProvider {
     }
     final id = 'remote-${++_nextId}';
     objects[id] = (name: opaqueName, bytes: bytes);
-    return Ok(RemoteObject(remoteId: id, name: opaqueName, sizeBytes: bytes.length));
+    return Ok(
+      RemoteObject(remoteId: id, name: opaqueName, sizeBytes: bytes.length),
+    );
   }
 
   @override
@@ -236,12 +236,7 @@ final class InMemorySyncState implements SyncStateRepository {
   }) async {
     devices.putIfAbsent(
       id,
-      () => DeviceRecord(
-        id: id,
-        label: label,
-        isSelf: false,
-        createdAt: now,
-      ),
+      () => DeviceRecord(id: id, label: label, isSelf: false, createdAt: now),
     );
     return const Ok(null);
   }
@@ -264,22 +259,26 @@ final class InMemorySyncState implements SyncStateRepository {
     required DateTime now,
     required Duration lease,
   }) async {
-    final ready = queue
-        .where(
-          (r) =>
-              !r.done &&
-              r.leaseOwner == null &&
-              !r.nextAttemptAt.isAfter(now),
-        )
-        .toList()
-      ..sort((a, b) {
-        final byPriority = a.priority.compareTo(b.priority);
-        return byPriority != 0 ? byPriority : a.id.compareTo(b.id);
-      });
+    final ready =
+        queue
+            .where(
+              (r) =>
+                  !r.done &&
+                  r.leaseOwner == null &&
+                  !r.nextAttemptAt.isAfter(now),
+            )
+            .toList()
+          ..sort((a, b) {
+            final byPriority = a.priority.compareTo(b.priority);
+            return byPriority != 0 ? byPriority : a.id.compareTo(b.id);
+          });
     if (ready.isEmpty) {
       return const Ok(null);
     }
-    final row = ready.first..leaseOwner = workerId;
+    // Like production: the attempt is counted at claim time.
+    final row = ready.first
+      ..leaseOwner = workerId
+      ..attempts += 1;
     return Ok(_item(row));
   }
 
@@ -290,7 +289,9 @@ final class InMemorySyncState implements SyncStateRepository {
     targetId: r.targetId,
     idempotencyKey: r.idempotencyKey,
     priority: r.priority,
-    state: SyncQueueState.pending,
+    state: r.leaseOwner == null
+        ? SyncQueueState.pending
+        : SyncQueueState.inflight,
     attempts: r.attempts,
     nextAttemptAt: r.nextAttemptAt,
     createdAt: r.createdAt,
@@ -315,8 +316,7 @@ final class InMemorySyncState implements SyncStateRepository {
       ..nextAttemptAt = retryAt
       ..lastErrorCode = errorCode
       ..resumeToken = resumeToken
-      ..leaseOwner = null
-      ..attempts += 1;
+      ..leaseOwner = null;
     return const Ok(null);
   }
 
@@ -449,9 +449,7 @@ final class InMemorySyncState implements SyncStateRepository {
     final key = (op.origin, _openSeq(op.origin));
     segmentOpsStore.putIfAbsent(key, () => []).add(op);
     final existing = segments[key];
-    final short = op.origin.length <= 8
-        ? op.origin
-        : op.origin.substring(0, 8);
+    final short = op.origin.length <= 8 ? op.origin : op.origin.substring(0, 8);
     if (existing == null) {
       segments[key] = LogSegmentRecord(
         deviceId: op.origin,
@@ -572,13 +570,14 @@ final class InMemorySyncState implements SyncStateRepository {
   @override
   Future<Result<List<LogSegmentRecord>, VaultFailure>>
   unappliedSegments() async {
-    final list = [
-      for (final record in segments.values)
-        if (record.blobId != null && record.appliedAt == null) record,
-    ]..sort((a, b) {
-      final byDevice = a.deviceId.compareTo(b.deviceId);
-      return byDevice != 0 ? byDevice : a.seq.compareTo(b.seq);
-    });
+    final list =
+        [
+          for (final record in segments.values)
+            if (record.blobId != null && record.appliedAt == null) record,
+        ]..sort((a, b) {
+          final byDevice = a.deviceId.compareTo(b.deviceId);
+          return byDevice != 0 ? byDevice : a.seq.compareTo(b.seq);
+        });
     return Ok(list);
   }
 
@@ -622,6 +621,18 @@ final class InMemorySyncState implements SyncStateRepository {
   }
 
   // ── Cursors ──
+  int? keyringEpochOnCloud;
+
+  @override
+  Future<Result<int?, VaultFailure>> keyringCloudEpoch() async =>
+      Ok(keyringEpochOnCloud);
+
+  @override
+  Future<Result<void, VaultFailure>> setKeyringCloudEpoch(int epoch) async {
+    keyringEpochOnCloud = epoch;
+    return const Ok(null);
+  }
+
   @override
   Future<Result<int, VaultFailure>> lastAppliedSeq(DeviceId deviceId) async =>
       Ok(cursors[deviceId] ?? 0);
@@ -644,8 +655,10 @@ final class InMemorySyncState implements SyncStateRepository {
   }
 
   @override
-  Future<Result<List<Conflict>, VaultFailure>> openConflicts() async =>
-      Ok([for (final c in conflicts.values) if (c.isOpen) c]);
+  Future<Result<List<Conflict>, VaultFailure>> openConflicts() async => Ok([
+    for (final c in conflicts.values)
+      if (c.isOpen) c,
+  ]);
 
   @override
   Future<Result<List<Conflict>, VaultFailure>> conflictsFor(
@@ -672,7 +685,9 @@ final class InMemorySyncState implements SyncStateRepository {
 
   // ── Tombstones ──
   @override
-  Future<Result<void, VaultFailure>> recordTombstone(Tombstone tombstone) async {
+  Future<Result<void, VaultFailure>> recordTombstone(
+    Tombstone tombstone,
+  ) async {
     tombstones[(tombstone.entityKind.dbValue, tombstone.entityId)] = tombstone;
     return const Ok(null);
   }
@@ -700,6 +715,15 @@ final class InMemorySyncState implements SyncStateRepository {
     return const Ok(null);
   }
 
+  @override
+  Future<Result<List<BlobId>, VaultFailure>> purgeTombstonedEntity(
+    TombstoneEntityKind kind,
+    String entityId,
+  ) async {
+    tombstones.remove((kind.dbValue, entityId));
+    return const Ok([]);
+  }
+
   // ── Remote segment registration ──
   @override
   Future<Result<void, VaultFailure>> upsertRemoteSegment(
@@ -710,8 +734,13 @@ final class InMemorySyncState implements SyncStateRepository {
   }
 
   @override
-  Future<Result<void, VaultFailure>> markBlobPresent(BlobId blobId) async =>
-      const Ok(null);
+  Future<Result<void, VaultFailure>> markBlobPresent(BlobId blobId) async {
+    presentBlobs.add(blobId);
+    return const Ok(null);
+  }
+
+  /// Blobs whose download completed and were flipped to PRESENT.
+  final Set<BlobId> presentBlobs = {};
 }
 
 // ── SyncApplyPort ────────────────────────────────────────────────────────
@@ -782,9 +811,7 @@ final class InMemoryApplyPort implements SyncApplyPort {
       Ok(entries[id]?.hlc);
 
   @override
-  Future<Result<PointerState?, VaultFailure>> currentPointer(
-    AssetId id,
-  ) async {
+  Future<Result<PointerState?, VaultFailure>> currentPointer(AssetId id) async {
     final row = assets[id];
     final versionId = row?.currentVersionId;
     if (row == null || versionId == null) {
@@ -945,18 +972,19 @@ final class InMemoryApplyPort implements SyncApplyPort {
   }
 
   @override
-  Future<Result<bool, VaultFailure>> evictVersionRemote(
+  Future<Result<BlobId?, VaultFailure>> evictVersionRemote(
     VersionId id, {
     required DateTime evictedAt,
   }) async {
     final row = versions[id];
     if (row == null || row.evicted) {
-      return const Ok(false);
+      return const Ok(null);
     }
+    final blobId = row.blobId;
     row
       ..evicted = true
       ..blobId = null;
-    return const Ok(true);
+    return Ok(blobId);
   }
 
   @override
@@ -972,8 +1000,7 @@ final class InMemoryApplyPort implements SyncApplyPort {
         entries[entityId]?.deletedAt = deletedHlc.toDateTime();
       case TombstoneEntityKind.asset:
         assets[entityId]?.deletedAt = deletedHlc.toDateTime();
-      case TombstoneEntityKind.version ||
-          TombstoneEntityKind.export:
+      case TombstoneEntityKind.version || TombstoneEntityKind.export:
         break;
     }
     return const Ok(null);
@@ -988,6 +1015,14 @@ final class InMemoryApplyPort implements SyncApplyPort {
     pins.add((versionId, reason, refId));
     return const Ok(null);
   }
+
+  /// Key epochs this device holds; a peer's blob under another epoch is
+  /// `KeyEpochUnknown` (keys rotated elsewhere).
+  final Set<int> knownEpochs = {1};
+
+  @override
+  Future<Result<bool, VaultFailure>> keyEpochKnown(int epoch) async =>
+      Ok(knownEpochs.contains(epoch));
 
   @override
   Future<Result<void, VaultFailure>> markBlobRemoteOnly({

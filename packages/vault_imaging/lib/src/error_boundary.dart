@@ -4,6 +4,7 @@ library;
 import 'package:image/image.dart' show ImageException;
 import 'package:platform_android/platform_android.dart'
     show
+        NativeCancelled,
         NativeDecodeTooLarge,
         NativeEnvelopeFormat,
         NativeFailure,
@@ -50,6 +51,18 @@ Future<Result<T, VaultFailure>> guardImaging<T>(
   }
 }
 
+/// For the raw-`Future` methods of a prepared raster (measure / encode /
+/// downscale, called by the size solver outside any `Result`): a native
+/// failure surfaces as an [ImagingException] the export boundary can
+/// translate, instead of an untyped exception escaping the pipeline.
+Future<T> guardRaster<T>(String op, Future<T> Function() body) async {
+  try {
+    return await body();
+  } on NativeFailure catch (e, s) {
+    throw ImagingException(_translateNative(op, e, s));
+  }
+}
+
 /// Kotlin's stable codes → the same failures the Dart pipeline raises, so
 /// callers cannot tell which backend ran (§12.6).
 VaultFailure _translateNative(String op, NativeFailure e, StackTrace s) =>
@@ -81,6 +94,7 @@ VaultFailure _translateNative(String op, NativeFailure e, StackTrace s) =>
         trace: s,
       ),
       NativeStorageIo() => StorageIoFailure(op, cause: e, trace: s),
+      NativeCancelled() => OperationCancelled(cause: e, trace: s),
       NativeLocked() => KeyUnavailable(
         KeyUnavailableReason.vaultLocked,
         cause: e,

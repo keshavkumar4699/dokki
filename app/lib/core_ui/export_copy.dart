@@ -2,24 +2,63 @@
 /// the UI must say honestly what the engine produced.
 library;
 
+import 'package:vault_app_core/vault_app_core.dart' show PrintSize;
 import 'package:vault_domain/vault_domain.dart';
 
-/// One line per warning, exhaustive so a new warning is a compile error.
-String describeExportWarning(ExportWarning warning) => switch (warning) {
-  ExportWarning.targetSizeMissed =>
-    'Couldn’t land on the requested size; this is the closest.',
-  ExportWarning.qualityFloorReached =>
-    'Compressed to the quality floor to get here.',
-  ExportWarning.upscaledBeyondSource =>
-    'Larger than the original — it was upscaled.',
-  ExportWarning.sourceEvicted =>
-    'This version was rebuilt from its edit history first.',
-  ExportWarning.aspectRatioAdjusted => 'The aspect ratio was changed to fit.',
-  ExportWarning.sourceChanged =>
-    'The exact version was gone; the current one was used instead.',
-  ExportWarning.suboptimalDpi => 'Lower than print resolution for that size.',
-};
+import '../l10n/l10n.dart';
 
+/// One line per warning, exhaustive so a new warning is a compile error.
+String describeExportWarning(AppLocalizations l, ExportWarning warning) =>
+    switch (warning) {
+      ExportWarning.targetSizeMissed => l.warnTargetSizeMissed,
+      ExportWarning.qualityFloorReached => l.warnQualityFloorReached,
+      ExportWarning.upscaledBeyondSource => l.warnUpscaledBeyondSource,
+      ExportWarning.sourceEvicted => l.warnSourceEvicted,
+      ExportWarning.aspectRatioAdjusted => l.warnAspectRatioAdjusted,
+      ExportWarning.sourceChanged => l.warnSourceChanged,
+      ExportWarning.suboptimalDpi => l.warnSuboptimalDpi,
+      ExportWarning.dimensionsReducedForSize => l.warnDimensionsReducedForSize,
+      ExportWarning.belowMinimumSize => l.warnBelowMinimumSize,
+    };
+
+/// What a history row was for, from the denormalised columns alone:
+/// the preset is not stored, but its shape is.
+String describeExportPurpose(AppLocalizations l, ExportRecordSummary record) {
+  final format = OutputFormat.fromDbValue(record.format);
+  if (format == OutputFormat.pdf) {
+    final paper = l.exportPaperName(record.paperSize ?? 'A4');
+    final layout = LayoutMode.fromDbValue(record.layout ?? '');
+    return l.exportPurposePdf(layout?.name ?? 'single', paper);
+  }
+  if (format == OutputFormat.png) {
+    return l.exportPurposeLossless;
+  }
+  if (record.targetBytes != null) {
+    return l.exportPurposeEmail(formatBytes(record.targetBytes!));
+  }
+  return l.presetFullQuality;
+}
+
+/// `kept for 6 more days`, `kept until tomorrow`, `kept until today`.
+String describeKept(AppLocalizations l, DateTime? expiresAt, DateTime now) {
+  if (expiresAt == null) {
+    return '';
+  }
+  // Rounded up: a file kept "for 7 days" says 7 on the day it was made.
+  final days = (expiresAt.difference(now).inHours + 23) ~/ 24;
+  if (days <= 0) {
+    return l.exportKeptUntilToday;
+  }
+  return days == 1 ? l.exportKeptUntilTomorrow : l.exportKeptForDays(days);
+}
+
+/// A print size's name in the current language ("Passport 35 × 45").
+String describePrintSize(AppLocalizations l, PrintSize size) {
+  final name = l.printSizeName(size.id);
+  return name.isEmpty ? size.label : name;
+}
+
+/// Format names are the same in every language.
 String formatLabel(OutputFormat format) => switch (format) {
   OutputFormat.jpeg => 'JPEG',
   OutputFormat.png => 'PNG',
@@ -27,7 +66,7 @@ String formatLabel(OutputFormat format) => switch (format) {
   OutputFormat.pdf => 'PDF',
 };
 
-/// `184 KB`, `2.4 MB`.
+/// `184 KB`, `2.4 MB`. Unit symbols are international, so not translated.
 String formatBytes(int bytes) {
   if (bytes < 1024) {
     return '$bytes B';

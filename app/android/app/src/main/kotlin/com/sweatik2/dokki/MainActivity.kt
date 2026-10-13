@@ -1,4 +1,4 @@
-package dev.dokki.dokki
+package com.sweatik2.dokki
 
 import io.flutter.embedding.android.FlutterFragmentActivity
 

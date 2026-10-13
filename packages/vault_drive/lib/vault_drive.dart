@@ -5,3 +5,5 @@ library;
 
 export 'src/auth.dart';
 export 'src/drive_provider.dart';
+export 'src/pinned_client.dart'
+    show gtsPinnedContext, gtsPinningActive, gtsPinsExpire, pinnedGoogleClient;

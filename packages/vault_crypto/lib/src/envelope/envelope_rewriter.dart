@@ -31,10 +31,14 @@ final class EnvelopeHeaderRewriter {
     rewrapDek,
   }) => guardCrypto('rewrapHeader', () async {
     final header = EnvelopeHeader.parse(headerBytes);
-    final newWrapped = await rewrapDek(
-      header.wrappedDek,
-      header.purpose.byte,
-    );
+    if (header.algorithmId == algIdLegacy) {
+      // Its chunks are bound to this very tag; a new tag would orphan the
+      // body. The store re-seals such files instead of calling here.
+      throw const PersistenceException(
+        UnsupportedFormat('envelope alg 1 cannot be rewrapped in place'),
+      );
+    }
+    final newWrapped = await rewrapDek(header.wrappedDek, header.purpose.byte);
     final keyId = await primitive.bindWrapped(
       wrappedDek: newWrapped,
       keyEpoch: toEpoch,

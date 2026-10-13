@@ -9,7 +9,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /** An op the native pipeline cannot run (Phase 8 CV ops). */
@@ -34,9 +33,9 @@ object ImageOps {
     fun apply(input: Bitmap, op: JSONObject): Bitmap = when (op.getString("op")) {
         "crop" -> crop(input, op.getJSONObject("rect"))
         "rotate" -> rotate(input, op.getInt("quarterTurns"))
-        "brightness" -> perPixel(input) { r, g, b -> scale(r, g, b, 1.0 + op.getDouble("delta")) }
-        "contrast" -> contrast(input, op.getDouble("factor"))
-        "exposure" -> perPixel(input) { r, g, b -> scale(r, g, b, 2.0.pow(op.getDouble("ev"))) }
+        "brightness" -> pixels(input) { PixelOps.brightness(it, op.getDouble("delta")) }
+        "contrast" -> pixels(input) { PixelOps.contrast(it, op.getDouble("factor")) }
+        "exposure" -> pixels(input) { PixelOps.exposure(it, op.getDouble("ev")) }
         "sharpen" -> sharpen(input, op.getDouble("amount"))
         "resize" -> resize(
             input,
@@ -48,7 +47,7 @@ object ImageOps {
         "filter" -> filter(input, op.getString("id"))
         "perspective" -> perspective(input, op.getJSONObject("quad"))
         "denoise" -> denoise(input, op.getString("strength"))
-        "background" -> throw UnsupportedOpException(op.getString("op"))
+        "background" -> background(input, op.getJSONObject("spec"))
         else -> throw UnsupportedOpException(op.getString("op"))
     }
 
@@ -161,83 +160,97 @@ object ImageOps {
         }
     }
 
-    // ── Tone ────────────────────────────────────────────────────────────────
-
-    private fun contrast(input: Bitmap, factor: Double): Bitmap {
-        val f = factor.coerceIn(0.0, 2.0)
-        val inv = 1.0 - f
-        return perPixel(input) { r, g, b ->
-            Triple(0.5 * inv + r * f, 0.5 * inv + g * f, 0.5 * inv + b * f)
-        }
-    }
-
-    private fun scale(r: Double, g: Double, b: Double, k: Double) = Triple(r * k, g * k, b * k)
+    // ── Tone and filters (kernels in PixelOps, JVM-tested) ──────────────────
 
     fun sharpen(input: Bitmap, amount: Double): Bitmap {
         if (amount <= 0) return input
+        return pixels(input) { PixelOps.sharpen(it, input.width, input.height, amount) }
+    }
+
+    /**
+     * Background replacement (§5.3), by either route:
+     *
+     * - `floodFill` grows a region in from the border while the colour
+     *   stays near the border's mean. Arithmetic, deterministic, and fine
+     *   on a plain wall — but it has no idea what a subject is, so a busy
+     *   room behind the sitter either survives or eats them.
+     * - `segment` asks the bundled selfie model which pixels are the
+     *   person and paints the rest. Not arithmetic, so the version it
+     *   produces is marked non-deterministic and is never evicted.
+     *
+     * An unknown method is refused rather than quietly skipped, so a
+     * recipe from a future build cannot silently produce other pixels.
+     */
+    fun background(input: Bitmap, spec: JSONObject): Bitmap {
         val w = input.width
         val h = input.height
         val src = IntArray(w * h)
         input.getPixels(src, 0, w, 0, 0, w, h)
-        val dst = IntArray(w * h)
-        val a = amount
-        val centre = 1 + 4 * a
-        for (y in 0 until h) {
-            val up = max(y - 1, 0) * w
-            val row = y * w
-            val down = min(y + 1, h - 1) * w
-            for (x in 0 until w) {
-                val left = max(x - 1, 0)
-                val right = min(x + 1, w - 1)
-                val c = src[row + x]
-                val n = src[up + x]
-                val s = src[down + x]
-                val e = src[row + right]
-                val wv = src[row + left]
-                val r = (Color.red(c) * centre - a * (Color.red(n) + Color.red(s) + Color.red(e) + Color.red(wv)))
-                val g = (Color.green(c) * centre - a * (Color.green(n) + Color.green(s) + Color.green(e) + Color.green(wv)))
-                val b = (Color.blue(c) * centre - a * (Color.blue(n) + Color.blue(s) + Color.blue(e) + Color.blue(wv)))
-                dst[row + x] = Color.argb(Color.alpha(c), clamp255(r), clamp255(g), clamp255(b))
+        val color = spec.getInt("color")
+        val feather = spec.optDouble("blurRadius", 0.0).roundToInt()
+        val out = when (val method = spec.optString("method", "floodFill")) {
+            "floodFill" -> CvOps.replaceBackground(
+                src,
+                w,
+                h,
+                color,
+                spec.optDouble("tolerance", 0.18),
+                feather,
+            )
+
+            "segment" -> {
+                val matte = SelfieMatte.mask(input)
+                CvOps.compositeOverColor(
+                    src,
+                    w,
+                    h,
+                    matte.values,
+                    matte.width,
+                    matte.height,
+                    color,
+                    feather,
+                )
             }
+
+            else -> throw UnsupportedOpException("background:$method")
         }
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        bitmap.setPixels(out, 0, w, 0, 0, w, h)
+        return replace(input, bitmap)
+    }
+
+    fun filter(input: Bitmap, id: String): Bitmap = when (id) {
+        "grayscale" -> pixels(input, PixelOps::grayscale)
+        "sepia" -> pixels(input, PixelOps::sepia)
+        "invert" -> pixels(input, PixelOps::invert)
+        "bw" -> pixels(input, PixelOps::blackAndWhite)
+        "thumb" -> thumbImpression(input)
+        else -> throw UnsupportedOpException("filter:$id")
+    }
+
+    /** `FilterOp('thumb')`: ink cleanup and a square crop (CvOps). */
+    private fun thumbImpression(input: Bitmap): Bitmap {
+        val w = input.width
+        val h = input.height
+        val src = IntArray(w * h)
+        input.getPixels(src, 0, w, 0, 0, w, h)
+        val sized = CvOps.thumbImpression(src, w, h)
+        val out = Bitmap.createBitmap(sized.width, sized.height, Bitmap.Config.ARGB_8888)
+        out.setPixels(sized.pixels, 0, sized.width, 0, 0, sized.width, sized.height)
+        return replace(input, out)
+    }
+
+    /** Runs an array kernel over [input]'s pixels into a fresh bitmap. */
+    private fun pixels(input: Bitmap, kernel: (IntArray) -> IntArray): Bitmap {
+        val w = input.width
+        val h = input.height
+        val src = IntArray(w * h)
+        input.getPixels(src, 0, w, 0, 0, w, h)
+        val dst = kernel(src)
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         out.setPixels(dst, 0, w, 0, 0, w, h)
         return replace(input, out)
     }
-
-    fun filter(input: Bitmap, id: String): Bitmap = when (id) {
-        "grayscale" -> perPixel(input) { r, g, b -> val y = lum(r, g, b); Triple(y, y, y) }
-        "sepia" -> perPixel(input) { r, g, b -> val y = lum(r, g, b); Triple(y + 0.15, y + 0.07, y - 0.12) }
-        "invert" -> perPixel(input) { r, g, b -> Triple(1 - r, 1 - g, 1 - b) }
-        "bw" -> perPixel(input) { r, g, b ->
-            val y = 0.3 * r + 0.59 * g + 0.11 * b
-            val v = if (y < 0.5) 0.0 else 1.0
-            Triple(v, v, v)
-        }
-        else -> throw UnsupportedOpException("filter:$id")
-    }
-
-    private fun lum(r: Double, g: Double, b: Double) = 0.299 * r + 0.587 * g + 0.114 * b
-
-    /** Applies [f] to normalised RGB of every pixel; alpha is untouched. */
-    private fun perPixel(input: Bitmap, f: (Double, Double, Double) -> Triple<Double, Double, Double>): Bitmap {
-        val w = input.width
-        val h = input.height
-        val pixels = IntArray(w * h)
-        input.getPixels(pixels, 0, w, 0, 0, w, h)
-        for (i in pixels.indices) {
-            val c = pixels[i]
-            val (r, g, b) = f(Color.red(c) / 255.0, Color.green(c) / 255.0, Color.blue(c) / 255.0)
-            pixels[i] = Color.argb(Color.alpha(c), to255(r), to255(g), to255(b))
-        }
-        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        out.setPixels(pixels, 0, w, 0, 0, w, h)
-        return replace(input, out)
-    }
-
-    private fun to255(v: Double): Int = (v.coerceIn(0.0, 1.0) * 255.0).roundToInt()
-
-    private fun clamp255(v: Double): Int = v.roundToInt().coerceIn(0, 255)
 
     private fun replace(old: Bitmap, new: Bitmap): Bitmap {
         if (new !== old) old.recycle()

@@ -29,6 +29,12 @@ class EpochsDao extends DatabaseAccessor<AppDatabase> with _$EpochsDaoMixin {
     return query.get();
   }
 
+  Future<bool> epochExists(int epoch) async =>
+      await (select(
+        keyEpochs,
+      )..where((t) => t.epoch.equals(epoch))).getSingleOrNull() !=
+      null;
+
   Future<KeyEpochData?> activeEpochRow() =>
       (select(keyEpochs)..where((t) => t.retiredAt.isNull())).getSingleOrNull();
 

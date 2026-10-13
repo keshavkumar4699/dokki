@@ -1,0 +1,1650 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for Telugu (`te`).
+class AppLocalizationsTe extends AppLocalizations {
+  AppLocalizationsTe([String locale = 'te']) : super(locale);
+
+  @override
+  String get appTitle => 'dokki';
+
+  @override
+  String get bootFailureKeystoreTitle => 'ఈ ఫోన్ వాల్ట్‌ను సురక్షితంగా ఉంచలేదు';
+
+  @override
+  String get bootFailureKeystoreBody =>
+      'dokki తన మాస్టర్ కీని ఫోన్ సురక్షిత హార్డ్‌వేర్‌లో (Android Keystore) ఉంచుతుంది, ఈ పరికరం స్పందించలేదు. మీ పత్రాలను బలహీనమైన రక్షణలో ఉంచే బదులు dokki ప్రారంభం కాదు. ఫోన్‌ను రీస్టార్ట్ చేస్తే కొన్నిసార్లు సహాయపడుతుంది; లేకపోతే, ఈ పరికరానికి మద్దతు లేదు.';
+
+  @override
+  String get bootFailureDevVaultTitle => 'ఈ వాల్ట్ టెస్ట్ బిల్డ్‌తో తయారైంది';
+
+  @override
+  String get bootFailureDevVaultBody =>
+      'ఈ ఫోన్‌లోని వాల్ట్ dokki డెవలప్‌మెంట్ వెర్షన్‌తో తయారైంది, అది సురక్షిత హార్డ్‌వేర్‌ను ఉపయోగించదు. విడుదలైన యాప్ దాన్ని తెరవదు. కొత్తగా ప్రారంభించడానికి Android సెట్టింగ్‌లలో dokki స్టోరేజ్‌ను క్లియర్ చేయండి, లేదా మీ ఆరు రికవరీ పదాలతో Google Drive బ్యాకప్ నుండి రీస్టోర్ చేయండి.';
+
+  @override
+  String get bootFailureUnexpectedTitle => 'dokki ప్రారంభం కాలేదు';
+
+  @override
+  String get bootFailureUnexpectedBody =>
+      'యాప్ తెరిచేటప్పుడు ఏదో తప్పు జరిగింది. మీ వాల్ట్‌లో ఏమీ మారలేదు. dokki మూసివేసి మళ్లీ తెరవండి.';
+
+  @override
+  String get languageTitle => 'భాష';
+
+  @override
+  String get languageFollowPhone => 'ఫోన్ భాష';
+
+  @override
+  String languageFollowPhoneCurrent(String language) {
+    return 'ఫోన్ భాష ($language)';
+  }
+
+  @override
+  String get languageMachineTranslated =>
+      'ఇంగ్లీష్ కాకుండా ఇతర అనువాదాలు యంత్ర సహాయంతో చేసినవి. ఏదైనా వింతగా అనిపిస్తే, ఇంగ్లీష్ పదాలనే సరైనవిగా భావించండి.';
+
+  @override
+  String get commonBack => 'వెనుకకు';
+
+  @override
+  String get commonContinue => 'కొనసాగించండి';
+
+  @override
+  String get commonCopy => 'కాపీ చేయండి';
+
+  @override
+  String get onboardingTagline =>
+      'పోగొట్టుకోలేని లేదా బయటపడకూడని పత్రాల కోసం వాల్ట్.';
+
+  @override
+  String get onboardingPointEncrypted =>
+      'స్టోరేజ్‌లోకి వెళ్లే ముందే ప్రతిదీ ఎన్‌క్రిప్ట్ అవుతుంది.';
+
+  @override
+  String get onboardingPointBackup =>
+      'ఎన్‌క్రిప్ట్ చేసిన బ్యాకప్ మీ స్వంత Google Drive‌కు వెళ్తుంది.';
+
+  @override
+  String get onboardingPointKeys => 'మీ కీలు మీవే. dokki మీ వాల్ట్‌ను చదవలేదు.';
+
+  @override
+  String get onboardingLookingForBackup =>
+      'Google Drive లో బ్యాకప్ కోసం వెతుకుతోంది…';
+
+  @override
+  String get onboardingRestoreMyVault => 'నా వాల్ట్‌ను రీస్టోర్ చేయండి';
+
+  @override
+  String get onboardingContinueWithGoogle => 'Google తో కొనసాగించండి';
+
+  @override
+  String get onboardingRestoreNote =>
+      'దీన్ని మీ ఆరు రికవరీ పదాలు మాత్రమే తెరుస్తాయి; మరేదీ కాదు.';
+
+  @override
+  String get onboardingGoogleNote =>
+      'ఎన్‌క్రిప్ట్ చేసిన బ్యాకప్ ఎక్కడికి వెళ్లాలో మీ Google ఖాతా నిర్ణయిస్తుంది. dokki కి, Google కి రెండింటికీ ఎన్‌క్రిప్ట్ చేసిన డేటా మాత్రమే కనిపిస్తుంది.';
+
+  @override
+  String get onboardingBackupFoundTitle => 'బ్యాకప్ దొరికింది';
+
+  @override
+  String onboardingBackupFoundBody(String account, String date) {
+    return '$account · వాల్ట్ $date న సృష్టించబడింది. దీన్ని మీ ఆరు రికవరీ పదాలు తెరుస్తాయి.';
+  }
+
+  @override
+  String get restoreChip => 'Google Drive నుండి రీస్టోర్';
+
+  @override
+  String get restoreWordsTitle => 'మీ ఆరు రికవరీ పదాలు';
+
+  @override
+  String get restoreWordsBody =>
+      'వాల్ట్ సృష్టించినప్పుడు మీరు రాసుకున్న పదాలు. మీ Drive లో సీల్ చేసిన కీరింగ్‌ను ఇవి మాత్రమే తెరవగలవు — dokki కాదు, Google కూడా కాదు.';
+
+  @override
+  String get restoreWordsLabel => 'ఆరు పదాలు, క్రమంలో';
+
+  @override
+  String get restoreWordsAlwaysEnglish =>
+      'యాప్ భాష ఏదైనా, ఈ పదాలు ఇంగ్లీష్‌లో ఉంటాయి.';
+
+  @override
+  String get restoreWordsNext =>
+      'తర్వాత, ఫోన్ వేలిముద్ర, ముఖం లేదా స్క్రీన్ లాక్‌తో ఇది మీరేనని నిర్ధారించండి.';
+
+  @override
+  String get restoreNoVault =>
+      'ఈ Google ఖాతా Drive లో dokki వాల్ట్ ఏదీ దొరకలేదు.';
+
+  @override
+  String get restoreWrongWords =>
+      'ఆ పదాలతో వాల్ట్ తెరవలేదు. ఆరు పదాలను, వాటి క్రమాన్ని తనిఖీ చేయండి.';
+
+  @override
+  String get restoringTitle => 'Drive నుండి రీస్టోర్ అవుతోంది…';
+
+  @override
+  String get restoringSubtitle =>
+      'సైన్ ఇన్ అవుతోంది, సీల్ చేసిన కీరింగ్ తెస్తోంది, మీ కీని తెరుస్తోంది.';
+
+  @override
+  String get passphraseChip => 'రికవరీ పాస్‌ఫ్రేజ్';
+
+  @override
+  String get passphraseTitle => 'ఈ ఆరు పదాలను రాసుకోండి';
+
+  @override
+  String get passphraseBody =>
+      'ఈ ఫోన్ పోయినా, రీసెట్ అయినా, లేదా దాని స్క్రీన్ లాక్ మారినా, మీ వాల్ట్‌కు తిరిగి వెళ్లడానికి ఈ పాస్‌ఫ్రేజ్ ఒక్కటే మార్గం. dokki దీన్ని మీ కోసం తిరిగి పొందలేదు.';
+
+  @override
+  String get passphraseAlwaysEnglish =>
+      'యాప్ భాష ఏదైనా, ఈ పదాలు ఎప్పుడూ ఇంగ్లీష్‌లోనే ఉంటాయి — చూపినట్టే సరిగ్గా రాయండి.';
+
+  @override
+  String get passphraseCopied =>
+      'కాపీ అయింది. క్లిప్‌బోర్డ్ 30 సెకన్లలో క్లియర్ అవుతుంది.';
+
+  @override
+  String get passphraseWrittenDown =>
+      'నేను ఈ పదాలను సురక్షితమైన చోట రాసుకున్నాను.';
+
+  @override
+  String get passphraseCreateVault => 'వాల్ట్ సృష్టించండి';
+
+  @override
+  String get failureInvalidAssetTitle => 'అది పని చేయలేదు';
+
+  @override
+  String get failureInvalidAssetDetail =>
+      'అంశాన్ని అభ్యర్థించిన విధంగా సేవ్ చేయలేకపోయాము.';
+
+  @override
+  String get failureCorruptFileTitle => 'ఫైల్ చదవలేము';
+
+  @override
+  String get failureCorruptFileDetail => 'ఈ చిత్రం డేటా పాడైంది, తెరవలేము.';
+
+  @override
+  String get failureUnsupportedFormatTitle => 'మద్దతు లేని చిత్రం';
+
+  @override
+  String get failureUnsupportedFormatDetail =>
+      'JPEG, PNG లేదా WebP చిత్రాన్ని ఎంచుకోండి.';
+
+  @override
+  String get failureMissingVersionTitle => 'వెర్షన్ దొరకలేదు';
+
+  @override
+  String get failureMissingVersionDetail => 'ఆ వెర్షన్ ఇక ఈ వాల్ట్‌లో లేదు.';
+
+  @override
+  String get failureBlobNotDownloadedTitle => 'ఇంకా డౌన్‌లోడ్ అవుతోంది';
+
+  @override
+  String get failureBlobNotDownloadedDetail =>
+      'ఇది మరో పరికరంలో జోడించబడింది, దాని ఫైల్ ఇంకా ఇక్కడికి చేరలేదు. సింక్ చేసి, మళ్లీ ప్రయత్నించండి.';
+
+  @override
+  String get failureVersionNotRematerializableTitle =>
+      'ఈ వెర్షన్‌ను మళ్లీ నిర్మించలేము';
+
+  @override
+  String get failureVersionNotRematerializableDetail =>
+      'దాని ఎడిట్‌లలో మళ్లీ చేయలేని ఒక దశ ఉంది, కాబట్టి అసలు డేటా పోయింది. ఇతర వెర్షన్లపై ప్రభావం లేదు.';
+
+  @override
+  String get failureEntryInvariantViolatedTitle => 'ఇక్కడ అనుమతి లేదు';
+
+  @override
+  String get failureEntryInvariantViolatedDetail =>
+      'ఈ మార్పు వల్ల అంశం చెల్లని స్థితికి వెళ్లేది.';
+
+  @override
+  String get failureEncryptionFailedTitle => 'ఎన్‌క్రిప్ట్ చేయలేకపోయాము';
+
+  @override
+  String get failureEncryptionFailedDetail =>
+      'ఏదీ సేవ్ కాలేదు. మళ్లీ ప్రయత్నించండి.';
+
+  @override
+  String get failureIntegrityFailedTitle => 'సమగ్రత తనిఖీ విఫలమైంది';
+
+  @override
+  String get failureIntegrityFailedDetail =>
+      'ఈ ఫైల్ dokki బయట మార్చబడింది, చూపించబడదు.';
+
+  @override
+  String get failureDecryptionFailedTitle => 'డీక్రిప్ట్ చేయలేకపోయాము';
+
+  @override
+  String get failureDecryptionFailedDetail => 'వాల్ట్ కీ ఈ ఫైల్‌ను తెరవలేదు.';
+
+  @override
+  String get failureVaultLockedTitle => 'వాల్ట్ లాక్ అయింది';
+
+  @override
+  String get failureVaultLockedDetail => 'కొనసాగడానికి అన్‌లాక్ చేయండి.';
+
+  @override
+  String get failureKeystoreInvalidatedTitle => 'పరికరం కీ రీసెట్ అయింది';
+
+  @override
+  String get failureKeystoreInvalidatedDetail =>
+      'యాక్సెస్ తిరిగి పొందడానికి మీ రికవరీ పాస్‌ఫ్రేజ్‌ను ఉపయోగించండి.';
+
+  @override
+  String get failureBiometricChangedTitle => 'బయోమెట్రిక్ మారింది';
+
+  @override
+  String get failureBiometricChangedDetail =>
+      'ఈ ఫోన్ భద్రతా సెట్టింగ్‌లు మారాయి, దాంతో dokki కీ తొలగిపోయింది. మీ రికవరీ పాస్‌ఫ్రేజ్ ఉపయోగించండి.';
+
+  @override
+  String get failureNoDeviceLockTitle => 'ముందు స్క్రీన్ లాక్ పెట్టండి';
+
+  @override
+  String get failureNoDeviceLockDetail =>
+      'కీలను రక్షించడానికి dokki కి పరికరం PIN, ప్యాటర్న్ లేదా పాస్‌వర్డ్ అవసరం.';
+
+  @override
+  String get failureHardwareFailureTitle =>
+      'సురక్షిత హార్డ్‌వేర్ అందుబాటులో లేదు';
+
+  @override
+  String get failureHardwareFailureDetail =>
+      'ఈ పరికరం ఇప్పుడు వాల్ట్‌ను అన్‌లాక్ చేయలేదు.';
+
+  @override
+  String get failureKeyRotationFailedTitle => 'కీ మార్పు పూర్తి కాలేదు';
+
+  @override
+  String get failureKeyRotationFailedDetail =>
+      'మీ డేటా ఇప్పటికీ పాత కీతో చదవవచ్చు.';
+
+  @override
+  String get failureKeyEpochUnknownTitle => 'మరో పరికరంలో కీలు మార్చబడ్డాయి';
+
+  @override
+  String get failureKeyEpochUnknownDetail =>
+      'ఈ ఫోన్ కీలను అప్‌డేట్ చేయడానికి సెట్టింగ్‌లు → సింక్ లో మీ PIN, రికవరీ పాస్‌ఫ్రేజ్ నమోదు చేయండి.';
+
+  @override
+  String get failureInsufficientStorageTitle => 'తగినంత స్థలం లేదు';
+
+  @override
+  String get failureInsufficientStorageDetail =>
+      'ఈ పరికరంలో స్థలం ఖాళీ చేసి, మళ్లీ ప్రయత్నించండి.';
+
+  @override
+  String get failureStorageIoTitle => 'స్టోరేజ్ లోపం';
+
+  @override
+  String get failureStorageIoDetail =>
+      'ఫైల్‌ను రాయలేకపోయాము లేదా చదవలేకపోయాము.';
+
+  @override
+  String get failureDatabaseTitle => 'డేటాబేస్ లోపం';
+
+  @override
+  String get failureDatabaseDetail => 'మార్పు నమోదు కాలేదు.';
+
+  @override
+  String get failureMigrationFailedTitle => 'అప్‌గ్రేడ్ విఫలమైంది';
+
+  @override
+  String get failureMigrationFailedDetail =>
+      'వాల్ట్ డేటాబేస్ అప్‌గ్రేడ్ కాలేదు. ఏదీ పోలేదు.';
+
+  @override
+  String get failureInvalidExportDimensionsTitle =>
+      'ఎక్స్‌పోర్ట్ పరిమాణం చెల్లదు';
+
+  @override
+  String get failureInvalidExportDimensionsDetail =>
+      'వెడల్పు, ఎత్తు, మార్జిన్‌లను తనిఖీ చేయండి.';
+
+  @override
+  String get failureSizeUnattainableTitle => 'ఆ ఫైల్ పరిమాణాన్ని చేరలేము';
+
+  @override
+  String get failureSizeUnattainableDetail =>
+      'అత్యల్ప నాణ్యతలో కూడా ఫలితం పరిమితి కంటే పెద్దది. చిన్నదిగా చేయడానికి అనుమతించండి లేదా పరిమితిని పెంచండి.';
+
+  @override
+  String get failurePdfGenerationFailedTitle => 'PDF విఫలమైంది';
+
+  @override
+  String get failurePdfGenerationFailedDetail =>
+      'ఒక పేజీని రెండర్ చేయలేకపోయాము.';
+
+  @override
+  String get failureImageProcessingFailedTitle => 'ఎడిట్ విఫలమైంది';
+
+  @override
+  String get failureImageProcessingFailedDetail =>
+      'చిత్రంపై మార్పును వర్తింపజేయలేకపోయాము. ఏదీ మారలేదు.';
+
+  @override
+  String get failureSyncAuthRequiredTitle => 'మళ్లీ సైన్ ఇన్ చేయండి';
+
+  @override
+  String get failureSyncAuthRequiredDetail =>
+      'Google Drive యాక్సెస్ గడువు ముగిసింది.';
+
+  @override
+  String get failureSyncTransportTitle => 'నెట్‌వర్క్ సమస్య';
+
+  @override
+  String get failureSyncTransportDetail =>
+      'మీరు మళ్లీ ఆన్‌లైన్‌కి వచ్చాక సింక్ మళ్లీ మొదలవుతుంది.';
+
+  @override
+  String get failureCloudRateLimitedTitle => 'నెమ్మదిస్తోంది';
+
+  @override
+  String get failureCloudRateLimitedDetail =>
+      'Google Drive ఆగమని చెప్పింది. సింక్ తనంతట తానే మళ్లీ ప్రయత్నిస్తుంది.';
+
+  @override
+  String get failureCloudQuotaExceededTitle => 'Drive నిండిపోయింది';
+
+  @override
+  String get failureCloudQuotaExceededDetail =>
+      'Google Drive లో స్థలం ఖాళీ అయ్యే వరకు అప్‌లోడ్‌లు ఆగిపోయాయి.';
+
+  @override
+  String get failureRemoteObjectMissingTitle => 'Drive లో లేదు';
+
+  @override
+  String get failureRemoteObjectMissingDetail =>
+      'సింక్ చేసిన ఒక ఫైల్ Drive నుండి తొలగించబడింది. అది మళ్లీ అప్‌లోడ్ అవుతుంది.';
+
+  @override
+  String get failureRemoteObjectTamperedTitle => 'Drive ఫైల్ తిరస్కరించబడింది';
+
+  @override
+  String get failureRemoteObjectTamperedDetail =>
+      'సింక్ చేసిన ఒక ఫైల్ సమగ్రత తనిఖీలో విఫలమై వేరుచేయబడింది.';
+
+  @override
+  String get failureVersionConflictTitle => 'రెండు పరికరాల్లో ఎడిట్ చేయబడింది';
+
+  @override
+  String get failureVersionConflictDetail =>
+      'రెండు వెర్షన్లూ ఉంచబడ్డాయి. ఏది చూపించాలో ఎంచుకోండి.';
+
+  @override
+  String get failureSyncRequiresUpgradeTitle => 'dokki అప్‌డేట్ చేయండి';
+
+  @override
+  String get failureSyncRequiresUpgradeDetail =>
+      'ఈ వెర్షన్ ఇంకా చదవలేని డేటాను మరో పరికరం రాసింది.';
+
+  @override
+  String get failureCancelledTitle => 'రద్దు చేయబడింది';
+
+  @override
+  String get failureCancelledDetail => 'ఏదీ మారలేదు.';
+
+  @override
+  String get failureInterruptedTitle => 'మధ్యలో ఆగింది';
+
+  @override
+  String get failureInterruptedDetail => 'ఇది దానంతట అదే మళ్లీ మొదలవుతుంది.';
+
+  @override
+  String get failureUnknownTitle => 'ఏదో తప్పు జరిగింది';
+
+  @override
+  String get failureUnknownDetail => 'దయచేసి మళ్లీ ప్రయత్నించండి.';
+
+  @override
+  String get failureWrongPassphraseTitle => 'తప్పు రికవరీ పదాలు';
+
+  @override
+  String get failureActionChooseAnother => 'మరొకటి ఎంచుకోండి';
+
+  @override
+  String get failureActionRetry => 'మళ్లీ ప్రయత్నించండి';
+
+  @override
+  String get failureActionUnlock => 'అన్‌లాక్ చేయండి';
+
+  @override
+  String get failureActionRecover => 'రికవర్ చేయండి';
+
+  @override
+  String get failureActionOpenSettings => 'సెట్టింగ్‌లు తెరవండి';
+
+  @override
+  String get failureActionFreeUpSpace => 'స్థలం ఖాళీ చేయండి';
+
+  @override
+  String get failureActionSignIn => 'సైన్ ఇన్ చేయండి';
+
+  @override
+  String get failureActionReview => 'చూడండి';
+
+  @override
+  String failureSnack(String title, String detail) {
+    return '$title — $detail';
+  }
+
+  @override
+  String entryTypeName(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'photo': 'ఫోటో',
+      'id': 'ఐడీ',
+      'signature': 'సంతకం',
+      'thumbprint': 'వేలిముద్ర',
+      'document': 'పత్రం',
+      'other': 'అంశం',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String entryTypePlural(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'photo': 'ఫోటోలు',
+      'id': 'ఐడీలు',
+      'signature': 'సంతకాలు',
+      'thumbprint': 'వేలిముద్రలు',
+      'document': 'పత్రాలు',
+      'other': 'అంశాలు',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String entryTypeHint(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'photo': 'పాస్‌పోర్ట్ ఫోటో, హెడ్‌షాట్, ఏదైనా ఒకే చిత్రం.',
+      'id': 'కార్డు ముందు, వెనుక భాగాలు, కలిపి ఎడిట్ చేయబడతాయి.',
+      'signature': 'తెలుపుపై మీ సంతకం, ఫారమ్‌లపై పెట్టడానికి సిద్ధం.',
+      'thumbprint':
+          'బొటనవేలికి సిరా రాసి తెల్లని కాగితంపై నొక్కండి, తర్వాత మంచి వెలుతురులో సరిగ్గా పై నుండి ఫోటో తీయండి. dokki దాన్ని స్పష్టమైన ముద్రగా మారుస్తుంది.',
+      'document':
+          'అనేక పేజీలు: పేజీలు జోడించండి, క్రమం మార్చండి, తర్వాత ఒక PDF గా ఎక్స్‌పోర్ట్ చేయండి.',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String entryUntitled(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'photo': 'పేరులేని ఫోటో',
+      'id': 'పేరులేని ఐడీ',
+      'signature': 'పేరులేని సంతకం',
+      'thumbprint': 'పేరులేని వేలిముద్ర',
+      'document': 'పేరులేని పత్రం',
+      'other': 'పేరులేనిది',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String entryPageCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count పేజీలు',
+      one: '1 పేజీ',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String entrySideCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count వైపులు',
+      one: '1 వైపు',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get homeLockNow => 'ఇప్పుడే లాక్ చేయండి';
+
+  @override
+  String get homeSettings => 'సెట్టింగ్‌లు';
+
+  @override
+  String get homeEmptyTitle => 'మీ వాల్ట్ ఖాళీగా ఉంది';
+
+  @override
+  String get homeEmptyMessage =>
+      'ఫోటో, ఐడీ, సంతకం, వేలిముద్ర లేదా పత్రాన్ని జోడించండి. వచ్చిన వెంటనే ప్రతిదీ ఎన్‌క్రిప్ట్ అవుతుంది.';
+
+  @override
+  String homeEmptyFiltered(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'photo': 'ఇంకా ఫోటోలు లేవు',
+      'id': 'ఇంకా ఐడీలు లేవు',
+      'signature': 'ఇంకా సంతకాలు లేవు',
+      'thumbprint': 'ఇంకా వేలిముద్రలు లేవు',
+      'document': 'ఇంకా పత్రాలు లేవు',
+      'other': 'ఇంకా ఏమీ లేదు',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get homeAdd => 'జోడించండి';
+
+  @override
+  String get homeNoMatches => 'ఏదీ సరిపోలలేదు';
+
+  @override
+  String get homeNoMatchesMessage => 'వేరేది వెతికి చూడండి.';
+
+  @override
+  String get homeSearchHint => 'శీర్షికలు వెతకండి';
+
+  @override
+  String get homeFilterAll => 'అన్నీ';
+
+  @override
+  String get commonClear => 'క్లియర్ చేయండి';
+
+  @override
+  String get commonRetry => 'మళ్లీ ప్రయత్నించండి';
+
+  @override
+  String get addSheetTitle => 'వాల్ట్‌కు జోడించండి';
+
+  @override
+  String get addSheetSaving => 'ఎన్‌క్రిప్ట్ చేసి సేవ్ చేస్తోంది…';
+
+  @override
+  String get sourceCamera => 'కెమెరా';
+
+  @override
+  String get sourceGallery => 'గ్యాలరీ';
+
+  @override
+  String get unlockEncryptedChip => 'ఈ పరికరంలో ఎన్‌క్రిప్ట్ చేయబడింది';
+
+  @override
+  String get unlockTitle => 'dokki లాక్ అయింది';
+
+  @override
+  String get unlockButton => 'అన్‌లాక్ చేయండి';
+
+  @override
+  String get unlockPromptTitle => 'dokki అన్‌లాక్ చేయండి';
+
+  @override
+  String get unlockPromptSubtitle =>
+      'మీ వేలిముద్ర, ముఖం లేదా స్క్రీన్ లాక్ ఉపయోగించండి';
+
+  @override
+  String get unlockKeyInvalidated =>
+      'ఈ ఫోన్ స్క్రీన్ లాక్ మారింది, అందుకే dokki కీ తొలగించబడింది. దాన్ని మళ్లీ సెట్ చేయడానికి మీ ఆరు రికవరీ పదాలను నమోదు చేయండి.';
+
+  @override
+  String get unlockReasonUser =>
+      'వేలిముద్ర, ముఖం లేదా స్క్రీన్ లాక్‌తో అన్‌లాక్ చేసే వరకు మీ పత్రాలు సీల్ అయి ఉంటాయి.';
+
+  @override
+  String get unlockReasonPlatform => 'స్క్రీన్ ఆఫ్ అయినప్పుడు లాక్ అయింది.';
+
+  @override
+  String get openingVault => 'మీ వాల్ట్ తెరుచుకుంటోంది…';
+
+  @override
+  String get openingTryAgain => 'మళ్లీ ప్రయత్నించండి';
+
+  @override
+  String get openingLock => 'లాక్ చేయండి';
+
+  @override
+  String get timeJustNow => 'ఇప్పుడే';
+
+  @override
+  String timeMinutesAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count నిమిషాల క్రితం',
+      one: '1 నిమిషం క్రితం',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String timeHoursAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count గంటల క్రితం',
+      one: '1 గంట క్రితం',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get timeYesterday => 'నిన్న';
+
+  @override
+  String timeDaysAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count రోజుల క్రితం',
+      one: '1 రోజు క్రితం',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get commonCancel => 'రద్దు చేయండి';
+
+  @override
+  String get commonDelete => 'తొలగించండి';
+
+  @override
+  String get commonShare => 'షేర్ చేయండి';
+
+  @override
+  String get commonSaveToDownloads => 'డౌన్‌లోడ్స్‌లో సేవ్ చేయండి';
+
+  @override
+  String get detailAddPages => 'పేజీలు జోడించండి';
+
+  @override
+  String get detailAddTheBack => 'వెనుక భాగం జోడించండి';
+
+  @override
+  String detailPagesAdded(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count పేజీలు జోడించబడ్డాయి.',
+      one: 'పేజీ జోడించబడింది.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get detailBackAdded => 'వెనుక భాగం జోడించబడింది.';
+
+  @override
+  String get detailRemovePageTitle => 'ఈ పేజీని తీసివేయాలా?';
+
+  @override
+  String get detailRemovePageBody =>
+      'ఇది వాల్ట్ ట్రాష్‌లోకి వెళ్లి, 180 రోజుల తర్వాత శాశ్వతంగా తొలగించబడుతుంది.';
+
+  @override
+  String get detailRemove => 'తీసివేయండి';
+
+  @override
+  String detailDeleteTitle(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'photo': 'ఈ ఫోటోను తొలగించాలా?',
+      'id': 'ఈ ఐడీని తొలగించాలా?',
+      'signature': 'ఈ సంతకాన్ని తొలగించాలా?',
+      'thumbprint': 'ఈ వేలిముద్రను తొలగించాలా?',
+      'document': 'ఈ పత్రాన్ని తొలగించాలా?',
+      'other': 'ఈ అంశాన్ని తొలగించాలా?',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get detailDeleteBody =>
+      'ఇది ఇప్పుడే వాల్ట్ నుండి అదృశ్యమవుతుంది, 180 రోజుల తర్వాత శాశ్వతంగా తొలగించబడుతుంది, తద్వారా ఆఫ్‌లైన్ పరికరం కూడా అప్‌డేట్ అవ్వగలదు.';
+
+  @override
+  String get detailDeletedTitle => 'ఈ అంశం తొలగించబడింది';
+
+  @override
+  String get detailDeletedMessage => 'ఇది ఇక వాల్ట్‌లో లేదు.';
+
+  @override
+  String get detailEditDetails => 'వివరాలు ఎడిట్ చేయండి';
+
+  @override
+  String get detailActionEdit => 'ఎడిట్';
+
+  @override
+  String get detailActionHistory => 'చరిత్ర';
+
+  @override
+  String get detailActionExport => 'ఎక్స్‌పోర్ట్';
+
+  @override
+  String get detailActionAddPage => 'పేజీ జోడించు';
+
+  @override
+  String get detailActionAddBack => 'వెనుక జోడించు';
+
+  @override
+  String get detailSectionDetails => 'వివరాలు';
+
+  @override
+  String get detailSectionPages => 'పేజీలు';
+
+  @override
+  String get detailSectionRecentExports => 'ఇటీవలి ఎక్స్‌పోర్ట్‌లు';
+
+  @override
+  String detailAddedUpdated(String added, String updated) {
+    return 'జోడించబడింది $added · అప్‌డేట్ $updated';
+  }
+
+  @override
+  String get slotFront => 'ముందు';
+
+  @override
+  String get slotBack => 'వెనుక';
+
+  @override
+  String slotPageOf(int page, int total) {
+    return 'పేజీ $page / $total';
+  }
+
+  @override
+  String exportStatus(String status) {
+    String _temp0 = intl.Intl.selectLogic(status, {
+      'CANCELLED': 'రద్దు',
+      'FAILED': 'విఫలం',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get exportAgain => 'మళ్లీ ఎక్స్‌పోర్ట్ చేయండి';
+
+  @override
+  String get exportKeptUntilToday => 'ఈరోజు వరకు ఉంచబడింది';
+
+  @override
+  String get exportKeptUntilTomorrow => 'రేపటి వరకు ఉంచబడింది';
+
+  @override
+  String exportKeptForDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'ఇంకా $count రోజులు ఉంచబడుతుంది',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String exportPaperName(String paper) {
+    String _temp0 = intl.Intl.selectLogic(paper, {
+      'A5': 'A5',
+      'LETTER': 'Letter',
+      'LEGAL': 'Legal',
+      'CUSTOM': 'అనుకూల పరిమాణం',
+      'other': 'A4',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String exportPurposePdf(String layout, String paper) {
+    String _temp0 = intl.Intl.selectLogic(layout, {
+      'sideBySide': '$paper PDF, పక్కపక్కనే',
+      'vertical': '$paper PDF, పైకి-కిందికి',
+      'grid': '$paper PDF, ప్రతి పేజీలో 4',
+      'flow': '$paper PDF, కార్డు పరిమాణంలో',
+      'tile': '$paper PDF, ప్రింట్ షీట్',
+      'other': '$paper PDF',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get exportPurposeLossless => 'లాస్‌లెస్ PNG';
+
+  @override
+  String exportPurposeEmail(String size) {
+    return 'ఈమెయిల్‌కు అనుకూలం (≈$size)';
+  }
+
+  @override
+  String get presetFullQuality => 'పూర్తి నాణ్యత';
+
+  @override
+  String get presetA4Pdf => 'A4 PDF (ప్రింట్‌కు సిద్ధం)';
+
+  @override
+  String get warnTargetSizeMissed =>
+      'కోరిన పరిమాణంలో 10% లోపు రాలేదు; ఇదే అత్యంత దగ్గరిది.';
+
+  @override
+  String get warnQualityFloorReached =>
+      'ఇక్కడికి చేరడానికి కనిష్ట నాణ్యత వరకు కంప్రెస్ చేయబడింది.';
+
+  @override
+  String get warnUpscaledBeyondSource =>
+      'అసలు కంటే పెద్దది — పెద్దదిగా చేయబడింది.';
+
+  @override
+  String get warnSourceEvicted =>
+      'ఈ వెర్షన్ ముందుగా దాని ఎడిట్ చరిత్ర నుండి మళ్లీ నిర్మించబడింది.';
+
+  @override
+  String get warnAspectRatioAdjusted => 'సరిపోయేలా నిష్పత్తి మార్చబడింది.';
+
+  @override
+  String get warnSourceChanged =>
+      'ఖచ్చితమైన వెర్షన్ లేదు; దాని బదులు ప్రస్తుతది ఉపయోగించబడింది.';
+
+  @override
+  String get warnSuboptimalDpi =>
+      'ఆ పరిమాణానికి ప్రింట్ రిజల్యూషన్ కంటే తక్కువ.';
+
+  @override
+  String get warnDimensionsReducedForSize =>
+      'మీరు సెట్ చేసిన పరిమాణంలో సరిపోయేలా చిన్నదిగా చేయబడింది — అదే ఆకారం, తక్కువ పిక్సెల్‌లు.';
+
+  @override
+  String get warnBelowMinimumSize =>
+      'మీరు సెట్ చేసిన కనిష్ట పరిమాణాన్ని చేరలేకపోయాము; అసలు దీనికంటే పెద్దది కాలేదు.';
+
+  @override
+  String get commonSave => 'సేవ్ చేయండి';
+
+  @override
+  String get commonClose => 'మూసివేయండి';
+
+  @override
+  String get commonReset => 'రీసెట్';
+
+  @override
+  String get editTitle => 'ఎడిట్';
+
+  @override
+  String get editUndo => 'చర్య రద్దు';
+
+  @override
+  String get editPreviewUnavailable => 'ప్రివ్యూ అందుబాటులో లేదు';
+
+  @override
+  String get editHintIdle =>
+      'ఎడిట్‌లు ముందు ఇక్కడ కనిపిస్తాయి. సేవ్ చేసే వరకు ఏదీ మారదు.';
+
+  @override
+  String editHintPending(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count ఎడిట్‌లు పెండింగ్‌లో ఉన్నాయి. సేవ్ చేస్తే ఒక కొత్త వెర్షన్ వస్తుంది; ప్రస్తుతది చరిత్రలో ఉంటుంది.',
+      one:
+          '1 ఎడిట్ పెండింగ్‌లో ఉంది. సేవ్ చేస్తే ఒక కొత్త వెర్షన్ వస్తుంది; ప్రస్తుతది చరిత్రలో ఉంటుంది.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get editToolStraighten => 'నేరుగా చేయి';
+
+  @override
+  String get editToolCrop => 'క్రాప్';
+
+  @override
+  String get editToolRotate => 'తిప్పు';
+
+  @override
+  String get editToolReduceNoise => 'నాయిస్ తగ్గించు';
+
+  @override
+  String get editToolFilter => 'ఫిల్టర్';
+
+  @override
+  String get editToolBackdrop => 'నేపథ్యం';
+
+  @override
+  String get editDenoiseSubtitle =>
+      'అంచులు, అక్షరాలు స్పష్టంగా ఉంచుతూ కెమెరా గ్రెయిన్‌ను తగ్గిస్తుంది.';
+
+  @override
+  String denoiseStrength(String strength) {
+    String _temp0 = intl.Intl.selectLogic(strength, {
+      'light': 'తేలిక',
+      'medium': 'మధ్యస్థం',
+      'strong': 'బలంగా',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get editFilterSubtitle => 'డాక్యుమెంట్ స్కానర్‌ల లుక్‌లు.';
+
+  @override
+  String get editApplyFilter => 'ఫిల్టర్ వర్తింపజేయండి';
+
+  @override
+  String filterName(String filter) {
+    String _temp0 = intl.Intl.selectLogic(filter, {
+      'magicColor': 'మ్యాజిక్ కలర్',
+      'lighten': 'ప్రకాశవంతం',
+      'grayscale': 'గ్రేస్కేల్',
+      'blackAndWhite': 'నలుపు-తెలుపు',
+      'thumbImpression': 'బొటనవేలి ముద్ర',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String filterHint(String filter) {
+    String _temp0 = intl.Intl.selectLogic(filter, {
+      'magicColor': 'మరింత ప్రకాశవంతమైన రంగులు, స్పష్టమైన అక్షరాలు.',
+      'lighten': 'పేజీ మసక ఫోటోను ప్రకాశవంతం చేస్తుంది.',
+      'grayscale': 'రంగు తీసివేస్తుంది, నీడలు ఉంచుతుంది.',
+      'blackAndWhite': 'తెలుపుపై స్పష్టమైన నలుపు, ఫ్యాక్స్ లాగా.',
+      'thumbImpression':
+          'తెలుపుపై ముదురు గీతలు, ముద్ర చుట్టూ చతురస్రంగా క్రాప్.',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get editBackdropSubtitle =>
+      'వ్యక్తిని గుర్తించి, వెనుక ఉన్న ప్రతిదీ తీసివేసి, ఆ చోట మీరు ఎంచుకున్న రంగును నింపుతుంది — చిందరవందరగా ఉన్న గది కూడా పోతుంది. ఇది ఫోన్‌లోనే నడుస్తుంది; ఫోటో ఎక్కడికీ అప్‌లోడ్ కాదు.';
+
+  @override
+  String backdropColor(String color) {
+    String _temp0 = intl.Intl.selectLogic(color, {
+      'lightBlue': 'లేత నీలం',
+      'white': 'తెలుపు',
+      'offWhite': 'ఆఫ్-వైట్',
+      'grey': 'బూడిద',
+      'red': 'ఎరుపు',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get editReplaceBackground => 'నేపథ్యం మార్చండి';
+
+  @override
+  String get editChipRotated => 'తిప్పబడింది';
+
+  @override
+  String get editChipCropped => 'క్రాప్ చేయబడింది';
+
+  @override
+  String get editChipStraightened => 'నేరుగా చేయబడింది';
+
+  @override
+  String editChipDenoised(String strength) {
+    String _temp0 = intl.Intl.selectLogic(strength, {
+      'light': 'నాయిస్ తగ్గింది (తేలిక)',
+      'medium': 'నాయిస్ తగ్గింది (మధ్యస్థం)',
+      'strong': 'నాయిస్ తగ్గింది (బలంగా)',
+      'other': 'నాయిస్ తగ్గింది',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String editChipBackdrop(String color) {
+    return 'నేపథ్యం: $color';
+  }
+
+  @override
+  String get editSaving => 'సేవ్ అవుతోంది…';
+
+  @override
+  String editSavingOf(int done, int total) {
+    return '$total లో $done సేవ్ అవుతోంది…';
+  }
+
+  @override
+  String get editSavedOne => 'సేవ్ అయింది. మునుపటి వెర్షన్ చరిత్రలో ఉంచబడింది.';
+
+  @override
+  String editSavedAllPages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'మొత్తం $count పేజీలకు సేవ్ అయింది. మునుపటి వెర్షన్లు చరిత్రలో ఉంచబడ్డాయి.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String editSavedAllSides(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'మొత్తం $count వైపులకు సేవ్ అయింది. మునుపటి వెర్షన్లు చరిత్రలో ఉంచబడ్డాయి.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String editSavedSomePages(int done, int total, int failed, String reason) {
+    return '$total లో $done పేజీలకు సేవ్ అయింది; $failed కు వర్తించలేదు ($reason).';
+  }
+
+  @override
+  String editSavedSomeSides(int done, int total, int failed, String reason) {
+    return '$total లో $done వైపులకు సేవ్ అయింది; $failed కు వర్తించలేదు ($reason).';
+  }
+
+  @override
+  String get editApplyAllPagesTitle => 'అన్ని పేజీలకు వర్తింపజేయాలా?';
+
+  @override
+  String editApplyAllPagesBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'అవే ఎడిట్‌లు మొత్తం $count పేజీలకు కొత్త వెర్షన్‌గా మారతాయి.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get editApplyBothSidesTitle => 'రెండు వైపులకూ వర్తింపజేయాలా?';
+
+  @override
+  String get editApplyBothSidesBody =>
+      'అవే ఎడిట్‌లు మరో వైపుకు కూడా కొత్త వెర్షన్‌గా మారతాయి.';
+
+  @override
+  String get editThisPageOnly => 'ఈ పేజీ మాత్రమే';
+
+  @override
+  String get editThisSideOnly => 'ఈ వైపు మాత్రమే';
+
+  @override
+  String editAllPages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'మొత్తం $count పేజీలు',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get editBothSides => 'రెండు వైపులూ';
+
+  @override
+  String get editDiscardTitle => 'ఎడిట్‌లను వదిలేయాలా?';
+
+  @override
+  String get editDiscardBody => 'ఇంకా ఏదీ సేవ్ కాలేదు.';
+
+  @override
+  String get editKeepEditing => 'ఎడిట్ కొనసాగించండి';
+
+  @override
+  String get editDiscard => 'వదిలేయండి';
+
+  @override
+  String get cropFree => 'ఉచితం';
+
+  @override
+  String get cropHint =>
+      'మూలలను లాగండి, లేదా ఆకారాన్ని లాక్ చేయడానికి ఒక ఆకృతిని ఎంచుకోండి.';
+
+  @override
+  String get cropSquare => 'చతురస్రం';
+
+  @override
+  String get cropA4Page => 'A4 పేజీ';
+
+  @override
+  String printSizeName(String id) {
+    String _temp0 = intl.Intl.selectLogic(id, {
+      'passport': 'పాస్‌పోర్ట్ 35 × 45',
+      'stamp': 'స్టాంప్ 20 × 25',
+      'visa': 'వీసా 2 × 2 in',
+      'square': 'చతురస్రం 1:1',
+      'postcard': 'పోస్ట్‌కార్డ్ 4 × 6 in',
+      'formBox': 'ఫారమ్ బాక్స్ 35 × 15',
+      'wide': 'వెడల్పు 50 × 20',
+      'cheque': 'చెక్ 60 × 15',
+      'impression': 'ముద్ర 25 × 25',
+      'small': 'చిన్నది 20 × 20',
+      'box': 'బాక్స్ 35 × 35',
+      'card': 'కార్డు 85.6 × 54',
+      'halfCard': 'సగం కార్డు 43 × 54',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get cornerTitle => 'మూలలను సర్దండి';
+
+  @override
+  String get cornerAuto => 'ఆటో';
+
+  @override
+  String get cornerNotConvex =>
+      'మూలలు ఒకదానినొకటి దాటకూడదు: ఆకారాన్ని కుంభాకారంగా ఉంచండి.';
+
+  @override
+  String get cornerNothingFound =>
+      'అంచులు ఆటోమేటిక్‌గా దొరకలేదు — మూలలను పత్రంపైకి లాగండి.';
+
+  @override
+  String get cornerDrag => 'మూలలను పత్రం అంచులపైకి లాగండి.';
+
+  @override
+  String get historyExplain =>
+      'అసలు ఎప్పటికీ ఉంచబడుతుంది. ఇటీవలి ఎడిట్‌లు తమ పిక్సెల్‌లను ఉంచుకుంటాయి; పాతవి తమ విధానాన్ని ఉంచుకుని అవసరమైనప్పుడు మళ్లీ నిర్మించబడతాయి.';
+
+  @override
+  String get historyOriginal => 'అసలు';
+
+  @override
+  String get historyDownloading => 'Drive నుండి డౌన్‌లోడ్ అవుతోంది';
+
+  @override
+  String get historyRebuilds => 'అవసరమైనప్పుడు మళ్లీ నిర్మించబడుతుంది';
+
+  @override
+  String get historyUnavailable => 'అందుబాటులో లేదు';
+
+  @override
+  String get historyCurrent => 'ప్రస్తుతం';
+
+  @override
+  String opName(String op) {
+    String _temp0 = intl.Intl.selectLogic(op, {
+      'crop': 'క్రాప్',
+      'perspective': 'నేరుగా',
+      'rotate': 'తిప్పడం',
+      'brightness': 'ప్రకాశం',
+      'contrast': 'కాంట్రాస్ట్',
+      'exposure': 'ఎక్స్‌పోజర్',
+      'sharpen': 'షార్ప్',
+      'denoise': 'నాయిస్ తగ్గింపు',
+      'resize': 'పరిమాణం మార్పు',
+      'filter': 'ఫిల్టర్',
+      'background': 'నేపథ్యం',
+      'other': 'ఎడిట్',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get detailsFieldTitle => 'శీర్షిక';
+
+  @override
+  String get detailsFieldNote => 'గమనిక';
+
+  @override
+  String get detailsFieldTags => 'ట్యాగ్‌లు';
+
+  @override
+  String get detailsTagsHelper => 'కామాలతో వేరు చేయండి';
+
+  @override
+  String get commonDone => 'పూర్తయింది';
+
+  @override
+  String get downloadsUnavailable => 'ఈ పరికరంలో డౌన్‌లోడ్స్ ఫోల్డర్ లేదు.';
+
+  @override
+  String downloadsSaved(String name) {
+    return 'డౌన్‌లోడ్స్‌లో సేవ్ అయింది: $name';
+  }
+
+  @override
+  String dimensionMode(String mode) {
+    String _temp0 = intl.Intl.selectLogic(mode, {
+      'source': 'అసలు పరిమాణం',
+      'common': 'సాధారణ పరిమాణాలు',
+      'pixels': 'పిక్సెల్‌లు',
+      'cm': 'సెంటీమీటర్లు',
+      'inch': 'అంగుళాలు',
+      'ratio': 'నిష్పత్తి',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String ratioPreset(String id) {
+    String _temp0 = intl.Intl.selectLogic(id, {
+      'square': 'చతురస్రం 1:1',
+      'portrait34': 'పోర్ట్రెయిట్ 3:4',
+      'landscape43': 'ల్యాండ్‌స్కేప్ 4:3',
+      'portrait23': 'పోర్ట్రెయిట్ 2:3',
+      'widescreen916': 'వైడ్‌స్క్రీన్ 9:16',
+      'passport': 'పాస్‌పోర్ట్ ఫోటో',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get exportTitle => 'ఎక్స్‌పోర్ట్';
+
+  @override
+  String get exportSubtitle =>
+      'మీరు షేర్ చేసినప్పుడు ఫైల్ వాల్ట్ నుండి బయటకు వెళ్తుంది.';
+
+  @override
+  String get exportKeepTitle => 'ఫైల్‌ను 7 రోజులు ఉంచండి';
+
+  @override
+  String get exportKeepSubtitle =>
+      'మళ్లీ ఎక్స్‌పోర్ట్ చేయకుండా చరిత్ర నుండి మళ్లీ షేర్ చేయండి. ఇది వాల్ట్‌లో ఎన్‌క్రిప్ట్ చేయబడి ఉంటుంది.';
+
+  @override
+  String get exportPagesNone => 'కనీసం ఒక పేజీని ఎంచుకోండి.';
+
+  @override
+  String exportPagesOne(int total) {
+    return '$total లో 1 పేజీ · JPEG, PNG లేదా PDF';
+  }
+
+  @override
+  String exportPagesSome(int count, int total) {
+    return '$total లో $count పేజీలు · PDF';
+  }
+
+  @override
+  String get exportPages => 'పేజీలు';
+
+  @override
+  String get exportAllPages => 'అన్ని పేజీలు';
+
+  @override
+  String get exportPaper => 'కాగితం';
+
+  @override
+  String get exportLayout => 'లేఅవుట్';
+
+  @override
+  String get exportPortrait => 'పోర్ట్రెయిట్';
+
+  @override
+  String get exportLandscape => 'ల్యాండ్‌స్కేప్';
+
+  @override
+  String get exportPerPage => 'ప్రతి పేజీకి';
+
+  @override
+  String get exportPerPageCard => 'కార్డు';
+
+  @override
+  String get exportPerPageSide => '2 పక్కపక్క';
+
+  @override
+  String get exportPerPageStack => '2 పైకిందా';
+
+  @override
+  String exportEachCopyPrints(String size) {
+    return 'ప్రతి కాపీ $size లో ప్రింట్ అవుతుంది.';
+  }
+
+  @override
+  String exportCopyPrintsAtShape(int width, int height, String name) {
+    return 'ఈ చిత్రం ఆకారంలో ప్రతి కాపీ $width × $height mm లో ప్రింట్ అవుతుంది. ఖచ్చితంగా సరిపోవడానికి ఎడిట్‌లో $name కి క్రాప్ చేయండి.';
+  }
+
+  @override
+  String get exportPrintSize => 'ప్రింట్ పరిమాణం';
+
+  @override
+  String get exportFitPage => 'పేజీకి సరిపోయేలా';
+
+  @override
+  String get exportCopies => 'కాపీలు';
+
+  @override
+  String get exportDimensions => 'కొలతలు';
+
+  @override
+  String get exportPickSize => 'ఒక పరిమాణాన్ని ఎంచుకోండి.';
+
+  @override
+  String exportSizeAtDpi(String size, int dpi, int width, int height) {
+    return '$size, $dpi dpi వద్ద — $width × $height px.';
+  }
+
+  @override
+  String get exportLongEdge => 'పొడవైన వైపు (px)';
+
+  @override
+  String get exportWidth => 'వెడల్పు';
+
+  @override
+  String get exportHeight => 'ఎత్తు';
+
+  @override
+  String get exportDpi => 'DPI';
+
+  @override
+  String get exportNeedWidthOrHeight =>
+      'వెడల్పు లేదా ఎత్తు (లేదా రెండూ) నమోదు చేయండి.';
+
+  @override
+  String get exportSizeRange => 'పరిమాణ పరిధి';
+
+  @override
+  String get exportMinKb => 'కనిష్టం (KB)';
+
+  @override
+  String get exportNoFloor => 'కనిష్టం లేదు';
+
+  @override
+  String get exportMaxKb => 'గరిష్టం (KB)';
+
+  @override
+  String get exportNoCeiling => 'గరిష్టం లేదు';
+
+  @override
+  String get exportRangeInvalid => 'కనిష్టం గరిష్టం కంటే పెద్దదిగా ఉండకూడదు.';
+
+  @override
+  String get exportRangeBestEffort =>
+      'సాధ్యమైనంత ప్రయత్నం: కంటెంట్ ఖచ్చితంగా ఆ పరిధిని చేరలేకపోతే కంప్రెషన్ కొంచెం బయట పడవచ్చు.';
+
+  @override
+  String get footerTitle => 'ఫోటో కింద ఫుటర్';
+
+  @override
+  String get footerSubtitle =>
+      'ప్రతి కాపీ కింది పట్టీలో ముద్రించబడుతుంది, ఫారమ్ అడిగినట్టు.';
+
+  @override
+  String get footerName => 'పేరు';
+
+  @override
+  String get footerNameHint => 'తేదీ మాత్రమే కావాలంటే ఖాళీగా వదిలేయండి';
+
+  @override
+  String get footerAddDate => 'ఈరోజు తేదీ జోడించండి';
+
+  @override
+  String get footerBandNote =>
+      'ఈ లైన్ చిత్రం కింద 6 mm పట్టీలో ఉంటుంది; చిత్రం మీరు ఎంచుకున్న ప్రింట్ పరిమాణంలోనే ఉంటుంది.';
+
+  @override
+  String get footerLatinOnly =>
+      'ముద్రించే ఫుటర్ లాటిన్ అక్షరాలను మాత్రమే తీసుకుంటుంది. సరిగ్గా ముద్రించబడేలా పేరును ఇంగ్లీష్ అక్షరాల్లో (A–Z) టైప్ చేయండి.';
+
+  @override
+  String presetName(String id) {
+    String _temp0 = intl.Intl.selectLogic(id, {
+      'full': 'పూర్తి నాణ్యత',
+      'a4pdf': 'A4 PDF (ప్రింట్‌కు సిద్ధం)',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String presetHint(String id) {
+    String _temp0 = intl.Intl.selectLogic(id, {
+      'a4pdf':
+          'ప్రతి స్కాన్‌కు ఒక A4 పేజీ; ఐడీ ముందు, వెనుక కార్డు పరిమాణంలో, ఫోటోకాపీ లాగా.',
+      'other': 'ప్రింటింగ్, రికార్డుల కోసం ఉత్తమం.',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get exportExporting => 'ఎక్స్‌పోర్ట్ అవుతోంది';
+
+  @override
+  String get exportReadyTitle => 'షేర్ చేయడానికి సిద్ధం';
+
+  @override
+  String get exportLeavesUnencrypted =>
+      'షేర్ చేసినప్పుడు ఎన్‌క్రిప్షన్ లేకుండా వాల్ట్ బయటకు వెళ్తుంది';
+
+  @override
+  String get exportKeptSevenDays => '7 రోజుల పాటు ఉంచబడింది';
+
+  @override
+  String get exportStageChecking => 'అభ్యర్థనను తనిఖీ చేస్తోంది…';
+
+  @override
+  String get exportStagePages => 'పేజీలు వెతుకుతోంది…';
+
+  @override
+  String get exportStagePreparing => 'డీక్రిప్ట్ చేసి సిద్ధం చేస్తోంది…';
+
+  @override
+  String get exportStageSizing => 'సరైన పరిమాణం వెతుకుతోంది…';
+
+  @override
+  String get exportStageEncoding => 'ఎన్‌కోడ్ చేస్తోంది…';
+
+  @override
+  String get exportStageSealing => 'ఫలితాన్ని సీల్ చేస్తోంది…';
+
+  @override
+  String get exportStageRecording => 'నమోదు చేస్తోంది…';
+
+  @override
+  String get settingsSecurity => 'భద్రత';
+
+  @override
+  String settingsModifiedDevice(String signals) {
+    return 'ఈ పరికరంలో మార్పుల సంకేతాలు ఉన్నాయి ($signals). రాజీపడిన పరికరంలో తెరిచిన వాల్ట్‌ను రక్షించలేము.';
+  }
+
+  @override
+  String get settingsDevKeysTitle => 'డెవలప్‌మెంట్ బిల్డ్: సాఫ్ట్‌వేర్ కీలు';
+
+  @override
+  String get settingsDevKeysBody =>
+      'కీలు సాఫ్ట్‌వేర్‌లో మీ PIN నుండి తయారవుతాయి. డేటా ఎన్‌క్రిప్ట్ చేయబడింది, కానీ దొంగిలించిన డేటాబేస్‌ను ఆఫ్‌లైన్‌లో ఛేదించవచ్చు. Keystore ఆధారిత బిల్డ్ ఈ ప్రమాదాన్ని తొలగిస్తుంది.';
+
+  @override
+  String get settingsHardwareKeysTitle => 'హార్డ్‌వేర్-రక్షిత కీలు';
+
+  @override
+  String get settingsHardwareKeysBody =>
+      'మీ మాస్టర్ కీ ఈ పరికరం సురక్షిత హార్డ్‌వేర్‌తో, మీ PIN తో బంధించబడింది.';
+
+  @override
+  String get settingsAutoLock => 'ఆటో-లాక్';
+
+  @override
+  String get settingsAutoLockScreenOff =>
+      'ఫోన్ స్క్రీన్ ఆఫ్ అయినప్పుడు లాక్ అవుతుంది';
+
+  @override
+  String get settingsRotateKeys => 'ఎన్‌క్రిప్షన్ కీలు మార్చండి';
+
+  @override
+  String get settingsRotateKeysIdle =>
+      'కొత్త మాస్టర్ కీ; ప్రతి ఫైల్ దానిలో మళ్లీ చుట్టబడుతుంది';
+
+  @override
+  String settingsRotateKeysRunning(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'ఫైళ్లు కొత్త కీలో చుట్టబడుతున్నాయి: $count మిగిలి ఉన్నాయి. ఈ సమయంలో వాల్ట్‌ను ఉపయోగించవచ్చు.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsLockNow => 'ఇప్పుడే లాక్ చేయండి';
+
+  @override
+  String get settingsStorage => 'స్టోరేజ్';
+
+  @override
+  String get settingsAbout => 'గురించి';
+
+  @override
+  String settingsDevice(String id) {
+    return 'పరికరం $id';
+  }
+
+  @override
+  String get settingsLicenses => 'ఓపెన్-సోర్స్ లైసెన్స్‌లు';
+
+  @override
+  String get settingsPrivacyNote =>
+      'dokki ఏ సర్వర్‌నూ నడపదు, ఏ డేటానూ సేకరించదు. మీరు Google Drive కనెక్ట్ చేసే వరకు ఏదీ ఈ ఫోన్ నుండి బయటకు వెళ్లదు, అప్పుడు కూడా ఎన్‌క్రిప్ట్ చేసిన రూపంలో మాత్రమే.';
+
+  @override
+  String get storageMeasuring => 'కొలుస్తోంది…';
+
+  @override
+  String get storageVault => 'వాల్ట్ స్టోరేజ్';
+
+  @override
+  String storageBreakdown(
+    String documents,
+    String thumbnails,
+    String exports,
+    String sync,
+  ) {
+    return 'పత్రాలు $documents · థంబ్‌నెయిల్‌లు $thumbnails · ఎక్స్‌పోర్ట్‌లు $exports · సింక్ $sync';
+  }
+
+  @override
+  String storageTotal(String total) {
+    return 'మొత్తం $total';
+  }
+
+  @override
+  String storageTotalFree(String total, String free) {
+    return 'మొత్తం $total · $free ఖాళీ';
+  }
+
+  @override
+  String get storageNearlyFull =>
+      'స్టోరేజ్ దాదాపు నిండిపోయింది. ముందుగా థంబ్‌నెయిల్‌లు చిన్నవవుతాయి; స్థలం వచ్చే వరకు కొత్త ఇంపోర్ట్‌లు ఆగుతాయి.';
+
+  @override
+  String get syncTitle => 'సింక్';
+
+  @override
+  String get syncConnect => 'Google Drive కనెక్ట్ చేయండి';
+
+  @override
+  String get syncConnectBody =>
+      'మీ సొంత Drive కి ఎన్‌క్రిప్ట్ చేసిన సింక్. ప్రతిదీ ఈ పరికరం నుండి ముందే సీల్ అయి బయటకు వెళ్తుంది — Google కి ఎన్‌క్రిప్ట్ చేసిన డేటా మాత్రమే కనిపిస్తుంది, కంటెంట్ ఎప్పుడూ కాదు.';
+
+  @override
+  String get syncConnected => 'Google Drive కనెక్ట్ అయింది';
+
+  @override
+  String get syncSyncing => 'సింక్ అవుతోంది…';
+
+  @override
+  String syncPendingConflicts(int pending, int conflicts) {
+    return '$pending పెండింగ్ · $conflicts వైరుధ్యాలు';
+  }
+
+  @override
+  String syncPending(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count పెండింగ్',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncConflicts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'చూడాల్సిన $count వైరుధ్యాలు',
+      one: 'చూడాల్సిన 1 వైరుధ్యం',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get syncWaitingFirst => 'మొదటి సింక్ కోసం వేచి ఉంది';
+
+  @override
+  String syncUpToDate(String when) {
+    return 'తాజాగా ఉంది · చివరి సింక్ $when';
+  }
+
+  @override
+  String get syncKeysRotatedTitle => 'మరో పరికరంలో కీలు మార్చబడ్డాయి';
+
+  @override
+  String get syncKeysRotatedBody =>
+      'ఈ ఫోన్ కీలను అప్‌డేట్ చేయడానికి మీ PIN, రికవరీ పాస్‌ఫ్రేజ్ నమోదు చేయండి. అప్పటివరకు సింక్ ఆగి ఉంటుంది.';
+
+  @override
+  String get syncNow => 'ఇప్పుడే సింక్ చేయండి';
+
+  @override
+  String get syncNowBody => 'ప్రతి మార్పును వెంటనే అప్‌లోడ్ చేస్తుంది.';
+
+  @override
+  String get syncDisconnect => 'డిస్‌కనెక్ట్ చేయండి';
+
+  @override
+  String get syncDisconnectBody =>
+      'Drive లో సీల్ చేసిన డేటా అలాగే ఉంటుంది; ఈ పరికరం సింక్ చేయడం ఆపేస్తుంది.';
+
+  @override
+  String get keysFieldPassphrase => 'రికవరీ పాస్‌ఫ్రేజ్';
+
+  @override
+  String get mergeKeysTitle => 'ఎన్‌క్రిప్షన్ కీలు అప్‌డేట్ చేయండి';
+
+  @override
+  String get mergeKeysBody =>
+      'మరో పరికరం వాల్ట్ కీలను మార్చింది. మీ రికవరీ పాస్‌ఫ్రేజ్ Drive నుండి కొత్త కీలను తెరుస్తుంది, మీ ఫోన్ లాక్ వాటిని ఈ ఫోన్‌లో సీల్ చేస్తుంది. అప్పటివరకు ఏదీ డౌన్‌లోడ్ కాదు, మారదు.';
+
+  @override
+  String get mergeKeysUpToDate => 'కీలు ఇప్పటికే తాజాగా ఉన్నాయి.';
+
+  @override
+  String get mergeKeysUpdated => 'కీలు అప్‌డేట్ అయ్యాయి. సింక్ కొనసాగుతోంది.';
+
+  @override
+  String get mergeKeysUpdating => 'అప్‌డేట్ అవుతోంది…';
+
+  @override
+  String get mergeKeysUpdate => 'కీలు అప్‌డేట్ చేయండి';
+
+  @override
+  String get mergeKeysNotNow => 'ఇప్పుడు కాదు';
+
+  @override
+  String get rotateKeysBody =>
+      'కొత్త మాస్టర్ కీ సృష్టించబడుతుంది, వాల్ట్ వెంటనే దానికి మారుతుంది. ఆ తర్వాత మీ ఫైళ్లు నేపథ్యంలో దానితో మళ్లీ చుట్టబడతాయి (వాటి కంటెంట్ మళ్లీ ఎన్‌క్రిప్ట్ కాదు); అది పూర్తయ్యే వరకు పాత కీ కూడా పనిచేస్తుంది. ముందుగా మీ రికవరీ పాస్‌ఫ్రేజ్ తనిఖీ చేయబడుతుంది.';
+
+  @override
+  String get rotateKeysDone =>
+      'కీలు మార్చబడ్డాయి. ఫైళ్లు నేపథ్యంలో మళ్లీ చుట్టబడుతున్నాయి.';
+
+  @override
+  String get rotateKeysRotating => 'మారుస్తోంది…';
+
+  @override
+  String get rotateKeysRotate => 'కీలు మార్చండి';
+}

@@ -16,7 +16,8 @@ analytics, and show no ads.
 - A SQLCipher-encrypted database of document metadata (titles, notes,
   tags — themselves additionally encrypted inside it).
 - Encryption keys, held by the Android Keystore (hardware-backed on
-  supported devices) and wrapped by your PIN and recovery passphrase.
+  supported devices; opened only after your phone's own fingerprint, face
+  or screen lock) and by your recovery passphrase.
 
 ## What leaves your device, and when
 

@@ -4,6 +4,13 @@
 /// and the seams the composition root adapts.
 library;
 
+export 'src/dart_processor/dart_cv.dart'
+    show
+        backgroundMask,
+        boxBlurMask,
+        replaceBackground,
+        thumbImpression,
+        warpOutputSize;
 export 'src/dart_processor/dart_decode.dart';
 export 'src/dart_processor/dart_image_processor.dart';
 export 'src/dart_processor/dart_raster_engine.dart';

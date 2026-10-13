@@ -57,9 +57,7 @@ final class AssetImporter {
       final pressure = await budget.check();
       final report = pressure.okOrNull;
       if (report != null && report.underPressure) {
-        return Err(
-          InsufficientStorage(source.byteSize, report.freeBytes ?? 0),
-        );
+        return Err(InsufficientStorage(source.byteSize, report.freeBytes ?? 0));
       }
     }
     final written = await blobStore.write(

@@ -19,15 +19,20 @@ final class ShareCache {
   /// Where a plaintext copy of an export artifact goes.
   String pathFor(String fileName) => p.join(directory, fileName);
 
-  /// Deletes everything in the cache. Returns how many files went.
-  Future<Result<int, VaultFailure>> sweep() =>
+  /// Deletes everything in the cache except [keep] (a file a share sheet
+  /// is showing right now). Returns how many files went.
+  Future<Result<int, VaultFailure>> sweep({Set<String> keep = const {}}) =>
       guardIo('sweepShareCache', () async {
         final dir = Directory(directory);
         if (!dir.existsSync()) {
           return 0;
         }
+        final kept = {for (final path in keep) p.normalize(path)};
         var removed = 0;
         await for (final entity in dir.list()) {
+          if (kept.contains(p.normalize(entity.path))) {
+            continue;
+          }
           await entity.delete(recursive: true);
           removed++;
         }

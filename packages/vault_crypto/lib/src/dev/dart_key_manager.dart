@@ -1,13 +1,16 @@
 /// DEVELOPMENT-ONLY `KeyManager` over `package:cryptography`.
 ///
-/// ⚠ Here the PIN IS the key (via Argon2id), which is exactly mistake M1
-/// of the architecture: with the database file an attacker can brute
-/// force a 6-digit PIN offline. Production uses `KeyManagerImpl` over the
-/// Keystore bridge, where the PIN is only an HKDF salt and the key
-/// material is hardware-bound (§8.2). This class exists so the full app
-/// runs before the Kotlin side lands, and it advertises itself through
-/// [KeyEpoch.wrapAlgorithm] = `DART_ARGON2_AES_GCM_DEV` so the UI can
-/// show a "software keys" warning.
+/// ⚠ There is no hardware here: the device wrap is opened by a random key
+/// stored right beside it in the keyring, so anyone holding the files can
+/// open the vault. Production uses `KeyManagerImpl` over the Keystore
+/// bridge, where the device wrap needs the hardware key and the phone's
+/// own authentication (§8.3). This class exists so the app runs on hosts
+/// and in tests without Kotlin, and it advertises itself through
+/// [KeyEpoch.wrapAlgorithm] = `DART_AES_GCM_DEV` so the UI can show a
+/// "software keys" warning.
+///
+/// [confirmUser] stands in for the system prompt: `false` (dismissed) is
+/// `OperationCancelled`. Default: always confirmed.
 ///
 /// The recovery path is honest, though: the passphrase wraps MK with a
 /// stronger Argon2id cost, exactly as in production.
@@ -22,20 +25,16 @@ import 'package:vault_domain/vault_domain.dart';
 import '../error_boundary.dart';
 import 'dart_envelope_primitive.dart';
 
-/// Argon2id costs. Pure-Dart Argon2 is ~50× slower than native, so the
-/// dev PIN path is deliberately light; the recovery path keeps a real
-/// cost because it is the only defence against a stolen dataset (§8.2).
+/// Argon2id costs for the recovery wrap. Pure-Dart Argon2 is ~50× slower
+/// than native, so these are lighter than production, but still real: the
+/// recovery wrap is the only defence against a stolen dataset (§8.2).
 final class DevKdfCosts {
   const DevKdfCosts({
-    this.pinMemoryKiB = 8 * 1024,
-    this.pinIterations = 2,
     this.recoveryMemoryKiB = 32 * 1024,
     this.recoveryIterations = 3,
     this.parallelism = 1,
   });
 
-  final int pinMemoryKiB;
-  final int pinIterations;
   final int recoveryMemoryKiB;
   final int recoveryIterations;
   final int parallelism;
@@ -48,9 +47,10 @@ final class DartKeyManager implements KeyManager {
     required this.clock,
     required this.random,
     this.costs = const DevKdfCosts(),
+    this.confirmUser,
   });
 
-  static const wrapAlgorithm = 'DART_ARGON2_AES_GCM_DEV';
+  static const wrapAlgorithm = 'DART_AES_GCM_DEV';
 
   final KeyEpochRepository epochs;
   final DartEnvelopePrimitive primitive;
@@ -58,12 +58,14 @@ final class DartKeyManager implements KeyManager {
   final RandomSource random;
   final DevKdfCosts costs;
 
+  /// The stand-in for the phone's authentication prompt.
+  final Future<bool> Function()? confirmUser;
+
   static final AesGcm _gcm = AesGcm.with256bits();
 
   List<KeyEpoch> _epochs = const [];
   bool _unlocked = false;
   bool _restored = false;
-  int _failedAttempts = 0;
 
   @override
   bool get isUnlocked => _unlocked;
@@ -91,7 +93,6 @@ final class DartKeyManager implements KeyManager {
 
   @override
   Future<Result<void, VaultFailure>> createVault({
-    required String pin,
     required String recoveryPassphrase,
   }) => guardCrypto('createVault', () async {
     if (!_restored) {
@@ -106,70 +107,75 @@ final class DartKeyManager implements KeyManager {
     final epoch = await _wrapEpoch(
       epochNumber: 1,
       master: master,
-      pin: pin,
       passphrase: recoveryPassphrase,
     );
     await _store(epoch);
     primitive.bindMasterKey(1, master);
-    _activeMaster = master;
+    _masters[1] = master;
     _unlocked = true;
-    _failedAttempts = 0;
   });
 
   @override
-  Future<Result<void, VaultFailure>> unlock({
-    String? pin,
-    bool biometric = false,
-  }) => guardCrypto('unlock', () async {
+  Future<Result<void, VaultFailure>> unlock() =>
+      guardCrypto('unlock', () async {
+        if (!_restored) {
+          await restoreState();
+        }
+        if (_epochs.isEmpty ||
+            _epochs.any((e) => e.wrapAlgorithm != wrapAlgorithm)) {
+          throw const PersistenceException(
+            KeyUnavailable(KeyUnavailableReason.keystoreInvalidated),
+          );
+        }
+        await _confirm();
+        final keys = <int, SecretKey>{};
+        for (final epoch in _epochs) {
+          final params = _DevKdfParams.decode(epoch.kdfParamsJson);
+          final master = await _unwrap(
+            epoch.wrappedMkDevice,
+            SecretKey(params.deviceKey),
+          );
+          if (master == null) {
+            throw const PersistenceException(
+              KeyUnavailable(KeyUnavailableReason.keystoreInvalidated),
+            );
+          }
+          keys[epoch.epoch] = master;
+        }
+        keys.forEach(primitive.bindMasterKey);
+        _masters
+          ..clear()
+          ..addAll(keys);
+        _unlocked = true;
+      });
+
+  @override
+  Future<Result<void, VaultFailure>> recoverOnThisDevice({
+    required String recoveryPassphrase,
+  }) => guardCrypto('recoverOnThisDevice', () async {
     if (!_restored) {
       await restoreState();
     }
-    if (_epochs.isEmpty) {
-      throw const PersistenceException(
-        KeyUnavailable(KeyUnavailableReason.keystoreInvalidated),
-      );
-    }
-    if (pin == null) {
-      // No Keystore here, so nothing biometric can unwrap (§8.3).
-      throw const PersistenceException(
-        KeyUnavailable(KeyUnavailableReason.hardwareFailure),
-      );
-    }
-    final keys = <int, SecretKey>{};
-    for (final epoch in _epochs) {
-      final params = _DevKdfParams.decode(epoch.kdfParamsJson);
-      final master = await _unwrap(
-        epoch.wrappedMkDevice,
-        await _derive(pin, params.pinSalt, params.pin),
-      );
-      if (master == null) {
-        _failedAttempts++;
-        throw PersistenceException(AuthenticationFailed(_remainingAttempts()));
-      }
-      keys[epoch.epoch] = master;
-    }
-    keys.forEach(primitive.bindMasterKey);
-    _activeMaster = keys[activeKeyEpoch];
+    final active = _activeEpochOrThrow();
+    await _importEpochs(
+      _epochs,
+      recoveryPassphrase: recoveryPassphrase,
+      activeEpoch: active.epoch,
+    );
     _unlocked = true;
-    _failedAttempts = 0;
   });
 
-  @override
-  Future<Result<bool, VaultFailure>> verifyPin(String pin) =>
-      guardCrypto('verifyPin', () async {
-        final active = _activeEpochOrThrow();
-        final params = _DevKdfParams.decode(active.kdfParamsJson);
-        final master = await _unwrap(
-          active.wrappedMkDevice,
-          await _derive(pin, params.pinSalt, params.pin),
-        );
-        return master != null;
-      });
+  Future<void> _confirm() async {
+    final confirm = confirmUser;
+    if (confirm != null && !await confirm()) {
+      throw const PersistenceException(OperationCancelled());
+    }
+  }
 
   @override
   Future<Result<void, VaultFailure>> lock() async {
     primitive.clear();
-    _activeMaster = null;
+    _masters.clear();
     _unlocked = false;
     return const Ok(null);
   }
@@ -196,41 +202,49 @@ final class DartKeyManager implements KeyManager {
     String newPassphrase,
   ) => guardCrypto('changeRecoveryPassphrase', () async {
     _requireUnlocked();
-    final active = _activeEpochOrThrow();
-    final master = _masterFor(active.epoch);
-    final params = _DevKdfParams.decode(active.kdfParamsJson);
-    final salt = _randomBytes(16);
-    final wrapped = await _wrap(
-      master,
-      await _derive(newPassphrase, salt, params.recovery),
-    );
-    final updated = KeyEpoch(
-      epoch: active.epoch,
-      createdAt: active.createdAt,
-      retiredAt: active.retiredAt,
-      wrapAlgorithm: active.wrapAlgorithm,
-      wrappedMkDevice: active.wrappedMkDevice,
-      wrappedMkRecovery: wrapped,
-      kdfParamsJson: params.copyWith(recoverySalt: salt).encode(),
-      keystoreAlias: active.keystoreAlias,
-      strongbox: false,
-    );
-    await _store(updated);
+    // Every epoch: a restored device needs the retired ones too, and it
+    // will only know the passphrase the user has now.
+    for (final epoch in [..._epochs]) {
+      final master = _masterFor(epoch.epoch);
+      final params = _DevKdfParams.decode(epoch.kdfParamsJson);
+      final salt = _randomBytes(16);
+      final wrapped = await _wrap(
+        master,
+        await _derive(newPassphrase, salt, params.recovery),
+      );
+      await _store(
+        KeyEpoch(
+          epoch: epoch.epoch,
+          createdAt: epoch.createdAt,
+          retiredAt: epoch.retiredAt,
+          wrapAlgorithm: epoch.wrapAlgorithm,
+          wrappedMkDevice: epoch.wrappedMkDevice,
+          wrappedMkRecovery: wrapped,
+          kdfParamsJson: params.copyWith(recoverySalt: salt).encode(),
+          keystoreAlias: epoch.keystoreAlias,
+          strongbox: false,
+        ),
+      );
+    }
   });
 
   @override
   Future<Result<void, VaultFailure>> rotate({
-    required String pin,
     required String recoveryPassphrase,
   }) => guardCrypto('rotate', () async {
     _requireUnlocked();
-    // A wrong PIN stored under the new epoch would lock the user out.
-    final verified = await verifyPin(pin);
-    if (verified.isErr || verified.okOrNull! != true) {
-      throw PersistenceException(AuthenticationFailed(_remainingAttempts()));
+    // A mistyped passphrase would make the new epoch recoverable only
+    // with a passphrase nobody knows: checked against the current epoch
+    // first (§8.6).
+    final passphraseOk = await verifyRecoveryPassphrase(recoveryPassphrase);
+    if (passphraseOk.isErr || passphraseOk.okOrNull! != true) {
+      throw const PersistenceException(AuthenticationFailed(-1));
     }
+    await _confirm();
     final active = _activeEpochOrThrow();
-    final master = _masterFor(active.epoch);
+    // §8.6 step 1: MK' is new. Re-wrapping the same key would make
+    // rotation theatre — a compromised MK would still open everything.
+    final master = await _gcm.newSecretKey();
     final newEpoch = active.epoch + 1;
     await _store(
       KeyEpoch(
@@ -248,11 +262,11 @@ final class DartKeyManager implements KeyManager {
     final epoch = await _wrapEpoch(
       epochNumber: newEpoch,
       master: master,
-      pin: pin,
       passphrase: recoveryPassphrase,
     );
     await _store(epoch);
     primitive.bindMasterKey(newEpoch, master);
+    _masters[newEpoch] = master;
   });
 
   @override
@@ -290,7 +304,6 @@ final class DartKeyManager implements KeyManager {
   Future<Result<void, VaultFailure>> importKeyring({
     required RecoveryKeyringBlob keyring,
     required String recoveryPassphrase,
-    required String pin,
   }) => guardCrypto('importKeyring', () async {
     if (!_restored) {
       await restoreState();
@@ -300,37 +313,108 @@ final class DartKeyManager implements KeyManager {
         InvalidAsset('a vault already exists on this device'),
       );
     }
-    final source = keyring.epochs.where((e) => e.isActive).firstOrNull;
-    final wrapped = source?.wrappedMkRecovery;
-    if (source == null || wrapped == null) {
-      throw const FormatException('keyring has no active recovery wrap');
+    if (!keyring.epochs.any((e) => e.isActive)) {
+      throw const FormatException('keyring has no active epoch');
     }
-    final params = _DevKdfParams.decode(source.kdfParamsJson);
-    final master = await _unwrap(
-      wrapped,
-      await _derive(recoveryPassphrase, params.recoverySalt, params.recovery),
-    );
-    if (master == null) {
-      throw const PersistenceException(AuthenticationFailed(0));
-    }
-    // Bootstrap §9.9 step 4: same MK, re-wrapped under this device's PIN.
-    final epoch = await _wrapEpoch(
-      epochNumber: source.epoch,
-      master: master,
-      pin: pin,
-      passphrase: recoveryPassphrase,
-    );
-    await _store(epoch);
-    primitive.bindMasterKey(epoch.epoch, master);
-    _activeMaster = master;
+    await _importEpochs(keyring.epochs, recoveryPassphrase: recoveryPassphrase);
     _unlocked = true;
   });
 
   @override
-  Future<Result<List<int>, VaultFailure>> deriveDbKey() =>
+  Future<Result<int, VaultFailure>> mergeKeyring({
+    required RecoveryKeyringBlob keyring,
+    required String recoveryPassphrase,
+  }) => guardCrypto('mergeKeyring', () async {
+    _requireUnlocked();
+    final known = {for (final e in _epochs) e.epoch};
+    final missing = keyring.epochs
+        .where((e) => !known.contains(e.epoch))
+        .toList(growable: false);
+    if (missing.isEmpty) {
+      return 0;
+    }
+    final newest = keyring.epochs
+        .map((e) => e.epoch)
+        .reduce((a, b) => a > b ? a : b);
+    final localActive = _activeEpochOrThrow();
+    if (newest > localActive.epoch) {
+      await _store(
+        KeyEpoch(
+          epoch: localActive.epoch,
+          createdAt: localActive.createdAt,
+          retiredAt: clock.now(),
+          wrapAlgorithm: localActive.wrapAlgorithm,
+          wrappedMkDevice: localActive.wrappedMkDevice,
+          wrappedMkRecovery: localActive.wrappedMkRecovery,
+          kdfParamsJson: localActive.kdfParamsJson,
+          keystoreAlias: localActive.keystoreAlias,
+          strongbox: false,
+        ),
+      );
+    }
+    await _importEpochs(
+      missing,
+      recoveryPassphrase: recoveryPassphrase,
+      activeEpoch: newest > localActive.epoch ? newest : localActive.epoch,
+    );
+    return missing.length;
+  });
+
+  /// Bootstrap §9.9 step 4 for each epoch: the same MK, re-wrapped under
+  /// a fresh device key. Retired epochs stay retired (the cloud still
+  /// holds blobs sealed under them); [activeEpoch] is the one left open.
+  Future<void> _importEpochs(
+    List<KeyEpoch> sources, {
+    required String recoveryPassphrase,
+    int? activeEpoch,
+  }) async {
+    final ordered = [...sources]..sort((a, b) => a.epoch.compareTo(b.epoch));
+    final active =
+        activeEpoch ??
+        ordered.where((e) => e.isActive).map((e) => e.epoch).firstOrNull;
+    for (final source in ordered) {
+      final wrapped = source.wrappedMkRecovery;
+      if (wrapped == null) {
+        throw FormatException('epoch ${source.epoch} has no recovery wrap');
+      }
+      final params = _DevKdfParams.decode(source.kdfParamsJson);
+      final master = await _unwrap(
+        wrapped,
+        await _derive(recoveryPassphrase, params.recoverySalt, params.recovery),
+      );
+      if (master == null) {
+        throw const PersistenceException(AuthenticationFailed(-1));
+      }
+      final epoch = await _wrapEpoch(
+        epochNumber: source.epoch,
+        master: master,
+        passphrase: recoveryPassphrase,
+      );
+      await _store(
+        KeyEpoch(
+          epoch: epoch.epoch,
+          createdAt: source.createdAt,
+          retiredAt: source.epoch == active
+              ? null
+              : source.retiredAt ?? clock.now(),
+          wrapAlgorithm: epoch.wrapAlgorithm,
+          wrappedMkDevice: epoch.wrappedMkDevice,
+          wrappedMkRecovery: epoch.wrappedMkRecovery,
+          kdfParamsJson: epoch.kdfParamsJson,
+          keystoreAlias: epoch.keystoreAlias,
+          strongbox: false,
+        ),
+      );
+      primitive.bindMasterKey(epoch.epoch, master);
+      _masters[epoch.epoch] = master;
+    }
+  }
+
+  @override
+  Future<Result<List<int>, VaultFailure>> deriveDbKey({int? epoch}) =>
       guardCrypto('deriveDbKey', () async {
         _requireUnlocked();
-        final master = _masterFor(_activeEpochOrThrow().epoch);
+        final master = _masterFor(epoch ?? _activeEpochOrThrow().epoch);
         final key = await Hkdf(
           hmac: Hmac.sha256(),
           outputLength: 32,
@@ -343,29 +427,19 @@ final class DartKeyManager implements KeyManager {
   Future<KeyEpoch> _wrapEpoch({
     required int epochNumber,
     required SecretKey master,
-    required String pin,
     required String passphrase,
   }) async {
     final params = _DevKdfParams(
-      pin: Argon2Params(
-        memoryKiB: costs.pinMemoryKiB,
-        iterations: costs.pinIterations,
-        parallelism: costs.parallelism,
-        saltBase64: '',
-      ),
       recovery: Argon2Params(
         memoryKiB: costs.recoveryMemoryKiB,
         iterations: costs.recoveryIterations,
         parallelism: costs.parallelism,
         saltBase64: '',
       ),
-      pinSalt: _randomBytes(16),
+      deviceKey: _randomBytes(32),
       recoverySalt: _randomBytes(16),
     );
-    final wrappedDevice = await _wrap(
-      master,
-      await _derive(pin, params.pinSalt, params.pin),
-    );
+    final wrappedDevice = await _wrap(master, SecretKey(params.deviceKey));
     final wrappedRecovery = await _wrap(
       master,
       await _derive(passphrase, params.recoverySalt, params.recovery),
@@ -402,7 +476,7 @@ final class DartKeyManager implements KeyManager {
     return [...box.nonce, ...box.cipherText, ...box.mac.bytes];
   }
 
-  /// `null` means the KEK was wrong (a wrong PIN / passphrase).
+  /// `null` means the KEK was wrong (a wrong passphrase).
   Future<SecretKey?> _unwrap(List<int> wrapped, SecretKey kek) async {
     if (wrapped.length < 28) {
       return null;
@@ -422,13 +496,13 @@ final class DartKeyManager implements KeyManager {
     }
   }
 
-  /// The active epoch's master key, kept only while unlocked so the
-  /// recovery passphrase can be re-wrapped without asking for the PIN.
-  SecretKey? _activeMaster;
+  /// Every unlocked epoch's master key (the active one and the retired
+  /// ones still readable, §8.6), kept only while unlocked.
+  final Map<int, SecretKey> _masters = {};
 
   SecretKey _masterFor(int epoch) {
-    final key = _activeMaster;
-    if (key == null || epoch != activeKeyEpoch) {
+    final key = _masters[epoch];
+    if (key == null) {
       throw const PersistenceException(
         KeyUnavailable(KeyUnavailableReason.vaultLocked),
       );
@@ -454,8 +528,6 @@ final class DartKeyManager implements KeyManager {
     return active;
   }
 
-  int _remainingAttempts() => (10 - _failedAttempts).clamp(0, 10);
-
   Future<void> _store(KeyEpoch epoch) async {
     final stored = await epochs.insertEpoch(epoch);
     if (stored.isErr) {
@@ -471,13 +543,13 @@ final class DartKeyManager implements KeyManager {
   }
 }
 
-/// The `kdf_params_json` column for the dev wrap: both Argon2id parameter
-/// sets and both salts.
+/// The `kdf_params_json` column for the dev wrap: the recovery Argon2id
+/// parameters and salt, and the device key itself (dev only — see the
+/// library comment).
 final class _DevKdfParams {
   const _DevKdfParams({
-    required this.pin,
     required this.recovery,
-    required this.pinSalt,
+    required this.deviceKey,
     required this.recoverySalt,
   });
 
@@ -486,45 +558,38 @@ final class _DevKdfParams {
       throw const FormatException('missing kdf params');
     }
     final map = (jsonDecode(json) as Map).cast<String, Object?>();
-    Argon2Params params(String key) {
-      final m = (map[key] as Map).cast<String, Object?>();
-      return Argon2Params(
+    final m = (map['recovery'] as Map).cast<String, Object?>();
+    final deviceKey = map['deviceKey'] as String?;
+    return _DevKdfParams(
+      recovery: Argon2Params(
         memoryKiB: m['m'] as int,
         iterations: m['t'] as int,
         parallelism: m['p'] as int,
         saltBase64: '',
-      );
-    }
-
-    return _DevKdfParams(
-      pin: params('pin'),
-      recovery: params('recovery'),
-      pinSalt: base64Decode(map['pinSalt'] as String),
+      ),
+      deviceKey: deviceKey == null ? const [] : base64Decode(deviceKey),
       recoverySalt: base64Decode(map['recoverySalt'] as String),
     );
   }
 
-  final Argon2Params pin;
   final Argon2Params recovery;
-  final List<int> pinSalt;
+  final List<int> deviceKey;
   final List<int> recoverySalt;
 
   String encode() => jsonEncode({
     'alg': DartKeyManager.wrapAlgorithm,
-    'pin': {'m': pin.memoryKiB, 't': pin.iterations, 'p': pin.parallelism},
     'recovery': {
       'm': recovery.memoryKiB,
       't': recovery.iterations,
       'p': recovery.parallelism,
     },
-    'pinSalt': base64Encode(pinSalt),
+    'deviceKey': base64Encode(deviceKey),
     'recoverySalt': base64Encode(recoverySalt),
   });
 
   _DevKdfParams copyWith({List<int>? recoverySalt}) => _DevKdfParams(
-    pin: pin,
     recovery: recovery,
-    pinSalt: pinSalt,
+    deviceKey: deviceKey,
     recoverySalt: recoverySalt ?? this.recoverySalt,
   );
 }

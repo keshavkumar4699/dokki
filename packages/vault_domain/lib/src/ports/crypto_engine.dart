@@ -42,8 +42,9 @@ abstract interface class CryptoEngine {
     required EnvelopePurpose expectedPurpose,
   });
 
-  /// Hex SHA-256 of the ciphertext stream (integrity + upload idempotency;
-  /// never used for key derivation).
+  /// Hex SHA-256 of the envelope BODY (every byte after the header —
+  /// the part key rotation never rewrites, §8.6), for integrity checks
+  /// and upload idempotency; never used for key derivation.
   Future<Result<String, VaultFailure>> ciphertextSha256(
     Stream<List<int>> ciphertext,
   );

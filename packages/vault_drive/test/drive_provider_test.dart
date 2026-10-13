@@ -28,7 +28,11 @@ final class FakeDriveBackend extends http.BaseClient {
           'code': status,
           'message': 'scripted',
           'errors': [
-            {'reason': status == 403 ? 'userRateLimitExceeded' : 'backendError'},
+            {
+              'reason': status == 403
+                  ? 'userRateLimitExceeded'
+                  : 'backendError',
+            },
           ],
         },
       });
@@ -51,10 +55,7 @@ final class FakeDriveBackend extends http.BaseClient {
     }
     if (request.method == 'PUT' && url.host == 'upload.example') {
       final ticket = url.pathSegments.last;
-      files[ticket] = (
-        name: '',
-        bytes: await request.finalize().toBytes(),
-      );
+      files[ticket] = (name: '', bytes: await request.finalize().toBytes());
       return _created(files[ticket]!.bytes, name: 'resumed.bin');
     }
     if (request.method == 'GET' && path == '/drive/v3/files') {
@@ -72,7 +73,9 @@ final class FakeDriveBackend extends http.BaseClient {
       final id = path.split('/').last;
       final file = files[id];
       if (file == null) {
-        return _json(404, {'error': {'code': 404, 'message': 'not found'}});
+        return _json(404, {
+          'error': {'code': 404, 'message': 'not found'},
+        });
       }
       return http.StreamedResponse(
         Stream.value(file.bytes),
@@ -83,7 +86,9 @@ final class FakeDriveBackend extends http.BaseClient {
     if (request.method == 'DELETE' && path.startsWith('/drive/v3/files/')) {
       final id = path.split('/').last;
       if (files.remove(id) == null) {
-        return _json(404, {'error': {'code': 404, 'message': 'not found'}});
+        return _json(404, {
+          'error': {'code': 404, 'message': 'not found'},
+        });
       }
       return http.StreamedResponse(Stream.value([]), 204);
     }
@@ -92,7 +97,9 @@ final class FakeDriveBackend extends http.BaseClient {
         'storageQuota': {'usage': '1024', 'limit': '15000'},
       });
     }
-    return _json(404, {'error': {'code': 404, 'message': 'unhandled: $request'}});
+    return _json(404, {
+      'error': {'code': 404, 'message': 'unhandled: $request'},
+    });
   }
 
   http.StreamedResponse _created(List<int> bytes, {required String name}) {
@@ -150,10 +157,7 @@ void main() {
   });
 
   test('authState is signedIn when the factory yields a client', () async {
-    expect(
-      (await provider.authState()).okOrNull,
-      CloudAuthState.signedIn,
-    );
+    expect((await provider.authState()).okOrNull, CloudAuthState.signedIn);
   });
 
   test('put uploads ciphertext under the opaque name', () async {
@@ -172,14 +176,26 @@ void main() {
   });
 
   test('put is idempotent by name: a retry is a no-op', () async {
-    final first = (await provider.put('b_x.bin', Stream.value([1]), totalBytes: 1)).okOrNull!;
-    final second = (await provider.put('b_x.bin', Stream.value([1]), totalBytes: 1)).okOrNull!;
+    final first = (await provider.put(
+      'b_x.bin',
+      Stream.value([1]),
+      totalBytes: 1,
+    )).okOrNull!;
+    final second = (await provider.put(
+      'b_x.bin',
+      Stream.value([1]),
+      totalBytes: 1,
+    )).okOrNull!;
     expect(second.remoteId, first.remoteId);
     expect(backend.files, hasLength(1));
   });
 
   test('get downloads the stored bytes', () async {
-    final remote = (await provider.put('b_y.bin', Stream.value([9, 8, 7]), totalBytes: 3)).okOrNull!;
+    final remote = (await provider.put(
+      'b_y.bin',
+      Stream.value([9, 8, 7]),
+      totalBytes: 3,
+    )).okOrNull!;
     final stream = (await provider.get(remote.remoteId)).okOrNull!;
     final bytes = <int>[];
     await stream.forEach(bytes.addAll);
@@ -195,12 +211,19 @@ void main() {
     expect(logs.single.name, 'l_dev_0000001.bin');
   });
 
-  test('delete removes the object; a second delete reports it missing', () async {
-    final remote = (await provider.put('b_z.bin', Stream.value([1]), totalBytes: 1)).okOrNull!;
-    expect((await provider.delete(remote.remoteId)).isOk, isTrue);
-    final second = await provider.delete(remote.remoteId);
-    expect(second.errOrNull, isA<RemoteObjectMissing>());
-  });
+  test(
+    'delete removes the object; a second delete reports it missing',
+    () async {
+      final remote = (await provider.put(
+        'b_z.bin',
+        Stream.value([1]),
+        totalBytes: 1,
+      )).okOrNull!;
+      expect((await provider.delete(remote.remoteId)).isOk, isTrue);
+      final second = await provider.delete(remote.remoteId);
+      expect(second.errOrNull, isA<RemoteObjectMissing>());
+    },
+  );
 
   test('quota maps storageQuota', () async {
     final quota = (await provider.quota()).okOrNull!;

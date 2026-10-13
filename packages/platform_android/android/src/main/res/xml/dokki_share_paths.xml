@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The one directory that may hold plaintext (ARCHITECTURE.md §7.1):
+     export artifacts decrypted for a share sheet, swept on launch, lock,
+     resume and before every share. -->
+<paths>
+    <cache-path name="share" path="export_tmp/" />
+</paths>

@@ -8,7 +8,11 @@
 /// ```
 /// magic           5B  "PVLT1"
 /// envelope_ver    1B  0x01
-/// alg_id          1B  0x01 = AES-256-GCM-HKDF-STREAMING, 256 KiB chunks
+/// alg_id          1B  0x02 = AES-256-GCM-HKDF-STREAMING, 256 KiB chunks,
+///                     chunk AAD anchored to stream_salt (current)
+///                     0x01 = same, chunk AAD anchored to header_tag
+///                     (legacy: readable, never written, re-sealed on
+///                     rotation)
 /// flags           1B  bit0 = compressed-before-encryption
 /// key_epoch       4B  big-endian uint32
 /// purpose         1B  EnvelopePurpose.byte
@@ -21,7 +25,8 @@
 /// Body chunks (256 KiB plaintext each):
 /// ```
 /// nonce = stream_salt[0..7] || counter(4B BE) || final(1B)
-/// aad   = stream_salt || counter(4B BE) || final(1B)
+/// aad   = anchor || counter(4B BE) || final(1B)
+///         anchor = stream_salt (alg 2) | header_tag (alg 1)
 /// ct    = AES-GCM(stream_key, nonce, aad, chunk)
 /// ```
 /// Keys: `stream_key = HKDF-SHA256(dek, salt, 'dokki/envelope/v1/stream')`,
@@ -56,7 +61,16 @@ const String envelopeMagic = 'PVLT1';
 const int envelopeVersion = 1;
 
 /// AES-256-GCM-HKDF-STREAMING, 256 KiB chunks.
-const int algId = 1;
+/// Legacy (Phase 1–8 files): chunk AAD anchored to the header tag. Read
+/// everywhere; never written; §8.6 rotation re-seals the body.
+const int algIdLegacy = 1;
+
+/// Current: chunk AAD anchored to the immutable stream salt, so rotation
+/// can rewrite the header alone.
+const int algIdCurrent = 2;
+
+/// What new envelopes are written as.
+const int algId = algIdCurrent;
 
 /// 256 KiB plaintext per chunk.
 const int chunkSize = 256 * 1024;
@@ -79,6 +93,21 @@ final class EnvelopeHeader {
   final int headerVersion;
   final int algorithmId;
   final bool compressed;
+
+  /// The 16 bytes every chunk's AAD is anchored to under this
+  /// [algorithmId]: the salt for current files, the header tag for legacy
+  /// ones (which is why a legacy header cannot be rewritten in place).
+  Uint8List get chunkAadAnchor =>
+      algorithmId == algIdLegacy ? headerTag : streamSalt;
+
+  /// AAD of chunk [counter]: `anchor || counter(4B BE) || final(1B)`.
+  Uint8List chunkAad(int counter, int finalFlag) {
+    final aad = Uint8List(21)..setRange(0, 16, chunkAadAnchor);
+    ByteData.sublistView(aad).setUint32(16, counter);
+    aad[20] = finalFlag;
+    return aad;
+  }
+
   final int keyEpoch;
   final EnvelopePurpose purpose;
   final Uint8List wrappedDek;
@@ -92,7 +121,7 @@ final class EnvelopeHeader {
       ..add(
         Uint8List.fromList([
           envelopeVersion,
-          algId,
+          algorithmId,
           if (compressed) flagCompressed else 0,
         ]),
       )
@@ -139,7 +168,7 @@ final class EnvelopeHeader {
       throw FormatException('Unsupported envelope version: $version');
     }
     final alg = bytes[6];
-    if (alg != algId) {
+    if (alg != algIdLegacy && alg != algIdCurrent) {
       throw FormatException('Unsupported alg_id: $alg');
     }
     final flags = bytes[7];

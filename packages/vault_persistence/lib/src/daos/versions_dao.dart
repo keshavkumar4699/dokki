@@ -87,6 +87,18 @@ class VersionsDao extends DatabaseAccessor<AppDatabase>
   Future<BlobData?> blobById(String id) =>
       (select(blobs)..where((t) => t.id.equals(id))).getSingleOrNull();
 
+  /// Blob ids among [blobIds] whose bytes are still only on the cloud
+  /// (§9.9 step 7), so a loaded version can say "awaiting download".
+  Future<Set<String>> remoteOnlyBlobIds(List<String> blobIds) async {
+    if (blobIds.isEmpty) {
+      return const {};
+    }
+    final query = selectOnly(blobs)
+      ..addColumns([blobs.id])
+      ..where(blobs.id.isIn(blobIds) & blobs.localState.equals('REMOTE_ONLY'));
+    return {for (final row in await query.get()) row.read(blobs.id)!};
+  }
+
   Future<void> insertPin(VersionPinsCompanion companion) =>
       into(versionPins).insert(companion, mode: InsertMode.insertOrIgnore);
 
@@ -100,10 +112,27 @@ class VersionsDao extends DatabaseAccessor<AppDatabase>
           .go();
 
   /// Drops every pin a reference holder (an export, a conflict) placed.
-  Future<void> deletePinsByRef(String reason, String refId) =>
-      (delete(versionPins)
-            ..where((t) => t.reason.equals(reason) & t.refId.equals(refId)))
-          .go();
+  Future<void> deletePinsByRef(String reason, String refId) => (delete(
+    versionPins,
+  )..where((t) => t.reason.equals(reason) & t.refId.equals(refId))).go();
+
+  /// Stage-two purge helpers (§6.5).
+  Future<void> deleteVersionRows(List<String> versionIds) => versionIds.isEmpty
+      ? Future.value()
+      : (delete(assetVersions)..where((t) => t.id.isIn(versionIds))).go();
+
+  Future<void> deletePinsForVersion(String versionId) =>
+      (delete(versionPins)..where((t) => t.versionId.equals(versionId))).go();
+
+  Future<List<String>> thumbnailBlobIdsFor(List<String> versionIds) async {
+    if (versionIds.isEmpty) {
+      return const [];
+    }
+    final query = selectOnly(thumbnails)
+      ..addColumns([thumbnails.blobId])
+      ..where(thumbnails.versionId.isIn(versionIds));
+    return [for (final row in await query.get()) row.read(thumbnails.blobId)!];
+  }
 
   Future<void> deleteBlobRow(String id) =>
       (delete(blobs)..where((t) => t.id.equals(id))).go();

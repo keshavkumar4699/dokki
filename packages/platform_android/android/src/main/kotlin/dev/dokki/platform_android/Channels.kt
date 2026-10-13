@@ -1,5 +1,7 @@
 package dev.dokki.platform_android
 
+import android.app.ActivityManager
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
@@ -8,7 +10,9 @@ import dev.dokki.platform_android.crypto.EnvelopePurposeMismatch
 import dev.dokki.platform_android.crypto.Primitives
 import dev.dokki.platform_android.crypto.TagVerificationFailed
 import dev.dokki.platform_android.imaging.DecodeTooLargeException
+import dev.dokki.platform_android.imaging.JobCancelledException
 import dev.dokki.platform_android.imaging.NativeImaging
+import dev.dokki.platform_android.imaging.SelfieMatte
 import dev.dokki.platform_android.imaging.UndecodableImageException
 import dev.dokki.platform_android.imaging.UnsupportedOpException
 import dev.dokki.platform_android.keystore.AuthFailedException
@@ -38,7 +42,21 @@ abstract class WorkerChannel : MethodChannel.MethodCallHandler {
 
     abstract fun handle(call: MethodCall): Any?
 
+    /**
+     * Methods answered on the platform thread instead of queued behind
+     * the worker — for things that must reach a running job, like a
+     * cancellation. They must be trivial and thread-safe.
+     */
+    protected open val immediateMethods: Set<String> = emptySet()
+
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        if (call.method in immediateMethods) {
+            runCatching { handle(call) }.fold(
+                onSuccess = { result.success(it) },
+                onFailure = { e -> result.error(codeFor(e), null, null) },
+            )
+            return
+        }
         worker.execute {
             val outcome = runCatching { handle(call) }
             main.post {
@@ -64,6 +82,7 @@ abstract class WorkerChannel : MethodChannel.MethodCallHandler {
         is UndecodableImageException -> "UNSUPPORTED_FORMAT"
         is DecodeTooLargeException -> "DECODE_TOO_LARGE"
         is UnsupportedOpException -> "UNSUPPORTED_OP"
+        is JobCancelledException -> "CANCELLED"
         is OutOfMemoryError -> "OUT_OF_MEMORY"
         is java.io.IOException -> "STORAGE_IO"
         else -> "NATIVE_${e::class.java.simpleName.uppercase()}"
@@ -90,10 +109,9 @@ class KeyManagerChannel(
         "lock" -> { session.lock(); null }
         "createVault" -> createVault(call)
         "unlock" -> unlock(call)
-        "verifyPin" -> verifyPin(call)
         "verifyRecoveryPassphrase" -> verifyRecovery(call)
         "changeRecovery" -> changeRecovery(call)
-        "deriveDbKey" -> mapOf("key" to session.deriveDbKey().b64())
+        "deriveDbKey" -> mapOf("key" to session.deriveDbKey(call.argument<Int>("epoch")).b64())
         "importUnwrapped" -> importUnwrapped(call)
         "rotateMaster" -> rotateMaster(call)
         "rewrapDek" -> mapOf(
@@ -107,14 +125,20 @@ class KeyManagerChannel(
         else -> throw NotImplementedError()
     }
 
+    /** The system prompt's wording, in the app's language (sent from Dart). */
+    private fun MethodCall.prompt() = UserAuthGate.Prompt(
+        argument<String>("promptTitle") ?: "dokki",
+        argument<String>("promptSubtitle"),
+    )
+
     /** §8.6 steps 1–3: a NEW master key under a NEW epoch alias, bound
      * active while every older epoch stays readable for the rewrap job. */
     private fun rotateMaster(call: MethodCall): Map<String, Any?> {
         if (!keystore.hasDeviceLock()) throw NoDeviceLockException()
         val epoch = call.int("epoch")
         val mk = Primitives.randomBytes(32)
-        val wrapped = gate.withAuth {
-            wrap.wrapNew(epoch, mk, call.string("pin"), call.string("recoveryPassphrase"))
+        val wrapped = gate.withAuth(call.prompt()) {
+            wrap.wrapNew(epoch, mk, call.string("recoveryPassphrase"))
         }
         // Older epochs stay bound (readable) — the rewrap job needs them.
         session.bindMasterKey(epoch, mk, active = true)
@@ -125,28 +149,33 @@ class KeyManagerChannel(
         if (!keystore.hasDeviceLock()) throw NoDeviceLockException()
         val epoch = call.int("epoch")
         val mk = Primitives.randomBytes(32)
-        val wrapped = gate.withAuth { wrap.wrapNew(epoch, mk, call.string("pin"), call.string("recoveryPassphrase")) }
+        val wrapped = gate.withAuth(call.prompt()) { wrap.wrapNew(epoch, mk, call.string("recoveryPassphrase")) }
         session.bindMasterKey(epoch, mk, active = true)
         return wrapped.toMap()
     }
 
+    /**
+     * Always shows the system prompt first, even inside the Keystore's
+     * validity window: a phone unlocked a moment ago must not open the
+     * vault on its own.
+     */
     private fun unlock(call: MethodCall): Any? {
-        val pin = call.string("pin")
+        // Removing the screen lock deletes auth-bound keys: the recovery
+        // words are the only way back, so say "invalidated", not "no lock".
+        if (!keystore.hasDeviceLock()) throw KeyInvalidatedException()
         val epochs = call.argument<List<Map<String, Any?>>>("epochs")!!
         val unwrapped = ArrayList<Pair<Int, ByteArray>>()
         try {
-            for (e in epochs) {
-                val epoch = e["epoch"] as Int
-                val mk = gate.withAuth {
-                    wrap.unwrapDevice(
-                        epoch,
+            gate.withPrompt(call.prompt()) {
+                unwrapped.forEach { it.second.fill(0) }
+                unwrapped.clear()
+                for (e in epochs) {
+                    val mk = wrap.unwrapDevice(
                         e["alias"] as String,
                         Base64.decode(e["wrappedMkDevice"] as String, Base64.NO_WRAP),
-                        pin,
-                        MasterKeyWrap.KdfParams.parse(e["kdfParamsJson"] as String),
                     )
+                    unwrapped.add((e["epoch"] as Int) to mk)
                 }
-                unwrapped.add(epoch to mk)
             }
         } catch (e: Exception) {
             unwrapped.forEach { it.second.fill(0) }
@@ -156,22 +185,6 @@ class KeyManagerChannel(
         val active = unwrapped.maxOf { it.first }
         unwrapped.forEach { (epoch, mk) -> session.bindMasterKey(epoch, mk, active = epoch == active) }
         return null
-    }
-
-    private fun verifyPin(call: MethodCall): Boolean = try {
-        val mk = gate.withAuth {
-            wrap.unwrapDevice(
-                epochFromAlias(call.string("alias")),
-                call.string("alias"),
-                call.bytes("wrappedMkDevice"),
-                call.string("pin"),
-                MasterKeyWrap.KdfParams.parse(call.string("kdfParamsJson")),
-            )
-        }
-        mk.fill(0)
-        true
-    } catch (e: AuthFailedException) {
-        false
     }
 
     private fun verifyRecovery(call: MethodCall): Boolean = try {
@@ -199,7 +212,11 @@ class KeyManagerChannel(
         }
     }
 
-    /** Bootstrap §9.9 step 3–4: recover MK from the passphrase, re-wrap for this device. */
+    /**
+     * Bootstrap §9.9 steps 3–4, and recovery on this phone after its screen
+     * lock changed: recover MK from the passphrase, re-wrap it for this
+     * device under a fresh hardware key.
+     */
     private fun importUnwrapped(call: MethodCall): Map<String, Any?> {
         if (!keystore.hasDeviceLock()) throw NoDeviceLockException()
         val epoch = call.int("epoch")
@@ -208,12 +225,10 @@ class KeyManagerChannel(
             call.string("passphrase"),
             MasterKeyWrap.KdfParams.parse(call.string("kdfParamsJson")),
         )
-        val wrapped = gate.withAuth { wrap.wrapNew(epoch, mk, call.string("pin"), call.string("passphrase")) }
-        session.bindMasterKey(epoch, mk, active = true)
+        val wrapped = gate.withAuth(call.prompt()) { wrap.wrapNew(epoch, mk, call.string("passphrase")) }
+        session.bindMasterKey(epoch, mk, active = call.argument<Boolean>("active") ?: true)
         return wrapped.toMap()
     }
-
-    private fun epochFromAlias(alias: String): Int = alias.substringAfterLast('.').toInt()
 
     private fun MasterKeyWrap.Wrapped.toMap() = mapOf(
         "wrappedMkDevice" to device.b64(),
@@ -259,17 +274,37 @@ class CryptoChannel(private val session: KeySession) : WorkerChannel() {
  * Rasters (export bitmaps) live in [rasters] between calls and are dropped
  * on lock, since they are plaintext pixels.
  */
-class ImagingChannel(session: KeySession) : WorkerChannel() {
-    private val imaging = NativeImaging(session)
+class ImagingChannel(session: KeySession, private val context: Context) : WorkerChannel() {
+    private val imaging = NativeImaging(session) { memoryCeiling() }
     private val rasters = HashMap<Int, NativeImaging.Raster>()
     private var nextRasterId = 1
 
+    /** Jobs cancelled from Dart while (or before) they run on the worker. */
+    private val cancelled = java.util.Collections.synchronizedSet(HashSet<Int>())
+
+    override val immediateMethods = setOf("ping", "cancelJob")
+
     init {
         session.onLock { clearRasters() }
+        // The backdrop's person matte loads its model from the app's assets.
+        SelfieMatte.install(context.assets)
+    }
+
+    /**
+     * R2: what the device can hold right now. Bitmaps live in native
+     * memory on API 26+, so the Java heap is not the limit — free RAM is.
+     */
+    private fun memoryCeiling(): Long {
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            ?: return Long.MAX_VALUE
+        val info = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(info)
+        return NativeImaging.memoryCeilingFor(info.availMem)
     }
 
     override fun handle(call: MethodCall): Any? = when (call.method) {
         "ping" -> true
+        "cancelJob" -> { cancelled.add(call.int("jobId")); null }
         "inspect" -> inspect(call)
         "process" -> process(call)
         "prepareRaster" -> prepareRaster(call)
@@ -306,19 +341,25 @@ class ImagingChannel(session: KeySession) : WorkerChannel() {
     }
 
     private fun process(call: MethodCall): Map<String, Any?> {
-        val processed = imaging.process(
-            input = File(call.string("inputPath")),
-            inputPurpose = call.int("purpose"),
-            output = File(call.string("outputPath")),
-            outputPurpose = call.int("outputPurpose"),
-            epoch = call.int("epoch"),
-            opsJson = call.string("opsJson"),
-            decodeTargetPixels = call.long("decodeTargetPixels"),
-            maxDecodedPixels = call.long("maxDecodedPixels"),
-            maxEdge = call.argument<Int>("maxEdge") ?: 0,
-            preferredMime = call.argument<String>("preferredMime"),
-            quality = call.int("quality"),
-        )
+        val jobId = call.argument<Int>("jobId")
+        val processed = try {
+            imaging.process(
+                input = File(call.string("inputPath")),
+                inputPurpose = call.int("purpose"),
+                output = File(call.string("outputPath")),
+                outputPurpose = call.int("outputPurpose"),
+                epoch = call.int("epoch"),
+                opsJson = call.string("opsJson"),
+                decodeTargetPixels = call.long("decodeTargetPixels"),
+                maxDecodedPixels = call.long("maxDecodedPixels"),
+                maxEdge = call.argument<Int>("maxEdge") ?: 0,
+                preferredMime = call.argument<String>("preferredMime"),
+                quality = call.int("quality"),
+                isCancelled = { jobId != null && jobId in cancelled },
+            )
+        } finally {
+            if (jobId != null) cancelled.remove(jobId)
+        }
         val sealed = processed.sealed
         return mapOf(
             "width" to processed.width,
@@ -350,7 +391,7 @@ class ImagingChannel(session: KeySession) : WorkerChannel() {
 
     private fun encodeRaster(call: MethodCall): Map<String, Any?> {
         val raster = raster(call)
-        val bytes = imaging.encode(raster.bitmap, call.string("format"), call.int("quality"))
+        val bytes = imaging.encodeRaster(raster, call.string("format"), call.int("quality"))
         return mapOf(
             "bytes" to bytes,
             "width" to raster.bitmap.width,

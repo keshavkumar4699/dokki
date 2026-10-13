@@ -84,26 +84,91 @@ void main() {
   );
 
   test(
-    'encryptPlaintextDatabase migrates a Phase-1 file in place',
+    'selectVaultKey tries newest first and stops at the first that opens',
+    () {
+      final tried = <int>[];
+      final picked = selectVaultKey(
+        'ignored.db',
+        [
+          (epoch: 3, key: List<int>.filled(32, 3)),
+          (epoch: 2, key: List<int>.filled(32, 2)),
+          (epoch: 1, key: List<int>.filled(32, 1)),
+        ],
+        probe: (_, key) {
+          tried.add(key.first);
+          return key.first == 2; // the crash left the file under epoch 2
+        },
+      );
+      expect(picked?.epoch, 2);
+      expect(tried, [3, 2]);
+      expect(
+        selectVaultKey('ignored.db', [
+          (epoch: 1, key: List<int>.filled(32, 1)),
+        ], probe: (_, _) => false),
+        equals(null),
+      );
+    },
+  );
+
+  test(
+    'a database keyed under a retired epoch opens through the fallback and rekeys',
     () async {
       final dir = await Directory.systemTemp.createTemp('dokki_db_');
       addTearDown(() => dir.delete(recursive: true));
       final path = p.join(dir.path, 'v.db');
-      final plain = AppDatabase(openVaultConnection(path));
-      await plain
-          .into(plain.appMeta)
-          .insert(
-            AppMetaCompanion.insert(key: 'k', value: Uint8List.fromList([7])),
-          );
-      await plain.close();
-      expect(isPlaintextSqlite(path), isTrue);
+      final oldKey = List<int>.generate(32, (i) => (i * 7) % 251);
+      final newKey = List<int>.generate(32, (i) => (i * 11 + 3) % 251);
 
-      encryptPlaintextDatabase(path, key);
-      expect(isPlaintextSqlite(path), isFalse);
-      final db = AppDatabase(openVaultConnection(path, key: key));
-      expect((await db.select(db.appMeta).get()).single.value, [7]);
+      final db = AppDatabase(openVaultConnection(path, key: oldKey));
+      await db
+          .into(db.appMeta)
+          .insert(
+            AppMetaCompanion.insert(
+              key: 'canary',
+              value: Uint8List.fromList([1]),
+            ),
+          );
       await db.close();
+
+      // Rotation stored epoch 2 but died before PRAGMA rekey: the active
+      // key does not open the file, the retired one does.
+      final picked = selectVaultKey(path, [
+        (epoch: 2, key: newKey),
+        (epoch: 1, key: oldKey),
+      ]);
+      expect(picked?.epoch, 1);
+      final reopened = AppDatabase(openVaultConnection(path, key: oldKey));
+      await rekeyVault(reopened, newKey);
+      expect(
+        (await reopened.select(reopened.appMeta).get()).single.key,
+        'canary',
+      );
+      await reopened.close();
+
+      // From now on only the active key opens it.
+      expect(vaultKeyOpens(path, newKey), isTrue);
+      expect(vaultKeyOpens(path, oldKey), isFalse);
     },
     skip: _cipherAvailable() ? false : 'needs the SQLCipher build of sqlite3',
   );
+
+  test('encryptPlaintextDatabase migrates a Phase-1 file in place', () async {
+    final dir = await Directory.systemTemp.createTemp('dokki_db_');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = p.join(dir.path, 'v.db');
+    final plain = AppDatabase(openVaultConnection(path));
+    await plain
+        .into(plain.appMeta)
+        .insert(
+          AppMetaCompanion.insert(key: 'k', value: Uint8List.fromList([7])),
+        );
+    await plain.close();
+    expect(isPlaintextSqlite(path), isTrue);
+
+    encryptPlaintextDatabase(path, key);
+    expect(isPlaintextSqlite(path), isFalse);
+    final db = AppDatabase(openVaultConnection(path, key: key));
+    expect((await db.select(db.appMeta).get()).single.value, [7]);
+    await db.close();
+  }, skip: _cipherAvailable() ? false : 'needs the SQLCipher build of sqlite3');
 }

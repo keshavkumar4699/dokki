@@ -6,10 +6,9 @@
 /// Dart heap at full resolution (§8.4).
 library;
 
-import 'package:convert/convert.dart';
-import 'package:crypto/crypto.dart';
 import 'package:vault_domain/vault_domain.dart';
 
+import '../envelope/body_digest.dart';
 import '../envelope/envelope_cipher.dart';
 import '../error_boundary.dart';
 
@@ -80,10 +79,8 @@ final class CryptoEngineImpl implements CryptoEngine {
   Future<Result<String, VaultFailure>> ciphertextSha256(
     Stream<List<int>> ciphertext,
   ) => guardCrypto('ciphertextSha256', () async {
-    final digest = AccumulatorSink<Digest>();
-    final output = sha256.startChunkedConversion(digest);
-    await ciphertext.forEach(output.add);
-    output.close();
-    return digest.events.single.toString();
+    final digest = EnvelopeBodyDigest();
+    await ciphertext.forEach(digest.add);
+    return digest.hexDigest();
   });
 }

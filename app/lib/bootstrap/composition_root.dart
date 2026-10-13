@@ -20,7 +20,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, kReleaseMode;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:platform_android/platform_android.dart';
@@ -38,11 +38,15 @@ import 'package:vault_persistence/vault_persistence.dart';
 import 'package:vault_storage/vault_storage.dart';
 import 'package:vault_sync/vault_sync.dart';
 
+import '../core_ui/clipboard.dart';
 import 'app_boot.dart';
 import 'app_graph.dart';
+import 'boot_failure.dart';
+import 'error_boundary.dart';
 
 export 'app_boot.dart';
 export 'app_graph.dart';
+export 'boot_failure.dart';
 
 final class _SystemClock implements Clock {
   const _SystemClock();
@@ -148,6 +152,11 @@ final class _SealedFilesAdapter implements SealedBlobFiles {
   }
 }
 
+/// How long a shared plaintext file outlives the app's return to the
+/// foreground: the receiver has had its turn by then, but a background
+/// transfer (Bluetooth, Nearby) may still be reading.
+const _shareGrace = Duration(minutes: 2);
+
 /// Stage 1. Called once from `main()`.
 Future<AppBoot> composeBoot() async {
   const clock = _SystemClock();
@@ -161,11 +170,29 @@ Future<AppBoot> composeBoot() async {
   final dbPath = p.join(support.path, 'vault.db');
   open.overrideFor(OperatingSystem.android, openCipherOnAndroid);
   // The one directory that may hold plaintext, only while a share sheet
-  // is up (§7.1). Swept now, on every lock, and after every share.
+  // is up (§7.1). Swept now, on every lock, a little after every return
+  // to the foreground, and before every share. The native FileProvider
+  // serves exactly this directory (`dokki_share_paths.xml`), so no
+  // second copy exists anywhere.
   final shareCache = ShareCache(
     p.join((await getTemporaryDirectory()).path, 'export_tmp'),
   );
-  await shareCache.sweep();
+  // The file a share sheet is showing right now: every sweep spares it.
+  String? shareInFlight;
+  Future<void> sweepShareCache() async {
+    await shareCache.sweep(keep: {?shareInFlight});
+  }
+
+  await sweepShareCache();
+  // Builds before the plugin's own FileProvider shared through share_plus,
+  // which left a second plaintext copy in its cache: remove that folder
+  // once, on the first launch after the upgrade.
+  final legacyShareCache = Directory(
+    p.join((await getTemporaryDirectory()).path, 'share_plus'),
+  );
+  if (legacyShareCache.existsSync()) {
+    await legacyShareCache.delete(recursive: true);
+  }
 
   // ── Keyring: the pre-unlock source of truth for key epochs. ─────────
   final keyring = KeyringFile(rootDir: filesRoot);
@@ -180,7 +207,22 @@ Future<AppBoot> composeBoot() async {
   final nativeAvailable = await nativeBridge.isAvailable();
   final wantsNative = existing.isEmpty
       ? nativeAvailable
-      : existing.any((e) => e.wrapAlgorithm == KeyManagerImpl.wrapAlgorithm);
+      : existing.any(
+          (e) =>
+              e.wrapAlgorithm == KeyManagerImpl.wrapAlgorithm ||
+              KeyManagerImpl.legacyWrapAlgorithms.contains(e.wrapAlgorithm),
+        );
+  // The software key manager exists for tests and desktop hosts. A
+  // shipped build must never fall back to it: it would create (or open) a
+  // vault whose master key is not bound to the Keystore, and the user
+  // would have no way to tell. Fail closed and say why instead.
+  if (kReleaseMode && Platform.isAndroid && !(wantsNative && nativeAvailable)) {
+    throw BootFailure(
+      nativeAvailable
+          ? BootFailureReason.developmentVault
+          : BootFailureReason.keystoreUnavailable,
+    );
+  }
 
   final KeyManager keyManager;
   final EnvelopePrimitive primitive;
@@ -223,7 +265,7 @@ Future<AppBoot> composeBoot() async {
   // ── Sync (§9): the cloud provider and Drive auth exist from boot; the
   //    engine is wired per unlocked vault. Nothing here ever sends
   //    plaintext — the provider's `put` only sees sealed bytes (§9.1).
-  final driveAuth = GoogleDriveAuth();
+  final driveAuth = GoogleDriveAuth(clock: clock);
   final cloud = GoogleDriveCloudProvider(apiFactory: driveAuth.api);
 
   final log = VaultLog(
@@ -231,22 +273,62 @@ Future<AppBoot> composeBoot() async {
     debugEnabled: kDebugMode,
   );
   AppDatabase? db;
+  KeyRotationDriver? rotation;
 
   Future<void> closeVault() async {
     await db?.close();
     db = null;
-    await shareCache.sweep();
+    rotation?.dispose();
+    rotation = null;
+    await sweepShareCache();
   }
 
+  /// `K_db` candidates newest first: the active epoch's key is the one
+  /// expected to open the file; a retired epoch's does only when a crash
+  /// landed between `rotate()` and the rekey (§8.6 step 5).
+  Future<Result<List<VaultKeyCandidate>, VaultFailure>> dbKeyCandidates() =>
+      keyring.loadEpochs().asyncFlatMap((epochs) async {
+        final ordered = [...epochs]..sort((a, b) => b.epoch.compareTo(a.epoch));
+        final candidates = <VaultKeyCandidate>[];
+        for (final epoch in ordered) {
+          final key = await keyManager.deriveDbKey(epoch: epoch.epoch);
+          if (key.isErr) {
+            return Err(key.errOrNull!);
+          }
+          candidates.add((epoch: epoch.epoch, key: key.okOrNull!));
+        }
+        return Ok(candidates);
+      });
+
   Future<Result<AppGraph, VaultFailure>> openVaultUnlogged() async {
-    final dbKey = await keyManager.deriveDbKey();
-    return dbKey.asyncFlatMap((key) async {
+    final candidates = await dbKeyCandidates();
+    return candidates.asyncFlatMap((keys) async {
+      if (keys.isEmpty) {
+        return const Err(KeyUnavailable(KeyUnavailableReason.vaultLocked));
+      }
+      final activeKey = keys.first.key;
       if (isPlaintextSqlite(dbPath)) {
         // One-time §6.6 data migration of a Phase-1 vault.
-        encryptPlaintextDatabase(dbPath, key);
+        encryptPlaintextDatabase(dbPath, activeKey);
       }
-      final database = AppDatabase(openVaultConnection(dbPath, key: key));
+      final picked = selectVaultKey(dbPath, keys);
+      if (picked == null) {
+        return const Err(DatabaseFailure('open: no key epoch opens the vault'));
+      }
+      final database = AppDatabase(
+        openVaultConnection(dbPath, key: picked.key),
+      );
       db = database;
+      if (picked.epoch != keys.first.epoch) {
+        // An interrupted rotation: finish its step 5 now, before any row
+        // is written under the assumption that the file follows the
+        // active epoch.
+        await rekeyVault(database, activeKey);
+        log.w(
+          'database rekeyed to the active epoch after an interrupted '
+          'rotation',
+        );
+      }
       final mirrored = await _mirrorKeyring(
         keyring,
         KeyEpochRepositoryImpl(database),
@@ -291,17 +373,25 @@ Future<AppBoot> composeBoot() async {
         clock: clock,
         random: random,
       );
+      final syncSetup = SyncSetup(
+        keyManager: keyManager,
+        cloud: cloud,
+        activeKeyEpoch: activeEpoch,
+        syncState: syncState,
+      );
+      // Kicks only matter once an account is connected (§9.7 auth class):
+      // the controller learns the state now and again on connect/disconnect.
+      final signedIn =
+          (await driveAuth.currentAccount()).getOrElse((_) => null) != null;
+      const analytics = NoopAnalytics();
       final controller = SyncController(
         runner: SyncEngineRunner(engine),
         syncState: syncState,
         context: context,
-      );
-      final syncSetup = SyncSetup(
-        keyManager: keyManager,
-        crypto: crypto,
-        cloud: cloud,
-        activeKeyEpoch: activeEpoch,
-      );
+        // A rotation or passphrase change makes the cloud keyring stale;
+        // nothing else goes up before it is current again (§9.9 step 2).
+        beforeCycle: () => syncSetup.ensureKeyringPublished(deviceId: deviceId),
+      )..enabled = signedIn;
 
       final entries = EntryRepositoryImpl(
         database,
@@ -366,7 +456,7 @@ Future<AppBoot> composeBoot() async {
           clock: clock,
           ids: ids,
           deviceId: deviceId,
-          pdf: PdfComposerImpl(source: plaintext),
+          pdf: const PdfComposerImpl(),
         ),
         entries: entries,
         blobStore: blobStore,
@@ -377,6 +467,16 @@ Future<AppBoot> composeBoot() async {
       final released = await exports.releaseArtifacts();
       released.fold((_) {}, (failure) {
         log.w('export artifact GC skipped [${failure.code}]');
+      });
+      // Stage-two deletion (§6.5): tombstones past their 180 days become
+      // hard deletes and reclaimed files.
+      final purged = await TombstoneGc(
+        context: context,
+        syncState: syncState,
+        blobStore: blobStore,
+      ).sweep();
+      purged.fold((_) {}, (failure) {
+        log.w('tombstone GC skipped [${failure.code}]');
       });
       // §7.6 pressure: below the floor, thumbnails (fully regenerable)
       // shrink to a small cache before anything else happens.
@@ -412,6 +512,9 @@ Future<AppBoot> composeBoot() async {
         // A neutral name: the receiving app sees no title or path.
         final fileName = 'dokki-${exportId.substring(0, 8)}.$extension';
         final path = shareCache.pathFor(fileName);
+        // Whatever an earlier share left behind goes before this one is
+        // written: at most one plaintext file at a time.
+        await sweepShareCache();
         return blobStore
             .copyPlaintextTo(artifact, path)
             .map(
@@ -419,49 +522,144 @@ Future<AppBoot> composeBoot() async {
                 path: path,
                 mimeType: mime,
                 fileName: fileName,
+                present: () async {
+                  shareInFlight = path;
+                  try {
+                    final outcome = await guardShare(
+                      () => const NativeShare().shareFile(
+                        path: path,
+                        mimeType: mime,
+                      ),
+                    );
+                    return outcome.map((o) => o.delivered);
+                  } finally {
+                    shareInFlight = null;
+                  }
+                },
+                saveToDownloads: nativeAvailable
+                    ? () => guardShare(
+                        () async => const NativeShare().saveToDownloads(
+                          path: path,
+                          displayName: fileName,
+                          mimeType: mime,
+                        ),
+                      )
+                    : null,
                 discard: () async => shareCache.discard(path),
               ),
             );
       });
 
-      /// §8.6 key rotation end to end: new master key → rewrap every blob
-      /// header → rekey SQLCipher to the new `K_db`. Old epochs stay
-      /// readable throughout; the job resumes if the process dies.
+      // §8.6 step 4 runs in the background and resumes across opens: the
+      // epoch-scoped query is the checkpoint. A lock mid-way just stops
+      // it; the next open picks it up.
+      final rotationDriver = KeyRotationDriver();
+      rotation = rotationDriver;
+      final rewrapJob = KeyRotationJob(
+        keyManager: keyManager,
+        epochBlobs: BlobEpochRepositoryImpl(database),
+        blobStore: blobStore,
+        activeKeyEpoch: activeEpoch,
+      );
+      Future<void> continueRewrap() async {
+        final drained = await rotationDriver.drain(rewrapJob);
+        drained.fold((_) => analytics.report(VaultEvent.keyRotationCompleted), (
+          failure,
+        ) {
+          log
+            ..w('key rotation rewrap paused [${failure.code}]')
+            // Debug builds only: the cause names the epoch and the reason.
+            ..d(
+              'rewrap stopped at epoch '
+              '${failure is KeyRotationFailed ? failure.fromEpoch : '?'}: '
+              '${failure.cause}',
+            );
+        });
+      }
+
+      final pendingRewrap = await BlobEpochRepositoryImpl(
+        database,
+      ).countBelowEpoch(activeEpoch());
+      if (pendingRewrap.getOrElse((_) => 0) > 0) {
+        unawaited(continueRewrap());
+      }
+
+      /// §8.6 key rotation: new master key (both factors verified first)
+      /// → rekey SQLCipher to the new `K_db` at once (so no crash from
+      /// here on can strand the file; the open path copes anyway) →
+      /// republish the keyring when connected (a wiped device must be
+      /// able to restore the new epoch) → rewrap every blob header in
+      /// the background. Old epochs stay readable throughout.
       Future<Result<void, VaultFailure>> rotateKeys({
-        required String pin,
         required String recoveryPassphrase,
       }) async {
         final rotated = await keyManager.rotate(
-          pin: pin,
           recoveryPassphrase: recoveryPassphrase,
         );
         if (rotated.isErr) {
           return rotated;
         }
-        final job = KeyRotationJob(
-          keyManager: keyManager,
-          epochBlobs: BlobEpochRepositoryImpl(database),
-          blobStore: blobStore,
-          activeKeyEpoch: activeEpoch,
+        // `blobs.key_epoch` references `key_epochs`: the table must carry
+        // the new epoch before the first row moves to it, or every rewrap
+        // fails on the foreign key after the file was already rewritten.
+        final mirrored = await _mirrorKeyring(
+          keyring,
+          KeyEpochRepositoryImpl(database),
         );
-        while (true) {
-          final run = await job.run();
-          if (run.isErr) {
-            return Err(run.errOrNull!);
-          }
-          if (run.okOrNull!.remaining == 0) {
-            break;
-          }
+        if (mirrored.isErr) {
+          return mirrored;
         }
-        // §8.6 step 5: rekey SQLCipher (small DB, full rewrite is fine).
         final newKey = await keyManager.deriveDbKey();
         if (newKey.isErr) {
           return Err(newKey.errOrNull!);
         }
-        await database.customStatement(
-          "PRAGMA rekey = \"x'${_hex(newKey.okOrNull!)}'\"",
-        );
+        await rekeyVault(database, newKey.okOrNull!);
+        if (controller.enabled) {
+          final published = await syncSetup.ensureKeyringPublished(
+            deviceId: deviceId,
+          );
+          published.fold((_) {}, (failure) {
+            // The next cycle retries; nothing is lost, only delayed.
+            log.w('keyring republish deferred [${failure.code}]');
+          });
+        }
+        unawaited(continueRewrap());
         return const Ok(null);
+      }
+
+      /// Keys rotated on a peer: bring in the epochs this device lacks,
+      /// mirror them for the `blobs.key_epoch` foreign key, follow the
+      /// new active epoch (database rekey + background rewrap), then let
+      /// sync continue.
+      Future<Result<int, VaultFailure>> mergeCloudKeyring({
+        required String recoveryPassphrase,
+      }) async {
+        final before = activeEpoch();
+        final merged = await syncSetup.mergeKeyringFromCloud(
+          recoveryPassphrase: recoveryPassphrase,
+        );
+        if (merged.isErr) {
+          return merged;
+        }
+        final mirrored = await _mirrorKeyring(
+          keyring,
+          KeyEpochRepositoryImpl(database),
+        );
+        if (mirrored.isErr) {
+          return Err(mirrored.errOrNull!);
+        }
+        if (activeEpoch() != before) {
+          final newKey = await keyManager.deriveDbKey();
+          if (newKey.isErr) {
+            return Err(newKey.errOrNull!);
+          }
+          await rekeyVault(database, newKey.okOrNull!);
+          unawaited(continueRewrap());
+        }
+        if (merged.okOrNull! > 0) {
+          unawaited(controller.syncNow());
+        }
+        return merged;
       }
 
       return Ok(
@@ -486,12 +684,10 @@ Future<AppBoot> composeBoot() async {
           ),
           deleteEntry: DeleteEntryUseCase(context: context, entries: entries),
           commitEdit: CommitEditUseCase(versionServices),
-          enhance: edgeDetector == null
-              ? null
-              : EnhanceAssetUseCase(
-                  services: versionServices,
-                  detector: edgeDetector,
-                ),
+          startEdit: StartEditSessionUseCase(
+            services: versionServices,
+            detector: edgeDetector,
+          ),
           switchVersion: SwitchCurrentVersionUseCase(versionServices),
           thumbnails: thumbnails,
           blobStore: blobStore,
@@ -499,9 +695,18 @@ Future<AppBoot> composeBoot() async {
           prepareShare: prepareShare,
           sync: controller,
           syncSetup: syncSetup,
-          syncLink: _DriveSyncLink(driveAuth, syncSetup),
+          syncLink: _DriveSyncLink(
+            driveAuth,
+            syncSetup,
+            controller,
+            context,
+            deviceLabel: Platform.localHostname,
+          ),
           rotateKeys: rotateKeys,
+          rotation: rotationDriver,
+          mergeCloudKeyring: mergeCloudKeyring,
           storage: budget,
+          analytics: analytics,
         ),
       );
     });
@@ -510,14 +715,22 @@ Future<AppBoot> composeBoot() async {
   return AppBoot(
     session: session,
     keyManager: keyManager,
+    clipboard: ClipboardFuse(
+      nativeAvailable
+          ? const _NativeClipboard(NativeSecurity())
+          : const FlutterClipboard(),
+    ),
     random: random,
     cryptoBackend: backend,
-    securitySignals: const NativeSecurity()
-        .rootSignals()
-        .catchError((_) => const <String>[]),
+    log: log,
+    securitySignals: const NativeSecurity().rootSignals().catchError(
+      (_) => const <String>[],
+    ),
     openVault: () async {
       final opened = await openVaultUnlogged();
-      opened.fold((_) {}, (failure) {
+      opened.fold((graph) => graph.analytics.report(VaultEvent.vaultOpened), (
+        failure,
+      ) {
         log
           ..e('openVault failed', failureCode: failure.code)
           // Debug builds only: the cause can name a path (§12.4).
@@ -526,19 +739,25 @@ Future<AppBoot> composeBoot() async {
       return opened;
     },
     closeVault: closeVault,
-    restoreFromDrive: ({required pin, required recoveryPassphrase}) async {
-      final account = await driveAuth.signIn();
-      if (account == null) {
-        return const Err(SyncAuthRequired());
+    sweepShareCacheSoon: () async {
+      await Future<void>.delayed(_shareGrace);
+      await sweepShareCache();
+    },
+    restoreFromDrive: ({required recoveryPassphrase}) async {
+      // Onboarding has usually signed in already; ask again only if not.
+      final current = (await driveAuth.currentAccount()).getOrElse((_) => null);
+      if (current == null) {
+        final signedIn = await driveAuth.signIn();
+        if (signedIn.isErr) {
+          return Err(signedIn.errOrNull!);
+        }
       }
       final setup = SyncSetup(
         keyManager: keyManager,
-        crypto: crypto,
         cloud: cloud,
         activeKeyEpoch: activeEpoch,
       );
       final restored = await setup.restoreKeyring(
-        pin: pin,
         recoveryPassphrase: recoveryPassphrase,
       );
       if (restored.isErr) {
@@ -548,38 +767,146 @@ Future<AppBoot> composeBoot() async {
       // caller's next step, followed by a sync cycle that replays the log.
       return const Ok(null);
     },
+    // Android signs in with Google; Apple joins this list in the iOS build.
+    accountKinds: const [AccountKind.google],
+    signIn: (kind) => switch (kind) {
+      AccountKind.google => driveAuth.signIn(),
+      AccountKind.apple => Future.value(
+        const Err<CloudAccount, VaultFailure>(
+          SyncAuthRequired(cause: 'no Apple sign-in on this platform'),
+        ),
+      ),
+    },
+    devLocalOnly: _devLocalOnly,
+    screenOff: nativeAvailable
+        ? const NativeSecurity().screenOffEvents
+        : const Stream<void>.empty(),
+    setAuthPromptText: ({required title, subtitle}) =>
+        NativeKeyManagerBridge.authPrompt = (title: title, subtitle: subtitle),
+    findCloudBackup: () async {
+      // Silent only: a fresh install must not pop a sign-in over the
+      // welcome screen. A reinstall keeps its grant, so this finds it.
+      final account = await driveAuth.currentAccount();
+      if (account.isErr) {
+        return Err(account.errOrNull!);
+      }
+      final signedIn = account.okOrNull;
+      if (signedIn == null) {
+        return const Ok(null);
+      }
+      final setup = SyncSetup(
+        keyManager: keyManager,
+        cloud: cloud,
+        activeKeyEpoch: activeEpoch,
+      );
+      return switch (await setup.fetchCloudKeyring()) {
+        Ok(:final value) => Ok(
+          CloudBackup(
+            account: signedIn.email,
+            createdAt: value.createdAt,
+            epochs: value.epochs.length,
+          ),
+        ),
+        Err(error: RemoteObjectMissing()) => const Ok(null),
+        Err(:final error) => Err(error),
+      };
+    },
   );
+}
+
+/// §8.5 clipboard through the plugin: the sensitive flag on the way in,
+/// compare-and-clear on the way out.
+final class _NativeClipboard implements SensitiveClipboard {
+  const _NativeClipboard(this._security);
+
+  final NativeSecurity _security;
+
+  @override
+  Future<void> copy(String text) => _security.copySensitive(text);
+
+  @override
+  Future<bool> clearIfStill(String text) =>
+      _security.clearClipboardIfMatches(text);
 }
 
 /// The composition root's [SyncLink] over the Drive auth (§9.9).
 final class _DriveSyncLink implements SyncLink {
-  const _DriveSyncLink(this._auth, this._setup);
+  const _DriveSyncLink(
+    this._auth,
+    this._setup,
+    this._controller,
+    this._context, {
+    required this.deviceLabel,
+  });
 
-  final GoogleDriveAuth _auth;
+  final AccountAuth _auth;
   final SyncSetup _setup;
+  final SyncController _controller;
+  final VaultContext _context;
+  final String deviceLabel;
 
   @override
-  Future<CloudAuthState> authState() async =>
-      await _auth.account() == null
-      ? CloudAuthState.signedOut
-      : CloudAuthState.signedIn;
+  Future<CloudAuthState> authState() async {
+    final account = await _auth.currentAccount();
+    final signedIn = account.getOrElse((_) => null) != null;
+    _controller.enabled = signedIn;
+    return signedIn ? CloudAuthState.signedIn : CloudAuthState.signedOut;
+  }
 
   @override
-  Future<Result<void, VaultFailure>> connect({required DeviceId deviceId}) async {
-    final account = await _auth.signIn();
-    if (account == null) {
-      return const Err(SyncAuthRequired());
+  Future<String?> accountEmail() async {
+    final account = await _auth.currentAccount();
+    return account.getOrElse((_) => null)?.email;
+  }
+
+  @override
+  Future<Result<void, VaultFailure>> connect({
+    required DeviceId deviceId,
+  }) async {
+    // Onboarding signed in already; the chooser opens only if that grant
+    // is gone (revoked, or a "sign in again" from Settings).
+    final current = (await _auth.currentAccount()).getOrElse((_) => null);
+    if (current == null) {
+      final signedIn = await _auth.signIn();
+      if (signedIn.isErr) {
+        return Err(signedIn.errOrNull!);
+      }
     }
     // §9.9 step 2: the keyring is what makes a wiped device recoverable.
-    return _setup.uploadKeyring(deviceId: deviceId);
+    final uploaded = await _setup.ensureKeyringPublished(deviceId: deviceId);
+    if (uploaded.isErr) {
+      return uploaded;
+    }
+    // §9.9 step 5: tell the peers this device exists.
+    final announced = await _setup.announceDevice(
+      deviceId: deviceId,
+      label: deviceLabel,
+      hlc: _context.nextHlc(),
+      now: _context.now(),
+    );
+    if (announced.isErr) {
+      return announced;
+    }
+    _controller.enabled = true;
+    return const Ok(null);
   }
 
   @override
   Future<Result<void, VaultFailure>> disconnect() async {
-    await _auth.signOut();
-    return const Ok(null);
+    _controller.enabled = false;
+    return _auth.signOut();
   }
 }
+
+/// Debug and profile builds only: `--dart-define=DOKKI_DEV_LOCAL=true`
+/// lets onboarding create a vault with no account, for emulators that
+/// have no Google account. A release build ignores it — sign-in is
+/// mandatory there.
+bool get _devLocalOnly =>
+    !kReleaseMode &&
+    // The one build-time switch, and only for dev builds.
+    // ignore: do_not_use_environment
+    const bool.fromEnvironment('DOKKI_DEV_LOCAL');
 
 /// A vault created before the keyring file existed kept its epochs in the
 /// (then plaintext) `key_epochs` table. Copy them out once; the database
@@ -610,12 +937,6 @@ Future<Result<void, VaultFailure>> _mirrorKeyring(
   }
   return const Ok(null);
 });
-
-/// Lowercase hex for SQLCipher raw-key pragmas (the DB key is already
-/// derived; `x'…'` makes SQLCipher use it raw, §8.1).
-String _hex(List<int> bytes) => [
-  for (final b in bytes) b.toRadixString(16).padLeft(2, '0'),
-].join();
 
 /// Reads the self device id from `devices`, creating it on first launch.
 Future<Result<DeviceId, VaultFailure>> _ensureDeviceId(

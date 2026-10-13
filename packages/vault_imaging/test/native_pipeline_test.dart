@@ -4,6 +4,7 @@
 /// and are exercised on a device; this pins down everything around them.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -93,6 +94,11 @@ final class FakeBridge implements ImagingBridge {
   final Set<int> live = {};
   int _nextRaster = 0;
 
+  /// When set, `process` waits on it (a job "running" natively); a
+  /// `cancelJob` for that job makes it fail with `NativeCancelled`.
+  Completer<void>? gate;
+  final Set<int> cancelledJobs = {};
+
   @override
   Future<bool> isAvailable() async => true;
 
@@ -129,6 +135,7 @@ final class FakeBridge implements ImagingBridge {
     int maxEdge = 0,
     String? preferredMime,
     int quality = 92,
+    int? jobId,
   }) async {
     calls.add({
       'm': 'process',
@@ -143,8 +150,16 @@ final class FakeBridge implements ImagingBridge {
       'maxEdge': maxEdge,
       'preferredMime': preferredMime,
       'quality': quality,
+      'jobId': jobId,
     });
     _maybeFail();
+    final held = gate;
+    if (held != null) {
+      await held.future;
+      if (jobId != null && cancelledJobs.contains(jobId)) {
+        throw const NativeCancelled();
+      }
+    }
     return ProcessedImageResult(
       width: 300,
       height: 400,
@@ -156,6 +171,13 @@ final class FakeBridge implements ImagingBridge {
       plaintextSha256: 'cd' * 32,
       ciphertextSha256: 'ab' * 32,
     );
+  }
+
+  @override
+  Future<void> cancelJob(int jobId) async {
+    calls.add({'m': 'cancelJob', 'jobId': jobId});
+    cancelledJobs.add(jobId);
+    gate?.complete();
   }
 
   @override
@@ -317,7 +339,9 @@ void main() {
         final call = bridge.calls.single;
         expect(call['opsJson'], '[]');
         expect(call['maxEdge'], 384);
-        expect(call['decodeTargetPixels'], 384 * 384 * 4);
+        // 1.5·e²: enough that the next subsample down would fall short.
+        expect(call['decodeTargetPixels'], (384 * 384 * 3) ~/ 2);
+        expect(NativeImageProcessor.previewDecodeTarget(1024), 1572864);
         expect(call['quality'], 80);
         expect(call['preferredMime'], 'image/jpeg');
         expect(call['outputPurpose'], EnvelopePurpose.thumbnail.byte);
@@ -348,6 +372,7 @@ void main() {
           const NativeUnsupportedOp(): ImageProcessingFailed,
           const NativeOutOfMemory(): ImageProcessingFailed,
           const NativeStorageIo(): StorageIoFailure,
+          const NativeCancelled(): OperationCancelled,
           const NativeLocked(): KeyUnavailable,
           const NativeGenericFailure('NATIVE_X'): ImageProcessingFailed,
         };
@@ -363,6 +388,44 @@ void main() {
       },
     );
 
+    test('a cancel mid-job reaches the running native job', () async {
+      bridge.gate = Completer<void>();
+      final token = CancellationToken();
+      final pending = processor.apply(
+        const _Handle('b1'),
+        ops: const [RotateOp(1), FilterOp('sepia')],
+        cancel: token,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(bridge.calls.last['m'], 'process');
+      final jobId = bridge.calls.last['jobId']! as int;
+      token.cancel();
+      final result = await pending;
+      expect(result.errOrNull, isA<OperationCancelled>());
+      expect(bridge.calls.last, {'m': 'cancelJob', 'jobId': jobId});
+      expect(files.abandoned.single.id, 'out-1');
+      expect(files.committed, isEmpty);
+    });
+
+    test('a job that completes unregisters its cancel listener', () async {
+      final token = CancellationToken();
+      final result = await processor.apply(
+        const _Handle('b1'),
+        ops: const [RotateOp(1)],
+        cancel: token,
+      );
+      expect(result.isOk, isTrue);
+      token.cancel();
+      expect(bridge.calls.where((c) => c['m'] == 'cancelJob'), isEmpty);
+    });
+
+    test('job ids are unique per call', () async {
+      await processor.apply(const _Handle('b1'), ops: const [RotateOp(1)]);
+      await processor.preview(const _Handle('b1'));
+      final ids = bridge.calls.map((c) => c['jobId']).toSet();
+      expect(ids, hasLength(2));
+    });
+
     test('a cancellation after native work abandons the output', () async {
       final token = CancellationToken()..cancel();
       final result = await processor.apply(
@@ -376,10 +439,30 @@ void main() {
       expect(files.committed, isEmpty);
     });
 
-    test('non-deterministic ops are refused before any native work', () async {
-      final result = await processor.apply(
+    const matte = BackgroundOp(
+      BackgroundSpec(color: 0xFFFFFFFF, method: BackgroundMethod.segment),
+    );
+
+    test('a learned matte reaches the device on the apply path', () async {
+      // The segmenter lives in the plugin, so `apply` must hand the op
+      // over rather than pre-judge it: this is the edit the user just
+      // asked for, and its bytes are about to be stored.
+      final result = await processor.apply(const _Handle('b1'), ops: [matte]);
+      expect(result.isOk, isTrue);
+      expect(bridge.calls, hasLength(1));
+      expect(bridge.calls.single['opsJson'], contains('segment'));
+    });
+
+    test('a learned matte is refused when replaying a chain', () async {
+      // Replay exists to reproduce evicted bytes. A model cannot promise
+      // the same answer twice, so this must fail loudly instead of
+      // writing different pixels under the old version's name.
+      final result = await processor.applyChain(
         const _Handle('b1'),
-        ops: const [BackgroundOp(BackgroundSpec(color: 0xFFFFFFFF))],
+        chain: const [
+          [RotateOp(1)],
+          [matte],
+        ],
       );
       expect(result.errOrNull, isA<ImageProcessingFailed>());
       expect(bridge.calls, isEmpty);

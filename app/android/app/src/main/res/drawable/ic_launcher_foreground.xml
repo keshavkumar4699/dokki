@@ -1,24 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 108dp viewport; the launcher masks to the centre 72dp, so the glyph
-     stays inside the 66dp safe zone. -->
+<!-- 108dp viewport; the launcher masks to the center 72dp.
+     The group tag scales the 2000x2000 paths down so the bird stays inside the 66dp safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- Shackle: brass, open stroke. -->
-    <path
-        android:pathData="M 43.5 52 V 43 A 10.5 10.5 0 0 1 64.5 43 V 52"
-        android:strokeColor="#B8862B"
-        android:strokeWidth="5.5"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
-    <!-- Body: paper, rounded. -->
-    <path
-        android:pathData="M 40 50 H 68 A 6 6 0 0 1 74 56 V 76 A 6 6 0 0 1 68 82 H 40 A 6 6 0 0 1 34 76 V 56 A 6 6 0 0 1 40 50 Z"
-        android:fillColor="#FAF8F4" />
-    <!-- Keyhole: ink. -->
-    <path
-        android:pathData="M 54 60.5 A 4 4 0 0 1 56.2 67.9 L 57 73.5 H 51 L 51.8 67.9 A 4 4 0 0 1 54 60.5 Z"
-        android:fillColor="#1B2A4A" />
+    android:viewportWidth="2000"
+    android:viewportHeight="2000">
+    
+    <group
+        android:pivotX="1000"
+        android:pivotY="1000"
+        android:scaleX="0.6"
+        android:scaleY="0.6">
+        
+        <!-- body, wings, tail -->
+        <path
+            android:fillColor="#14244E"
+            android:pathData="M 190 200 C 420 215, 760 275, 1020 400 C 1180 478, 1290 560, 1360 660 C 1420 745, 1500 810, 1615 843 C 1480 900, 1330 990, 1180 1080 C 1000 1190, 700 1450, 350 1760 C 480 1520, 660 1290, 915 1105 C 700 1180, 300 1290, 55 1360 C 300 1240, 700 1120, 1140 940 C 1000 860, 850 680, 705 510 C 780 540, 860 565, 920 590 C 800 540, 500 380, 190 200 Z" />
+            
+        <!-- head, beak, neck sweep, eye hole -->
+        <!-- Note: android:fillType="evenOdd" requires API 24+, which is standard for Adaptive Icons -->
+        <path
+            android:fillColor="#14244E"
+            android:fillType="evenOdd"
+            android:pathData="M 1930 720 C 1860 660, 1760 610, 1650 605 C 1540 600, 1450 660, 1390 745 C 1450 790, 1520 800, 1580 782 C 1640 764, 1700 758, 1760 775 C 1720 900, 1640 1030, 1520 1130 C 1380 1245, 1180 1300, 995 1315 C 1230 1290, 1460 1230, 1610 1120 C 1750 1015, 1830 880, 1862 770 C 1880 745, 1905 730, 1930 720 Z M 1678 692 C 1686 674, 1712 664, 1736 670 C 1756 675, 1766 686, 1760 696 C 1752 712, 1726 722, 1702 716 C 1684 711, 1674 701, 1678 692 Z" />
+            
+    </group>
 </vector>

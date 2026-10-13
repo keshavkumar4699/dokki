@@ -1,4 +1,6 @@
-/// `UnlockSession`: lock gating and the auto-lock timer (T2).
+/// `UnlockSession`: lock gating with the phone's own authentication, no
+/// timer — the vault stays open until the screen turns off or the user
+/// locks it.
 library;
 
 import 'package:fake_async/fake_async.dart';
@@ -14,10 +16,7 @@ void main() {
 
   setUp(() {
     keys = FakeKeyManager();
-    session = UnlockSession(
-      keyManager: keys,
-      autoLockAfter: const Duration(seconds: 30),
-    );
+    session = UnlockSession(keyManager: keys);
   });
 
   tearDown(() => session.dispose());
@@ -33,71 +32,62 @@ void main() {
     expect(fresh.hasVault, isFalse);
   });
 
-  test('a wrong PIN counts a failed attempt and stays locked', () async {
+  test('a dismissed prompt stays locked; a confirmed one opens', () async {
     final states = <LockState>[];
     final sub = session.states.listen(states.add);
-    final failure = unwrapErr(await session.unlockWithPin('0000'));
-    expect(failure, isA<AuthenticationFailed>());
+    keys.promptAnswer = false;
+    expect(unwrapErr(await session.unlock()), isA<OperationCancelled>());
     expect(session.isUnlocked, isFalse);
-    expect(session.failedAttempts, 1);
-    unwrap(await session.unlockWithPin('1234'));
+    keys.promptAnswer = true;
+    unwrap(await session.unlock());
     expect(session.isUnlocked, isTrue);
-    expect(session.failedAttempts, 0);
     await Future<void>.delayed(Duration.zero);
     await sub.cancel();
     expect(states.last, LockState.unlocked);
   });
 
+  test('a lost device key is recovered with the words, not anything '
+      'else', () async {
+    keys.invalidated = true;
+    expect(
+      unwrapErr(await session.unlock()),
+      const KeyUnavailable(KeyUnavailableReason.keystoreInvalidated),
+    );
+    expect(
+      unwrapErr(await session.recover('wrong words entirely here now')),
+      isA<AuthenticationFailed>(),
+    );
+    expect(session.isUnlocked, isFalse);
+    unwrap(await session.recover(keys.passphrase));
+    expect(session.isUnlocked, isTrue);
+  });
+
   test('createVault leaves the vault unlocked', () async {
     final fresh = UnlockSession(keyManager: FakeKeyManager(hasVault: false));
-    unwrap(
-      await fresh.createVault(
-        pin: '1234',
-        recoveryPassphrase: 'six words go here',
-      ),
-    );
+    unwrap(await fresh.createVault(recoveryPassphrase: 'six words go here'));
     expect(fresh.hasVault, isTrue);
     expect(fresh.isUnlocked, isTrue);
   });
 
-  test('backgrounding locks after autoLockAfter, not before', () {
+  test('time alone never locks: an hour later it is still open', () {
     fakeAsync((async) {
-      session.unlockWithPin('1234');
-      async.flushMicrotasks();
-      expect(session.isUnlocked, isTrue);
-
-      session.appBackgrounded();
-      async.elapse(const Duration(seconds: 29));
-      expect(session.isUnlocked, isTrue);
-
-      async.elapse(const Duration(seconds: 2));
-      expect(session.isUnlocked, isFalse);
-      expect(session.lastLockReason, LockReason.autoLock);
-      expect(keys.lockCalls, 1);
-    });
-  });
-
-  test('foregrounding in time cancels the countdown', () {
-    fakeAsync((async) {
-      session.unlockWithPin('1234');
-      async.flushMicrotasks();
-      session.appBackgrounded();
-      async.elapse(const Duration(seconds: 20));
-      session.appForegrounded();
-      async.elapse(const Duration(minutes: 5));
+      session.unlock();
+      async
+        ..flushMicrotasks()
+        ..elapse(const Duration(hours: 1));
       expect(session.isUnlocked, isTrue);
       expect(keys.lockCalls, 0);
     });
   });
 
-  test('a platform lock signal locks immediately', () {
+  test('the screen turning off locks immediately', () {
     fakeAsync((async) {
-      session.unlockWithPin('1234');
+      session.unlock();
       async.flushMicrotasks();
       session.platformLockSignal();
       async.flushMicrotasks();
       expect(session.isUnlocked, isFalse);
-      expect(session.lastLockReason, LockReason.platform);
+      expect(session.lastLockReason, LockReason.screenOff);
     });
   });
 

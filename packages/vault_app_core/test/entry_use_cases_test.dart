@@ -119,6 +119,48 @@ void main() {
       );
       expect(failure, isA<OperationCancelled>());
     });
+
+    test('a document is created with all its pages, in order, with one '
+        'progress bar over the whole import', () async {
+      final progress = <(int, int?)>[];
+      final doc = unwrap(
+        await createEntry.execute(
+          CreateEntryCommand(
+            type: EntryType.document,
+            source: sourceOf(10, 10),
+            extraPages: [sourceOf(20, 10), sourceOf(30, 10)],
+          ),
+          progress: (done, total) => progress.add((done, total)),
+        ),
+      );
+      final pages = doc.liveAssets.toList();
+      expect(pages.map((a) => a.role), everyElement(AssetRole.page));
+      expect(pages.map((a) => a.ordinal), [0, 1, 2]);
+      expect(pages.map((a) => a.currentVersion!.meta.width), [10, 20, 30]);
+      expect(EntryInvariants.check(doc).isOk, isTrue);
+      // One bar for three files: monotonic, ending at the full total.
+      expect(progress, isNotEmpty);
+      expect(progress.every((p) => p.$2 == 3000), isTrue);
+      expect(progress.last.$1, 3000);
+      for (var i = 1; i < progress.length; i++) {
+        expect(progress[i].$1, greaterThanOrEqualTo(progress[i - 1].$1));
+      }
+    });
+
+    test('extra pages on a single-image type are refused before '
+        'sealing', () async {
+      final failure = unwrapErr(
+        await createEntry.execute(
+          CreateEntryCommand(
+            type: EntryType.photo,
+            source: sourceOf(10, 10),
+            extraPages: [sourceOf(10, 10)],
+          ),
+        ),
+      );
+      expect(failure, isA<EntryInvariantViolated>());
+      expect(store.blobs, isEmpty);
+    });
   });
 
   group('AddAsset', () {

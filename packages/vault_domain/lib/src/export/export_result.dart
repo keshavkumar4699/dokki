@@ -35,6 +35,16 @@ enum ExportWarning {
   aspectRatioAdjusted,
   sourceChanged,
   suboptimalDpi,
+
+  /// The solver raised quality as far as it honestly could (still under
+  /// `maxBytes`, at or below quality 100) and the result is still under
+  /// `minBytes` (§11.4).
+  belowMinimumSize,
+
+  /// The requested pixel dimensions could not be held inside the size
+  /// range, so the output was scaled down — keeping the shape asked
+  /// for — until it fit (§11.4: the range wins, the dimensions bend).
+  dimensionsReducedForSize,
 }
 
 final class ExportResult {

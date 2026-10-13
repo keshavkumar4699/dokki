@@ -302,12 +302,25 @@ final class FakeThumbnailProvider implements ThumbnailProvider {
 // ── KeyManager ──────────────────────────────────────────────────────────
 
 final class FakeKeyManager implements KeyManager {
-  FakeKeyManager({this.pin = '1234', this.hasVault = true});
+  FakeKeyManager({
+    this.passphrase = 'apple river stone cloud maple ember',
+    this.hasVault = true,
+  });
 
-  final String pin;
+  /// The recovery passphrase this vault answers to. Mutable: a restore
+  /// rewraps the keyring under whatever words were typed.
+  String passphrase;
   bool hasVault;
   bool _unlocked = false;
   int lockCalls = 0;
+  int unlockCalls = 0;
+
+  /// What the phone's authentication prompt answers: `false` is the user
+  /// dismissing it.
+  bool promptAnswer = true;
+
+  /// The phone threw its key for dokki away (screen lock changed).
+  bool invalidated = false;
 
   @override
   bool get isUnlocked => _unlocked;
@@ -320,29 +333,43 @@ final class FakeKeyManager implements KeyManager {
 
   @override
   Future<Result<void, VaultFailure>> createVault({
-    required String pin,
     required String recoveryPassphrase,
   }) async {
+    if (!promptAnswer) {
+      return const Err(OperationCancelled());
+    }
+    passphrase = recoveryPassphrase;
     hasVault = true;
     _unlocked = true;
     return const Ok(null);
   }
 
   @override
-  Future<Result<void, VaultFailure>> unlock({
-    String? pin,
-    bool biometric = false,
-  }) async {
-    if (biometric || pin == this.pin) {
-      _unlocked = true;
-      return const Ok(null);
+  Future<Result<void, VaultFailure>> unlock() async {
+    unlockCalls++;
+    if (invalidated) {
+      return const Err(
+        KeyUnavailable(KeyUnavailableReason.keystoreInvalidated),
+      );
     }
-    return const Err(AuthenticationFailed(4));
+    if (!promptAnswer) {
+      return const Err(OperationCancelled());
+    }
+    _unlocked = true;
+    return const Ok(null);
   }
 
   @override
-  Future<Result<bool, VaultFailure>> verifyPin(String pin) async =>
-      Ok(pin == this.pin);
+  Future<Result<void, VaultFailure>> recoverOnThisDevice({
+    required String recoveryPassphrase,
+  }) async {
+    if (recoveryPassphrase != passphrase) {
+      return const Err(AuthenticationFailed(-1));
+    }
+    invalidated = false;
+    _unlocked = true;
+    return const Ok(null);
+  }
 
   @override
   Future<Result<void, VaultFailure>> lock() async {
@@ -354,7 +381,7 @@ final class FakeKeyManager implements KeyManager {
   @override
   Future<Result<bool, VaultFailure>> verifyRecoveryPassphrase(
     String passphrase,
-  ) async => const Ok(true);
+  ) async => Ok(passphrase == this.passphrase);
 
   @override
   Future<Result<void, VaultFailure>> changeRecoveryPassphrase(
@@ -363,7 +390,6 @@ final class FakeKeyManager implements KeyManager {
 
   @override
   Future<Result<void, VaultFailure>> rotate({
-    required String pin,
     required String recoveryPassphrase,
   }) async => const Ok(null);
 
@@ -391,12 +417,29 @@ final class FakeKeyManager implements KeyManager {
   Future<Result<void, VaultFailure>> importKeyring({
     required RecoveryKeyringBlob keyring,
     required String recoveryPassphrase,
-    required String pin,
   }) async => const Ok(null);
 
+  /// Epochs a merge would add; tests set it to script the peer-rotation
+  /// path.
+  int mergeAdds = 0;
+  int mergeCalls = 0;
+
   @override
-  Future<Result<List<int>, VaultFailure>> deriveDbKey() async => _unlocked
-      ? Ok(List<int>.filled(32, 7))
+  Future<Result<int, VaultFailure>> mergeKeyring({
+    required RecoveryKeyringBlob keyring,
+    required String recoveryPassphrase,
+  }) async {
+    mergeCalls++;
+    if (recoveryPassphrase != passphrase) {
+      return const Err(AuthenticationFailed(-1));
+    }
+    return Ok(mergeAdds);
+  }
+
+  @override
+  Future<Result<List<int>, VaultFailure>> deriveDbKey({int? epoch}) async =>
+      _unlocked
+      ? Ok(List<int>.filled(32, 7 + (epoch ?? 0)))
       : const Err(KeyUnavailable(KeyUnavailableReason.vaultLocked));
 }
 

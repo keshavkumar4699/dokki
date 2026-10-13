@@ -1,10 +1,11 @@
-/// Small shared widgets: type badge, empty state, section header, and the
-/// security-affordance chip.
+/// Small shared widgets: type badge, empty state, section header, grouped
+/// list, page dots and the security-affordance chip.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:vault_domain/vault_domain.dart';
 
+import '../../l10n/l10n.dart';
 import '../motion.dart';
 import '../tokens.dart';
 
@@ -21,14 +22,14 @@ class EntryTypeBadge extends StatelessWidget {
     final style = EntryTypeStyle.of(type);
     final fg = style.foregroundOn(scheme);
     return DecoratedBox(
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: style.tintOn(scheme),
-        borderRadius: BorderRadius.circular(DokkiRadius.chip),
+        shape: const StadiumBorder(),
       ),
       child: Padding(
         padding: EdgeInsets.symmetric(
-          horizontal: dense ? 6 : DokkiSpace.sm,
-          vertical: dense ? 2 : DokkiSpace.xs,
+          horizontal: dense ? 8 : 10,
+          vertical: dense ? 3 : 5,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -36,13 +37,42 @@ class EntryTypeBadge extends StatelessWidget {
             Icon(style.icon, size: dense ? 12 : 14, color: fg),
             const SizedBox(width: DokkiSpace.xs),
             Text(
-              style.label,
+              style.label(context.l10n),
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
                 color: fg,
                 fontWeight: FontWeight.w600,
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The entry type as a small coloured mark: the type's icon in a soft
+/// rounded square of its hue.
+class EntryTypeMark extends StatelessWidget {
+  const EntryTypeMark(this.type, {this.size = 36, super.key});
+
+  final EntryType type;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final style = EntryTypeStyle.of(type);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: style.tintOn(scheme),
+        borderRadius: BorderRadius.circular(size * 0.32),
+      ),
+      child: SizedBox.square(
+        dimension: size,
+        child: Icon(
+          style.icon,
+          size: size * 0.5,
+          color: style.foregroundOn(scheme),
         ),
       ),
     );
@@ -56,6 +86,7 @@ class EmptyState extends StatelessWidget {
     required this.title,
     required this.message,
     this.action,
+    this.art,
     super.key,
   });
 
@@ -63,6 +94,9 @@ class EmptyState extends StatelessWidget {
   final String title;
   final String message;
   final Widget? action;
+
+  /// Replaces the icon tile with a larger illustration.
+  final Widget? art;
 
   @override
   Widget build(BuildContext context) {
@@ -74,28 +108,33 @@ class EmptyState extends StatelessWidget {
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(DokkiSpace.xxl),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
+          constraints: const BoxConstraints(maxWidth: 340),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              PopIn(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainer,
-                    shape: BoxShape.circle,
+              art ??
+                  PopIn(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainer,
+                        borderRadius: BorderRadius.circular(28),
+                      ),
+                      child: SizedBox.square(
+                        dimension: 88,
+                        child: Icon(
+                          icon,
+                          size: 36,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(DokkiSpace.xl),
-                    child: Icon(icon, size: 40, color: scheme.onSurfaceVariant),
-                  ),
-                ),
-              ),
               const SizedBox(height: DokkiSpace.xl),
               FadeSlideIn.staggered(
                 1,
                 child: Text(
                   title,
-                  style: text.titleLarge,
+                  style: text.headlineSmall,
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -122,7 +161,7 @@ class EmptyState extends StatelessWidget {
   }
 }
 
-/// Uppercase eyebrow label for grouping settings and detail sections.
+/// A quiet label above a group of settings or detail sections.
 class SectionHeader extends StatelessWidget {
   const SectionHeader(this.label, {super.key});
 
@@ -133,19 +172,107 @@ class SectionHeader extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        DokkiSpace.lg,
+        DokkiSpace.gutter + DokkiSpace.xs,
         DokkiSpace.xl,
-        DokkiSpace.lg,
+        DokkiSpace.gutter,
         DokkiSpace.sm,
       ),
       child: Text(
-        label.toUpperCase(),
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+        label,
+        style: Theme.of(context).textTheme.titleSmall?.copyWith(
           color: scheme.onSurfaceVariant,
-          letterSpacing: 1.1,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
         ),
       ),
+    );
+  }
+}
+
+/// Rows grouped on one rounded card, separated by hairlines — the inset
+/// list every settings-like screen uses.
+class ListGroup extends StatelessWidget {
+  const ListGroup({required this.children, super.key});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = children;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.lg),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < visible.length; i++) ...[
+              if (i > 0) const Divider(indent: 68, height: 1),
+              visible[i],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A list row's leading icon in a soft rounded square.
+class TileIcon extends StatelessWidget {
+  const TileIcon(this.icon, {this.color, this.background, super.key});
+
+  final IconData icon;
+  final Color? color;
+  final Color? background;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: background ?? scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(DokkiRadius.chip),
+      ),
+      child: SizedBox.square(
+        dimension: 36,
+        child: Icon(icon, size: 20, color: color ?? scheme.onSurface),
+      ),
+    );
+  }
+}
+
+/// Page dots: the active one stretches into a pill, and the stretch
+/// springs from dot to dot as the page changes.
+class PageDots extends StatelessWidget {
+  const PageDots({
+    required this.count,
+    required this.index,
+    this.color,
+    super.key,
+  });
+
+  final int count;
+  final int index;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = color ?? Theme.of(context).colorScheme.onSurface;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < count; i++)
+          AnimatedContainer(
+            duration: DokkiDuration.slow,
+            curve: DokkiCurves.spring,
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            width: i == index ? 20 : 6,
+            height: 6,
+            decoration: BoxDecoration(
+              color: i == index ? active : active.withValues(alpha: 0.25),
+              borderRadius: BorderRadius.circular(3),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -161,25 +288,27 @@ class SecurityChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return DecoratedBox(
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: scheme.tertiaryContainer,
-        borderRadius: BorderRadius.circular(DokkiRadius.chip),
+        shape: const StadiumBorder(),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: DokkiSpace.md,
-          vertical: DokkiSpace.sm,
+          vertical: 6,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 16, color: scheme.onTertiaryContainer),
-            const SizedBox(width: DokkiSpace.sm),
-            Text(
-              label,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: scheme.onTertiaryContainer,
-                fontWeight: FontWeight.w600,
+            Icon(icon, size: 15, color: scheme.onTertiaryContainer),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: scheme.onTertiaryContainer,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],
@@ -190,22 +319,22 @@ class SecurityChip extends StatelessWidget {
 }
 
 /// Relative time for list rows ("just now", "3 min ago", "Yesterday").
-String relativeTime(DateTime when, DateTime now) {
+String relativeTime(AppLocalizations l, DateTime when, DateTime now) {
   final diff = now.difference(when);
   if (diff.inMinutes < 1) {
-    return 'Just now';
+    return l.timeJustNow;
   }
   if (diff.inMinutes < 60) {
-    return '${diff.inMinutes} min ago';
+    return l.timeMinutesAgo(diff.inMinutes);
   }
   if (diff.inHours < 24) {
-    return '${diff.inHours} h ago';
+    return l.timeHoursAgo(diff.inHours);
   }
   if (diff.inDays == 1) {
-    return 'Yesterday';
+    return l.timeYesterday;
   }
   if (diff.inDays < 7) {
-    return '${diff.inDays} days ago';
+    return l.timeDaysAgo(diff.inDays);
   }
   final local = when.toLocal();
   return '${local.day}/${local.month}/${local.year}';

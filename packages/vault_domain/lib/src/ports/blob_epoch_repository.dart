@@ -36,10 +36,14 @@ abstract interface class BlobEpochRepository {
   });
 
   /// Records a blob's rewrapped DEK and new epoch after its header was
-  /// rewritten on disk (§8.6: file first, then the row).
+  /// rewritten on disk (§8.6: file first, then the row). When the body
+  /// was re-sealed (legacy envelopes), the ciphertext digest and size
+  /// change too and must be recorded with it.
   Future<Result<void, VaultFailure>> updateBlobEpoch(
     BlobId blobId, {
     required int toEpoch,
     required List<int> wrappedDek,
+    String? ciphertextSha256,
+    int? ciphertextSize,
   });
 }

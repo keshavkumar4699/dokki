@@ -60,14 +60,25 @@ void main() {
       );
     });
 
-    test('BackgroundOp is the only non-deterministic op', () {
+    test('a learned matte is the only non-deterministic op; the border '
+        'fill is arithmetic', () {
       const ops = <ImageOp>[CropOp(RectN(0, 0, 0.5, 0.5)), RotateOp(1)];
       expect(const EditRecipe(ops).isDeterministic, isTrue);
       expect(
         const EditRecipe([
-          BackgroundOp(BackgroundSpec(color: 0xFF000000)),
+          BackgroundOp(
+            BackgroundSpec(color: 0xFF000000, method: BackgroundMethod.segment),
+          ),
         ]).isDeterministic,
         isFalse,
+      );
+      // The default is the flood fill: same pixels in, same pixels out,
+      // so an evicted version carrying it can be rebuilt (§10.3).
+      expect(
+        const EditRecipe([
+          BackgroundOp(BackgroundSpec(color: 0xFF000000)),
+        ]).isDeterministic,
+        isTrue,
       );
     });
 

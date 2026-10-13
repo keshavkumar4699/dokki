@@ -179,6 +179,19 @@ class EntriesDao extends DatabaseAccessor<AppDatabase> with _$EntriesDaoMixin {
   Future<void> updateAsset(String id, AssetsCompanion companion) =>
       (update(assets)..where((t) => t.id.equals(id))).write(companion);
 
+  /// Stage-two purge helpers (§6.5): hard deletes, cascades handle the
+  /// children that are declared CASCADE.
+  Future<void> deleteEntryRow(String id) =>
+      (delete(vaultEntries)..where((t) => t.id.equals(id))).go();
+
+  Future<void> deleteAssetRow(String id) =>
+      (delete(assets)..where((t) => t.id.equals(id))).go();
+
+  Future<void> clearCurrentVersion(String assetId) =>
+      (update(assets)..where((t) => t.id.equals(assetId))).write(
+        const AssetsCompanion(currentVersionId: Value(null)),
+      );
+
   Future<void> setAssetOrdinal(String id, int ordinal) =>
       (update(assets)..where((t) => t.id.equals(id))).write(
         AssetsCompanion(ordinal: Value(ordinal)),

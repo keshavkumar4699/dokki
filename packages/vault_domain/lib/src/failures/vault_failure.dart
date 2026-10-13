@@ -71,6 +71,18 @@ final class MissingVersion extends VaultFailure {
   final VersionId id;
 }
 
+/// The version's bytes are on the cloud but not on this device yet
+/// (§9.9 step 7): a peer's edit whose download is still queued. Not an
+/// error of the data — a state the UI shows as "downloading".
+final class BlobNotDownloaded extends VaultFailure {
+  const BlobNotDownloaded(this.blobId, {super.cause, super.trace});
+
+  @override
+  String get code => 'BLOB_NOT_DOWNLOADED';
+
+  final BlobId blobId;
+}
+
 /// An evicted version cannot be reconstructed because its recipe is
 /// non-deterministic (e.g. an ML background removal).
 final class VersionNotRematerializable extends VaultFailure {
@@ -140,6 +152,19 @@ enum KeyUnavailableReason {
   const KeyUnavailableReason(this.code);
 
   final String code;
+}
+
+/// A peer sealed something under a key epoch this device does not hold:
+/// keys were rotated on another device and the keyring here is behind.
+/// Recoverable — the user enters PIN + recovery passphrase and the cloud
+/// keyring's newer epochs are merged in (§8.6 with sync, §9.9).
+final class KeyEpochUnknown extends VaultFailure {
+  const KeyEpochUnknown(this.epoch, {super.cause, super.trace});
+
+  @override
+  String get code => 'KEY_EPOCH_UNKNOWN';
+
+  final int epoch;
 }
 
 /// Key rotation failed part-way. The old epoch remains readable.

@@ -34,6 +34,8 @@ final class ExportEngineImpl implements ExportEngine {
     this.solver = const SizeSolver(),
     this.layout = const LayoutEngine(),
     this.artifactTtl = const Duration(days: 7),
+    this.shareWindow = const Duration(hours: 1),
+    this.liveRasterBudgetPixels = 16 * 1000 * 1000,
   });
 
   final EntryRepository entries;
@@ -51,6 +53,19 @@ final class ExportEngineImpl implements ExportEngine {
 
   /// How long a retained artifact lives before GC releases it.
   final Duration artifactTtl;
+
+  /// PDF pages whose prepared rasters, summed, fit under this many pixels
+  /// stay alive across the size solver's quality probes (one decode per
+  /// DPI round). Above it — a 50-page scan — each page is decoded, encoded
+  /// and released on every compose, so peak native memory is one page,
+  /// never the document (R2, §17 Phase 6 "without OOM").
+  final int liveRasterBudgetPixels;
+
+  /// How long an artifact that was *not* retained stays shareable from
+  /// the history before GC releases it: long enough to cover the share
+  /// that follows the export (and a lock/unlock in between), short enough
+  /// that nothing lingers. Retention proper (§11.7) is opt-in.
+  final Duration shareWindow;
 
   Set<OutputFormat> get supportedFormats => {
     OutputFormat.jpeg,
@@ -97,7 +112,7 @@ final class ExportEngineImpl implements ExportEngine {
         for (final source in sources) ...source.warnings,
       };
       if (request.format == OutputFormat.pdf) {
-        return _runPdf(request, sources, warnings, progress, cancel);
+        return _runPdf(request, sources, warnings, stage, cancel);
       }
       if (sources.length > 1) {
         throw const ExportException(
@@ -190,8 +205,16 @@ final class ExportEngineImpl implements ExportEngine {
           case SizeMet():
             break;
         }
+        if (solution.minBytesMissed) {
+          warnings.add(ExportWarning.belowMinimumSize);
+        }
         if (solution.qualityFloorReached) {
           warnings.add(ExportWarning.qualityFloorReached);
+        }
+        if (solution.downscaleRounds > 0) {
+          // The size range is the promise; the pixel count was the
+          // preference. Say which one gave way.
+          warnings.add(ExportWarning.dimensionsReducedForSize);
         }
 
         stage(ExportStage.encode);
@@ -235,25 +258,123 @@ final class ExportEngineImpl implements ExportEngine {
     ExportRequest request,
     List<ResolvedSource> sources,
     Set<ExportWarning> warnings,
-    ProgressSink? progress,
+    void Function(ExportStage) stage,
     CancellationToken? cancel,
   ) async {
     final composer = pdf;
     if (composer == null) {
       throw const ExportException(UnsupportedFormat('application/pdf'));
     }
-    final page = request.page!;
-    // Natural content sizes at the paper's scale: each image is treated as
-    // a rectangle of its own aspect ratio and the layout fits it.
+    // A caption is printed under each image; the geometry reserves a
+    // fixed strip for it inside every cell.
+    final caption = request.caption != null && !request.caption!.isEmpty
+        ? request.caption
+        : null;
+    final band = caption?.heightMm ?? 0.0;
+    final page = band > 0 ? request.page!.withCaptionBand(band) : request.page!;
+    const initialDpi = 300;
+    // Natural content sizes in millimetres at print resolution: the
+    // layout only needs the aspect ratio for `fitCell`/`fillCell`, but
+    // `actualSize` places the image at the size it would print at.
     final sizes = [
       for (final source in sources)
-        SizeMm(source.meta.width.toDouble(), source.meta.height.toDouble()),
+        SizeMm(
+          source.meta.width * 25.4 / initialDpi,
+          source.meta.height * 25.4 / initialDpi,
+        ),
     ];
     final placements = layout.layout(page, sizes);
+    // A copy is another placement of the same image, so a source's
+    // raster plan comes from its first placement (they are all one size).
+    final firstPlacement = <int, RectMm>{};
+    for (final cell in placements) {
+      firstPlacement.putIfAbsent(cell.contentIndex, () => cell.frame);
+    }
+    stage(ExportStage.raster);
     final handles = <BlobHandle>[];
     for (final source in sources) {
       cancel?.throwIfCancelled();
       handles.add(_unwrap(await blobStore.openRead(source.blobId)));
+    }
+
+    // Pixels stay in the raster engine (native on device, M10): each
+    // image is decoded at the smallest sufficient scale and sized to its
+    // frame; every quality probe then costs one JPEG encode of that
+    // bounded bitmap, and the composer only ever sees those bytes.
+    //
+    // Two regimes, chosen per DPI round by the pixel budget: a short
+    // document keeps its rasters alive across the probes (one decode per
+    // round); a long one gets streamed rasters that decode, encode and
+    // release page by page inside every compose, so peak memory is one
+    // page whatever the page count.
+    RasterPlan planFor(int i, int dpi) {
+      final frame = firstPlacement[i] ?? placements[i].frame;
+      final need = embeddedPixels(
+        band > 0
+            ? RectMm(frame.left, frame.top, frame.width, frame.height - band)
+            : frame,
+        dpi,
+        sourceWidth: sources[i].meta.width,
+        sourceHeight: sources[i].meta.height,
+      );
+      return RasterPlan(
+        width: need.width,
+        height: need.height,
+        color: request.color,
+      );
+    }
+
+    var rasters = <PreparedRaster>[];
+    var rastersDpi = 0;
+    void disposeRasters() {
+      for (final r in rasters) {
+        r.dispose();
+      }
+      rasters = [];
+    }
+
+    Future<void> prepareRound(int dpi) async {
+      disposeRasters();
+      final plans = [for (var i = 0; i < sources.length; i++) planFor(i, dpi)];
+      var pixels = 0;
+      for (final plan in plans) {
+        pixels += plan.width! * plan.height!;
+      }
+      if (pixels > liveRasterBudgetPixels) {
+        rasters = [
+          for (var i = 0; i < sources.length; i++)
+            _StreamedRaster(
+              raster,
+              handles[i],
+              plans[i],
+              pageIndex: i,
+              cancel: cancel,
+            ),
+        ];
+        rastersDpi = dpi;
+        return;
+      }
+      final prepared = <PreparedRaster>[];
+      var complete = false;
+      try {
+        for (var i = 0; i < sources.length; i++) {
+          cancel?.throwIfCancelled();
+          prepared.add(
+            await _prepareOrFail(raster, handles[i], plans[i], i, cancel),
+          );
+        }
+        complete = true;
+      } finally {
+        if (!complete) {
+          // A later image failed or was cancelled: nothing keeps the
+          // earlier bitmaps alive.
+          for (final r in prepared) {
+            r.dispose();
+          }
+        }
+      }
+      rasters = prepared;
+      rastersDpi = dpi;
     }
 
     // §11.4 PDF size targeting, honestly: binary-search JPEG quality, then
@@ -265,21 +386,26 @@ final class ExportEngineImpl implements ExportEngine {
     final limit = target ?? max;
     final floor = spec.minQualityFloor;
     final requested = spec.quality ?? solver.defaultQuality;
-    const initialDpi = 300;
 
+    // The composer's own per-image progress is not forwarded: the sink
+    // speaks in pipeline stages (§11.3) and a page count would read as
+    // one. Stages are reported around the search instead.
     Future<List<int>> composeAt(int quality, int dpi) async {
       cancel?.throwIfCancelled();
+      if (rasters.isEmpty || rastersDpi != dpi) {
+        await prepareRound(dpi);
+      }
       return _unwrap(
         await composer.compose(
           PdfComposeRequest(
             spec: page,
             placements: placements,
-            images: handles,
+            images: rasters,
             quality: quality,
             effectiveDpi: dpi,
             color: request.color,
+            caption: band > 0 ? caption : null,
           ),
-          progress: progress,
           cancel: cancel,
         ),
       );
@@ -290,108 +416,137 @@ final class ExportEngineImpl implements ExportEngine {
         (bytes - target).abs() <= target * solver.tolerance &&
         bytes <= target;
 
-    final List<int> accepted;
+    List<int> accepted;
     var acceptedQ = requested;
     var acceptedDpi = initialDpi;
 
-    if (limit == null) {
-      accepted = await composeAt(requested, initialDpi);
-    } else {
-      var dpi = initialDpi;
-      var rounds = 0;
-      List<int>? chosen;
-      while (chosen == null) {
-        final first = await composeAt(requested, dpi);
-        List<int>? under; // largest bytes ≤ limit (closest from below)
-        var underQ = requested;
-        var smallest = first; // smallest bytes seen this round
-        var smallestQ = requested;
-        if (first.length <= limit) {
-          // Under the cap; if a target was set and missed by more than
-          // the tolerance, that is a warning, not a search (M13).
-          under = first;
-        } else {
-          // Binary search quality in [floor, requested - 1].
-          var lo = floor;
-          var hi = requested - 1;
-          var probes = solver.maxProbes;
-          while (lo <= hi && probes > 0) {
-            final mid = (lo + hi) ~/ 2;
-            final bytes = await composeAt(mid, dpi);
-            probes--;
-            if (bytes.length < smallest.length) {
-              smallest = bytes;
-              smallestQ = mid;
-            }
-            if (bytes.length <= limit) {
-              if (under == null || bytes.length > under.length) {
-                under = bytes;
-                underQ = mid;
+    try {
+      if (limit == null) {
+        stage(ExportStage.encode);
+        accepted = await composeAt(requested, initialDpi);
+      } else {
+        stage(ExportStage.solve);
+        var dpi = initialDpi;
+        var rounds = 0;
+        List<int>? chosen;
+        while (chosen == null) {
+          final first = await composeAt(requested, dpi);
+          List<int>? under; // largest bytes ≤ limit (closest from below)
+          var underQ = requested;
+          var smallest = first; // smallest bytes seen this round
+          var smallestQ = requested;
+          if (first.length <= limit) {
+            // Under the cap; if a target was set and missed by more than
+            // the tolerance, that is a warning, not a search (M13).
+            under = first;
+          } else {
+            // Binary search quality in [floor, requested - 1].
+            var lo = floor;
+            var hi = requested - 1;
+            var probes = solver.maxProbes;
+            while (lo <= hi && probes > 0) {
+              final mid = (lo + hi) ~/ 2;
+              final bytes = await composeAt(mid, dpi);
+              probes--;
+              if (bytes.length < smallest.length) {
+                smallest = bytes;
+                smallestQ = mid;
               }
-              if (withinTarget(bytes.length)) {
-                break;
+              if (bytes.length <= limit) {
+                if (under == null || bytes.length > under.length) {
+                  under = bytes;
+                  underQ = mid;
+                }
+                if (withinTarget(bytes.length)) {
+                  break;
+                }
+                lo = mid + 1;
+              } else {
+                hi = mid - 1;
               }
-              lo = mid + 1;
-            } else {
-              hi = mid - 1;
+            }
+            if (under == null && smallestQ != floor) {
+              // The search may have skipped the floor itself.
+              final atFloor = await composeAt(floor, dpi);
+              if (atFloor.length < smallest.length) {
+                smallest = atFloor;
+                smallestQ = floor;
+              }
+              if (atFloor.length <= limit) {
+                under = atFloor;
+                underQ = floor;
+              }
             }
           }
-          if (under == null && smallestQ != floor) {
-            // The search may have skipped the floor itself.
-            final atFloor = await composeAt(floor, dpi);
-            if (atFloor.length < smallest.length) {
-              smallest = atFloor;
-              smallestQ = floor;
+          if (under != null) {
+            chosen = under;
+            acceptedQ = underQ;
+            acceptedDpi = dpi;
+            if (target != null && !withinTarget(under.length)) {
+              warnings.add(ExportWarning.targetSizeMissed);
             }
-            if (atFloor.length <= limit) {
-              under = atFloor;
-              underQ = floor;
+            if (first.length > limit && underQ <= floor) {
+              warnings.add(ExportWarning.qualityFloorReached);
             }
+            break;
           }
-        }
-        if (under != null) {
-          chosen = under;
-          acceptedQ = underQ;
-          acceptedDpi = dpi;
-          if (target != null && !withinTarget(under.length)) {
-            warnings.add(ExportWarning.targetSizeMissed);
+          // Nothing at this DPI fits under the limit.
+          if (max == null || smallest.length <= max) {
+            // Only a best-effort target was missed (or the hard cap holds
+            // anyway): return the smallest attempt with a warning (M13).
+            chosen = smallest;
+            acceptedQ = smallestQ;
+            acceptedDpi = dpi;
+            warnings
+              ..add(ExportWarning.targetSizeMissed)
+              ..add(ExportWarning.qualityFloorReached);
+            break;
           }
-          if (first.length > limit && underQ <= floor) {
-            warnings.add(ExportWarning.qualityFloorReached);
+          if (!spec.allowDownscale || rounds >= solver.maxDownscaleRounds) {
+            throw ExportException(SizeUnattainable(smallest.length, max));
           }
-          break;
-        }
-        // Nothing at this DPI fits under the limit.
-        if (max == null || smallest.length <= max) {
-          // Only a best-effort target was missed (or the hard cap holds
-          // anyway): return the smallest attempt with a warning (M13).
-          chosen = smallest;
-          acceptedQ = smallestQ;
-          acceptedDpi = dpi;
-          warnings
-            ..add(ExportWarning.targetSizeMissed)
-            ..add(ExportWarning.qualityFloorReached);
-          break;
-        }
-        if (!spec.allowDownscale || rounds >= solver.maxDownscaleRounds) {
-          throw ExportException(
-            SizeUnattainable(smallest.length, max),
+          final shrink = (math.sqrt(limit / smallest.length) * 0.95).clamp(
+            0.05,
+            0.95,
           );
+          final nextDpi = (dpi * shrink).round();
+          if (nextDpi >= dpi) {
+            throw ExportException(SizeUnattainable(smallest.length, max));
+          }
+          dpi = nextDpi;
+          rounds++;
         }
-        final shrink = (math.sqrt(limit / smallest.length) * 0.95)
-            .clamp(0.05, 0.95);
-        final nextDpi = (dpi * shrink).round();
-        if (nextDpi >= dpi) {
-          throw ExportException(
-            SizeUnattainable(smallest.length, max),
-          );
-        }
-        dpi = nextDpi;
-        rounds++;
+        accepted = chosen;
       }
-      accepted = chosen;
+
+      // §11.4 the other direction: raised quality (never touched by the
+      // search above once it lands under the cap) trying to clear
+      // `minBytes`, on the same rasters/dpi so nothing re-decodes.
+      // Skipped for a pinned `quality` — the same promise `targetBytes`
+      // already keeps — same as the raster path.
+      final min = spec.minBytes;
+      if (min != null && spec.quality == null && accepted.length < min) {
+        stage(ExportStage.solve);
+        final grown = await _growPdfToMinimum(
+          accepted,
+          acceptedQ,
+          acceptedDpi,
+          min: min,
+          max: max,
+          composeAt: composeAt,
+          cancel: cancel,
+        );
+        accepted = grown.bytes;
+        acceptedQ = grown.quality;
+        if (!grown.met) {
+          warnings.add(ExportWarning.belowMinimumSize);
+        }
+      }
+    } finally {
+      disposeRasters();
     }
 
+    stage(ExportStage.seal);
     final artifact = _unwrap(
       await blobStore.write(
         Stream.value(accepted),
@@ -405,11 +560,63 @@ final class ExportEngineImpl implements ExportEngine {
       artifact: artifact,
       width: paper.width.round(),
       height: paper.height.round(),
-      pageCount: LayoutEngine.pageCount(page, sources.length),
+      pageCount: LayoutEngine.pageCount(placements),
       quality: acceptedQ,
       dpi: acceptedDpi,
       warnings: warnings.toList(growable: false),
     );
+  }
+
+  /// §11.4 min-size growth for the PDF path: [fromBytes] (composed at
+  /// [fromQuality]/[dpi]) undershoots [min] — binary-search quality
+  /// upward at the same DPI for the smallest one that clears it without
+  /// stepping past [max] (`null` = no ceiling). Same monotonic-quality
+  /// assumption, and the same "closest from the acceptable side" choice
+  /// among candidates, as `SizeSolver._growToMinimum`; kept as a
+  /// separate small routine rather than sharing that one because this
+  /// path measures by actually composing (there is no cheaper
+  /// measure-only step for a PDF the way there is for a raster).
+  Future<({List<int> bytes, int quality, bool met})> _growPdfToMinimum(
+    List<int> fromBytes,
+    int fromQuality,
+    int dpi, {
+    required int min,
+    required int? max,
+    required Future<List<int>> Function(int quality, int dpi) composeAt,
+    CancellationToken? cancel,
+  }) async {
+    var bestQuality = fromQuality;
+    var best = fromBytes;
+    var lo = fromQuality + 1;
+    var hi = 100;
+    var budget = solver.maxProbes;
+    while (lo <= hi && budget > 0) {
+      cancel?.throwIfCancelled();
+      final mid = (lo + hi) ~/ 2;
+      final candidate = await composeAt(mid, dpi);
+      budget--;
+      if (max != null && candidate.length > max) {
+        hi = mid - 1;
+        continue;
+      }
+      final candidateMeets = candidate.length >= min;
+      final bestMeets = best.length >= min;
+      final better = candidateMeets != bestMeets
+          ? candidateMeets
+          : (candidateMeets
+                ? candidate.length < best.length
+                : candidate.length > best.length);
+      if (better) {
+        bestQuality = mid;
+        best = candidate;
+      }
+      if (candidateMeets) {
+        hi = mid - 1;
+      } else {
+        lo = mid + 1;
+      }
+    }
+    return (bytes: best, quality: bestQuality, met: best.length >= min);
   }
 
   // ── Recording (step 8) ──────────────────────────────────────────────────
@@ -445,7 +652,9 @@ final class ExportEngineImpl implements ExportEngine {
       artifactBlobId: produced.artifact.id,
       artifactBlob: produced.artifact,
       retainArtifact: retainArtifact,
-      artifactExpiresAt: retainArtifact ? createdAt.add(artifactTtl) : null,
+      artifactExpiresAt: createdAt.add(
+        retainArtifact ? artifactTtl : shareWindow,
+      ),
       createdAt: createdAt,
       originDevice: deviceId,
       sources: _sourceRows(sources),
@@ -512,6 +721,47 @@ final class ExportEngineImpl implements ExportEngine {
       (versionId: sources[i].versionId, ordinal: i),
   ];
 
+  /// The pixel size an image needs for [frame] at [dpi] (§11.4): a
+  /// 4000 px scan in a 90 mm cell at 300 DPI needs about 1063 px — anything
+  /// beyond that is pure waste. Shrink only: upscaling buys nothing but
+  /// bytes. Pure geometry; unit-tested directly.
+  static ({int width, int height}) embeddedPixels(
+    RectMm frame,
+    int dpi, {
+    required int sourceWidth,
+    required int sourceHeight,
+  }) {
+    final wantW = (frame.width / 25.4 * dpi).round().clamp(1, 1 << 20);
+    final wantH = (frame.height / 25.4 * dpi).round().clamp(1, 1 << 20);
+    if (sourceWidth <= wantW && sourceHeight <= wantH) {
+      return (width: sourceWidth, height: sourceHeight);
+    }
+    final scale = wantW / sourceWidth < wantH / sourceHeight
+        ? wantW / sourceWidth
+        : wantH / sourceHeight;
+    return (
+      width: (sourceWidth * scale).round().clamp(1, 1 << 20),
+      height: (sourceHeight * scale).round().clamp(1, 1 << 20),
+    );
+  }
+
+  /// One page's raster for the PDF path, or the page-scoped failure.
+  static Future<PreparedRaster> _prepareOrFail(
+    RasterEngine raster,
+    BlobHandle handle,
+    RasterPlan plan,
+    int pageIndex,
+    CancellationToken? cancel,
+  ) async {
+    final result = await raster.prepare(handle, plan: plan, cancel: cancel);
+    return result.fold(
+      (r) => r,
+      (failure) => throw ExportException(
+        PdfGenerationFailed(pageIndex: pageIndex, cause: failure),
+      ),
+    );
+  }
+
   static int? _dpiOf(RasterSpec? raster) =>
       raster == null || raster.unit == DimensionUnit.px ? null : raster.dpi;
 
@@ -522,6 +772,76 @@ final class ExportEngineImpl implements ExportEngine {
     (value) => value,
     (failure) => throw ExportException(failure),
   );
+}
+
+/// A PDF page raster that exists only while it is being encoded: the
+/// native bitmap is prepared on demand and released before `encode`
+/// returns, so a 100-page document never holds more than one page.
+/// Dimensions are known up front from the plan (the frame's pixel need).
+final class _StreamedRaster implements PreparedRaster {
+  const _StreamedRaster(
+    this._engine,
+    this._handle,
+    this._plan, {
+    required this.pageIndex,
+    required CancellationToken? cancel,
+  }) : _cancel = cancel;
+
+  final RasterEngine _engine;
+  final BlobHandle _handle;
+  final RasterPlan _plan;
+  final int pageIndex;
+  final CancellationToken? _cancel;
+
+  @override
+  int get width => _plan.width!;
+
+  @override
+  int get height => _plan.height!;
+
+  @override
+  int get sourceWidth => _plan.width!;
+
+  @override
+  int get sourceHeight => _plan.height!;
+
+  Future<T> _withLive<T>(Future<T> Function(PreparedRaster live) body) async {
+    final live = await ExportEngineImpl._prepareOrFail(
+      _engine,
+      _handle,
+      _plan,
+      pageIndex,
+      _cancel,
+    );
+    try {
+      return await body(live);
+    } finally {
+      live.dispose();
+    }
+  }
+
+  @override
+  Future<int> measure(OutputFormat format, int quality) =>
+      _withLive((live) => live.measure(format, quality));
+
+  @override
+  Future<EncodedRaster> encode(OutputFormat format, int quality) =>
+      _withLive((live) => live.encode(format, quality));
+
+  @override
+  Future<PreparedRaster> downscale(double factor) async => _StreamedRaster(
+    _engine,
+    _handle,
+    _plan.copyWith(
+      width: math.max(1, (width * factor).round()),
+      height: math.max(1, (height * factor).round()),
+    ),
+    pageIndex: pageIndex,
+    cancel: _cancel,
+  );
+
+  @override
+  void dispose() {}
 }
 
 final class _Produced {

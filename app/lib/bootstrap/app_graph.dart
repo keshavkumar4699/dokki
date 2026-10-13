@@ -15,19 +15,33 @@ enum CryptoBackend {
   softwareDev,
 }
 
-/// A plaintext copy of an export artifact in the share cache, alive only
-/// until [discard] runs (§7.1 "export output").
+/// A plaintext copy of an export artifact in the share cache (§7.1
+/// "export output"). [present] opens the system share sheet on it and
+/// says whether an app took it; [discard] deletes it. A delivered file
+/// is left for the lifecycle sweep (the receiver may still be reading
+/// it when the sheet closes); a dismissed one goes at once.
 final class ShareHandle {
   const ShareHandle({
     required this.path,
     required this.mimeType,
     required this.fileName,
+    required this.present,
     required this.discard,
+    this.saveToDownloads,
   });
 
   final String path;
   final String mimeType;
   final String fileName;
+
+  /// Shows the share sheet; `true` when the user picked a receiver.
+  final Future<Result<bool, VaultFailure>> Function() present;
+
+  /// Copies the file into the phone's Downloads and answers with the
+  /// name it landed under. The copy is plaintext and outside the vault
+  /// from then on — the UI says so before offering it. `null` where the
+  /// platform has no such folder (tests, desktop hosts).
+  final Future<Result<String, VaultFailure>> Function()? saveToDownloads;
   final Future<void> Function() discard;
 }
 
@@ -39,6 +53,10 @@ typedef PrepareShare =
 /// auth state. Sync engine internals stay behind [SyncController].
 abstract interface class SyncLink {
   Future<CloudAuthState> authState();
+
+  /// The signed-in account's email, or null when signed out — the same
+  /// account the Drive uploads go to.
+  Future<String?> accountEmail();
 
   /// Interactive sign-in (user tapped Connect); then uploads the keyring.
   Future<Result<void, VaultFailure>> connect({required DeviceId deviceId});
@@ -57,7 +75,7 @@ final class AppGraph {
     required this.updateEntryDetails,
     required this.deleteEntry,
     required this.commitEdit,
-    required this.enhance,
+    required this.startEdit,
     required this.switchVersion,
     required this.thumbnails,
     required this.blobStore,
@@ -67,7 +85,10 @@ final class AppGraph {
     required this.syncSetup,
     required this.syncLink,
     required this.rotateKeys,
+    required this.rotation,
+    required this.mergeCloudKeyring,
     required this.storage,
+    required this.analytics,
   });
 
   final VaultContext context;
@@ -80,9 +101,10 @@ final class AppGraph {
   final DeleteEntryUseCase deleteEntry;
   final CommitEditUseCase commitEdit;
 
-  /// Phase 8 edge detection + perspective correction. `null` when the
-  /// Dart imaging fallback is active (no native CV).
-  final EnhanceAssetUseCase? enhance;
+  /// Opens an edit session on an asset (ops preview, one version on
+  /// Save). Carries the edge detector where native CV is available;
+  /// `canDetect` is false under the Dart imaging fallback.
+  final StartEditSessionUseCase startEdit;
   final SwitchCurrentVersionUseCase switchVersion;
   final ThumbnailProvider thumbnails;
 
@@ -102,14 +124,31 @@ final class AppGraph {
   /// The Google Drive connect/disconnect surface.
   final SyncLink syncLink;
 
-  /// §8.6 key rotation: new master key, rewraps every blob header, and
-  /// rekeys SQLCipher. Needs both factors (PIN + recovery passphrase).
+  /// §8.6 key rotation: new master key, database rekeyed at once, the
+  /// cloud keyring republished, then every blob header rewrapped in the
+  /// background ([rotation] reports progress). Needs both factors (PIN +
+  /// recovery passphrase), verified before anything is stored.
   final Future<Result<void, VaultFailure>> Function({
-    required String pin,
     required String recoveryPassphrase,
   })
   rotateKeys;
 
+  /// Blobs still on retired epochs, as the background rewrap proceeds.
+  final KeyRotationDriver rotation;
+
+  /// Keys were rotated on another device (`KeyEpochUnknown` from sync):
+  /// merge the newer epochs from the cloud keyring. Both factors again —
+  /// the passphrase opens the keyring, the PIN wraps the keys here.
+  final Future<Result<int, VaultFailure>> Function({
+    required String recoveryPassphrase,
+  })
+  mergeCloudKeyring;
+
   /// §7.6 storage accounting, for the settings card.
   final StorageBudget storage;
+
+  /// §8.5: the allowlist of content-free events. No SDK behind it in v1
+  /// (`NoopAnalytics`); a backend later implements the port and nothing
+  /// else changes.
+  final AnalyticsPort analytics;
 }

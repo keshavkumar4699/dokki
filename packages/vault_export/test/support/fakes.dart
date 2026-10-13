@@ -16,6 +16,7 @@ final class CurveRaster implements PreparedRaster {
     required this.height,
     int? sourceWidth,
     int? sourceHeight,
+    this.parent,
   }) : sourceWidth = sourceWidth ?? width,
        sourceHeight = sourceHeight ?? height;
 
@@ -27,6 +28,9 @@ final class CurveRaster implements PreparedRaster {
   final int sourceWidth;
   @override
   final int sourceHeight;
+
+  /// The raster this one was downscaled from, for disposal assertions.
+  final CurveRaster? parent;
 
   final List<int> probedQualities = [];
   bool disposed = false;
@@ -61,6 +65,7 @@ final class CurveRaster implements PreparedRaster {
     height: math.max(1, (height * factor).round()),
     sourceWidth: sourceWidth,
     sourceHeight: sourceHeight,
+    parent: this,
   );
 
   @override
@@ -76,6 +81,14 @@ final class FakeRasterEngine implements RasterEngine {
   RasterPlan? lastPlan;
   CurveRaster? lastRaster;
 
+  /// Every raster handed out, in order (the PDF path prepares several).
+  final List<CurveRaster> prepared = [];
+  final List<RasterPlan> plans = [];
+
+  /// The most rasters alive (prepared, not yet disposed) at any moment:
+  /// the peak-memory assertion for long documents.
+  int maxAlive = 0;
+
   @override
   Future<Result<PreparedRaster, VaultFailure>> prepare(
     BlobHandle source, {
@@ -83,19 +96,24 @@ final class FakeRasterEngine implements RasterEngine {
     CancellationToken? cancel,
   }) async {
     lastPlan = plan;
+    plans.add(plan);
     if (failure != null) {
       return Err(failure!);
     }
     final w = plan.width ?? width;
     final h = plan.height ?? height;
-    return Ok(
-      lastRaster = CurveRaster(
-        width: w,
-        height: h,
-        sourceWidth: width,
-        sourceHeight: height,
-      ),
+    lastRaster = CurveRaster(
+      width: w,
+      height: h,
+      sourceWidth: width,
+      sourceHeight: height,
     );
+    prepared.add(lastRaster!);
+    final alive = prepared.where((r) => !r.disposed).length;
+    if (alive > maxAlive) {
+      maxAlive = alive;
+    }
+    return Ok(lastRaster!);
   }
 }
 
@@ -262,6 +280,11 @@ final class FakePdfComposer implements PdfComposer {
       return Err(failure);
     }
     probes.add((quality: request.quality, effectiveDpi: request.effectiveDpi));
+    // Like the real composer: every image is asked for its JPEG (which
+    // is what drives a streamed raster's prepare → encode → release).
+    for (final image in request.images) {
+      await image.encode(OutputFormat.jpeg, request.quality);
+    }
     final perImage =
         baseBytes *
         (0.02 + 0.0098 * request.quality) *

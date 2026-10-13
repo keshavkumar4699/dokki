@@ -72,6 +72,11 @@ final class NativeOutOfMemory extends NativeFailure {
   const NativeOutOfMemory() : super('OUT_OF_MEMORY');
 }
 
+/// A native job was cancelled at the caller's request (`cancelJob`).
+final class NativeCancelled extends NativeFailure {
+  const NativeCancelled() : super('CANCELLED');
+}
+
 /// A native file read or write failed.
 final class NativeStorageIo extends NativeFailure {
   const NativeStorageIo() : super('STORAGE_IO');

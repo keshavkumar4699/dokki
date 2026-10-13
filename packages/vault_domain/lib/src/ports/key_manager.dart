@@ -3,6 +3,11 @@
 /// The master key NEVER leaves the native side. This interface exposes
 /// `unlock()`, `lock()`, `isUnlocked`, `rotate()` — and nothing that
 /// returns bytes.
+///
+/// There is no app PIN: the device wrap opens only after the phone's own
+/// authentication (fingerprint, face, or the screen-lock PIN / pattern /
+/// password), which the backend asks for itself. The recovery passphrase
+/// is the second way in, for a new phone or a changed screen lock.
 library;
 
 import '../failures/vault_failure.dart';
@@ -19,22 +24,25 @@ abstract interface class KeyManager {
   /// The active key epoch, or `null` before the vault exists.
   int? get activeKeyEpoch;
 
-  /// Creates a fresh vault: generates MK, wraps it under the device KEK
-  /// (Keystore) and under the recovery passphrase (Argon2id), stores
-  /// epoch 1, and unlocks.
+  /// Creates a fresh vault: generates MK, wraps it under the device key
+  /// (Keystore, behind the phone's authentication) and under the recovery
+  /// passphrase (Argon2id), stores epoch 1, and unlocks.
   Future<Result<void, VaultFailure>> createVault({
-    required String pin,
     required String recoveryPassphrase,
   });
 
-  /// Unlocks with PIN + Keystore, or via biometric if allowed.
-  Future<Result<void, VaultFailure>> unlock({
-    String? pin,
-    bool biometric = false,
-  });
+  /// Unlocks after the phone's own authentication, which the backend
+  /// always asks for. A dismissed prompt is `OperationCancelled`; a
+  /// device key the phone has thrown away (screen lock removed or changed)
+  /// is `KeystoreInvalidated` — answered with [recoverOnThisDevice].
+  Future<Result<void, VaultFailure>> unlock();
 
-  /// Verifies a PIN without changing lock state (enrolment flow).
-  Future<Result<bool, VaultFailure>> verifyPin(String pin);
+  /// Re-creates this phone's device wrap from the local keyring's
+  /// recovery form, after the hardware key was invalidated, and unlocks.
+  /// A wrong passphrase is `AuthenticationFailed`.
+  Future<Result<void, VaultFailure>> recoverOnThisDevice({
+    required String recoveryPassphrase,
+  });
 
   /// Locks immediately: the native session zeroes the MK.
   Future<Result<void, VaultFailure>> lock();
@@ -53,12 +61,11 @@ abstract interface class KeyManager {
   /// epoch stays readable until the rewrap job finishes (it rewrites
   /// DEKs, not bodies, so rotation is a metadata pass, not a re-encrypt).
   ///
-  /// Both factors are required: the PIN wraps MK' under the fresh device
-  /// KEK and the passphrase wraps it under a fresh recovery salt. A wrong
-  /// PIN fails BEFORE anything is stored, or the new epoch would lock the
-  /// user out of their own vault.
+  /// The passphrase wraps MK' under a fresh recovery salt and is verified
+  /// against the current epoch BEFORE anything is stored: a mistyped one
+  /// would leave the new epoch recoverable only with a passphrase the user
+  /// never knew. The device wrap needs the phone's authentication.
   Future<Result<void, VaultFailure>> rotate({
-    required String pin,
     required String recoveryPassphrase,
   });
 
@@ -78,12 +85,22 @@ abstract interface class KeyManager {
   });
 
   /// Imports a keyring from another device using the recovery passphrase
-  /// (bootstrap step 3), rewrapping MK under this device's Keystore and
-  /// the new [pin].
+  /// (bootstrap step 3), rewrapping EVERY epoch's MK under this device's
+  /// Keystore — retired epochs included, because blobs on the cloud stay
+  /// sealed under the epoch they were uploaded with. Only for a device
+  /// with no vault; see [mergeKeyring] otherwise.
   Future<Result<void, VaultFailure>> importKeyring({
     required RecoveryKeyringBlob keyring,
     required String recoveryPassphrase,
-    required String pin,
+  });
+
+  /// Adds the epochs of [keyring] this device does not hold yet (keys
+  /// were rotated on a peer), rewrapped under this device's Keystore.
+  /// Requires unlocked. Returns how many epochs were added; the newest
+  /// becomes active if it is newer than the local active one.
+  Future<Result<int, VaultFailure>> mergeKeyring({
+    required RecoveryKeyringBlob keyring,
+    required String recoveryPassphrase,
   });
 
   /// `K_db = HKDF(MK, 'dokki/vault/kdb/v1')` for SQLCipher (§8.1).
@@ -91,5 +108,10 @@ abstract interface class KeyManager {
   /// The ONE deliberate exception to "no key crosses the boundary":
   /// SQLCipher's key API takes raw bytes. The caller passes them straight
   /// to `PRAGMA key` and drops the reference (§8.4). Requires unlocked.
-  Future<Result<List<int>, VaultFailure>> deriveDbKey();
+  ///
+  /// [epoch] defaults to the active one. A retired epoch is only asked
+  /// for by the open path when a crash between `rotate()` and the
+  /// database rekey left the file keyed under the previous master key
+  /// (§8.6 step 5) — it is rekeyed to the active epoch at once.
+  Future<Result<List<int>, VaultFailure>> deriveDbKey({int? epoch});
 }

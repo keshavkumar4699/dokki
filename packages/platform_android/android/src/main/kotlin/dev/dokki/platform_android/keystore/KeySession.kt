@@ -158,8 +158,13 @@ class KeySession {
         }
     }
 
-    fun deriveDbKey(): ByteArray {
-        val mk = activeMasterKeyCopy()
+    /**
+     * `K_db` of [epoch] (the active one when null). A retired epoch is
+     * only asked for by the open path after a crash between rotation and
+     * the database rekey (§8.6 step 5).
+     */
+    fun deriveDbKey(epoch: Int? = null): ByteArray {
+        val mk = if (epoch == null) activeMasterKeyCopy() else masterKeyCopy(epoch)
         try {
             return Primitives.hkdf(mk, ByteArray(0), "dokki/vault/kdb/v1".toByteArray())
         } finally {

@@ -37,6 +37,8 @@ final class SyncController implements SyncQueuePort {
     required this.runner,
     required this.syncState,
     required this.context,
+    this.beforeCycle,
+    this.analytics = const NoopAnalytics(),
     this.debounce = const Duration(seconds: 5),
   });
 
@@ -45,13 +47,40 @@ final class SyncController implements SyncQueuePort {
   final VaultContext context;
   final Duration debounce;
 
+  /// Runs at the start of every cycle, before the engine: the keyring
+  /// publication check (a rotation makes the cloud keyring stale, and a
+  /// stale keyring makes a wiped device unrecoverable). Its failure is
+  /// the cycle's failure — nothing is uploaded on top of a keyring the
+  /// cloud does not have.
+  final Future<Result<void, VaultFailure>> Function()? beforeCycle;
+
+  /// §8.5 allowlisted, content-free events (`syncCycleCompleted`).
+  final AnalyticsPort analytics;
+
   final _status = StreamController<SyncStatus>.broadcast();
   Timer? _scheduled;
-  bool _running = false;
+  Future<Result<SyncCycleOutcome, VaultFailure>>? _inFlight;
   bool _kickDuringRun = false;
   bool _paused = false;
+  bool _enabled = false;
   DateTime? _lastCycleAt;
   VaultFailure? _lastError;
+
+  bool get _running => _inFlight != null;
+
+  /// Whether a cloud account is connected. Off, kicks are ignored: an
+  /// edit on a device that never connected must not start cycles that
+  /// can only fail with "sign in" (§9.7 auth class).
+  bool get enabled => _enabled;
+
+  set enabled(bool value) {
+    _enabled = value;
+    if (!value) {
+      _scheduled?.cancel();
+      _scheduled = null;
+    }
+    unawaited(_emit());
+  }
 
   // ── Status ─────────────────────────────────────────────────────────────
 
@@ -66,7 +95,7 @@ final class SyncController implements SyncQueuePort {
       (_) => const [],
     );
     return SyncStatus(
-      enabled: true,
+      enabled: _enabled,
       running: _running,
       pendingOps: pending.length,
       openConflicts: conflicts.length,
@@ -75,36 +104,75 @@ final class SyncController implements SyncQueuePort {
     );
   }
 
-  Future<void> _emit() async => _status.add(await _snapshot());
+  Future<void> _emit() async {
+    if (_status.isClosed) {
+      return;
+    }
+    final snapshot = await _snapshot();
+    if (!_status.isClosed) {
+      _status.add(snapshot);
+    }
+  }
 
   // ── Cycles ─────────────────────────────────────────────────────────────
 
-  /// Runs one full cycle now. Concurrent callers share the in-flight run.
-  Future<Result<SyncCycleOutcome, VaultFailure>> syncNow() async {
-    if (_running) {
+  /// Runs one full cycle now. Concurrent callers share the in-flight run
+  /// and get its result. [sealNow] uploads the open segment regardless
+  /// of age: a manual sync means "everything, now".
+  Future<Result<SyncCycleOutcome, VaultFailure>> syncNow({
+    bool sealNow = false,
+  }) async {
+    final running = _inFlight;
+    if (running != null) {
       _kickDuringRun = true;
-      return const Err(SyncTransportFailure());
+      return running;
     }
-    _running = true;
+    final completer = Completer<Result<SyncCycleOutcome, VaultFailure>>();
+    _inFlight = completer.future;
+    try {
+      completer.complete(await _runCycle(sealNow: sealNow));
+    } finally {
+      _inFlight = null;
+      await _afterCycle();
+    }
+    return completer.future;
+  }
+
+  Future<Result<SyncCycleOutcome, VaultFailure>> _runCycle({
+    required bool sealNow,
+  }) async {
     _scheduled?.cancel();
     _scheduled = null;
     await _emit();
-    final report = await runner.syncNow();
-    _running = false;
+    final hook = beforeCycle;
+    if (hook != null) {
+      final prepared = await hook();
+      if (prepared.isErr) {
+        _lastError = prepared.errOrNull;
+        return Err(prepared.errOrNull!);
+      }
+    }
+    final report = await runner.syncNow(sealNow: sealNow);
     report.fold((outcome) {
       _lastCycleAt = context.now();
       _lastError = null;
+      analytics.report(VaultEvent.syncCycleCompleted);
       if (outcome == SyncCycleOutcome.paused) {
         // The cloud asked for a back-off: hold kicks for a beat (§9.7).
         unawaited(pause(const Duration(minutes: 1)));
       }
     }, (f) => _lastError = f);
+    return report;
+  }
+
+  /// After a cycle: publish the settled status and honour a kick that
+  /// landed mid-run.
+  Future<void> _afterCycle() async {
     await _emit();
-    if (_kickDuringRun && !_paused) {
+    if (_kickDuringRun && !_paused && _enabled) {
       _kickDuringRun = false;
       _schedule();
     }
-    return report;
   }
 
   void _schedule() {
@@ -118,7 +186,7 @@ final class SyncController implements SyncQueuePort {
   /// throws; safe from any isolate boundary.
   @override
   Future<Result<void, VaultFailure>> kick() async {
-    if (_paused) {
+    if (_paused || !_enabled) {
       return const Ok(null);
     }
     if (_running) {
@@ -146,7 +214,9 @@ final class SyncController implements SyncQueuePort {
   @override
   Future<Result<void, VaultFailure>> resume() async {
     _paused = false;
-    _schedule();
+    if (_enabled) {
+      _schedule();
+    }
     return const Ok(null);
   }
 

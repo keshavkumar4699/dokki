@@ -10,9 +10,12 @@
 ///   inspect {inputPath, purpose} → {width, height, mime}
 ///   process {inputPath, purpose, outputPath, outputPurpose, epoch, opsJson,
 ///            decodeTargetPixels, maxDecodedPixels, maxEdge, preferredMime,
-///            quality}
+///            quality, jobId?}
 ///     → {width, height, mime, keyEpoch, wrappedDek, plaintextSize,
 ///        ciphertextSize, plaintextSha256, ciphertextSha256}
+///   cancelJob {jobId} — answered on the platform thread, ahead of the
+///            worker queue, so it reaches a running `process`; the job then
+///            fails with CANCELLED at its next stage boundary
 ///   prepareRaster {inputPath, purpose, width?, height?, fit, grayscale,
 ///                  bw, background?, maxDecodedPixels}
 ///     → {rasterId, width, height, sourceWidth, sourceHeight}
@@ -58,7 +61,11 @@ abstract interface class ImagingBridge {
     int maxEdge = 0,
     String? preferredMime,
     int quality = 92,
+    int? jobId,
   });
+
+  /// Asks a running or queued [process] job to stop at its next stage.
+  Future<void> cancelJob(int jobId);
 
   Future<RasterHandleResult> prepareRaster({
     required String inputPath,
@@ -142,10 +149,14 @@ final class NativeImagingBridge implements ImagingBridge {
     double px(String key, String axis) =>
         ((quad[key]! as Map)[axis]! as num).toDouble();
     return DetectedQuad(
-      x0: px('p0', 'x'), y0: px('p0', 'y'),
-      x1: px('p1', 'x'), y1: px('p1', 'y'),
-      x2: px('p2', 'x'), y2: px('p2', 'y'),
-      x3: px('p3', 'x'), y3: px('p3', 'y'),
+      x0: px('p0', 'x'),
+      y0: px('p0', 'y'),
+      x1: px('p1', 'x'),
+      y1: px('p1', 'y'),
+      x2: px('p2', 'x'),
+      y2: px('p2', 'y'),
+      x3: px('p3', 'x'),
+      y3: px('p3', 'y'),
     );
   }
 
@@ -162,6 +173,7 @@ final class NativeImagingBridge implements ImagingBridge {
     int maxEdge = 0,
     String? preferredMime,
     int quality = 92,
+    int? jobId,
   }) async {
     final result = await guardChannel(
       () => _channel.invokeMapMethod<String, Object?>('process', {
@@ -176,10 +188,16 @@ final class NativeImagingBridge implements ImagingBridge {
         'maxEdge': maxEdge,
         'preferredMime': preferredMime,
         'quality': quality,
+        'jobId': jobId,
       }),
     );
     return ProcessedImageResult.fromJson(result!);
   }
+
+  @override
+  Future<void> cancelJob(int jobId) => guardChannel(
+    () => _channel.invokeMethod<void>('cancelJob', {'jobId': jobId}),
+  );
 
   @override
   Future<RasterHandleResult> prepareRaster({

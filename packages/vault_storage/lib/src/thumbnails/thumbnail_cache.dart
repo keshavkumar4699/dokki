@@ -95,6 +95,10 @@ final class ThumbnailCache implements ThumbnailProvider {
       if (blobId == null) {
         return Err(MissingVersion(versionId));
       }
+      if (row.awaitingDownload) {
+        // Not corrupt, not missing: still on the cloud (§9.9 step 7).
+        return Err(BlobNotDownloaded(blobId));
+      }
       final preview = await blobStore
           .openRead(blobId)
           .asyncFlatMap(

@@ -59,7 +59,9 @@ final class CurrentOfEntrySource extends ExportSource {
   final EntryId entryId;
 }
 
-enum DimensionUnit { px, mm, inch }
+/// A physical/pixel unit for [RasterSpec] dimensions (§11.1, §17 "select
+/// the dimension of export ... in cms, pixels, ratio").
+enum DimensionUnit { px, mm, cm, inch }
 
 /// How the output raster is sized.
 final class RasterSpec {
@@ -92,6 +94,7 @@ final class QualitySpec {
     this.quality,
     this.targetBytes,
     this.maxBytes,
+    this.minBytes,
     this.minQualityFloor = 40,
     this.allowDownscale = true,
   });
@@ -104,6 +107,16 @@ final class QualitySpec {
 
   /// HARD constraint; exceeding it is a failure (`SizeUnattainable`).
   final int? maxBytes;
+
+  /// A floor, best effort: below it the solver raises quality (never
+  /// pixel dimensions) toward 100 trying to reach it, without ever
+  /// stepping past [maxBytes]. Honoured only when [quality] is left to
+  /// the solver — an explicit quality is a promise the same way it is
+  /// for [targetBytes] (§11.4) — and never for PNG, which has no
+  /// quality lever to grow into. Falling short is a warning
+  /// (`belowMinimumSize`), never a failure: a floor the source's own
+  /// detail cannot support is not something more searching can fix.
+  final int? minBytes;
 
   /// Don't produce mush.
   final int minQualityFloor;
@@ -120,7 +133,20 @@ enum LayoutMode {
   single('SINGLE'),
   sideBySide('SIDE_BY_SIDE'),
   vertical('VERTICAL'),
-  grid('GRID');
+  grid('GRID'),
+
+  /// Items one under the other from the content area's top-left corner,
+  /// each at [PageLayoutSpec.contentWidthMm] (the area's width when
+  /// unset), [PageLayoutSpec.spacingMm] apart, a new page whenever the
+  /// next one would not fit — a photocopy of an ID card, front then
+  /// back. Cell fit, centring and the grid dimensions do not apply.
+  flow('FLOW'),
+
+  /// Like [flow], but filling the row before starting the next one: as
+  /// many items at [PageLayoutSpec.contentWidthMm] as the page is wide,
+  /// left to right, top to bottom — a sheet of passport photos to cut
+  /// out, usually with [PageLayoutSpec.copies] > 1.
+  tile('TILE');
 
   const LayoutMode(this.dbValue);
 
@@ -168,10 +194,20 @@ final class PageLayoutSpec {
     this.gridRows = 2,
     this.cellFit = CellFit.fitCell,
     this.centerContent = true,
+    this.customWidthMm,
+    this.customHeightMm,
+    this.contentWidthMm,
+    this.copies = 1,
+    this.captionBandMm = 0,
   });
 
   final PaperSize paper;
   final Orientation orientation;
+
+  /// The sheet in millimetres when [paper] is [PaperSize.custom]
+  /// (portrait; [orientation] still applies). Ignored otherwise.
+  final double? customWidthMm;
+  final double? customHeightMm;
   final EdgeInsetsMm margins;
   final double spacingMm;
   final LayoutMode layout;
@@ -183,6 +219,49 @@ final class PageLayoutSpec {
   final CellFit cellFit;
   final bool centerContent;
 
+  /// Each item's width in millimetres under [LayoutMode.flow] and
+  /// [LayoutMode.tile] (aspect kept; shrunk only when it would not fit
+  /// the content area). `null` = the whole content width. Ignored by
+  /// the other layouts.
+  final double? contentWidthMm;
+
+  /// How many times each item is placed, consecutively — a sheet of the
+  /// same photo to cut out. One image, one encode, several placements.
+  final int copies;
+
+  /// A strip reserved at the bottom of every cell for printed text, in
+  /// millimetres. Fixed: it does not scale with the image, so a 35 mm
+  /// photo with a 6 mm caption occupies 35 × (image + 6). The export
+  /// engine sets it from [ExportRequest.caption]; the composer draws
+  /// into it.
+  final double captionBandMm;
+
+  /// The same spec with a caption band of [mm] — how the export engine
+  /// tells the geometry that text will be printed under each image.
+  PageLayoutSpec withCaptionBand(double mm) => PageLayoutSpec(
+    paper: paper,
+    orientation: orientation,
+    margins: margins,
+    spacingMm: spacingMm,
+    layout: layout,
+    gridColumns: gridColumns,
+    gridRows: gridRows,
+    cellFit: cellFit,
+    centerContent: centerContent,
+    customWidthMm: customWidthMm,
+    customHeightMm: customHeightMm,
+    contentWidthMm: contentWidthMm,
+    copies: copies,
+    captionBandMm: mm,
+  );
+
+  /// This spec's sheet in millimetres, portrait: the standard size, or
+  /// the custom one (0 × 0 when custom dimensions are missing, which
+  /// validation rejects).
+  ({double width, double height}) get paperMm => paper == PaperSize.custom
+      ? (width: customWidthMm ?? 0, height: customHeightMm ?? 0)
+      : paperSizeMm(paper);
+
   /// Standard paper sizes in millimetres (portrait).
   static ({double width, double height}) paperSizeMm(PaperSize paper) =>
       switch (paper) {
@@ -192,6 +271,60 @@ final class PageLayoutSpec {
         PaperSize.legal => (width: 215.9, height: 355.6),
         PaperSize.custom => (width: 0, height: 0),
       };
+}
+
+/// A line of text printed under each image on a page — the name and
+/// date a form asks for beneath a photo. Print-only: the PDF composer
+/// draws it as vector text, and no stored version carries it, so
+/// nothing about a vault version depends on how a platform renders a
+/// glyph (§5.3 determinism).
+final class CaptionSpec {
+  const CaptionSpec({
+    required this.text,
+    this.heightMm = 6,
+    this.fontSizePt = 7,
+  });
+
+  /// Already composed by the caller: dokki does not know whether this
+  /// form wants a name, a date, or both.
+  final String text;
+
+  /// The band reserved under each image. The layout engine sees it as
+  /// part of the content's height, so nothing overlaps.
+  final double heightMm;
+
+  final double fontSizePt;
+
+  bool get isEmpty => text.trim().isEmpty || heightMm <= 0;
+
+  /// Whether every character of [text] can be printed in a caption.
+  ///
+  /// The contract a `PdfComposer` must meet is Latin text: the WinAnsi
+  /// (Windows-1252) repertoire that the PDF standard fonts carry, so a
+  /// caption needs no embedded font. Devanagari, Tamil and every other
+  /// script would print as empty boxes — embedding a Unicode font per
+  /// script costs megabytes each — so callers check first and ask for the
+  /// name in Latin letters.
+  static bool canRender(String text) {
+    for (final rune in text.runes) {
+      final printable =
+          (rune >= 0x20 && rune <= 0x7E) ||
+          (rune >= 0xA0 && rune <= 0xFF) ||
+          _cp1252Extras.contains(rune);
+      if (!printable) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// The Windows-1252 code points above 0x7F that are not Latin-1.
+  static const _cp1252Extras = {
+    0x20AC, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, //
+    0x2030, 0x0160, 0x2039, 0x0152, 0x017D, 0x2018, 0x2019, 0x201C, //
+    0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, //
+    0x0153, 0x017E, 0x0178,
+  };
 }
 
 /// Colour treatment for the output.
@@ -219,6 +352,7 @@ final class ExportRequest {
     this.raster,
     this.page,
     this.color = const ColorSpec(),
+    this.caption,
     this.extensions = const {},
     this.requestSchemaVersion = 1,
   });
@@ -235,6 +369,10 @@ final class ExportRequest {
   final PageLayoutSpec? page;
 
   final ColorSpec color;
+
+  /// Printed under each image on a PDF page; ignored by the raster
+  /// formats, which have no page to put it on.
+  final CaptionSpec? caption;
 
   /// Forward-compat bag.
   final Map<String, Object?> extensions;

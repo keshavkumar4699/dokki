@@ -88,14 +88,24 @@ VaultFailure? _validateQuality(QualitySpec spec, OutputFormat format) {
   }
   final target = spec.targetBytes;
   final max = spec.maxBytes;
+  final min = spec.minBytes;
   if (target != null && target <= 0) {
     return const InvalidExportDimensions('targetBytes must be positive');
   }
   if (max != null && max <= 0) {
     return const InvalidExportDimensions('maxBytes must be positive');
   }
+  if (min != null && min <= 0) {
+    return const InvalidExportDimensions('minBytes must be positive');
+  }
   if (target != null && max != null && target > max) {
     return const InvalidExportDimensions('targetBytes exceeds maxBytes');
+  }
+  if (min != null && max != null && min > max) {
+    return const InvalidExportDimensions('minBytes exceeds maxBytes');
+  }
+  if (min != null && target != null && min > target) {
+    return const InvalidExportDimensions('minBytes exceeds targetBytes');
   }
   // PNG is lossless: a hard cap can only be met by shrinking. Fail now
   // rather than after a futile search (§11.4).
@@ -105,9 +115,27 @@ VaultFailure? _validateQuality(QualitySpec spec, OutputFormat format) {
   return null;
 }
 
+/// Largest custom sheet accepted, in millimetres (A0 is 841 × 1189).
+const maxCustomPaperMm = 2000.0;
+
+/// A sheet of cut-outs, not a print run: enough for the smallest stamp
+/// size on A4, far short of a memory problem.
+const maxCopiesPerItem = 64;
+
 VaultFailure? _validatePage(PageLayoutSpec page) {
   if (page.paper == PaperSize.custom) {
-    return const InvalidExportDimensions('custom paper is not supported');
+    final w = page.customWidthMm;
+    final h = page.customHeightMm;
+    if (w == null || h == null || w <= 0 || h <= 0) {
+      return const InvalidExportDimensions(
+        'custom paper needs a width and a height in mm',
+      );
+    }
+    if (w > maxCustomPaperMm || h > maxCustomPaperMm) {
+      return const InvalidExportDimensions(
+        'custom paper exceeds $maxCustomPaperMm mm',
+      );
+    }
   }
   final size = orientedPaperMm(page);
   final m = page.margins;
@@ -124,12 +152,21 @@ VaultFailure? _validatePage(PageLayoutSpec page) {
       (page.gridColumns < 1 || page.gridRows < 1)) {
     return const InvalidExportDimensions('grid needs ≥1 row and column');
   }
+  final contentWidth = page.contentWidthMm;
+  if (contentWidth != null && contentWidth <= 0) {
+    return const InvalidExportDimensions('content width must be positive');
+  }
+  if (page.copies < 1 || page.copies > maxCopiesPerItem) {
+    return const InvalidExportDimensions(
+      'copies must be between 1 and $maxCopiesPerItem',
+    );
+  }
   return null;
 }
 
 /// Paper size after orientation, in millimetres.
 SizeMm orientedPaperMm(PageLayoutSpec page) {
-  final base = PageLayoutSpec.paperSizeMm(page.paper);
+  final base = page.paperMm;
   return page.orientation == Orientation.landscape
       ? SizeMm(base.height, base.width)
       : SizeMm(base.width, base.height);
@@ -176,6 +213,7 @@ int? _toPx(int? value, DimensionUnit unit, int? dpi) {
   return switch (unit) {
     DimensionUnit.px => value,
     DimensionUnit.mm => (value / 25.4 * dpi!).round(),
+    DimensionUnit.cm => (value * 10 / 25.4 * dpi!).round(),
     DimensionUnit.inch => value * dpi!,
   };
 }

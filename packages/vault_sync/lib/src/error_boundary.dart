@@ -37,7 +37,5 @@ Future<Result<T, VaultFailure>> guardSync<T>(
 }
 
 /// Unwraps a [Result] or throws for the guard.
-T unwrapSync<T>(Result<T, VaultFailure> result) => result.fold(
-  (value) => value,
-  (failure) => throw SyncException(failure),
-);
+T unwrapSync<T>(Result<T, VaultFailure> result) =>
+    result.fold((value) => value, (failure) => throw SyncException(failure));

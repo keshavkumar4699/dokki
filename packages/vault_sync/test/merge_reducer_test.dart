@@ -64,6 +64,7 @@ void main() {
     int ms, {
     String origin = 'dev-a',
     int seq = 1,
+    int keyEpoch = 1,
   }) => AddVersionOp(
     hlc: hlcAt(ms, 0, origin),
     origin: origin,
@@ -83,7 +84,7 @@ void main() {
       byteSize: 1234,
     ),
     createdAtMillis: ms,
-    blobKeyEpoch: 1,
+    blobKeyEpoch: keyEpoch,
     blobWrappedDekBase64: base64Encode([1, 2, 3]),
     blobCiphertextSha256: 'ab' * 32,
     blobCiphertextSize: 1300,
@@ -119,11 +120,14 @@ void main() {
     expect(apply.entries['entry-1']!.hlc, hlcAt(200, 0, 'dev-a'));
   });
 
-  test('AddVersionOp registers the blob REMOTE_ONLY first (FK order)', () async {
-    await seedEntry();
-    expect(apply.versions, contains('v1'));
-    expect(apply.remoteOnlyBlobs, contains('blob-v1'));
-  });
+  test(
+    'AddVersionOp registers the blob REMOTE_ONLY first (FK order)',
+    () async {
+      await seedEntry();
+      expect(apply.versions, contains('v1'));
+      expect(apply.remoteOnlyBlobs, contains('blob-v1'));
+    },
+  );
 
   test('a fast-forward pointer move is not a conflict', () async {
     await seedEntry();
@@ -138,38 +142,38 @@ void main() {
     expect(syncState.conflicts, isEmpty);
   });
 
-  test('a fork raises a deterministic conflict and pins both versions', () async {
-    await seedEntry();
-    // Local edit: v7 derives from v1, pointer moves (device a, ms 400).
-    await reducer.replay([
-      versionOp('v7', 'asset-1', 'v1', 400),
-      currentOp('asset-1', 'v7', 400),
-    ]);
-    // Remote edit (device b): v8 derives from v1 too, ms 350 (older).
-    final report = await reducer.replay([
-      versionOp('v8', 'asset-1', 'v1', 350, origin: 'dev-b'),
-      currentOp('asset-1', 'v8', 350, origin: 'dev-b'),
-    ]);
-    expect(report.okOrNull!.conflictsRaised, 1);
-    // v7 stays current (higher HLC), both versions exist and are pinned.
-    final pointer = (await apply.currentPointer('asset-1')).okOrNull;
-    expect(pointer!.versionId, 'v7');
-    expect(apply.versions.keys, containsAll(['v7', 'v8']));
-    expect(
-      apply.pins,
-      containsAll([
-        ('v7', 'CONFLICT', 'asset-1'),
-        ('v8', 'CONFLICT', 'asset-1'),
-      ]),
-    );
-    final conflict = syncState.conflicts.values.single;
-    expect(conflict.kind, ConflictKind.assetCurrent);
-    expect(conflict.provisionalWinner, ConflictWinner.local);
-    expect(
-      (jsonDecode(conflict.remoteStateJson) as Map)['versionId'],
-      'v8',
-    );
-  });
+  test(
+    'a fork raises a deterministic conflict and pins both versions',
+    () async {
+      await seedEntry();
+      // Local edit: v7 derives from v1, pointer moves (device a, ms 400).
+      await reducer.replay([
+        versionOp('v7', 'asset-1', 'v1', 400),
+        currentOp('asset-1', 'v7', 400),
+      ]);
+      // Remote edit (device b): v8 derives from v1 too, ms 350 (older).
+      final report = await reducer.replay([
+        versionOp('v8', 'asset-1', 'v1', 350, origin: 'dev-b'),
+        currentOp('asset-1', 'v8', 350, origin: 'dev-b'),
+      ]);
+      expect(report.okOrNull!.conflictsRaised, 1);
+      // v7 stays current (higher HLC), both versions exist and are pinned.
+      final pointer = (await apply.currentPointer('asset-1')).okOrNull;
+      expect(pointer!.versionId, 'v7');
+      expect(apply.versions.keys, containsAll(['v7', 'v8']));
+      expect(
+        apply.pins,
+        containsAll([
+          ('v7', 'CONFLICT', 'asset-1'),
+          ('v8', 'CONFLICT', 'asset-1'),
+        ]),
+      );
+      final conflict = syncState.conflicts.values.single;
+      expect(conflict.kind, ConflictKind.assetCurrent);
+      expect(conflict.provisionalWinner, ConflictWinner.local);
+      expect((jsonDecode(conflict.remoteStateJson) as Map)['versionId'], 'v8');
+    },
+  );
 
   test('the fork winner is deterministic regardless of arrival side', () async {
     // Mirror of the previous test from the other device's perspective:
@@ -190,20 +194,23 @@ void main() {
     expect(conflict.provisionalWinner, ConflictWinner.remote);
   });
 
-  test('replay is idempotent: the same ops twice change nothing (P6)', () async {
-    await seedEntry();
-    final ops = [
-      versionOp('v2', 'asset-1', 'v1', 300, origin: 'dev-b'),
-      currentOp('asset-1', 'v2', 300, origin: 'dev-b'),
-    ];
-    await reducer.replay(ops);
-    final first = (await apply.currentPointer('asset-1')).okOrNull;
-    final second = await reducer.replay(ops);
-    expect(second.okOrNull!.applied, 0);
-    final pointer = (await apply.currentPointer('asset-1')).okOrNull;
-    expect(pointer!.versionId, first!.versionId);
-    expect(syncState.conflicts, isEmpty);
-  });
+  test(
+    'replay is idempotent: the same ops twice change nothing (P6)',
+    () async {
+      await seedEntry();
+      final ops = [
+        versionOp('v2', 'asset-1', 'v1', 300, origin: 'dev-b'),
+        currentOp('asset-1', 'v2', 300, origin: 'dev-b'),
+      ];
+      await reducer.replay(ops);
+      final first = (await apply.currentPointer('asset-1')).okOrNull;
+      final second = await reducer.replay(ops);
+      expect(second.okOrNull!.applied, 0);
+      final pointer = (await apply.currentPointer('asset-1')).okOrNull;
+      expect(pointer!.versionId, first!.versionId);
+      expect(syncState.conflicts, isEmpty);
+    },
+  );
 
   test('a tombstone loses to a causally-newer local edit', () async {
     await seedEntry();
@@ -261,13 +268,42 @@ void main() {
 
   test('eviction is idempotent and clears the blob pointer', () async {
     await seedEntry();
-    final ops = [EvictVersionOp(hlc: hlcAt(700, 0, 'dev-b'), origin: 'dev-b', versionId: 'v1')];
+    final ops = [
+      EvictVersionOp(
+        hlc: hlcAt(700, 0, 'dev-b'),
+        origin: 'dev-b',
+        versionId: 'v1',
+      ),
+    ];
     await reducer.replay(ops);
     expect(apply.versions['v1']!.evicted, isTrue);
     expect(apply.versions['v1']!.blobId, isNull);
     final second = await reducer.replay(ops);
     expect(second.okOrNull!.applied, 0);
   });
+
+  test(
+    'a version sealed under an epoch this device lacks is KeyEpochUnknown',
+    () async {
+      // Keys were rotated on a peer; this device's keyring stops at 1.
+      await reducer.replay([entryOp('e1', 100), assetOp('a1', 'e1', 110)]);
+      final result = await reducer.replay([
+        versionOp('v1', 'a1', null, 120, keyEpoch: 2),
+      ]);
+      expect(result.errOrNull, isA<KeyEpochUnknown>());
+      expect((result.errOrNull! as KeyEpochUnknown).epoch, 2);
+      // Nothing half-applied: no blob row, no version row.
+      expect(apply.remoteOnlyBlobs, isEmpty);
+      expect(apply.versions, isEmpty);
+      // Once the keyring is merged the same ops apply.
+      apply.knownEpochs.add(2);
+      final again = await reducer.replay([
+        versionOp('v1', 'a1', null, 120, keyEpoch: 2),
+      ]);
+      expect(again.okOrNull!.applied, 1);
+      expect(apply.remoteOnlyBlobs, contains('blob-v1'));
+    },
+  );
 
   test('unknown ops are skipped without side effects', () async {
     final report = await reducer.replay([

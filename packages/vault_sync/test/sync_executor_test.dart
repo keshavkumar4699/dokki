@@ -45,19 +45,43 @@ void main() {
     );
   }
 
-  test('an upload moves the sealed bytes and marks the object uploaded', () async {
-    await enqueueUpload('blob-1');
-    final report = (await executor.drain()).okOrNull!;
-    expect(report.completed, 1);
-    expect(cloud.putPayloads.single, [1, 2, 3, 4]);
-    expect(
-      cloud.objects.values.single.name,
-      'b_blob-1.bin',
-      reason: 'opaque remote name (§9.2)',
+  test(
+    'an upload moves the sealed bytes and marks the object uploaded',
+    () async {
+      await enqueueUpload('blob-1');
+      final report = (await executor.drain()).okOrNull!;
+      expect(report.completed, 1);
+      expect(cloud.putPayloads.single, [1, 2, 3, 4]);
+      expect(
+        cloud.objects.values.single.name,
+        'b_blob-1.bin',
+        reason: 'opaque remote name (§9.2)',
+      );
+      final record = syncState.cloudObjects['blob-1']!;
+      expect(record.state, CloudObjectState.uploaded);
+      expect(record.remoteId, isNotNull);
+    },
+  );
+
+  test('a paused queue releases the claimed op for a later retry', () async {
+    blobStore.blobs['blob-1'] = [1, 2, 3];
+    await syncState.enqueueUploadBlob(
+      blobId: 'blob-1',
+      remoteName: 'b_blob-1.bin',
+      idempotencyKey: 'u1',
+      priority: 100,
+      now: clock.now(),
     );
-    final record = syncState.cloudObjects['blob-1']!;
-    expect(record.state, CloudObjectState.uploaded);
-    expect(record.remoteId, isNotNull);
+    cloud.script.add(const CloudRateLimited());
+    final report = (await executor.drain()).okOrNull!;
+    expect(report.paused, isTrue);
+    final row = (await syncState.pendingOps()).okOrNull!.single;
+    expect(row.state, SyncQueueState.pending, reason: 'not stuck INFLIGHT');
+    expect(
+      row.nextAttemptAt.isAfter(clock.now()),
+      isTrue,
+      reason: 'backed off',
+    );
   });
 
   test('a throttled upload pauses the whole queue, not just this op', () async {
@@ -71,29 +95,35 @@ void main() {
     expect((await syncState.pendingOps()).okOrNull, hasLength(2));
   });
 
-  test('a transient failure reschedules with backoff and keeps the lease free', () async {
-    await enqueueUpload('blob-1');
-    cloud.script.add(const SyncTransportFailure(httpStatus: 500));
-    final report = (await executor.drain()).okOrNull!;
-    expect(report.completed, 0);
-    expect(report.rescheduled, 1);
-    final pending = (await syncState.pendingOps()).okOrNull!;
-    expect(pending.single.lastErrorCode, 'SYNC_TRANSPORT');
-    // A later retry with a healthy cloud completes (past the backoff).
-    clock.advance(const Duration(seconds: 5));
-    final second = (await executor.drain()).okOrNull!;
-    expect(second.completed, 1);
-  });
+  test(
+    'a transient failure reschedules with backoff and keeps the lease free',
+    () async {
+      await enqueueUpload('blob-1');
+      cloud.script.add(const SyncTransportFailure(httpStatus: 500));
+      final report = (await executor.drain()).okOrNull!;
+      expect(report.completed, 0);
+      expect(report.rescheduled, 1);
+      final pending = (await syncState.pendingOps()).okOrNull!;
+      expect(pending.single.lastErrorCode, 'SYNC_TRANSPORT');
+      // A later retry with a healthy cloud completes (past the backoff).
+      clock.advance(const Duration(seconds: 5));
+      final second = (await executor.drain()).okOrNull!;
+      expect(second.completed, 1);
+    },
+  );
 
-  test('delete of an already-missing remote object is DONE (idempotent)', () async {
-    await syncState.enqueueDeleteRemote(
-      remoteId: 'remote-gone',
-      idempotencyKey: 'del:1',
-      now: clock.now(),
-    );
-    final report = (await executor.drain()).okOrNull!;
-    expect(report.completed, 1);
-  });
+  test(
+    'delete of an already-missing remote object is DONE (idempotent)',
+    () async {
+      await syncState.enqueueDeleteRemote(
+        remoteId: 'remote-gone',
+        idempotencyKey: 'del:1',
+        now: clock.now(),
+      );
+      final report = (await executor.drain()).okOrNull!;
+      expect(report.completed, 1);
+    },
+  );
 
   test('a download verifies the ciphertext hash and flips state', () async {
     final bytes = [9, 8, 7, 6];
@@ -169,9 +199,7 @@ final class _ExecutorBlobStore implements BlobStore {
 
   @override
   Future<Result<BlobHandle, VaultFailure>> openRead(BlobId id) async =>
-      blobs.containsKey(id)
-          ? Ok(_Handle(id))
-          : Err(CorruptFile(id));
+      blobs.containsKey(id) ? Ok(_Handle(id)) : Err(CorruptFile(id));
 
   @override
   Stream<List<int>>? ciphertextStream(BlobHandle handle) =>
@@ -212,8 +240,7 @@ final class _ExecutorBlobStore implements BlobStore {
   }) => throw UnimplementedError();
 
   @override
-  Future<Result<void, VaultFailure>> verify(BlobId id) async =>
-      const Ok(null);
+  Future<Result<void, VaultFailure>> verify(BlobId id) async => const Ok(null);
 
   @override
   Future<Result<void, VaultFailure>> evict(BlobId id) =>

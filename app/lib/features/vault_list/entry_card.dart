@@ -1,4 +1,5 @@
-/// One tile in the vault grid: thumbnail, type badge, title, freshness.
+/// One tile in the vault grid: the cover, and under it the title and a
+/// single quiet line of type and freshness.
 library;
 
 import 'package:flutter/material.dart';
@@ -10,6 +11,7 @@ import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
 import '../../core_ui/widgets/thumbnail_image.dart';
+import '../../l10n/l10n.dart';
 
 /// Shared by the grid tile and the detail viewer so the cover flies
 /// between them.
@@ -39,90 +41,132 @@ class EntryCard extends ConsumerWidget {
     final style = EntryTypeStyle.of(summary.type);
     final now = ref.read(appGraphProvider).context.now();
     final cover = summary.coverVersionId;
+    final title = summary.title?.isNotEmpty ?? false
+        ? summary.title!
+        : context.l10n.entryUntitled(summary.type.name);
+    final radius = BorderRadius.circular(DokkiRadius.card - 2);
 
-    final card = Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
+    final tile = Semantics(
+      button: true,
+      label: title,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (cover != null)
-                    Hero(
-                      tag: coverHeroTag(summary.id),
-                      child: ThumbnailImage(
-                        versionId: cover,
-                        size: ThumbnailSizeClass.m,
-                        type: summary.type,
-                      ),
-                    )
-                  else
-                    ColoredBox(
-                      color: style.tintOn(scheme),
-                      child: Center(
-                        child: Icon(
-                          style.icon,
-                          size: 36,
-                          color: style.foregroundOn(scheme),
+              child: Material(
+                color: style.tintOn(scheme),
+                borderRadius: radius,
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onTap,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (cover != null)
+                        Hero(
+                          tag: coverHeroTag(summary.id),
+                          child: ThumbnailImage(
+                            versionId: cover,
+                            size: ThumbnailSizeClass.m,
+                            type: summary.type,
+                          ),
+                        )
+                      else
+                        Center(
+                          child: Icon(
+                            style.icon,
+                            size: 36,
+                            color: style.foregroundOn(scheme),
+                          ),
+                        ),
+                      // A hairline keeps a white page from melting into
+                      // the paper behind it.
+                      IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: radius,
+                            border: Border.all(
+                              color: scheme.onSurface.withValues(alpha: 0.06),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  Positioned(
-                    left: DokkiSpace.sm,
-                    top: DokkiSpace.sm,
-                    child: EntryTypeBadge(summary.type, dense: true),
+                      if (summary.assetCount > 1)
+                        Positioned(
+                          right: DokkiSpace.sm,
+                          top: DokkiSpace.sm,
+                          child: _CountPill(
+                            label: summary.type == EntryType.document
+                                ? context.l10n.entryPageCount(
+                                    summary.assetCount,
+                                  )
+                                : context.l10n.entrySideCount(
+                                    summary.assetCount,
+                                  ),
+                          ),
+                        ),
+                      if (summary.hasOpenConflict)
+                        Positioned(
+                          right: DokkiSpace.sm,
+                          bottom: DokkiSpace.sm,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: scheme.errorContainer,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(5),
+                              child: Icon(
+                                Icons.call_split_rounded,
+                                size: 14,
+                                color: scheme.onErrorContainer,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                  if (summary.assetCount > 1)
-                    Positioned(
-                      right: DokkiSpace.sm,
-                      top: DokkiSpace.sm,
-                      child: _CountPill(
-                        count: summary.assetCount,
-                        label: summary.type == EntryType.document
-                            ? 'pages'
-                            : 'sides',
-                      ),
-                    ),
-                  if (summary.hasOpenConflict)
-                    Positioned(
-                      right: DokkiSpace.sm,
-                      bottom: DokkiSpace.sm,
-                      child: Icon(
-                        Icons.call_split,
-                        size: 18,
-                        color: scheme.error,
-                      ),
-                    ),
-                ],
+                ),
               ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(
-                DokkiSpace.md,
-                DokkiSpace.sm,
-                DokkiSpace.md,
-                DokkiSpace.md,
+                DokkiSpace.xs,
+                DokkiSpace.sm + 2,
+                DokkiSpace.xs,
+                0,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: text.titleSmall,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                DokkiSpace.xs,
+                2,
+                DokkiSpace.xs,
+                0,
+              ),
+              child: Row(
                 children: [
-                  Text(
-                    summary.title?.isNotEmpty ?? false
-                        ? summary.title!
-                        : 'Untitled ${style.label.toLowerCase()}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.titleSmall,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    relativeTime(summary.updatedAt, now),
-                    style: text.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
+                  Icon(style.icon, size: 13, color: style.foregroundOn(scheme)),
+                  const SizedBox(width: DokkiSpace.xs),
+                  Expanded(
+                    child: Text(
+                      '${style.label(context.l10n)} · '
+                      '${relativeTime(context.l10n, summary.updatedAt, now)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ],
@@ -133,7 +177,7 @@ class EntryCard extends ConsumerWidget {
       ),
     );
 
-    final pressable = PressScale(child: card);
+    final pressable = PressScale(scale: 0.96, child: tile);
     if (index >= _animatedTiles) {
       return pressable;
     }
@@ -142,29 +186,26 @@ class EntryCard extends ConsumerWidget {
 }
 
 class _CountPill extends StatelessWidget {
-  const _CountPill({required this.count, required this.label});
+  const _CountPill({required this.label});
 
-  final int count;
+  /// Already counted and worded: "3 pages", in the current language.
   final String label;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: scheme.inverseSurface.withValues(alpha: 0.85),
-        borderRadius: BorderRadius.circular(DokkiRadius.chip),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        child: Text(
-          '$count $label',
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: scheme.onInverseSurface,
-            fontWeight: FontWeight.w600,
-          ),
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: ShapeDecoration(
+      color: Colors.black.withValues(alpha: 0.55),
+      shape: const StadiumBorder(),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: Colors.white,
+          fontWeight: FontWeight.w600,
         ),
       ),
-    );
-  }
+    ),
+  );
 }

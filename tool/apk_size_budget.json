@@ -1,0 +1,20 @@
+{
+  "artifact": "app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk",
+  "maxBytes": 43515904,
+  "measured": {
+    "date": "2026-09-24",
+    "bytes": 39731163,
+    "note": "arm64 release, debug signing. Budget is 41.5 MiB: ~10% headroom over the measurement, per R9 (fail on a >10% regression)."
+  },
+  "raised": {
+    "date": "2026-09-24",
+    "from": 31457280,
+    "to": 43515904,
+    "why": "Bundling ML Kit selfie segmentation for the photo backdrop (BackgroundMethod.segment): 27.67 -> 37.89 MiB. Almost none of that is the model — the .tflite is 0.24 MiB — it is libxeno_native.so, ML Kit's 9.8 MiB on-device inference runtime. The bundled variant is what keeps the matte working with no Play Services, no first-use download and no pixel leaving the device; the unbundled subject-segmentation variant would give the size back and take those properties with it. Revisit if the APK becomes the binding constraint."
+  },
+  "previous": {
+    "date": "2026-09-21",
+    "bytes": 28439655,
+    "note": "arm64 release before ML Kit, no OpenCV (hand-written CV kernels)."
+  }
+}

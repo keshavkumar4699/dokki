@@ -26,6 +26,8 @@ AssetVersion _version(
   String? blobId,
   VersionKind kind = VersionKind.derived,
   String? parent,
+  EditRecipe recipe = const EditRecipe([RotateOp(1)]),
+  bool deterministic = true,
 }) => AssetVersion(
   id: 'v$seq',
   assetId: assetId,
@@ -33,8 +35,8 @@ AssetVersion _version(
   kind: kind,
   seq: seq,
   blobId: blobId,
-  recipe: const EditRecipe([RotateOp(1)]),
-  recipeDeterministic: true,
+  recipe: recipe,
+  recipeDeterministic: deterministic,
   meta: _meta,
   createdAt: _t,
   createdHlc: _hlc,
@@ -111,6 +113,41 @@ void main() {
           .map((AssetVersion v) => v.id)
           .toSet();
       expect(retainedAfterEviction, {'v0', 'v4', 'v5', 'v6', 'v7'});
+    });
+
+    test('a non-deterministic version is never evicted, however old', () {
+      // v2 carries an ML matte. Evicting it would not free a cache entry
+      // — nothing could ever rebuild those bytes — so it must survive
+      // even though six newer edits push it well past historyDepth.
+      final versions = <AssetVersion>[
+        _version('a', 0, kind: VersionKind.original, blobId: 'b-original'),
+        for (var seq = 1; seq <= 6; seq++)
+          _version(
+            'a',
+            seq,
+            blobId: 'b$seq',
+            recipe: seq == 2
+                ? const EditRecipe([
+                    BackgroundOp(
+                      BackgroundSpec(
+                        color: 0xFFADD8E6,
+                        method: BackgroundMethod.segment,
+                      ),
+                    ),
+                  ])
+                : const EditRecipe([RotateOp(1)]),
+            deterministic: seq != 2,
+          ),
+      ];
+      final graph = VersionGraph(versions: versions, currentId: 'v6');
+      final evictable = policy.selectEvictable(graph, const PinSet.empty());
+      expect(evictable, isNot(contains('v2')));
+      // v1 is plain arithmetic and older, so it still goes.
+      expect(evictable, contains('v1'));
+      // And every descendant of v2 inherits the problem: replaying them
+      // means replaying v2.
+      expect(graph.isReplayable('v3'), isFalse);
+      expect(evictable, isNot(contains('v3')));
     });
 
     test('pinned versions are never evicted (P8)', () {

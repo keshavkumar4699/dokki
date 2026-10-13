@@ -39,10 +39,7 @@ void main() {
     final first = decoded.ops.first as UpsertEntryOp;
     expect(first.id, 'e1');
     expect(first.hlc, hlcAt(1000, 0, 'device-a'));
-    expect(
-      utf8.decode(base64Decode(first.sealedTitleBase64!)),
-      'Passport',
-    );
+    expect(utf8.decode(base64Decode(first.sealedTitleBase64!)), 'Passport');
   });
 
   test('an unknown op type is preserved, never dropped (§9.6 rule 3)', () {
@@ -55,12 +52,7 @@ void main() {
       'recipient': 'someone@example.com',
     });
     final payload =
-        '${jsonEncode({
-          'segmentVersion': 1,
-          'minReaderVersion': 1,
-          'deviceId': 'device-a',
-          'seq': 1,
-        })}\n$futureOp\n';
+        '${jsonEncode({'segmentVersion': 1, 'minReaderVersion': 1, 'deviceId': 'device-a', 'seq': 1})}\n$futureOp\n';
     final decoded = decodeSegmentPayload(payload);
     expect(decoded.ops.single, isA<UnknownSyncOp>());
     final unknown = decoded.ops.single as UnknownSyncOp;
@@ -103,12 +95,7 @@ void main() {
       'futureField': {'nested': true},
     });
     final payload =
-        '${jsonEncode({
-          'segmentVersion': 1,
-          'minReaderVersion': 1,
-          'deviceId': 'device-a',
-          'seq': 1,
-        })}\n$opJson\n';
+        '${jsonEncode({'segmentVersion': 1, 'minReaderVersion': 1, 'deviceId': 'device-a', 'seq': 1})}\n$opJson\n';
     final decoded = decodeSegmentPayload(payload);
     expect(decoded.ops.single, isA<UpsertEntryOp>());
   });

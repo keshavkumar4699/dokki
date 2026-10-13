@@ -453,7 +453,12 @@ final class EntryRepositoryImpl implements EntryRepository {
           return null;
         }
         final pins = await _versions.pinsForVersion(id);
-        return _versionFrom(row, pins.isNotEmpty);
+        final remote = await _versions.remoteOnlyBlobIds([?row.blobId]);
+        return _versionFrom(
+          row,
+          pins.isNotEmpty,
+          remoteOnly: remote.isNotEmpty,
+        );
       });
 
   @override
@@ -617,7 +622,10 @@ final class EntryRepositoryImpl implements EntryRepository {
       for (final row in rows) {
         final blobId = row.artifactBlobId!;
         await _exports.detachArtifact(row.id);
-        await _versions.deletePinsByRef(PinReason.exportRetained.dbValue, row.id);
+        await _versions.deletePinsByRef(
+          PinReason.exportRetained.dbValue,
+          row.id,
+        );
         await _versions.deleteBlobRow(blobId);
         purgable.add(blobId);
       }
@@ -678,10 +686,35 @@ final class EntryRepositoryImpl implements EntryRepository {
             actualBytes: row.actualBytes,
             pageCount: row.pageCount,
             artifactBlobId: row.artifactBlobId,
+            outWidth: row.outWidth,
+            outHeight: row.outHeight,
+            targetBytes: row.targetBytes,
+            layout: row.layout,
+            paperSize: row.paperSize,
+            retainArtifact: row.retainArtifact,
+            artifactExpiresAt: row.artifactExpiresAt,
+            warnings: _decodeWarnings(row.warningsJson),
           ),
         )
         .toList(growable: false);
   });
+
+  /// `warnings_json` (§6.3) back to the enum; unknown names (a newer
+  /// build wrote the row) are dropped rather than failing the list.
+  static List<ExportWarning> _decodeWarnings(String? json) {
+    if (json == null) {
+      return const [];
+    }
+    final decoded = jsonDecode(json);
+    if (decoded is! List) {
+      return const [];
+    }
+    final byName = ExportWarning.values.asNameMap();
+    return [
+      for (final name in decoded)
+        if (name is String && byName[name] != null) byName[name]!,
+    ];
+  }
 
   // ── Sealing of metadata columns ────────────────────────────────────────
 
@@ -916,31 +949,35 @@ final class EntryRepositoryImpl implements EntryRepository {
         evictedAt: Value(version.evictedAt),
       );
 
-  AssetVersion _versionFrom(AssetVersionData row, bool isPinned) =>
-      AssetVersion(
-        id: row.id,
-        assetId: row.assetId,
-        parentVersionId: row.parentVersionId,
-        kind: VersionKind.fromDbValue(row.kind) ?? VersionKind.derived,
-        seq: row.seq,
-        blobId: row.blobId,
-        recipe: row.recipeJson == null
-            ? null
-            : EditRecipe.fromJson(row.recipeJson!),
-        recipeDeterministic: row.recipeDeterministic,
-        meta: ImageMeta(
-          width: row.width,
-          height: row.height,
-          mime: row.mime,
-          plaintextSha256: hex.encode(row.plaintextSha256),
-          byteSize: row.plaintextSize,
-        ),
-        createdAt: row.createdAt,
-        createdHlc: Hlc.parse(row.createdHlc),
-        originDevice: row.originDevice,
-        evictedAt: row.evictedAt,
-        isPinned: isPinned,
-      );
+  AssetVersion _versionFrom(
+    AssetVersionData row,
+    bool isPinned, {
+    bool remoteOnly = false,
+  }) => AssetVersion(
+    id: row.id,
+    assetId: row.assetId,
+    parentVersionId: row.parentVersionId,
+    kind: VersionKind.fromDbValue(row.kind) ?? VersionKind.derived,
+    seq: row.seq,
+    blobId: row.blobId,
+    recipe: row.recipeJson == null
+        ? null
+        : EditRecipe.fromJson(row.recipeJson!),
+    recipeDeterministic: row.recipeDeterministic,
+    meta: ImageMeta(
+      width: row.width,
+      height: row.height,
+      mime: row.mime,
+      plaintextSha256: hex.encode(row.plaintextSha256),
+      byteSize: row.plaintextSize,
+    ),
+    createdAt: row.createdAt,
+    createdHlc: Hlc.parse(row.createdHlc),
+    originDevice: row.originDevice,
+    evictedAt: row.evictedAt,
+    isPinned: isPinned,
+    remoteOnly: remoteOnly,
+  );
 
   Future<VaultEntryData> _requireEntryRow(String id) async {
     final row = await _entries.entryById(id);
@@ -1012,8 +1049,17 @@ final class EntryRepositoryImpl implements EntryRepository {
     final rows = await _versions.versionsForAsset(assetId);
     final pins = await _versions.pinsForAsset(assetId);
     final pinnedIds = pins.map((p) => p.versionId).toSet();
+    final remoteOnly = await _versions.remoteOnlyBlobIds([
+      for (final row in rows) ?row.blobId,
+    ]);
     return rows
-        .map((row) => _versionFrom(row, pinnedIds.contains(row.id)))
+        .map(
+          (row) => _versionFrom(
+            row,
+            pinnedIds.contains(row.id),
+            remoteOnly: remoteOnly.contains(row.blobId),
+          ),
+        )
         .toList(growable: false);
   }
 

@@ -1,15 +1,19 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 group = "dev.dokki.platform_android"
 version = "1.0-SNAPSHOT"
 
 buildscript {
-    ext.kotlin_version = "2.2.20"
+    // Keep in step with app/android/settings.gradle.kts — a plugin built by a
+    // different AGP than the app that consumes it is a cryptic failure.
+    ext.kotlin_version = "2.4.0"
     repositories {
         google()
         mavenCentral()
     }
 
     dependencies {
-        classpath("com.android.tools.build:gradle:8.11.1")
+        classpath("com.android.tools.build:gradle:9.1.0")
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version")
     }
 }
@@ -22,7 +26,21 @@ allprojects {
 }
 
 apply plugin: "com.android.library"
-apply plugin: "kotlin-android"
+
+// No `apply plugin: "kotlin-android"`. AGP 9's built-in Kotlin compiles this
+// module, and Flutter will refuse to build against a plugin that applies KGP.
+// A conditional apply does not help: Flutter detects KGP by regex over this
+// file's text, so the line has to be absent, not merely unreached. The cost is
+// that this plugin now needs AGP 9 with built-in Kotlin — fine, since the only
+// consumer is this app, which requires both. The KGP classpath entry above
+// stays: the `kotlin { }` DSL below still comes from it.
+
+// AGP 9 removed `android { kotlinOptions { … } }` (see the app's build file).
+kotlin {
+    compilerOptions {
+        jvmTarget = JvmTarget.JVM_17
+    }
+}
 
 android {
     namespace = "dev.dokki.platform_android"
@@ -32,10 +50,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17
     }
 
     sourceSets {
@@ -54,7 +68,23 @@ android {
         // Device-credential / biometric prompt for the auth-bound KEK (§8.3).
         implementation("androidx.biometric:biometric:1.1.0")
         implementation("androidx.fragment:fragment:1.8.5")
-        testImplementation("org.jetbrains.kotlin:kotlin-test")
+        // FileProvider for the share sheet (§7.1 export output).
+        implementation("androidx.core:core:1.13.1")
+        // On-device person matte for BackgroundMethod.segment (§5.3): LiteRT,
+        // the open-source TensorFlow Lite runtime, running the MediaPipe
+        // selfie model from src/main/assets. Not ML Kit, although ML Kit wraps
+        // the same network: ML Kit reports device and per-install diagnostics
+        // to Google with no opt-out, and this vault promises that nothing
+        // leaves the phone unless sync is on. LiteRT has no telemetry
+        // dependency at all. Pinned to the 1.4 line: 2.x ships `litert` and
+        // `litert-api` under one namespace, which AGP 9 rejects outright,
+        // and 1.4 carries a single CPU runtime (no GPU accelerator to strip).
+        implementation("com.google.ai.edge.litert:litert:1.4.2")
+        // The JUnit 5 flavour, named explicitly. A bare `kotlin-test` used to
+        // be resolved to it by KGP; with built-in Kotlin nothing does, and the
+        // tests fail to find `kotlin.test.Test`. This artifact also brings the
+        // Jupiter engine and the platform launcher Gradle 9 needs.
+        testImplementation("org.jetbrains.kotlin:kotlin-test-junit5:$kotlin_version")
         testImplementation("org.mockito:mockito-core:5.0.0")
     }
 

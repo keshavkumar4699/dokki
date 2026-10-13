@@ -168,18 +168,45 @@ void main() {
   });
 
   group('RematerializeVersion', () {
-    test('refuses a non-deterministic chain', () async {
-      await commit(const [BackgroundOp(BackgroundSpec(color: 0xFFFFFFFF))]);
-      await commit(const [RotateOp(1)]);
-      for (var i = 0; i < 4; i++) {
+    test('a non-deterministic version is kept, not evicted', () async {
+      // Retention only ever evicts what a recipe could earn back. An ML
+      // matte cannot be replayed, so letting it age out would not free a
+      // cache entry — it would delete the edit.
+      await commit(const [
+        BackgroundOp(
+          BackgroundSpec(color: 0xFFFFFFFF, method: BackgroundMethod.segment),
+        ),
+      ]);
+      for (var i = 0; i < 5; i++) {
         await commit(const [RotateOp(2)]);
       }
-      final evictedMl = asset.versions.firstWhere((v) => v.seq == 1);
-      expect(evictedMl.isEvicted, isTrue);
+      final ml = asset.versions.firstWhere((v) => v.seq == 1);
+      expect(ml.isEvicted, isFalse, reason: 'six edits later, still here');
+      expect(ml.isMaterialized, isTrue);
+      // Its descendants inherit the problem and survive too.
+      expect(asset.versions.where((v) => v.seq == 2).single.isEvicted, isFalse);
+    });
+
+    test('refuses an already-evicted non-deterministic chain', () async {
+      // Rows written before retention learned that rule still exist, and
+      // a peer may send one. The use case is the backstop.
+      await commit(const [
+        BackgroundOp(
+          BackgroundSpec(color: 0xFFFFFFFF, method: BackgroundMethod.segment),
+        ),
+      ]);
+      final ml = asset.versions.firstWhere((v) => v.seq == 1);
+      unwrap(
+        await repo.evictVersions(
+          [ml.id],
+          hlc: services.context.nextHlc(),
+          at: services.context.now(),
+        ),
+      );
+      asset = unwrap(await repo.findAsset(asset.id));
+      expect(asset.versions.firstWhere((v) => v.seq == 1).isEvicted, isTrue);
       final failure = unwrapErr(
-        await RematerializeVersionUseCase(
-          services,
-        ).execute(asset.id, evictedMl.id),
+        await RematerializeVersionUseCase(services).execute(asset.id, ml.id),
       );
       expect(failure, isA<VersionNotRematerializable>());
     });

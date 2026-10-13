@@ -39,12 +39,38 @@ final class OperationCancelledException implements Exception {
 }
 
 /// Cooperative cancellation token, checked between chunks and stages.
+///
+/// Work that runs beyond Dart's reach (a native pipeline job) registers
+/// an [onCancel] listener to forward the request; listeners run once, on
+/// the first [cancel], and immediately if the token is already cancelled.
 final class CancellationToken {
   bool _cancelled = false;
+  final List<void Function()> _listeners = [];
 
   bool get isCancelled => _cancelled;
 
-  void cancel() => _cancelled = true;
+  void cancel() {
+    if (_cancelled) {
+      return;
+    }
+    _cancelled = true;
+    final listeners = List<void Function()>.of(_listeners);
+    _listeners.clear();
+    for (final listener in listeners) {
+      listener();
+    }
+  }
+
+  /// Runs [listener] when the token is cancelled. Returns a function that
+  /// unregisters it (for work that completed normally).
+  void Function() onCancel(void Function() listener) {
+    if (_cancelled) {
+      listener();
+      return () {};
+    }
+    _listeners.add(listener);
+    return () => _listeners.remove(listener);
+  }
 
   void throwIfCancelled() {
     if (_cancelled) {
@@ -99,7 +125,9 @@ final class BlobRef {
   final int plaintextSize;
   final int ciphertextSize;
 
-  /// Hex SHA-256 of the CIPHERTEXT (integrity + upload idempotency).
+  /// Hex SHA-256 of the envelope BODY — every byte after the header,
+  /// which is the part key rotation rewrites (§8.6). Stable for the life
+  /// of the blob; what a peer verifies a download against (T12).
   final String ciphertextSha256;
 
   /// Hex SHA-256 of the PLAINTEXT, computed while streaming it in. Becomes

@@ -13,6 +13,7 @@ import '../../core_ui/failure_messages.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
+import '../../l10n/l10n.dart';
 import 'unlock_screen.dart' show LockMark;
 
 class OpeningScreen extends ConsumerStatefulWidget {
@@ -47,8 +48,19 @@ class _OpeningScreenState extends ConsumerState<OpeningScreen> {
   }
 
   Future<void> _kickSync(AppGraph graph) async {
+    final boot = ref.read(appBootProvider);
+    if (boot.connectSyncOnOpen) {
+      // Onboarding signed in before this vault existed: publish the
+      // keyring and announce the device now, so the account chosen on
+      // the first screen is the one holding the backup.
+      boot.connectSyncOnOpen = false;
+      await graph.syncLink.connect(deviceId: graph.context.deviceId);
+    }
     if (await graph.syncLink.authState() == CloudAuthState.signedIn) {
-      await graph.sync.syncNow();
+      // Whatever the last session left in the open segment goes up now:
+      // this is the only scheduled moment without a background worker
+      // (R15), so it must not wait for the five-minute seal.
+      await graph.sync.syncNow(sealNow: true);
     }
   }
 
@@ -67,7 +79,7 @@ class _OpeningScreenState extends ConsumerState<OpeningScreen> {
                   FadeSlideIn.staggered(
                     2,
                     child: Text(
-                      'Opening your vault…',
+                      context.l10n.openingVault,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -78,19 +90,19 @@ class _OpeningScreenState extends ConsumerState<OpeningScreen> {
             )
           : EmptyState(
               icon: Icons.lock_person_outlined,
-              title: describeFailure(failure).title,
-              message: describeFailure(failure).detail,
+              title: describeFailure(context.l10n, failure).title,
+              message: describeFailure(context.l10n, failure).detail,
               action: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   FilledButton(
                     onPressed: _open,
-                    child: const Text('Try again'),
+                    child: Text(context.l10n.openingTryAgain),
                   ),
                   const SizedBox(height: DokkiSpace.sm),
                   TextButton(
                     onPressed: () => ref.read(sessionProvider).lock(),
-                    child: const Text('Lock'),
+                    child: Text(context.l10n.openingLock),
                   ),
                 ],
               ),

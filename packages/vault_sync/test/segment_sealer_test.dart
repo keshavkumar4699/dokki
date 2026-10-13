@@ -1,6 +1,8 @@
 /// Segment sealer tests (§9.3): due conditions, sealing, upload enqueue.
 library;
 
+import 'dart:convert';
+
 import 'package:test/test.dart';
 import 'package:vault_domain/vault_domain.dart';
 import 'package:vault_sync/vault_sync.dart';
@@ -8,6 +10,25 @@ import 'package:vault_sync/vault_sync.dart';
 import 'support/fakes.dart';
 
 void main() {
+  test('a payload with non-Latin text seals as UTF-8 and decodes back', () {
+    final ops = [
+      const DeviceJoinedOp(
+        hlc: Hlc(1, 0, 'd'),
+        origin: 'd',
+        deviceId: 'd',
+        label: 'Pixel — Zoë\'s 手机',
+      ),
+    ];
+    final encoded = utf8.encode(
+      encodeSegmentPayload(deviceId: 'd', seq: 1, ops: ops),
+    );
+    final decoded = decodeSegmentPayload(utf8.decode(encoded));
+    expect((decoded.ops.single as DeviceJoinedOp).label, 'Pixel — Zoë\'s 手机');
+    // The old path (UTF-16 code units as bytes) would have truncated the
+    // em dash and the CJK characters to garbage.
+    expect(encoded.length, greaterThan(encoded.where((b) => b < 128).length));
+  });
+
   late InMemorySyncState syncState;
   late FakeClock clock;
   late _MemBlobStore blobStore;
@@ -52,7 +73,10 @@ void main() {
 
   test('an aged segment seals, persists, and queues the upload', () async {
     // Op stamped 10 minutes ago: the 5-minute age rule fires.
-    final oldMs = clock.now().subtract(const Duration(minutes: 10)).millisecondsSinceEpoch;
+    final oldMs = clock
+        .now()
+        .subtract(const Duration(minutes: 10))
+        .millisecondsSinceEpoch;
     await syncState.appendLogOp(op('e1', oldMs), now: clock.now());
     await syncState.appendLogOp(op('e2', oldMs + 1000), now: clock.now());
 
@@ -141,8 +165,7 @@ final class _MemBlobStore implements BlobStore {
   }) async => Ok(blobs[id]!);
 
   @override
-  Future<Result<void, VaultFailure>> verify(BlobId id) async =>
-      const Ok(null);
+  Future<Result<void, VaultFailure>> verify(BlobId id) async => const Ok(null);
 
   @override
   Stream<List<int>>? ciphertextStream(BlobHandle handle) => null;

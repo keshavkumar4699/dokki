@@ -59,38 +59,40 @@ final class NativePreparedRaster implements PreparedRaster {
   int get sourceHeight => _handle.sourceHeight;
 
   @override
-  Future<int> measure(OutputFormat format, int quality) =>
-      _bridge.measureRaster(
-        rasterId: _handle.rasterId,
-        mime: _mimeOf(format),
-        quality: quality,
-      );
-
-  @override
-  Future<EncodedRaster> encode(OutputFormat format, int quality) async {
-    final encoded = await _bridge.encodeRaster(
+  Future<int> measure(OutputFormat format, int quality) => guardRaster(
+    'measureRaster',
+    () => _bridge.measureRaster(
       rasterId: _handle.rasterId,
       mime: _mimeOf(format),
       quality: quality,
-    );
-    return EncodedRaster(
-      bytes: encoded.bytes,
-      width: encoded.width,
-      height: encoded.height,
-      format: format,
-      quality: quality,
-    );
-  }
+    ),
+  );
 
   @override
-  Future<PreparedRaster> downscale(double factor) async =>
-      NativePreparedRaster._(
-        _bridge,
-        await _bridge.downscaleRaster(
+  Future<EncodedRaster> encode(OutputFormat format, int quality) =>
+      guardRaster('encodeRaster', () async {
+        final encoded = await _bridge.encodeRaster(
           rasterId: _handle.rasterId,
-          factor: factor,
-        ),
-      );
+          mime: _mimeOf(format),
+          quality: quality,
+        );
+        return EncodedRaster(
+          bytes: encoded.bytes,
+          width: encoded.width,
+          height: encoded.height,
+          format: format,
+          quality: quality,
+        );
+      });
+
+  @override
+  Future<PreparedRaster> downscale(double factor) => guardRaster(
+    'downscaleRaster',
+    () async => NativePreparedRaster._(
+      _bridge,
+      await _bridge.downscaleRaster(rasterId: _handle.rasterId, factor: factor),
+    ),
+  );
 
   @override
   void dispose() {

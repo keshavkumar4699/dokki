@@ -73,11 +73,22 @@ final class SyncExecutor {
         continue;
       }
       // Queue-wide stops: a 429 pauses everything, not just this op
-      // (retrying in lockstep is how a 429 becomes a sustained 429).
+      // (retrying in lockstep is how a 429 becomes a sustained 429). The
+      // claimed op goes back to PENDING with a backoff rather than
+      // sitting on its lease until it expires.
       if (outcome is CloudRateLimited || outcome is SyncAuthRequired) {
+        unwrapSync(
+          await syncState.failOp(
+            claimed.id,
+            errorCode: outcome.code,
+            retryAt: clock.now().add(
+              retry.delayForAttempt(claimed.attempts, random),
+            ),
+          ),
+        );
         return DrainReport(
           completed: completed,
-          rescheduled: rescheduled,
+          rescheduled: rescheduled + 1,
           paused: true,
         );
       }
@@ -157,9 +168,7 @@ final class SyncExecutor {
     // anything else is a plain blob (`b_<uuid>.bin`).
     final segment = unwrapSync(await syncState.segmentForBlob(blobId));
     final remoteName =
-        existing?.remoteName ??
-        segment?.remoteName ??
-        _remoteNameFor(blobId);
+        existing?.remoteName ?? segment?.remoteName ?? _remoteNameFor(blobId);
     unwrapSync(
       await syncState.upsertCloudObject(
         CloudObjectRecord(
@@ -199,17 +208,56 @@ final class SyncExecutor {
 
   /// Downloads a blob the merge registered as REMOTE_ONLY (§9.8):
   /// streamed to a sealed local file, ciphertext hash verified BEFORE it
-  /// becomes visible under the real blob path (T12).
+  /// becomes visible under the real blob path (T12), then the blob row is
+  /// flipped to PRESENT so the version is materialized for the UI.
+  ///
+  /// The remote id is not in the op log (only the opaque name is): it is
+  /// looked up by name on first contact. A blob whose upload from the
+  /// other device has not landed yet is simply not there — that is a
+  /// retry, not a failure.
   Future<Result<void, VaultFailure>> _downloadBlob(
     SyncQueueItem item,
     CancellationToken? cancel,
   ) async {
     final blobId = item.targetId;
-    final record = unwrapSync(await syncState.findCloudObject(blobId));
-    if (record == null || record.remoteId == null) {
-      return Err(RemoteObjectMissing(blobId));
+    final known = unwrapSync(await syncState.findCloudObject(blobId));
+    final record =
+        known ??
+        CloudObjectRecord(
+          blobId: blobId,
+          remoteName: _remoteNameFor(blobId),
+          ciphertextSha256: '',
+          keyEpoch: 1,
+          state: CloudObjectState.remoteOnly,
+        );
+    var remoteId = record.remoteId;
+    if (remoteId == null) {
+      final listed = await cloud.list(namePrefix: record.remoteName);
+      if (listed.isErr) {
+        return Err(listed.errOrNull!);
+      }
+      final match = listed.okOrNull!
+          .where((o) => o.name == record.remoteName)
+          .firstOrNull;
+      if (match == null) {
+        return Err(RemoteObjectMissing(blobId));
+      }
+      remoteId = match.remoteId;
+      unwrapSync(
+        await syncState.upsertCloudObject(
+          CloudObjectRecord(
+            blobId: blobId,
+            remoteName: record.remoteName,
+            ciphertextSha256: record.ciphertextSha256,
+            keyEpoch: record.keyEpoch,
+            state: CloudObjectState.remoteOnly,
+            remoteId: remoteId,
+            remoteSize: match.sizeBytes,
+          ),
+        ),
+      );
     }
-    final got = await cloud.get(record.remoteId!);
+    final got = await cloud.get(remoteId);
     if (got.isErr) {
       return Err(got.errOrNull!);
     }
@@ -237,6 +285,8 @@ final class SyncExecutor {
         verifiedAt: clock.now(),
       ),
     );
+    // The bytes are here and verified: the version is materialized.
+    unwrapSync(await syncState.markBlobPresent(blobId));
     return const Ok(null);
   }
 

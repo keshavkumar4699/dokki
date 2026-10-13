@@ -26,6 +26,9 @@ class UndecodableImageException : Exception("undecodable image")
 class DecodeTooLargeException(val width: Int, val height: Int, val limit: Long) :
     Exception("${width}x$height exceeds $limit px")
 
+/** The caller cancelled the job between stages. */
+class JobCancelledException : Exception("cancelled")
+
 class DecodedImage(val bitmap: Bitmap, val mime: String, val sourceWidth: Int, val sourceHeight: Int)
 
 /**
@@ -33,8 +36,11 @@ class DecodedImage(val bitmap: Bitmap, val mime: String, val sourceWidth: Int, v
  * native memory → `BitmapFactory` at the smallest sufficient
  * `inSampleSize` → EXIF orientation baked → ops → encode → seal. No
  * full-resolution plaintext ever reaches Dart (§8.4, R2).
+ *
+ * [memoryCeilingPixels] caps every decode below what the device can hold
+ * (two ARGB bitmaps at once), whatever the caller asked for.
  */
-class NativeImaging(session: KeySession) {
+class NativeImaging(session: KeySession, private val memoryCeilingPixels: () -> Long = { Long.MAX_VALUE }) {
     private val reader = EnvelopeReader(session)
     private val writer = EnvelopeWriter(session)
 
@@ -42,16 +48,40 @@ class NativeImaging(session: KeySession) {
 
     class Info(val width: Int, val height: Int, val mime: String)
 
+    /**
+     * Dimensions as the pipeline will present them: EXIF orientation is
+     * baked into every decode, so a portrait phone photo stored as
+     * landscape+rotate-90 reports portrait here too. The version's meta
+     * must agree with its pixels (viewer aspect, PDF layout).
+     */
     fun inspect(file: File, purpose: Int): Info {
         val plaintext = reader.readAll(file, purpose)
         try {
-            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(plaintext, 0, plaintext.size, opts)
-            if (opts.outWidth <= 0 || opts.outHeight <= 0) throw UndecodableImageException()
-            return Info(opts.outWidth, opts.outHeight, opts.outMimeType ?: "application/octet-stream")
+            return inspectBytes(plaintext)
         } finally {
             plaintext.fill(0)
         }
+    }
+
+    fun inspectBytes(plaintext: ByteArray): Info {
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(plaintext, 0, plaintext.size, opts)
+        if (opts.outWidth <= 0 || opts.outHeight <= 0) throw UndecodableImageException()
+        val swap = orientationSwapsAxes(plaintext)
+        return Info(
+            if (swap) opts.outHeight else opts.outWidth,
+            if (swap) opts.outWidth else opts.outHeight,
+            opts.outMimeType ?: "application/octet-stream",
+        )
+    }
+
+    /** EXIF 5–8: the upright image has the stored width and height exchanged. */
+    private fun orientationSwapsAxes(plaintext: ByteArray): Boolean = when (exifOrientation(plaintext)) {
+        ExifInterface.ORIENTATION_ROTATE_90,
+        ExifInterface.ORIENTATION_ROTATE_270,
+        ExifInterface.ORIENTATION_TRANSPOSE,
+        ExifInterface.ORIENTATION_TRANSVERSE -> true
+        else -> false
     }
 
     // ── Decode ──────────────────────────────────────────────────────────────
@@ -59,7 +89,10 @@ class NativeImaging(session: KeySession) {
     /**
      * Decodes at the coarsest power-of-two subsampling that still yields
      * at least [targetPixels] pixels (or the full image if it is smaller),
-     * refusing anything that would exceed [maxPixels] even so.
+     * then keeps halving until the result fits under [maxPixels] and the
+     * device ceiling: a 108 MP capture becomes a 27 MP decode, never an
+     * OOM (R2). Only a source that cannot be brought under the ceiling at
+     * all is refused.
      */
     fun decode(sealed: File, purpose: Int, targetPixels: Long, maxPixels: Long): DecodedImage {
         val plaintext = reader.readAll(sealed, purpose)
@@ -76,10 +109,9 @@ class NativeImaging(session: KeySession) {
         val w = bounds.outWidth
         val h = bounds.outHeight
         if (w <= 0 || h <= 0) throw UndecodableImageException()
-        var sample = 1
-        while ((w.toLong() / (sample * 2)) * (h.toLong() / (sample * 2)) >= targetPixels) sample *= 2
-        val decodedPixels = (w.toLong() / sample) * (h.toLong() / sample)
-        if (decodedPixels > maxPixels) throw DecodeTooLargeException(w, h, maxPixels)
+        val ceiling = min(maxPixels, memoryCeilingPixels())
+        val sample = sampleSizeFor(w, h, targetPixels, ceiling)
+            ?: throw DecodeTooLargeException(w, h, ceiling)
         val opts = BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
@@ -88,17 +120,27 @@ class NativeImaging(session: KeySession) {
         val bitmap = BitmapFactory.decodeByteArray(plaintext, 0, plaintext.size, opts)
             ?: throw UndecodableImageException()
         val upright = bakeOrientation(bitmap, plaintext)
-        return DecodedImage(upright, bounds.outMimeType ?: "image/jpeg", w, h)
+        // Source dimensions as presented (upright), like `inspect`: the
+        // export's "upscaled beyond source" check compares against these.
+        val swap = orientationSwapsAxes(plaintext)
+        return DecodedImage(
+            upright,
+            bounds.outMimeType ?: "image/jpeg",
+            if (swap) h else w,
+            if (swap) w else h,
+        )
+    }
+
+    private fun exifOrientation(bytes: ByteArray): Int = try {
+        ExifInterface(ByteArrayInputStream(bytes))
+            .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+    } catch (e: Exception) {
+        ExifInterface.ORIENTATION_NORMAL
     }
 
     /** Applies the EXIF orientation so every downstream coordinate is upright. */
     private fun bakeOrientation(bitmap: Bitmap, bytes: ByteArray): Bitmap {
-        val orientation = try {
-            ExifInterface(ByteArrayInputStream(bytes))
-                .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-        } catch (e: Exception) {
-            ExifInterface.ORIENTATION_NORMAL
-        }
+        val orientation = exifOrientation(bytes)
         val matrix = Matrix()
         when (orientation) {
             ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
@@ -131,13 +173,23 @@ class NativeImaging(session: KeySession) {
         maxEdge: Int,
         preferredMime: String?,
         quality: Int,
+        isCancelled: () -> Boolean = { false },
     ): Processed {
+        fun checkpoint() {
+            if (isCancelled()) throw JobCancelledException()
+        }
+        checkpoint()
         val decoded = decode(input, inputPurpose, decodeTargetPixels, maxDecodedPixels)
         var bitmap = decoded.bitmap
         try {
+            // Cancellation is cooperative and checked between stages
+            // (§11.3): after the decode, between ops, before the encode
+            // and before the seal — never mid-kernel.
             for (op in ImageOps.parse(opsJson)) {
+                checkpoint()
                 bitmap = ImageOps.apply(bitmap, op)
             }
+            checkpoint()
             if (maxEdge > 0) {
                 val longest = max(bitmap.width, bitmap.height)
                 if (longest > maxEdge) {
@@ -154,6 +206,7 @@ class NativeImaging(session: KeySession) {
             val mime = preferredMime ?: decoded.mime
             val encoded = encode(bitmap, mime, quality)
             try {
+                checkpoint()
                 val sealed = writer.sealTo(output, encoded, epoch, outputPurpose)
                 return Processed(bitmap.width, bitmap.height, outputMime(mime), sealed)
             } finally {
@@ -200,24 +253,52 @@ class NativeImaging(session: KeySession) {
      */
     fun detectQuad(sealed: File, purpose: Int): FloatArray? {
         val decoded = decode(sealed, purpose, 1024 * 1024L, 4 * 1024 * 1024L)
-        val bitmap = decoded.bitmap
+        // The subsampled decode can still be up to 4 MP; the detector
+        // wants ~0.5 MP (a filtered downscale also smooths grain), and
+        // corners are normalised so the scale never leaves this method.
+        val bitmap = fitWithin(decoded.bitmap, DETECT_MAX_EDGE)
         try {
             val src = IntArray(bitmap.width * bitmap.height)
             bitmap.getPixels(src, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
             val quad = CvOps.detectDocumentQuad(src, bitmap.width, bitmap.height) ?: return null
             // Pixels → normalised 0..1.
             return FloatArray(8) { i ->
-                if (i % 2 == 0) quad.corners[i] / bitmap.width
-                else quad.corners[i] / bitmap.height
+                if (i % 2 == 0) (quad.corners[i] / bitmap.width).coerceIn(0f, 1f)
+                else (quad.corners[i] / bitmap.height).coerceIn(0f, 1f)
             }
         } finally {
             bitmap.recycle()
         }
     }
 
+    private fun fitWithin(bitmap: Bitmap, maxEdge: Int): Bitmap {
+        val longest = max(bitmap.width, bitmap.height)
+        if (longest <= maxEdge) return bitmap
+        val scale = maxEdge.toDouble() / longest
+        val scaled = Bitmap.createScaledBitmap(
+            bitmap,
+            (bitmap.width * scale).roundToInt().coerceAtLeast(1),
+            (bitmap.height * scale).roundToInt().coerceAtLeast(1),
+            true,
+        )
+        if (scaled !== bitmap) bitmap.recycle()
+        return scaled
+    }
+
     // ── Export rasters (RasterEngine) ───────────────────────────────────────
 
-    class Raster(val bitmap: Bitmap, val sourceWidth: Int, val sourceHeight: Int, val background: Int)
+    class Raster(val bitmap: Bitmap, val sourceWidth: Int, val sourceHeight: Int, val background: Int) {
+        /**
+         * The last probe's bytes, when small enough to keep: the size
+         * solver's final `encode` is always at a quality it just measured,
+         * so handing those bytes back saves one full pass over the bitmap.
+         * Probes bigger than [MAX_CACHED_PROBE] stay encode-to-count.
+         */
+        @Volatile
+        var lastProbe: Probe? = null
+    }
+
+    class Probe(val mime: String, val quality: Int, val bytes: ByteArray)
 
     fun prepareRaster(
         input: File,
@@ -254,11 +335,25 @@ class NativeImaging(session: KeySession) {
         return Raster(bitmap, decoded.sourceWidth, decoded.sourceHeight, background ?: Color.WHITE)
     }
 
-    /** Encode-to-count: bytes the encoder would produce, without keeping them. */
+    /**
+     * Encode-to-count: bytes the encoder would produce. A bounded probe is
+     * kept on the raster for [encodeRaster] to reuse; a huge one is only
+     * counted, never held.
+     */
     fun measure(raster: Raster, mime: String, quality: Int): Long {
-        val counter = CountingOutputStream()
-        encodeTo(counter, raster.bitmap, mime, quality)
-        return counter.count
+        val q = if (mime == "image/png") 100 else quality.coerceIn(1, 100)
+        raster.lastProbe?.let { if (it.mime == mime && it.quality == q) return it.bytes.size.toLong() }
+        val keeper = KeepingOutputStream(MAX_CACHED_PROBE)
+        encodeTo(keeper, raster.bitmap, mime, quality)
+        raster.lastProbe = keeper.bytes()?.let { Probe(mime, q, it) }
+        return keeper.count
+    }
+
+    /** The final bytes at [quality]: the cached probe when it matches, else a fresh encode. */
+    fun encodeRaster(raster: Raster, mime: String, quality: Int): ByteArray {
+        val q = if (mime == "image/png") 100 else quality.coerceIn(1, 100)
+        raster.lastProbe?.let { if (it.mime == mime && it.quality == q) return it.bytes }
+        return encode(raster.bitmap, mime, quality)
     }
 
     fun downscale(raster: Raster, factor: Double): Raster {
@@ -268,22 +363,71 @@ class NativeImaging(session: KeySession) {
         return Raster(scaled, raster.sourceWidth, raster.sourceHeight, raster.background)
     }
 
-    private class CountingOutputStream : OutputStream() {
+    /** Counts every byte; keeps them too while the total stays under [limit]. */
+    private class KeepingOutputStream(private val limit: Int) : OutputStream() {
         var count = 0L
-        override fun write(b: Int) { count++ }
-        override fun write(b: ByteArray, off: Int, len: Int) { count += len }
+        private var buffer: ByteArrayOutputStream? = ByteArrayOutputStream()
+
+        override fun write(b: Int) {
+            count++
+            keep { it.write(b) }
+        }
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            count += len
+            keep { it.write(b, off, len) }
+        }
+
+        private inline fun keep(block: (ByteArrayOutputStream) -> Unit) {
+            val buf = buffer ?: return
+            if (count > limit) {
+                buffer = null
+                return
+            }
+            block(buf)
+        }
+
+        fun bytes(): ByteArray? = buffer?.toByteArray()
     }
 
     companion object {
+        /** `inSampleSize` never goes past this: a 2^15 subsample of anything is a dot. */
+        private const val MAX_SAMPLE = 1 shl 15
+
+        /** A probe up to this size is kept for the final encode; beyond it, counted only. */
+        const val MAX_CACHED_PROBE = 4 * 1024 * 1024
+
         fun sha256Hex(bytes: ByteArray): String =
             MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
-        /** Largest power-of-two subsampling that keeps ≥ [target] pixels. */
-        fun sampleSizeFor(width: Int, height: Int, target: Long): Int {
+        /**
+         * The `inSampleSize` for a `width × height` source: the largest
+         * power of two that still keeps at least [target] pixels, then
+         * doubled until the decode fits under [ceiling]. `null` when even
+         * the coarsest subsample exceeds the ceiling.
+         */
+        fun sampleSizeFor(width: Int, height: Int, target: Long, ceiling: Long = Long.MAX_VALUE): Int? {
+            val want = max(1L, target)
             var sample = 1
-            while ((width.toLong() / (sample * 2)) * (height.toLong() / (sample * 2)) >= target) sample *= 2
-            return sample
+            while (sample < MAX_SAMPLE && pixelsAt(width, height, sample * 2) >= want) sample *= 2
+            while (sample < MAX_SAMPLE && pixelsAt(width, height, sample) > ceiling) sample *= 2
+            return if (pixelsAt(width, height, sample) > ceiling) null else sample
         }
+
+        private fun pixelsAt(width: Int, height: Int, sample: Int): Long =
+            (width.toLong() / sample) * (height.toLong() / sample)
+
+        /**
+         * A decode ceiling from what the device can actually hold: the
+         * pipeline keeps at most two ARGB (4 B/px) bitmaps alive, and
+         * bitmaps live in native memory (API 26+), so a third of the
+         * available RAM is the budget for both.
+         */
+        /** Longest edge the document detector looks at (Phase 8). */
+        const val DETECT_MAX_EDGE = 800
+
+        fun memoryCeilingFor(availableBytes: Long): Long =
+            max(4L * 1024 * 1024, availableBytes / 3 / 4 / 2)
 
         fun fitFactor(currentPixels: Long, targetPixels: Long): Double =
             if (currentPixels <= targetPixels) 1.0 else sqrt(targetPixels.toDouble() / currentPixels)

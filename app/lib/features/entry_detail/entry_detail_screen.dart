@@ -1,24 +1,28 @@
-/// One entry: a full-bleed viewer over its assets (pages / ID sides), the
-/// metadata card, and the actions that exercise the version model.
+/// One entry: a rounded viewer over its assets (pages / ID sides), the
+/// title and details under it, and a dock of actions at the bottom.
 library;
-
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:vault_app_core/vault_app_core.dart' show ImportSource;
 import 'package:vault_domain/vault_domain.dart';
 
 import '../../bootstrap/providers.dart';
+import '../../core_ui/export_copy.dart';
 import '../../core_ui/failure_messages.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
 import '../../core_ui/widgets/thumbnail_image.dart';
-import '../capture_import/image_source_picker.dart';
+import '../../l10n/l10n.dart';
+import '../capture_import/capture_source_sheet.dart';
+import '../capture_import/image_source_picker.dart' show CaptureSource;
+import '../exporting/export_sheet.dart';
 import '../vault_list/add_entry_sheet.dart';
 import '../vault_list/entry_card.dart' show coverHeroTag;
 import 'edit_details_sheet.dart';
+import 'edit_screen.dart';
 import 'version_history_sheet.dart';
 
 /// Above this width the viewer and the details sit side by side.
@@ -37,12 +41,6 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
   final PageController _pages = PageController();
   int _index = 0;
   bool _busy = false;
-
-  /// Rotate is previewed optimistically: the viewer turns the pixels it
-  /// already has while the real edit is committed. Requests count taps,
-  /// commits count successes; the difference is what is still pending.
-  final Map<AssetId, int> _rotateRequests = {};
-  final Map<AssetId, int> _rotateCommits = {};
 
   @override
   void dispose() {
@@ -76,64 +74,74 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
     );
   }
 
-  Future<void> _rotate(Asset asset) async {
-    setState(
-      () => _rotateRequests[asset.id] = (_rotateRequests[asset.id] ?? 0) + 1,
+  /// Edits line up on the edit screen and land as one new version when
+  /// the user saves there; the previous version is kept in history. The
+  /// screen reports back only whether anything was saved.
+  Future<void> _edit(VaultEntry entry, List<Asset> assets, int index) async {
+    final asset = assets[index];
+    final saved = await showEditScreen(
+      context,
+      entry: entry,
+      asset: asset,
+      label: assets.length > 1
+          ? _slotLabel(context.l10n, asset, index, assets.length)
+          : EntryTypeStyle.of(entry.type).label(context.l10n),
     );
-    final ok = await _run(
-      () => ref
-          .read(appGraphProvider)
-          .commitEdit
-          .execute(asset.id, const EditRecipe([RotateOp(1)])),
-      success: 'Rotated. The previous version is kept in history.',
-    );
-    if (!mounted) {
-      return;
+    if (saved != null && mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(saved)));
     }
-    setState(() {
-      if (ok) {
-        _rotateCommits[asset.id] = (_rotateCommits[asset.id] ?? 0) + 1;
-      } else {
-        _rotateRequests[asset.id] = _rotateRequests[asset.id]! - 1;
-      }
-    });
-  }
-
-  /// Phase 8: auto edge detection + perspective correction (§17). A
-  /// failed detection is honest — the snackbar says so; the previous
-  /// version is always kept in history either way.
-  Future<void> _enhance(Asset asset) async {
-    final enhance = ref.read(appGraphProvider).enhance;
-    if (enhance == null) {
-      return;
-    }
-    await _run(
-      () => enhance.execute(asset.id),
-      success: 'Edges corrected. The previous version is kept in history.',
-    );
   }
 
   Future<void> _addAsset(VaultEntry entry, AssetRole role) async {
-    final picked = await ref
-        .read(imageSourcePickerProvider)
-        .pick(CaptureSource.gallery);
-    if (picked == null || !mounted) {
+    final picker = ref.read(imageSourcePickerProvider);
+    // Camera or gallery, asked every time. Pages come in a batch from the
+    // gallery and one at a time from the camera; an ID back is one image.
+    final source = await showCaptureSourceSheet(
+      context,
+      title: role == AssetRole.page
+          ? context.l10n.detailAddPages
+          : context.l10n.detailAddTheBack,
+    );
+    if (source == null || !mounted) {
       return;
     }
+    final List<ImportSource> picked;
+    if (role == AssetRole.page && source == CaptureSource.gallery) {
+      picked = await picker.pickMany();
+    } else {
+      final one = await picker.pick(source);
+      picked = one == null ? const [] : [one];
+    }
+    if (picked.isEmpty || !mounted) {
+      return;
+    }
+    final addAsset = ref.read(appGraphProvider).addAsset;
     await _run(
-      () => ref
-          .read(appGraphProvider)
-          .addAsset
-          .execute(entry.id, role: role, source: picked),
-      success: role == AssetRole.page ? 'Page added.' : 'Back added.',
+      () async {
+        Result<Asset, VaultFailure> last = const Err(
+          InvalidAsset('nothing picked'),
+        );
+        for (final source in picked) {
+          last = await addAsset.execute(entry.id, role: role, source: source);
+          if (last.isErr) {
+            break;
+          }
+        }
+        return last;
+      },
+      success: role == AssetRole.page
+          ? context.l10n.detailPagesAdded(picked.length)
+          : context.l10n.detailBackAdded,
     );
   }
 
   Future<void> _deleteAsset(Asset asset) async {
     final confirmed = await _confirm(
-      title: 'Remove this page?',
-      body: 'It goes to the vault’s trash and is purged after 180 days.',
-      action: 'Remove',
+      title: context.l10n.detailRemovePageTitle,
+      body: context.l10n.detailRemovePageBody,
+      action: context.l10n.detailRemove,
     );
     if (confirmed) {
       await _run(
@@ -147,12 +155,9 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
 
   Future<void> _deleteEntry(VaultEntry entry) async {
     final confirmed = await _confirm(
-      title:
-          'Delete this ${EntryTypeStyle.of(entry.type).label.toLowerCase()}?',
-      body:
-          'It disappears from the vault now and is purged for good after '
-          '180 days, so an offline device can still catch up.',
-      action: 'Delete',
+      title: context.l10n.detailDeleteTitle(entry.type.name),
+      body: context.l10n.detailDeleteBody,
+      action: context.l10n.commonDelete,
     );
     if (!confirmed) {
       return;
@@ -184,7 +189,7 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(context.l10n.commonCancel),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
@@ -211,18 +216,18 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
         appBar: AppBar(),
         body: EmptyState(
           icon: Icons.error_outline,
-          title: describeError(error).title,
-          message: describeError(error).detail,
+          title: describeError(context.l10n, error).title,
+          message: describeError(context.l10n, error).detail,
         ),
       ),
       data: (entry) {
         if (entry == null || entry.isDeleted) {
           return Scaffold(
             appBar: AppBar(),
-            body: const EmptyState(
+            body: EmptyState(
               icon: Icons.delete_outline,
-              title: 'This item was deleted',
-              message: 'It is no longer in the vault.',
+              title: context.l10n.detailDeletedTitle,
+              message: context.l10n.detailDeletedMessage,
             ),
           );
         }
@@ -233,39 +238,57 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
 
   Widget _build(BuildContext context, VaultEntry entry) {
     final scheme = Theme.of(context).colorScheme;
-    final style = EntryTypeStyle.of(entry.type);
     final assets = entry.liveAssets.toList(growable: false);
     final index = _index.clamp(0, assets.length - 1);
     final current = assets[index];
     final title = entry.title?.isNotEmpty ?? false
         ? entry.title!
-        : 'Untitled ${style.label.toLowerCase()}';
+        : context.l10n.entryUntitled(entry.type.name);
+    final spec = specFor(entry.type);
+    final canAddPage = spec.ordinalIsMeaningful;
+    final canAddBack =
+        entry.type == EntryType.id &&
+        !assets.any((a) => a.role == AssetRole.idBack);
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
-          IconButton(
-            tooltip: 'Edit details',
-            onPressed: () => showEditDetailsSheet(context, entry),
-            icon: const Icon(Icons.edit_outlined),
-          ),
           PopupMenuButton<String>(
+            icon: const Icon(Icons.more_horiz_rounded),
             onSelected: (value) => switch (value) {
+              'details' => showEditDetailsSheet(context, entry),
+              'remove' => _deleteAsset(current),
               'delete' => _deleteEntry(entry),
               _ => null,
             },
             itemBuilder: (context) => [
               PopupMenuItem(
+                value: 'details',
+                child: _MenuRow(
+                  icon: Icons.edit_outlined,
+                  label: context.l10n.detailEditDetails,
+                ),
+              ),
+              if (assets.length > 1)
+                PopupMenuItem(
+                  value: 'remove',
+                  enabled: !_busy,
+                  child: _MenuRow(
+                    icon: Icons.remove_circle_outline_rounded,
+                    label: context.l10n.detailRemove,
+                  ),
+                ),
+              PopupMenuItem(
                 value: 'delete',
-                child: ListTile(
-                  leading: Icon(Icons.delete_outline, color: scheme.error),
-                  title: Text('Delete', style: TextStyle(color: scheme.error)),
-                  contentPadding: EdgeInsets.zero,
+                child: _MenuRow(
+                  icon: Icons.delete_outline_rounded,
+                  label: context.l10n.commonDelete,
+                  color: scheme.error,
                 ),
               ),
             ],
           ),
+          const SizedBox(width: DokkiSpace.xs),
         ],
       ),
       body: LayoutBuilder(
@@ -277,7 +300,18 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
             return Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(flex: 3, child: viewer),
+                Expanded(
+                  flex: 3,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      DokkiSpace.lg,
+                      0,
+                      0,
+                      DokkiSpace.lg,
+                    ),
+                    child: viewer,
+                  ),
+                ),
                 Expanded(
                   flex: 2,
                   child: ListView(
@@ -291,14 +325,61 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
           return ListView(
             padding: const EdgeInsets.only(bottom: DokkiSpace.xxl),
             children: [
-              SizedBox(
-                height: MediaQuery.sizeOf(context).height * 0.48,
-                child: viewer,
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.lg),
+                child: SizedBox(
+                  height: MediaQuery.sizeOf(context).height * 0.5,
+                  child: viewer,
+                ),
               ),
               ...details,
             ],
           );
         },
+      ),
+      // Everything a visit is usually for, under the thumb: export is the
+      // one filled button; editing and history sit beside it.
+      bottomNavigationBar: _ActionDock(
+        actions: [
+          _DockButton(
+            icon: Icons.tune_rounded,
+            label: context.l10n.detailActionEdit,
+            onTap: _busy ? null : () => _edit(entry, assets, index),
+          ),
+          _DockButton(
+            icon: Icons.history_rounded,
+            label: context.l10n.detailActionHistory,
+            badge: current.versions.length > 1
+                ? '${current.versions.length}'
+                : null,
+            onTap: _busy
+                ? null
+                : () => showVersionHistorySheet(context, current),
+          ),
+          if (canAddPage)
+            _DockButton(
+              icon: Icons.add_photo_alternate_outlined,
+              label: context.l10n.detailActionAddPage,
+              onTap: _busy ? null : () => _addAsset(entry, AssetRole.page),
+            ),
+          if (canAddBack)
+            _DockButton(
+              icon: Icons.flip_rounded,
+              label: context.l10n.detailActionAddBack,
+              onTap: _busy ? null : () => _addAsset(entry, AssetRole.idBack),
+            ),
+        ],
+        primary: FilledButton.icon(
+          onPressed: _busy
+              ? null
+              : () => showExportSheet(context, entry, visible: current),
+          icon: const Icon(Icons.ios_share_rounded, size: 20),
+          label: Text(
+            context.l10n.detailActionExport,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
       ),
     );
   }
@@ -311,76 +392,102 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
     Asset current,
   ) {
     final scheme = Theme.of(context).colorScheme;
-    return ColoredBox(
-      color: scheme.surfaceContainerLow,
-      child: Stack(
-        children: [
-          PageView.builder(
-            controller: _pages,
-            itemCount: assets.length,
-            onPageChanged: (i) => setState(() => _index = i),
-            itemBuilder: (context, i) => _PageParallax(
-              controller: _pages,
-              page: i,
-              fallbackPage: index,
-              child: Padding(
-                padding: const EdgeInsets.all(DokkiSpace.lg),
-                child: _AssetViewer(
-                  key: ValueKey(assets[i].id),
-                  versionId: assets[i].currentVersionId,
-                  aspectRatio: _aspectOf(assets[i]),
-                  type: entry.type,
-                  heroTag: i == 0 ? coverHeroTag(entry.id) : null,
-                  rotateRequests: _rotateRequests[assets[i].id] ?? 0,
-                  rotateCommits: _rotateCommits[assets[i].id] ?? 0,
-                ),
+    final radius = BorderRadius.circular(DokkiRadius.card + 6);
+    return Column(
+      children: [
+        Expanded(
+          child: ClipRRect(
+            borderRadius: radius,
+            child: ColoredBox(
+              color: scheme.surfaceContainer,
+              child: Stack(
+                children: [
+                  PageView.builder(
+                    controller: _pages,
+                    itemCount: assets.length,
+                    onPageChanged: (i) => setState(() => _index = i),
+                    itemBuilder: (context, i) => _PageParallax(
+                      controller: _pages,
+                      page: i,
+                      fallbackPage: index,
+                      child: Padding(
+                        padding: const EdgeInsets.all(DokkiSpace.xl),
+                        child: _AssetViewer(
+                          key: ValueKey(assets[i].id),
+                          versionId: assets[i].currentVersionId,
+                          aspectRatio: _aspectOf(assets[i]),
+                          type: entry.type,
+                          heroTag: i == 0 ? coverHeroTag(entry.id) : null,
+                        ),
+                      ),
+                    ),
+                  ),
+                  // Work in progress: a thin brass line along the bottom
+                  // edge and a touch of dimming, instead of a modal spinner
+                  // over the image. The bar exists only while busy: an
+                  // indeterminate one keeps animating (and the frame clock
+                  // ticking) even at opacity 0.
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      ignoring: !_busy,
+                      child: AnimatedOpacity(
+                        duration: DokkiDuration.normal,
+                        opacity: _busy ? 1 : 0,
+                        child: ColoredBox(
+                          color: scheme.scrim.withValues(alpha: 0.12),
+                          child: Align(
+                            alignment: Alignment.bottomCenter,
+                            child: _busy
+                                ? LinearProgressIndicator(
+                                    minHeight: 3,
+                                    color: scheme.tertiary,
+                                    backgroundColor: Colors.transparent,
+                                  )
+                                : null,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-          if (assets.length > 1)
-            Positioned(
-              bottom: DokkiSpace.md,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: AnimatedSwitcher(
-                  duration: DokkiDuration.fast,
-                  child: _PageIndicator(
+        ),
+        if (assets.length > 1)
+          Padding(
+            padding: const EdgeInsets.only(top: DokkiSpace.md),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (assets.length <= 12) ...[
+                  PageDots(count: assets.length, index: index),
+                  const SizedBox(width: DokkiSpace.md),
+                ],
+                AnimatedSwitcher(
+                  duration: DokkiDuration.normal,
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: SlideTransition(
+                      position: Tween(
+                        begin: const Offset(0, 0.4),
+                        end: Offset.zero,
+                      ).animate(animation),
+                      child: child,
+                    ),
+                  ),
+                  child: Text(
+                    _slotLabel(context.l10n, current, index, assets.length),
                     key: ValueKey(index),
-                    label: _slotLabel(
-                      entry.type,
-                      current,
-                      index,
-                      assets.length,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
                 ),
-              ),
-            ),
-          // Work in progress: a thin brass line along the bottom edge and
-          // a touch of dimming, instead of a modal spinner over the image.
-          Positioned.fill(
-            child: IgnorePointer(
-              ignoring: !_busy,
-              child: AnimatedOpacity(
-                duration: DokkiDuration.normal,
-                opacity: _busy ? 1 : 0,
-                child: ColoredBox(
-                  color: scheme.scrim.withValues(alpha: 0.12),
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: LinearProgressIndicator(
-                      minHeight: 3,
-                      color: scheme.tertiary,
-                      backgroundColor: Colors.transparent,
-                    ),
-                  ),
-                ),
-              ),
+              ],
             ),
           ),
-        ],
-      ),
+      ],
     );
   }
 
@@ -402,138 +509,94 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
   ) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    final spec = specFor(entry.type);
-    final canAddPage = spec.ordinalIsMeaningful;
-    final canAddBack =
-        entry.type == EntryType.id &&
-        !assets.any((a) => a.role == AssetRole.idBack);
     final now = ref.read(appGraphProvider).context.now();
-
-    final enhance = ref.watch(appGraphProvider).enhance;
-    final actions = [
-      _Action(
-        icon: Icons.rotate_90_degrees_cw_outlined,
-        label: 'Rotate',
-        onTap: _busy ? null : () => _rotate(current),
-      ),
-      if (enhance != null)
-        _Action(
-          icon: Icons.crop_free,
-          label: 'Enhance',
-          onTap: _busy ? null : () => _enhance(current),
-        ),
-      _Action(
-        icon: Icons.history,
-        label: 'History',
-        badge: current.versions.length > 1
-            ? '${current.versions.length}'
-            : null,
-        onTap: _busy ? null : () => showVersionHistorySheet(context, current),
-      ),
-      if (canAddPage)
-        _Action(
-          icon: Icons.add_photo_alternate_outlined,
-          label: 'Add page',
-          onTap: _busy ? null : () => _addAsset(entry, AssetRole.page),
-        ),
-      if (canAddBack)
-        _Action(
-          icon: Icons.flip_outlined,
-          label: 'Add back',
-          onTap: _busy ? null : () => _addAsset(entry, AssetRole.idBack),
-        ),
-      if (assets.length > 1)
-        _Action(
-          icon: Icons.remove_circle_outline,
-          label: 'Remove',
-          onTap: _busy ? null : () => _deleteAsset(current),
-        ),
-    ];
+    final meta = current.currentVersion?.meta;
 
     return [
-      // ── Quick actions on the visible asset ────────────────────────────
-      Padding(
-        padding: const EdgeInsets.fromLTRB(
-          DokkiSpace.lg,
-          DokkiSpace.md,
-          DokkiSpace.lg,
-          0,
-        ),
-        child: Row(
-          children: [
-            for (var i = 0; i < actions.length; i++)
-              Expanded(child: FadeSlideIn.staggered(i + 1, child: actions[i])),
-          ],
-        ),
-      ),
-      // ── Metadata ──────────────────────────────────────────────────────
-      const SectionHeader('Details'),
+      // ── Title, type and size ──────────────────────────────────────────
       FadeSlideIn.staggered(
-        3,
+        1,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.lg),
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(DokkiSpace.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      EntryTypeBadge(entry.type),
-                      const Spacer(),
-                      AnimatedSwitcher(
-                        duration: DokkiDuration.normal,
-                        child: Text(
-                          '${current.currentVersion?.meta.width ?? '?'} × '
-                          '${current.currentVersion?.meta.height ?? '?'}',
-                          key: ValueKey(current.currentVersionId),
-                          style: text.labelMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: DokkiSpace.md),
-                  Text(title, style: text.titleMedium),
-                  if (entry.note?.isNotEmpty ?? false) ...[
+          padding: const EdgeInsets.fromLTRB(
+            DokkiSpace.gutter,
+            DokkiSpace.xl,
+            DokkiSpace.md,
+            0,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: text.headlineSmall),
                     const SizedBox(height: DokkiSpace.sm),
-                    Text(entry.note!, style: text.bodyMedium),
-                  ],
-                  if (entry.tags.isNotEmpty) ...[
-                    const SizedBox(height: DokkiSpace.md),
                     Wrap(
                       spacing: DokkiSpace.sm,
-                      runSpacing: DokkiSpace.sm,
+                      runSpacing: DokkiSpace.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        for (final tag in entry.tags)
-                          Chip(
-                            label: Text(tag),
-                            visualDensity: VisualDensity.compact,
+                        EntryTypeBadge(entry.type),
+                        AnimatedSwitcher(
+                          duration: DokkiDuration.normal,
+                          child: Text(
+                            '${meta?.width ?? '?'} × ${meta?.height ?? '?'}',
+                            key: ValueKey(current.currentVersionId),
+                            style: text.labelMedium?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
+                        ),
                       ],
                     ),
                   ],
-                  const SizedBox(height: DokkiSpace.md),
-                  Text(
-                    'Added ${relativeTime(entry.createdAt, now)}'
-                    ' · Updated ${relativeTime(entry.updatedAt, now)}',
-                    style: text.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
+              IconButton(
+                tooltip: context.l10n.detailEditDetails,
+                onPressed: () => showEditDetailsSheet(context, entry),
+                icon: const Icon(Icons.edit_outlined, size: 20),
+                color: scheme.onSurfaceVariant,
+              ),
+            ],
           ),
         ),
       ),
+      // ── Note and tags ─────────────────────────────────────────────────
+      if ((entry.note?.isNotEmpty ?? false) || entry.tags.isNotEmpty)
+        FadeSlideIn.staggered(
+          2,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              DokkiSpace.gutter,
+              DokkiSpace.lg,
+              DokkiSpace.gutter,
+              0,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (entry.note?.isNotEmpty ?? false)
+                  Text(entry.note!, style: text.bodyMedium),
+                if (entry.tags.isNotEmpty) ...[
+                  if (entry.note?.isNotEmpty ?? false)
+                    const SizedBox(height: DokkiSpace.md),
+                  Wrap(
+                    spacing: DokkiSpace.sm,
+                    runSpacing: DokkiSpace.sm,
+                    children: [for (final tag in entry.tags) _TagPill(tag)],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
       // ── Pages strip (documents) ───────────────────────────────────────
       if (entry.type == EntryType.document && assets.length > 1) ...[
-        const SectionHeader('Pages'),
+        SectionHeader(context.l10n.detailSectionPages),
         FadeSlideIn.staggered(
-          4,
+          3,
           child: _PageStrip(
             assets: assets,
             selected: index,
@@ -541,8 +604,8 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
             busy: _busy,
             onSelect: (i) => _pages.animateToPage(
               i,
-              duration: DokkiDuration.normal,
-              curve: DokkiCurves.standard,
+              duration: DokkiDuration.slow,
+              curve: DokkiCurves.enter,
             ),
             onReorder: (ordered) => _run(
               () => ref
@@ -553,35 +616,153 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
           ),
         ),
       ],
-      const SectionHeader('Export'),
+      FadeSlideIn.staggered(4, child: _ExportHistory(entryId: entry.id)),
       FadeSlideIn.staggered(
         5,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.lg),
-          child: Card(
-            child: ListTile(
-              leading: const Icon(Icons.ios_share_outlined),
-              title: const Text('Export'),
-              subtitle: const Text(
-                'JPEG, PNG and PDF export arrive with the export engine.',
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              enabled: false,
-              onTap: () {},
+          padding: const EdgeInsets.fromLTRB(
+            DokkiSpace.gutter,
+            DokkiSpace.xl,
+            DokkiSpace.gutter,
+            0,
+          ),
+          child: Text(
+            context.l10n.detailAddedUpdated(
+              relativeTime(context.l10n, entry.createdAt, now),
+              relativeTime(context.l10n, entry.updatedAt, now),
             ),
+            style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
         ),
       ),
     ];
   }
 
-  static String _slotLabel(EntryType type, Asset asset, int index, int total) =>
-      switch (asset.role) {
-        AssetRole.idFront => 'Front',
-        AssetRole.idBack => 'Back',
-        AssetRole.page => 'Page ${index + 1} of $total',
-        AssetRole.primary => '${index + 1} / $total',
-      };
+  static String _slotLabel(
+    AppLocalizations l,
+    Asset asset,
+    int index,
+    int total,
+  ) => switch (asset.role) {
+    AssetRole.idFront => l.slotFront,
+    AssetRole.idBack => l.slotBack,
+    AssetRole.page => l.slotPageOf(index + 1, total),
+    AssetRole.primary => '${index + 1} / $total',
+  };
+}
+
+/// Recent exports of this entry (§11.7): every run is a row, successful
+/// ones can be shared again while their artifact lives, and any can be
+/// re-run against the exact versions it recorded. Nothing at all until
+/// there is a first export — the action row is the way in.
+class _ExportHistory extends ConsumerWidget {
+  const _ExportHistory({required this.entryId});
+
+  final EntryId entryId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final history = ref.watch(exportHistoryProvider(entryId));
+    final records = history.valueOrNull ?? const [];
+    if (records.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final now = ref.read(appGraphProvider).context.now();
+    String title(ExportRecordSummary record) => [
+      formatLabel(OutputFormat.fromDbValue(record.format) ?? OutputFormat.jpeg),
+      if (record.actualBytes != null) formatBytes(record.actualBytes!),
+      if (record.status != 'SUCCESS') context.l10n.exportStatus(record.status),
+    ].join(' · ');
+    String subtitle(ExportRecordSummary record) => [
+      describeExportPurpose(context.l10n, record),
+      if (record.format == OutputFormat.pdf.dbValue && record.pageCount != null)
+        context.l10n.entryPageCount(record.pageCount!)
+      else if (record.outWidth != null && record.outHeight != null)
+        '${record.outWidth} × ${record.outHeight}',
+      relativeTime(context.l10n, record.createdAt, now),
+      if (record.artifactBlobId != null && record.retainArtifact)
+        describeKept(context.l10n, record.artifactExpiresAt, now),
+    ].join(' · ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeader(context.l10n.detailSectionRecentExports),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.lg),
+          child: Card(
+            child: Column(
+              children: [
+                for (final (i, record) in records.take(5).indexed) ...[
+                  if (i > 0) const Divider(indent: DokkiSpace.lg),
+                  ListTile(
+                    dense: true,
+                    leading: Icon(
+                      switch (record.status) {
+                        'SUCCESS' => Icons.check_circle_outline,
+                        'CANCELLED' => Icons.remove_circle_outline,
+                        _ => Icons.error_outline,
+                      },
+                      color: record.status == 'FAILED'
+                          ? scheme.error
+                          : scheme.onSurfaceVariant,
+                    ),
+                    title: Text(title(record), style: text.bodyMedium),
+                    subtitle: Text(subtitle(record)),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (record.warnings.isNotEmpty)
+                          Tooltip(
+                            message: record.warnings
+                                .map(
+                                  (w) => describeExportWarning(context.l10n, w),
+                                )
+                                .join('\n'),
+                            triggerMode: TooltipTriggerMode.tap,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: DokkiSpace.xs,
+                              ),
+                              child: Icon(
+                                Icons.info_outline,
+                                size: 20,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        if (record.artifactBlobId != null) ...[
+                          IconButton(
+                            tooltip: context.l10n.commonShare,
+                            icon: const Icon(Icons.share_outlined),
+                            onPressed: () =>
+                                shareExport(context, ref, record.id),
+                          ),
+                          IconButton(
+                            tooltip: context.l10n.commonSaveToDownloads,
+                            icon: const Icon(Icons.download_outlined),
+                            onPressed: () =>
+                                saveExportToDownloads(context, ref, record.id),
+                          ),
+                        ],
+                        IconButton(
+                          tooltip: context.l10n.exportAgain,
+                          icon: const Icon(Icons.replay_outlined),
+                          onPressed: () =>
+                              showExportAgainSheet(context, entryId, record.id),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// Shrinks and dims a page in proportion to its distance from the
@@ -623,15 +804,12 @@ class _PageParallax extends StatelessWidget {
 }
 
 /// One asset in the viewer: the current version's large preview, with the
-/// grid's medium preview as a stand-in, a hero for the cover, and the
-/// optimistic rotate preview (see `_EntryDetailScreenState`).
+/// grid's medium preview as a stand-in and a hero for the cover.
 class _AssetViewer extends ConsumerStatefulWidget {
   const _AssetViewer({
     required this.versionId,
     required this.aspectRatio,
     required this.type,
-    required this.rotateRequests,
-    required this.rotateCommits,
     this.heroTag,
     super.key,
   });
@@ -640,8 +818,6 @@ class _AssetViewer extends ConsumerStatefulWidget {
   final double aspectRatio;
   final EntryType type;
   final String? heroTag;
-  final int rotateRequests;
-  final int rotateCommits;
 
   @override
   ConsumerState<_AssetViewer> createState() => _AssetViewerState();
@@ -650,13 +826,9 @@ class _AssetViewer extends ConsumerStatefulWidget {
 class _AssetViewerState extends ConsumerState<_AssetViewer> {
   /// The version whose pixels are on screen. Lags behind
   /// `widget.versionId` until the new version's preview is decrypted, so
-  /// a rotate never flashes a placeholder.
+  /// a save never flashes a placeholder.
   VersionId? _shown;
   double _shownAspect = 1;
-
-  /// `rotateCommits` when [_shown] was captured: those turns are already
-  /// baked into its pixels.
-  int _commitsAtShown = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -670,10 +842,8 @@ class _AssetViewerState extends ConsumerState<_AssetViewer> {
     if (_shown == null || (ready && _shown != current)) {
       _shown = current;
       _shownAspect = widget.aspectRatio;
-      _commitsAtShown = widget.rotateCommits;
     }
     final shown = _shown!;
-    final turns = widget.rotateRequests - _commitsAtShown;
 
     Widget image = ThumbnailImage(
       versionId: shown,
@@ -687,75 +857,113 @@ class _AssetViewerState extends ConsumerState<_AssetViewer> {
       image = Hero(tag: widget.heroTag!, child: image);
     }
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final box = constraints.biggest;
-        return Center(
-          // A fresh subtree per shown version: the new pixels already
-          // include the turn, so they must start at zero — no spin-back.
-          child: KeyedSubtree(
-            key: ValueKey(shown),
-            child: AnimatedRotation(
-              turns: turns / 4,
-              duration: DokkiDuration.slow,
-              curve: DokkiCurves.enter,
-              child: AnimatedScale(
-                scale: _fitScale(box, _shownAspect, turns),
-                duration: DokkiDuration.slow,
-                curve: DokkiCurves.enter,
-                child: AspectRatio(aspectRatio: _shownAspect, child: image),
-              ),
-            ),
-          ),
-        );
-      },
+    return Center(
+      child: KeyedSubtree(
+        key: ValueKey(shown),
+        child: AspectRatio(aspectRatio: _shownAspect, child: image),
+      ),
     );
-  }
-
-  /// How much a contain-fitted image of [aspect] must shrink so that,
-  /// turned by [turns] quarter turns, it still fits [box].
-  static double _fitScale(Size box, double aspect, int turns) {
-    if (turns.isEven || box.isEmpty) {
-      return 1;
-    }
-    final widthLimited = aspect >= box.width / box.height;
-    final w = widthLimited ? box.width : box.height * aspect;
-    final h = widthLimited ? box.width / aspect : box.height;
-    return math.min(1, math.min(box.width / h, box.height / w));
   }
 }
 
-class _PageIndicator extends StatelessWidget {
-  const _PageIndicator({required this.label, super.key});
+class _MenuRow extends StatelessWidget {
+  const _MenuRow({required this.icon, required this.label, this.color});
 
+  final IconData icon;
   final String label;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Icon(
+        icon,
+        size: 20,
+        color: color ?? Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+      const SizedBox(width: DokkiSpace.md),
+      Text(label, style: TextStyle(color: color)),
+    ],
+  );
+}
+
+class _TagPill extends StatelessWidget {
+  const _TagPill(this.tag);
+
+  final String tag;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: scheme.surfaceContainer,
+        shape: const StadiumBorder(),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        child: Text(
+          '#$tag',
+          style: Theme.of(
+            context,
+          ).textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+      ),
+    );
+  }
+}
+
+/// The bar at the bottom of the entry: secondary actions as labelled
+/// icons, and one filled primary button taking the rest of the width.
+class _ActionDock extends StatelessWidget {
+  const _ActionDock({required this.actions, required this.primary});
+
+  final List<Widget> actions;
+  final Widget primary;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: scheme.inverseSurface.withValues(alpha: 0.85),
-        borderRadius: BorderRadius.circular(DokkiRadius.chip),
+        color: scheme.surface,
+        border: Border(top: BorderSide(color: scheme.outlineVariant)),
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: DokkiSpace.md,
-          vertical: DokkiSpace.xs,
-        ),
-        child: Text(
-          label,
-          style: Theme.of(
-            context,
-          ).textTheme.labelMedium?.copyWith(color: scheme.onInverseSurface),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            DokkiSpace.md,
+            DokkiSpace.sm,
+            DokkiSpace.lg,
+            DokkiSpace.sm,
+          ),
+          child: Row(
+            children: [
+              for (var i = 0; i < actions.length; i++)
+                FadeSlideIn.staggered(
+                  i,
+                  offset: const Offset(0, 0.3),
+                  child: actions[i],
+                ),
+              const SizedBox(width: DokkiSpace.sm),
+              Expanded(
+                child: FadeSlideIn.staggered(
+                  actions.length,
+                  offset: const Offset(0, 0.3),
+                  child: primary,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _Action extends StatelessWidget {
-  const _Action({
+class _DockButton extends StatelessWidget {
+  const _DockButton({
     required this.icon,
     required this.label,
     required this.onTap,
@@ -770,32 +978,43 @@ class _Action extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final enabled = onTap != null;
     return PressScale(
       scale: 0.9,
-      enabled: onTap != null,
+      enabled: enabled,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(DokkiRadius.tile),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: DokkiSpace.sm),
-          child: Column(
-            children: [
-              Badge(
-                isLabelVisible: badge != null,
-                label: Text(badge ?? ''),
-                child: AnimatedOpacity(
-                  duration: DokkiDuration.fast,
-                  opacity: onTap == null ? 0.45 : 1,
-                  child: Icon(icon, color: scheme.primary),
-                ),
+        child: AnimatedOpacity(
+          duration: DokkiDuration.fast,
+          opacity: enabled ? 1 : 0.4,
+          child: SizedBox(
+            width: 68,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Badge(
+                    isLabelVisible: badge != null,
+                    label: Text(badge ?? ''),
+                    offset: const Offset(6, -4),
+                    child: Icon(icon, color: scheme.onSurface),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: DokkiSpace.xs),
-              Text(
-                label,
-                style: Theme.of(context).textTheme.labelSmall,
-                textAlign: TextAlign.center,
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -830,13 +1049,15 @@ class _PageStrip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.lg),
         buildDefaultDragHandles: false,
         itemCount: assets.length,
-        onReorder: (from, to) {
+        // `onReorderItem` already accounts for the removed item, so `to`
+        // is the final index (no `to - 1` adjustment as with `onReorder`).
+        onReorderItem: (from, to) {
           if (busy) {
             return;
           }
           final ids = assets.map((a) => a.id).toList();
           final moved = ids.removeAt(from);
-          ids.insert(to > from ? to - 1 : to, moved);
+          ids.insert(to, moved);
           onReorder(ids);
         },
         proxyDecorator: (child, index, animation) => AnimatedBuilder(
@@ -876,7 +1097,7 @@ class _PageStrip extends StatelessWidget {
                     Positioned(
                       left: 4,
                       bottom: 4,
-                      child: _PageIndicator(label: '${i + 1}'),
+                      child: _PageNumber('${i + 1}'),
                     ),
                   ],
                 ),
@@ -887,4 +1108,28 @@ class _PageStrip extends StatelessWidget {
       ),
     );
   }
+}
+
+class _PageNumber extends StatelessWidget {
+  const _PageNumber(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: ShapeDecoration(
+      color: Colors.black.withValues(alpha: 0.55),
+      shape: const StadiumBorder(),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: Colors.white,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    ),
+  );
 }

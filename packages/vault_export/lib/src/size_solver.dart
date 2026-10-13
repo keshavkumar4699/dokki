@@ -1,8 +1,17 @@
 /// Pipeline step 7 (§11.4): size targeting, honestly.
 ///
+/// **The size range outranks the dimensions.** A request that asks for
+/// both gets the pixels it asked for only while they fit under the cap;
+/// past the quality floor the solver scales the raster down — in both
+/// axes, so the shape asked for survives as a ratio — and keeps going
+/// until the file fits. Only a cap nothing could reach fails the export.
+///
 /// Compression cannot hit an exact byte count. `targetBytes` is best
 /// effort and reports how close it got; `maxBytes` is a hard constraint
-/// and exceeding it is a failure, never a silently returned file.
+/// and exceeding it is a failure, never a silently returned file;
+/// `minBytes` is a floor the solver grows toward by raising quality
+/// (never dimensions) and, like the target, reports honestly when the
+/// source's own detail cannot support it.
 library;
 
 import 'dart:math' as math;
@@ -17,7 +26,8 @@ sealed class SizeOutcome {
 final class SizeMet extends SizeOutcome {
   const SizeMet(this.bytes);
 
-  final int bytes;
+  /// `null` when unconstrained: no probe was spent to learn it.
+  final int? bytes;
 }
 
 /// Under the cap but outside ±[SizeSolver.tolerance] of the target.
@@ -48,24 +58,37 @@ final class SizeSolution {
     required this.qualityFloorReached,
     required this.downscaleRounds,
     required this.probes,
+    this.minBytesMissed = false,
   });
 
   final PreparedRaster raster;
   final int quality;
-  final int bytes;
+
+  /// The measured size at [quality], or `null` when nothing constrained
+  /// the size and no probe was spent (the caller's encode is the only
+  /// encode).
+  final int? bytes;
   final SizeOutcome outcome;
   final bool qualityFloorReached;
   final int downscaleRounds;
 
   /// Encode-to-count probes spent, for tests and telemetry.
   final int probes;
+
+  /// `QualitySpec.minBytes` was set and, even at the highest quality the
+  /// grow phase could honestly reach (under `maxBytes`, at or below 100,
+  /// never touching an explicit `quality`), [bytes] still came in under
+  /// it. Independent of [outcome], which is about `targetBytes`/
+  /// `maxBytes` only — a request can miss one floor/ceiling and meet the
+  /// other.
+  final bool minBytesMissed;
 }
 
 final class SizeSolver {
   const SizeSolver({
     this.defaultQuality = 85,
     this.maxProbes = 7,
-    this.maxDownscaleRounds = 3,
+    this.maxDownscaleRounds = 8,
     this.tolerance = 0.10,
   });
 
@@ -74,12 +97,37 @@ final class SizeSolver {
   /// Binary-search budget per downscale round.
   final int maxProbes;
 
+  /// Each round removes ~ half the pixels, so eight of them are three
+  /// orders of magnitude: enough that a cap is met by shrinking rather
+  /// than by failing, while still terminating.
   final int maxDownscaleRounds;
 
   /// ±fraction of `targetBytes` that still counts as met.
   final double tolerance;
 
+  /// Solves the ceiling side (`targetBytes`/`maxBytes`, shrinking as
+  /// needed) exactly as before, then — only when [QualitySpec.minBytes]
+  /// is set — grows quality upward on top of that result to try to
+  /// reach it (§11.4).
   Future<SizeSolution> solve(
+    PreparedRaster input, {
+    required OutputFormat format,
+    required QualitySpec spec,
+    CancellationToken? cancel,
+  }) async {
+    final base = await _solveCeiling(
+      input,
+      format: format,
+      spec: spec,
+      cancel: cancel,
+    );
+    if (spec.minBytes == null || base.outcome is SizeUnattainableOutcome) {
+      return base;
+    }
+    return _growToMinimum(base, format: format, spec: spec, cancel: cancel);
+  }
+
+  Future<SizeSolution> _solveCeiling(
     PreparedRaster input, {
     required OutputFormat format,
     required QualitySpec spec,
@@ -101,14 +149,41 @@ final class SizeSolver {
       return raster.measure(format, lossy ? quality : 100);
     }
 
+    if (limit == null) {
+      if (spec.minBytes == null) {
+        // Nothing to search for: the caller's encode is the only encode.
+        // Probing here would cost a full extra pass over the bitmap.
+        return SizeSolution(
+          raster: input,
+          quality: lossy ? requested : 100,
+          bytes: null,
+          outcome: const SizeMet(null),
+          qualityFloorReached: false,
+          downscaleRounds: 0,
+          probes: 0,
+        );
+      }
+      // Only a floor was asked for: one seed measurement so the grow
+      // phase (called by `solve`) has a starting point to compare and
+      // possibly raise quality from.
+      final seedQuality = lossy ? requested : 100;
+      final seedBytes = await measure(input, seedQuality);
+      return SizeSolution(
+        raster: input,
+        quality: seedQuality,
+        bytes: seedBytes,
+        outcome: SizeMet(seedBytes),
+        qualityFloorReached: false,
+        downscaleRounds: 0,
+        probes: probes,
+      );
+    }
+
     var raster = input;
     var rounds = 0;
     while (true) {
       // ── Probe the requested quality first (§11.4 step 1). ──────────
       final first = await measure(raster, requested);
-      if (limit == null) {
-        return _solution(raster, requested, first, spec, floor, rounds, probes);
-      }
       if (_withinTarget(first, target) || (target == null && first <= max!)) {
         return _solution(raster, requested, first, spec, floor, rounds, probes);
       }
@@ -192,7 +267,12 @@ final class SizeSolver {
         );
       }
       final factor = (math.sqrt(limit / bestBytes) * 0.95).clamp(0.05, 0.95);
-      raster = await raster.downscale(factor);
+      final smaller = await raster.downscale(factor);
+      if (!identical(raster, input)) {
+        // An intermediate round's bitmap: nobody else holds it.
+        raster.dispose();
+      }
+      raster = smaller;
       rounds++;
     }
   }
@@ -215,10 +295,21 @@ final class SizeSolver {
   ) {
     final target = spec.targetBytes;
     final max = spec.maxBytes;
+    // Under the target with nothing left to give: when the caller left
+    // quality to us and even the encoder's ceiling comes in under, the
+    // target is met — a JPEG cannot be made larger than its best, and
+    // "≈200 KB" was never a request to pad the file (§11.4).
+    final ceilingUnder =
+        target != null &&
+        bytes <= target &&
+        spec.quality == null &&
+        quality >= 100;
     final SizeOutcome outcome;
     if (max != null && bytes > max) {
       outcome = SizeUnattainableOutcome(bestBytes: bytes, floor: floor);
-    } else if (target != null && !_withinTarget(bytes, target)) {
+    } else if (target != null &&
+        !ceilingUnder &&
+        !_withinTarget(bytes, target)) {
       outcome = SizeApproximate(bytes: bytes, target: target);
     } else {
       outcome = SizeMet(bytes);
@@ -234,4 +325,89 @@ final class SizeSolver {
       probes: probes,
     );
   }
+
+  /// §11.4 the other direction: [base] undershoots `spec.minBytes` —
+  /// search upward in quality (never dimensions; shrinking only ever
+  /// moves the wrong way) for the smallest quality that clears it
+  /// without stepping past `spec.maxBytes`. Assumes size increases
+  /// monotonically with quality, same as every search above.
+  ///
+  /// Skipped — the floor is reported as missed, not chased — when
+  /// [QualitySpec.quality] is pinned (the same promise `targetBytes`
+  /// already keeps: an explicit quality is never overridden) or the
+  /// format is PNG (lossless; there is no quality to raise).
+  Future<SizeSolution> _growToMinimum(
+    SizeSolution base, {
+    required OutputFormat format,
+    required QualitySpec spec,
+    CancellationToken? cancel,
+  }) async {
+    final min = spec.minBytes!;
+    final bytes = base.bytes;
+    if (bytes == null || bytes >= min) {
+      return base;
+    }
+    if (spec.quality != null || format == OutputFormat.png) {
+      return _withMinBytesMissed(base);
+    }
+
+    var bestQuality = base.quality;
+    var bestBytes = bytes;
+    var probes = base.probes;
+    var lo = base.quality + 1;
+    var hi = 100;
+    var budget = maxProbes;
+    while (lo <= hi && budget > 0) {
+      cancel?.throwIfCancelled();
+      final mid = (lo + hi) ~/ 2;
+      final candidate = await base.raster.measure(format, mid);
+      probes++;
+      budget--;
+      if (spec.maxBytes != null && candidate > spec.maxBytes!) {
+        // Too big: every quality above this one is too, by monotonicity.
+        hi = mid - 1;
+        continue;
+      }
+      final candidateMeets = candidate >= min;
+      final bestMeets = bestBytes >= min;
+      // Clearing the floor always beats not clearing it; among two that
+      // both clear it, the smaller (tighter, less wasteful) wins; among
+      // two that both fall short, the larger (closer) wins.
+      final better = candidateMeets != bestMeets
+          ? candidateMeets
+          : (candidateMeets ? candidate < bestBytes : candidate > bestBytes);
+      if (better) {
+        bestQuality = mid;
+        bestBytes = candidate;
+      }
+      if (candidateMeets) {
+        hi = mid - 1;
+      } else {
+        lo = mid + 1;
+      }
+    }
+
+    final floor = format != OutputFormat.png ? spec.minQualityFloor : 100;
+    final recomputed = _solution(
+      base.raster,
+      bestQuality,
+      bestBytes,
+      spec,
+      floor,
+      base.downscaleRounds,
+      probes,
+    );
+    return bestBytes >= min ? recomputed : _withMinBytesMissed(recomputed);
+  }
+
+  SizeSolution _withMinBytesMissed(SizeSolution s) => SizeSolution(
+    raster: s.raster,
+    quality: s.quality,
+    bytes: s.bytes,
+    outcome: s.outcome,
+    qualityFloorReached: s.qualityFloorReached,
+    downscaleRounds: s.downscaleRounds,
+    probes: s.probes,
+    minBytesMissed: true,
+  );
 }

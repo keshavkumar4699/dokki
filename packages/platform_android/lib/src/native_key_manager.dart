@@ -1,33 +1,36 @@
 /// Key-management channel: `dokki/vault_keymanager`.
 ///
 /// The master key never crosses the channel. Kotlin generates it, wraps it
-/// under the Keystore-bound KEK and under Argon2id(recovery passphrase),
-/// and holds the unwrapped MK in a native session. Dart persists only the
-/// wrapped blobs and KDF parameters (`KeyEpochRepository`) and hands them
-/// back for every unwrap — Kotlin stores nothing itself.
+/// under the Keystore key (opened only after the phone's own
+/// authentication — there is no app PIN) and under Argon2id(recovery
+/// passphrase), and holds the unwrapped MK in a native session. Dart
+/// persists only the wrapped blobs and KDF parameters (`KeyEpochRepository`)
+/// and hands them back for every unwrap — Kotlin stores nothing itself.
+///
+/// Every call that may show the system prompt also carries `promptTitle`
+/// and `promptSubtitle`, in the app's language ([authPrompt]).
 ///
 /// Protocol (byte arrays base64):
-///   createVault {pin, recoveryPassphrase, epoch}
+///   createVault {recoveryPassphrase, epoch}
 ///     → { wrappedMkDevice, wrappedMkRecovery, kdfParamsJson, alias,
 ///         strongbox }
-///   unlock {pin, epochs: [{epoch, alias, wrappedMkDevice, kdfParamsJson}]}
-///     → {}                     (binds every epoch's MK in the session)
+///   unlock {epochs: [{epoch, alias, wrappedMkDevice, kdfParamsJson}]}
+///     → {}       (always prompts; binds every epoch's MK in the session)
 ///   lock                                       → {}
 ///   isUnlocked                                 → bool
-///   verifyPin {pin, alias, wrappedMkDevice, kdfParamsJson} → bool
 ///   verifyRecoveryPassphrase {passphrase, wrappedMkRecovery, kdfParamsJson}
 ///     → bool
 ///   changeRecovery {epoch, newPassphrase, kdfParamsJson}
 ///     → { wrappedMkRecovery, kdfParamsJson }
-///   deriveDbKey                                → { key }
+///   deriveDbKey {epoch?}                       → { key }
 ///   importUnwrapped {epoch, wrappedMkRecovery, kdfParamsJson, passphrase,
-///                    pin}
+///                    active}
 ///     → { wrappedMkDevice, wrappedMkRecovery, kdfParamsJson, alias,
 ///         strongbox }
 ///
-/// Error codes: NO_DEVICE_LOCK, KEY_INVALIDATED, BIOMETRIC_CHANGED,
-/// AUTH_FAILED (wrong PIN / passphrase), USER_CANCELLED (auth prompt
-/// dismissed), LOCKED.
+/// Error codes: NO_DEVICE_LOCK, KEY_INVALIDATED (screen lock removed or
+/// changed, or a pre-V2 wrap), AUTH_FAILED (wrong recovery passphrase),
+/// USER_CANCELLED (system prompt dismissed), LOCKED.
 library;
 
 import 'dart:convert';
@@ -63,10 +66,23 @@ final class EpochMaterial {
   };
 }
 
+/// The system prompt's wording.
+typedef AuthPromptText = ({String title, String? subtitle});
+
 final class NativeKeyManagerBridge {
   const NativeKeyManagerBridge();
 
   static const MethodChannel _channel = MethodChannel('dokki/vault_keymanager');
+
+  /// What the system prompt says, in the app's current language. The app
+  /// sets it whenever the language changes; the key manager itself knows
+  /// nothing about wording.
+  static AuthPromptText authPrompt = (title: 'dokki', subtitle: null);
+
+  static Map<String, Object?> get _prompt => {
+    'promptTitle': authPrompt.title,
+    'promptSubtitle': authPrompt.subtitle,
+  };
 
   /// Whether the Kotlin side implements this channel at all. The
   /// composition root uses it to choose between the native and the
@@ -81,27 +97,24 @@ final class NativeKeyManagerBridge {
   }
 
   Future<CreateVaultResult> createVault({
-    required String pin,
     required String recoveryPassphrase,
     required int epoch,
   }) async {
     final result = await guardChannel(
       () => _channel.invokeMapMethod<String, Object?>('createVault', {
-        'pin': pin,
         'recoveryPassphrase': recoveryPassphrase,
         'epoch': epoch,
+        ..._prompt,
       }),
     );
     return CreateVaultResult.fromJson(result!);
   }
 
-  Future<void> unlock({
-    required String pin,
-    required List<EpochMaterial> epochs,
-  }) => guardChannel(
+  /// Shows the system prompt (always) and binds every epoch's MK.
+  Future<void> unlock({required List<EpochMaterial> epochs}) => guardChannel(
     () => _channel.invokeMethod<void>('unlock', {
-      'pin': pin,
       'epochs': epochs.map((e) => e.toJson()).toList(growable: false),
+      ..._prompt,
     }),
   );
 
@@ -111,18 +124,6 @@ final class NativeKeyManagerBridge {
   Future<bool> isUnlocked() async {
     final result = await guardChannel(
       () => _channel.invokeMethod<bool>('isUnlocked'),
-    );
-    return result ?? false;
-  }
-
-  Future<bool> verifyPin(String pin, EpochMaterial epoch) async {
-    final result = await guardChannel(
-      () => _channel.invokeMethod<bool>('verifyPin', {
-        'pin': pin,
-        'alias': epoch.keystoreAlias,
-        'wrappedMkDevice': base64Encode(epoch.wrappedMkDevice),
-        'kdfParamsJson': epoch.kdfParamsJson,
-      }),
     );
     return result ?? false;
   }
@@ -148,9 +149,11 @@ final class NativeKeyManagerBridge {
   /// `K_db = HKDF(MK, 'dokki/vault/kdb/v1')` for SQLCipher — the one
   /// derived key that must reach the Dart heap (§8.4). The caller passes
   /// it to `PRAGMA key` and drops it.
-  Future<Uint8List> deriveDbKey() async {
+  Future<Uint8List> deriveDbKey({int? epoch}) async {
     final result = await guardChannel(
-      () => _channel.invokeMapMethod<String, Object?>('deriveDbKey'),
+      () => _channel.invokeMapMethod<String, Object?>('deriveDbKey', {
+        'epoch': epoch,
+      }),
     );
     return base64Decode(result!['key']! as String);
   }
@@ -170,12 +173,14 @@ final class NativeKeyManagerBridge {
     return RewrapResult.fromJson(result!);
   }
 
-  /// Bootstrap step 3 (§9.9): unwrap MK from the recovery blob, then wrap
-  /// it under this device's Keystore + the new PIN, and unlock.
+  /// Bootstrap step 3 (§9.9), and recovery after the screen lock changed:
+  /// unwrap one epoch's MK from its recovery blob, wrap it under a fresh
+  /// Keystore key on this device, and bind it in the session — as the
+  /// active epoch when [active], readable otherwise. Called once per epoch.
   Future<CreateVaultResult> importUnwrapped({
     required EpochMaterial epoch,
     required String passphrase,
-    required String pin,
+    bool active = true,
   }) async {
     final result = await guardChannel(
       () => _channel.invokeMapMethod<String, Object?>('importUnwrapped', {
@@ -183,7 +188,8 @@ final class NativeKeyManagerBridge {
         'wrappedMkRecovery': base64Encode(epoch.wrappedMkRecovery ?? const []),
         'kdfParamsJson': epoch.kdfParamsJson,
         'passphrase': passphrase,
-        'pin': pin,
+        'active': active,
+        ..._prompt,
       }),
     );
     return CreateVaultResult.fromJson(result!);
@@ -193,14 +199,13 @@ final class NativeKeyManagerBridge {
   /// active while every older epoch stays readable for the rewrap job.
   Future<CreateVaultResult> rotateMaster({
     required int newEpoch,
-    required String pin,
     required String recoveryPassphrase,
   }) async {
     final result = await guardChannel(
       () => _channel.invokeMapMethod<String, Object?>('rotateMaster', {
         'epoch': newEpoch,
-        'pin': pin,
         'recoveryPassphrase': recoveryPassphrase,
+        ..._prompt,
       }),
     );
     return CreateVaultResult.fromJson(result!);

@@ -7,11 +7,14 @@ import 'package:vault_domain/vault_domain.dart';
 
 import '../../bootstrap/providers.dart';
 import '../../core_ui/failure_messages.dart';
+import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
+import '../../l10n/l10n.dart';
 
 Future<void> showEditDetailsSheet(BuildContext context, VaultEntry entry) =>
     showModalBottomSheet<void>(
       context: context,
+      sheetAnimationStyle: DokkiMotion.sheet,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (_) => _EditDetailsSheet(entry: entry),
@@ -75,12 +78,17 @@ class _EditDetailsSheetState extends ConsumerState<_EditDetailsSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Details', style: Theme.of(context).textTheme.titleLarge),
+          Text(
+            context.l10n.detailSectionDetails,
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
           const SizedBox(height: DokkiSpace.lg),
           TextField(
             controller: _title,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Title'),
+            decoration: InputDecoration(
+              labelText: context.l10n.detailsFieldTitle,
+            ),
             autofocus: true,
           ),
           const SizedBox(height: DokkiSpace.md),
@@ -89,17 +97,17 @@ class _EditDetailsSheetState extends ConsumerState<_EditDetailsSheet> {
             minLines: 2,
             maxLines: 5,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              labelText: 'Note',
+            decoration: InputDecoration(
+              labelText: context.l10n.detailsFieldNote,
               alignLabelWithHint: true,
             ),
           ),
           const SizedBox(height: DokkiSpace.md),
           TextField(
             controller: _tags,
-            decoration: const InputDecoration(
-              labelText: 'Tags',
-              helperText: 'Separate with commas',
+            decoration: InputDecoration(
+              labelText: context.l10n.detailsFieldTags,
+              helperText: context.l10n.detailsTagsHelper,
             ),
           ),
           const SizedBox(height: DokkiSpace.xl),
@@ -110,7 +118,7 @@ class _EditDetailsSheetState extends ConsumerState<_EditDetailsSheet> {
                     dimension: 20,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Text('Save'),
+                : Text(context.l10n.commonSave),
           ),
         ],
       ),

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Adaptive launcher icon (minSdk 26): ink-navy ground, paper lock, brass
+<!-- Adaptive launcher icon (minSdk 26): ink ground, paper lock, brass
      shackle. Vector-only, so there is nothing to regenerate per density. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background" />

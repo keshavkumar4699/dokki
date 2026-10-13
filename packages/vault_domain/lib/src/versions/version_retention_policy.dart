@@ -15,7 +15,8 @@ abstract interface class VersionRetentionPolicy {
 }
 
 /// Keep the original, the current version, the newest `historyDepth`
-/// derived versions, and everything pinned.
+/// derived versions, everything pinned, and anything that could not be
+/// rebuilt if it were let go.
 final class KeepOriginalCurrentAndNPolicy implements VersionRetentionPolicy {
   const KeepOriginalCurrentAndNPolicy({this.historyDepth = 3});
 
@@ -31,6 +32,15 @@ final class KeepOriginalCurrentAndNPolicy implements VersionRetentionPolicy {
     final candidates = graph.materializedDerived
         .where((v) => !protected.contains(v.id))
         .toList(growable: false);
-    return candidates.skip(historyDepth).map((v) => v.id).toSet();
+    return candidates
+        .skip(historyDepth)
+        // Eviction is a cache decision, and it is only safe while the
+        // bytes can be earned back from the recipe. A chain with a
+        // non-deterministic step (an ML matte) cannot be replayed, so
+        // dropping it would not free space — it would delete the
+        // version. Age never makes that acceptable.
+        .where((v) => graph.isReplayable(v.id))
+        .map((v) => v.id)
+        .toSet();
   }
 }

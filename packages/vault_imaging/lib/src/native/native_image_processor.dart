@@ -16,7 +16,7 @@ import '../error_boundary.dart';
 import 'sealed_files.dart';
 
 final class NativeImageProcessor implements ImageProcessor {
-  const NativeImageProcessor({
+  NativeImageProcessor({
     required this.bridge,
     required this.files,
     this.maxDecodedPixels = 40 * 1024 * 1024,
@@ -26,11 +26,20 @@ final class NativeImageProcessor implements ImageProcessor {
   final ImagingBridge bridge;
   final SealedBlobFiles files;
 
-  /// Hard ceiling on decoded pixels after subsampling (R2, 40 MP).
+  /// Hard ceiling on decoded pixels after subsampling (R2, 40 MP). The
+  /// native side lowers it further to what the device's RAM allows.
   final int maxDecodedPixels;
 
   /// Quality for re-encoded JPEG output.
   final int jpegQuality;
+
+  /// A preview of edge `e` is resampled from at least `1.5·e²` pixels: the
+  /// next power-of-two subsample down would land under the target edge,
+  /// while decoding more is waste (a 12 MP source for a 1024 px preview
+  /// decodes at 1/2, not full size).
+  static int previewDecodeTarget(int maxEdge) => (maxEdge * maxEdge * 3) ~/ 2;
+
+  int _nextJobId = 1;
 
   @override
   Future<Result<ImageInfo, VaultFailure>> inspect(BlobHandle source) =>
@@ -54,9 +63,14 @@ final class NativeImageProcessor implements ImageProcessor {
     DecodeSpec? decode,
     ProgressSink? progress,
     CancellationToken? cancel,
-  }) => applyChain(
+  }) => _run(
     source,
     chain: [ops],
+    // Applying an edit the user just asked for is the one moment a
+    // non-deterministic op is allowed to run: the bytes it produces are
+    // about to be stored, and the version is marked so they are never
+    // thrown away (§5.3, §10.2).
+    replay: false,
     decode: decode,
     progress: progress,
     cancel: cancel,
@@ -69,12 +83,35 @@ final class NativeImageProcessor implements ImageProcessor {
     DecodeSpec? decode,
     ProgressSink? progress,
     CancellationToken? cancel,
-  }) => guardImaging('applyChain', () async {
+  }) => _run(
+    original,
+    chain: chain,
+    replay: true,
+    decode: decode,
+    progress: progress,
+    cancel: cancel,
+  );
+
+  Future<Result<ProcessedImage, VaultFailure>> _run(
+    BlobHandle original, {
+    required List<List<ImageOp>> chain,
+    required bool replay,
+    DecodeSpec? decode,
+    ProgressSink? progress,
+    CancellationToken? cancel,
+  }) => guardImaging(replay ? 'applyChain' : 'apply', () async {
     final ops = [for (final step in chain) ...step];
-    if (ops.any((op) => !op.deterministic)) {
-      // The op types exist so recipes can carry them (§5.3); the native
-      // pipeline has no CV kernels until Phase 8.
+    if (replay && ops.any((op) => !op.deterministic)) {
+      // Replaying a chain exists to reproduce bytes that were evicted.
+      // A learned matte cannot promise the same answer twice, so the
+      // caller must not have got here — `VersionGraph.isReplayable`
+      // says so first, and this is the backstop.
       throw const ImagingException(ImageProcessingFailed('non-deterministic'));
+    }
+    if (ops.any((op) => op is PerspectiveOp && !op.quad.isProper())) {
+      throw const ImagingException(
+        ImageProcessingFailed('perspective: degenerate quad'),
+      );
     }
     cancel?.throwIfCancelled();
     final target =
@@ -100,14 +137,11 @@ final class NativeImageProcessor implements ImageProcessor {
     int quality = 85,
     StorageClass storageClass = StorageClass.thumbnail,
   }) => guardImaging('preview', () async {
-    // A preview needs no more than 4× its own pixels to resample well;
-    // decoding a 48 MP photo for a 128 px thumbnail would be waste.
-    final target = maxEdge * maxEdge * 4;
     return _process(
       source,
       storageClass: storageClass,
       opsJson: '[]',
-      decodeTargetPixels: target,
+      decodeTargetPixels: previewDecodeTarget(maxEdge),
       maxEdge: maxEdge,
       preferredMime: preferredMime,
       quality: quality,
@@ -128,6 +162,11 @@ final class NativeImageProcessor implements ImageProcessor {
   }) async {
     final input = await files.resolve(source);
     final pending = await files.allocate(storageClass);
+    // Cancellation mid-pipeline: the native job stops at its next stage
+    // boundary when told to, so a cancel during a 40 MP edit does not wait
+    // for the edit to finish.
+    final jobId = _nextJobId++;
+    final unregister = cancel?.onCancel(() => bridge.cancelJob(jobId).ignore());
     ProcessedImageResult? result;
     try {
       result = await bridge.process(
@@ -142,11 +181,13 @@ final class NativeImageProcessor implements ImageProcessor {
         maxEdge: maxEdge,
         preferredMime: preferredMime,
         quality: quality,
+        jobId: jobId,
       );
       // A cancellation that arrives after the native work finished still
       // wins: the caller asked for nothing to change.
       cancel?.throwIfCancelled();
     } finally {
+      unregister?.call();
       // Any exception (translated by the boundary) or a cancellation
       // leaves no half-written `.part` behind.
       if (result == null || (cancel?.isCancelled ?? false)) {

@@ -66,6 +66,13 @@ DecodedSource decodeImageBytes(
   );
 }
 
+/// Whether a JPEG's EXIF orientation turns it by a quarter (5–8), so its
+/// upright width and height are the stored ones swapped.
+bool orientationSwapsAxes(Uint8List jpeg) {
+  final orientation = img.decodeJpgExif(jpeg)?.imageIfd.orientation;
+  return orientation != null && orientation >= 5 && orientation <= 8;
+}
+
 String mimeOf(img.Decoder decoder) => switch (decoder) {
   img.JpegDecoder() => 'image/jpeg',
   img.PngDecoder() => 'image/png',

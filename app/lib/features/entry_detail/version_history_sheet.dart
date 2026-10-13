@@ -13,10 +13,12 @@ import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
 import '../../core_ui/widgets/thumbnail_image.dart';
+import '../../l10n/l10n.dart';
 
 Future<void> showVersionHistorySheet(BuildContext context, Asset asset) =>
     showModalBottomSheet<void>(
       context: context,
+      sheetAnimationStyle: DokkiMotion.sheet,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (_) =>
@@ -81,11 +83,10 @@ class _VersionHistorySheetState extends ConsumerState<_VersionHistorySheet> {
           DokkiSpace.xl,
         ),
         children: [
-          Text('History', style: text.titleLarge),
+          Text(context.l10n.detailActionHistory, style: text.titleLarge),
           const SizedBox(height: DokkiSpace.xs),
           Text(
-            'The original is kept forever. Recent edits keep their pixels; '
-            'older ones keep their recipe and are rebuilt on demand.',
+            context.l10n.historyExplain,
             style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: DokkiSpace.lg),
@@ -133,11 +134,14 @@ class _VersionTile extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final ops = version.recipe?.ops ?? const [];
+    final l = context.l10n;
     final label = version.isOriginal
-        ? 'Original'
-        : ops.map((o) => o.opType).join(' · ');
-    final status = version.isEvicted
-        ? (version.canRematerialize ? 'Rebuilds on demand' : 'Unavailable')
+        ? l.historyOriginal
+        : ops.map((o) => l.opName(o.opType)).join(' · ');
+    final status = version.awaitingDownload
+        ? l.historyDownloading
+        : version.isEvicted
+        ? (version.canRematerialize ? l.historyRebuilds : l.historyUnavailable)
         : null;
 
     return Padding(
@@ -207,7 +211,7 @@ class _VersionTile extends StatelessWidget {
                           [
                             'v${version.seq}',
                             '${version.meta.width}×${version.meta.height}',
-                            relativeTime(version.createdAt, now),
+                            relativeTime(context.l10n, version.createdAt, now),
                             if (status != null) status,
                           ].join(' · '),
                           style: text.labelSmall?.copyWith(
@@ -224,7 +228,7 @@ class _VersionTile extends StatelessWidget {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   else if (isCurrent)
-                    const SecurityChip('Current', icon: Icons.check)
+                    SecurityChip(context.l10n.historyCurrent, icon: Icons.check)
                   else if (version.isEvicted && !version.canRematerialize)
                     Icon(Icons.block, color: scheme.outline)
                   else

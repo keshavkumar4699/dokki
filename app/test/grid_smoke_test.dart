@@ -3,6 +3,7 @@
 /// but it pins the "large vault doesn't explode the UI" property in CI.
 library;
 
+import 'package:dokki/features/vault_list/entry_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_app_core/vault_app_core.dart';
@@ -34,7 +35,9 @@ void main() {
 
     // The grid is lazy: a thousand entries do not produce a thousand
     // cards in the tree at once.
-    expect(find.byType(Card).evaluate().length, lessThan(100));
+    final built = find.byType(EntryCard).evaluate().length;
+    expect(built, greaterThan(0));
+    expect(built, lessThan(100));
 
     // Scroll hard to the bottom and back: no overflow, no exceptions.
     final scrollable = find.byType(Scrollable).first;

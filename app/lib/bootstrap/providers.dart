@@ -108,7 +108,20 @@ final syncAuthStateProvider = FutureProvider<CloudAuthState>(
   (ref) => ref.watch(appGraphProvider).syncLink.authState(),
 );
 
+/// The signed-in account's email — the Drive the backup goes to — or
+/// null when signed out. Refreshed with [syncAuthStateProvider].
+final syncAccountProvider = FutureProvider<String?>(
+  (ref) => ref.watch(appGraphProvider).syncLink.accountEmail(),
+);
+
 /// Live sync status: running, pending ops, open conflicts, last cycle.
+/// Blobs still on retired key epochs while a rotation's background
+/// rewrap runs (§8.6 step 4); `null` until the first count.
+final rotationRemainingProvider = StreamProvider<int>((ref) {
+  final graph = ref.watch(appGraphProvider);
+  return graph.rotation.remaining;
+});
+
 final syncStatusProvider = StreamProvider<SyncStatus>(
   (ref) => ref.watch(appGraphProvider).sync.watchStatus(),
 );
@@ -147,16 +160,28 @@ final thumbnailBytesProvider = FutureProvider.family<Uint8List, ThumbnailKey>((
         blobId,
         maxBytes: 4 * 1024 * 1024,
       );
-      return bytes.fold(
-        Uint8List.fromList,
-        (failure) => throw VaultFailureException(failure),
-      );
+      return bytes.fold(Uint8List.fromList, (failure) {
+        _logThumbnailFailure(ref, 'thumbnail read', failure);
+        throw VaultFailureException(failure);
+      });
     case ThumbnailFailed(:final failure):
+      _logThumbnailFailure(ref, 'thumbnail build', failure);
       throw VaultFailureException(failure);
     case ThumbnailLoading():
       throw StateError('unreachable');
   }
 });
+
+/// The grid shows a quiet broken-image tile; the log keeps the code (and,
+/// in debug builds, the cause) so a silent failure is not silent.
+void _logThumbnailFailure(Ref ref, String what, VaultFailure failure) {
+  if (failure is BlobNotDownloaded) {
+    return; // expected on a device that has not caught up yet
+  }
+  ref.read(appBootProvider).log
+    ..e('$what failed', failureCode: failure.code)
+    ..d('$what cause: ${failure.cause}');
+}
 
 /// Carries a domain failure through Riverpod's `AsyncError` so the UI can
 /// switch on it exhaustively instead of parsing a message.

@@ -300,9 +300,7 @@ abstract interface class SyncStateRepository {
   /// The segment row sealed into [blobId], if any — the executor uses
   /// this to upload a segment under its `l_<dev>_<seq>.bin` name rather
   /// than the generic blob name (§9.2).
-  Future<Result<LogSegmentRecord?, VaultFailure>> segmentForBlob(
-    BlobId blobId,
-  );
+  Future<Result<LogSegmentRecord?, VaultFailure>> segmentForBlob(BlobId blobId);
 
   Future<Result<List<LogSegmentRecord>, VaultFailure>> unappliedSegments();
 
@@ -322,6 +320,15 @@ abstract interface class SyncStateRepository {
   // ── Cursors ────────────────────────────────────────────────────────────
 
   Future<Result<int, VaultFailure>> lastAppliedSeq(DeviceId deviceId);
+
+  /// The active key epoch whose keyring this device last uploaded to the
+  /// cloud, or null when it never has. Compared against the active epoch
+  /// before every cycle: a rotation (or passphrase change) makes the
+  /// cloud keyring stale, and a stale keyring makes a wiped device
+  /// unrecoverable (§9.9 step 2, §8.6).
+  Future<Result<int?, VaultFailure>> keyringCloudEpoch();
+
+  Future<Result<void, VaultFailure>> setKeyringCloudEpoch(int epoch);
 
   Future<Result<void, VaultFailure>> setLastAppliedSeq(
     DeviceId deviceId,
@@ -357,6 +364,16 @@ abstract interface class SyncStateRepository {
   );
 
   Future<Result<List<Tombstone>, VaultFailure>> expiredTombstones(DateTime now);
+
+  /// Stage two of two-stage deletion (§6.5): hard-deletes a tombstoned
+  /// entry or asset — its versions, pins, thumbnails, export history,
+  /// cloud-object pointers and blob rows — and the tombstone itself.
+  /// Returns the blob ids whose files the caller must now drop. Safe to
+  /// call for an entity that is already gone (returns nothing).
+  Future<Result<List<BlobId>, VaultFailure>> purgeTombstonedEntity(
+    TombstoneEntityKind kind,
+    String entityId,
+  );
 
   Future<Result<void, VaultFailure>> purgeTombstone(
     TombstoneEntityKind kind,

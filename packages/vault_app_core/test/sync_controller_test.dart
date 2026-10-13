@@ -10,6 +10,7 @@ import 'support/fakes.dart';
 
 final class _FakeRunner implements SyncRunner {
   int calls = 0;
+  int forced = 0;
   SyncCycleOutcome outcome = SyncCycleOutcome.done;
   VaultFailure? failure;
   Duration delay = Duration.zero;
@@ -17,8 +18,12 @@ final class _FakeRunner implements SyncRunner {
   @override
   Future<Result<SyncCycleOutcome, VaultFailure>> syncNow({
     CancellationToken? cancel,
+    bool sealNow = false,
   }) async {
     calls++;
+    if (sealNow) {
+      forced++;
+    }
     if (delay > Duration.zero) {
       await Future<void>.delayed(delay);
     }
@@ -35,22 +40,21 @@ final class _FakeSyncState implements SyncStateRepository {
   List<Conflict> conflicts = [];
 
   @override
-  Future<Result<List<SyncQueueItem>, VaultFailure>> pendingOps() async =>
-      Ok([
-        for (var i = 0; i < pending; i++)
-          SyncQueueItem(
-            id: i,
-            opType: SyncQueueOpType.uploadBlob,
-            targetKind: 'BLOB',
-            targetId: 'b$i',
-            idempotencyKey: 'k$i',
-            priority: 100,
-            state: SyncQueueState.pending,
-            attempts: 0,
-            nextAttemptAt: DateTime.utc(2026),
-            createdAt: DateTime.utc(2026),
-          ),
-      ]);
+  Future<Result<List<SyncQueueItem>, VaultFailure>> pendingOps() async => Ok([
+    for (var i = 0; i < pending; i++)
+      SyncQueueItem(
+        id: i,
+        opType: SyncQueueOpType.uploadBlob,
+        targetKind: 'BLOB',
+        targetId: 'b$i',
+        idempotencyKey: 'k$i',
+        priority: 100,
+        state: SyncQueueState.pending,
+        attempts: 0,
+        nextAttemptAt: DateTime.utc(2026),
+        createdAt: DateTime.utc(2026),
+      ),
+  ]);
 
   @override
   Future<Result<List<Conflict>, VaultFailure>> openConflicts() async =>
@@ -74,7 +78,7 @@ void main() {
       syncState: syncState,
       context: testContext(),
       debounce: const Duration(milliseconds: 20),
-    );
+    )..enabled = true;
   });
 
   tearDown(() => controller.dispose());
@@ -91,6 +95,44 @@ void main() {
     final result = await controller.syncNow();
     expect(result.isOk, isTrue);
     expect(runner.calls, 1);
+  });
+
+  test('a manual sync seals now; a kick does not', () async {
+    await controller.syncNow(sealNow: true);
+    expect(runner.forced, 1);
+    await controller.kick();
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(runner.calls, 2);
+    expect(runner.forced, 1);
+  });
+
+  test('a second syncNow during a run shares the in-flight result', () async {
+    runner.delay = const Duration(milliseconds: 40);
+    final first = controller.syncNow();
+    final second = await controller.syncNow();
+    expect(second.isOk, isTrue);
+    expect(runner.calls, 1);
+    await first;
+  });
+
+  test('kicks are ignored while no cloud account is connected', () async {
+    controller.enabled = false;
+    await controller.kick();
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(runner.calls, 0);
+    final status = await controller.watchStatus().first;
+    expect(status.enabled, isFalse);
+  });
+
+  test('status says running while a cycle is in flight', () async {
+    runner.delay = const Duration(milliseconds: 60);
+    final run = controller.syncNow();
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    final during = await controller.watchStatus().first;
+    expect(during.running, isTrue);
+    await run;
+    final after = await controller.watchStatus().first;
+    expect(after.running, isFalse);
   });
 
   test('a kick mid-cycle schedules exactly one follow-up', () async {
@@ -141,6 +183,35 @@ void main() {
     );
     expect(status.pendingOps, 3);
     expect(status.openConflicts, 1);
+    expect(status.lastError, isA<SyncTransportFailure>());
+  });
+
+  test('beforeCycle runs first; its failure is the cycle failure', () async {
+    var hooks = 0;
+    VaultFailure? fail;
+    final hooked = SyncController(
+      runner: runner,
+      syncState: syncState,
+      context: testContext(),
+      debounce: const Duration(milliseconds: 20),
+      beforeCycle: () async {
+        hooks++;
+        final failure = fail;
+        return failure == null ? const Ok(null) : Err(failure);
+      },
+    )..enabled = true;
+    addTearDown(hooked.dispose);
+    expect((await hooked.syncNow()).isOk, isTrue);
+    expect(hooks, 1);
+    expect(runner.calls, 1);
+    // A stale keyring that cannot be republished stops the cycle before
+    // the engine runs: nothing goes up on top of it.
+    fail = const SyncTransportFailure();
+    final result = await hooked.syncNow();
+    expect(result.errOrNull, isA<SyncTransportFailure>());
+    expect(hooks, 2);
+    expect(runner.calls, 1);
+    final status = await hooked.watchStatus().first;
     expect(status.lastError, isA<SyncTransportFailure>());
   });
 

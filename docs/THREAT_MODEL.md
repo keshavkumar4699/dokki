@@ -13,7 +13,7 @@
 
 ## 2. Key hierarchy summary
 
-(from ARCHITECTURE.md §8.1)
+(from ARCHITECTURE.md §8.1 — **revised 2026-10-12**: there is no app PIN any more. The auth-bound Keystore key wraps MK directly (`KEYSTORE_AES_GCM_V2`), opened after the phone's own fingerprint / face / screen lock; the diagrams below show the original V1 design, kept for the record.)
 
 ```
                     ┌───────────────────────────────────────┐
@@ -73,8 +73,8 @@ flowchart TD
 
 | # | Threat | Protected? | Mechanism / limitation |
 |---|---|---|---|
-| T1 | **Stolen phone, locked** | **Yes** | Blobs + DB encrypted; MK needs Keystore (hardware, rate-limited) *and* PIN. Android FBE adds a second layer |
-| T2 | **Stolen phone, unlocked and app open** | **No** | Nothing can protect an unlocked vault on an unlocked device. Mitigated by short auto-lock (default 60 s background), lock on screen-off, `FLAG_SECURE` |
+| T1 | **Stolen phone, locked** | **Yes** | Blobs + DB encrypted; MK needs the auth-bound Keystore key, which opens only after the phone's own lock screen (hardware, rate-limited). No separate app PIN since 2026-10-12. Android FBE adds a second layer |
+| T2 | **Stolen phone, unlocked and app open** | **No** | Nothing can protect an unlocked vault on an unlocked device. Mitigated by lock on screen-off (the vault stays open while the phone stays unlocked — a product decision of 2026-10-12), `FLAG_SECURE` |
 | T3 | **Malicious app, no root** | **Yes** | Android sandbox isolates `/data/data/<pkg>`. No exported components, no content provider, no external storage, `allowBackup=false`. Share intents use a scoped `FileProvider` with per-URI grants |
 | T4 | **Malicious app with root / compromised OS** | **No** | Out of scope. Root can read our memory while unlocked. We do add root/emulator/debugger *detection* as a warning signal in Phase 9, not as a defence |
 | T5 | **Stolen Google Drive files** | **Yes** | Every blob is AES-256-GCM sealed under a key never sent to Google. Filenames opaque, `appProperties` carry no semantics. Residual leak: object count, sizes, timestamps, activity pattern |
@@ -94,7 +94,8 @@ flowchart TD
 
 The following limitations are explicitly accepted in this design (from §8.7):
 
-- **T2 — unlocked device:** an unlocked vault on an unlocked device cannot be protected; mitigated only by auto-lock (default 60 s background), lock on screen-off, and `FLAG_SECURE`.
+- **T2 — unlocked device:** an unlocked vault on an unlocked device cannot be protected; mitigated only by lock on screen-off and `FLAG_SECURE`. There is no background timer: someone handed an unlocked phone can open dokki if it was left open.
+- **Phone lock = vault lock:** anyone who knows the phone's screen-lock PIN / pattern can open dokki on that phone. There is no app-specific secret.
 - **T4 — root / compromised OS:** out of scope. Phase 9 adds root/emulator/debugger detection as a warning signal, not a defence.
 - **T13 — freshness limitation:** replay of older valid segments is rejected, but pure withholding of newer segments by a hostile cloud is undetectable without a server-side signed monotonic head, which this design does not have (no server component, A7).
 - **T16 — coercion:** out of scope; no duress PIN or hidden volume in v1.

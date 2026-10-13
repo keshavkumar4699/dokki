@@ -1,24 +1,77 @@
 /// Entry point: compose the graph, then hand it to Riverpod and the router.
 library;
 
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vault_domain/vault_domain.dart';
 
 import 'bootstrap/app_lifecycle.dart';
 import 'bootstrap/composition_root.dart';
+import 'bootstrap/error_boundary.dart';
+import 'bootstrap/language_preference.dart';
 import 'bootstrap/providers.dart';
 import 'core_ui/theme.dart';
+import 'features/app_lock/boot_failure_screen.dart';
+import 'l10n/l10n.dart';
+import 'l10n/language_providers.dart';
 import 'routing/app_router.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final boot = await composeBoot();
+  _installErrorHandlers();
+  // The language first: even the "couldn't start" screen should speak it.
+  final languages = (await guardBoot(LanguagePreference.open)).value;
+  final languageTag = await languages?.read();
+  final booted = await guardBoot(composeBoot);
+  final boot = booted.value;
+  if (boot == null) {
+    runApp(
+      BootFailureApp(
+        failure: booted.failure!,
+        locale: languageForTag(languageTag)?.locale,
+      ),
+    );
+    return;
+  }
   runApp(
     ProviderScope(
-      overrides: [appBootProvider.overrideWithValue(boot)],
+      overrides: [
+        appBootProvider.overrideWithValue(boot),
+        languagePreferenceProvider.overrideWithValue(languages),
+        initialLanguageTagProvider.overrideWithValue(languageTag),
+      ],
       child: const DokkiApp(),
     ),
   );
+}
+
+/// Errors nobody caught. In a debug build they stay loud; in a release
+/// build they are logged — by type only, never by message, because a
+/// message can carry a file path (§12.4) — and the app keeps running
+/// instead of dying on an error the user cannot do anything about.
+void _installErrorHandlers() {
+  final log = VaultLog(
+    sink: const DeveloperLogSink(),
+    debugEnabled: kDebugMode,
+  );
+  final presentInDebug = FlutterError.onError;
+  FlutterError.onError = (details) {
+    log.e(
+      'uncaught (framework)',
+      failureCode: details.exception.runtimeType.toString(),
+    );
+    if (kDebugMode) {
+      presentInDebug?.call(details);
+    }
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    log.e('uncaught (async)', failureCode: error.runtimeType.toString());
+    // Handled: a stray async error must not take the vault down with it.
+    return !kDebugMode;
+  };
 }
 
 class DokkiApp extends ConsumerWidget {
@@ -26,10 +79,15 @@ class DokkiApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => MaterialApp.router(
-    title: 'dokki',
+    onGenerateTitle: (context) => context.l10n.appTitle,
     debugShowCheckedModeBanner: false,
     theme: DokkiTheme.light(),
     darkTheme: DokkiTheme.dark(),
+    locale: ref.watch(appLocaleProvider),
+    supportedLocales: appSupportedLocales,
+    localizationsDelegates: appLocalizationsDelegates,
+    localeListResolutionCallback: (device, _) =>
+        resolveDeviceLocale(device ?? const []),
     routerConfig: ref.watch(routerProvider),
     builder: (context, child) => AppLifecycle(child: child!),
   );

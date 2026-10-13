@@ -49,6 +49,11 @@ final class CommitEditUseCase {
       if (current == null || current.blobId == null) {
         return Err(MissingVersion(asset.currentVersionId));
       }
+      if (current.awaitingDownload) {
+        // A peer's version whose bytes are still on the cloud (§9.9):
+        // say so, rather than fail on a file that is not there yet.
+        return Err(BlobNotDownloaded(current.blobId!));
+      }
       final processed = await services.blobStore
           .openRead(current.blobId!)
           .asyncFlatMap(

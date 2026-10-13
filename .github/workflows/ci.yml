@@ -43,3 +43,84 @@ jobs:
               (cd "$d" && flutter test --reporter expanded)
             fi
           done
+
+  release-bundle:
+    name: Play App Bundle (tags only)
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.38.5'
+          channel: stable
+          cache: true
+
+      - name: Resolve workspace
+        run: flutter pub get
+
+      # Unsigned on purpose: the upload key lives on the release
+      # machine, never in a runner (docs/RELEASE.md §1.1). This proves
+      # the tag builds; signing and uploading stay manual.
+      - name: Build App Bundle
+        run: (cd app && flutter build appbundle --release)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dokki-${{ github.ref_name }}-aab
+          path: app/build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+
+  apk-size:
+    name: APK size gate (Phase 8 / R9)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.38.5'
+          channel: stable
+          cache: true
+
+      - name: Resolve workspace
+        run: flutter pub get
+
+      - name: Kotlin JVM tests (crypto envelope KATs, pixel + CV kernels)
+        run: (cd app/android && ./gradlew :platform_android:testDebugUnitTest)
+
+      - name: Build per-ABI release APKs
+        run: (cd app && flutter build apk --release --split-per-abi)
+
+      - name: Size budget
+        run: dart run tool/check_apk_size.dart
+
+  vulnerabilities:
+    name: Dependency vulnerability scan (§17 Phase 9, T15)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+
+      # pubspec.lock is committed (T15); OSV knows the pub ecosystem.
+      - name: OSV scan of the pub lockfile
+        uses: google/osv-scanner-action/osv-scanner-action@v2
+        with:
+          scan-args: |-
+            --lockfile=pubspec.lock

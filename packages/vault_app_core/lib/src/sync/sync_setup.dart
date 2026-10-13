@@ -1,9 +1,16 @@
 /// `SyncSetup` (§9.9): the keyring's cloud round trip.
 ///
 /// The keyring is what makes a new device possible: it carries every
-/// epoch's wrapped master key (device + recovery forms) plus the KDF
-/// parameters. It is sealed under `K_cloud` (Envelope v1, purpose
-/// `keyring`) before it ever leaves the device, exactly like a blob.
+/// epoch's master key in its RECOVERY form — AES-GCM under
+/// Argon2id(recovery passphrase) — plus the KDF parameters. That wrap IS
+/// its encryption: a wiped device has no key to open an envelope with,
+/// so `keyring.bin` is not sealed under `K_cloud` the way blobs are
+/// (§9.2 "MK wrapped under KEK_recovery + epoch metadata"). Device-form
+/// wraps and Keystore aliases never leave the device.
+///
+/// Publication is tracked against the active epoch: after a rotation or
+/// a passphrase change the cloud copy is stale, and a stale keyring makes
+/// a wiped device unrecoverable, so every cycle re-checks it.
 library;
 
 import 'dart:convert';
@@ -15,88 +22,148 @@ import '../error_boundary.dart';
 final class SyncSetup {
   const SyncSetup({
     required this.keyManager,
-    required this.crypto,
     required this.cloud,
     required this.activeKeyEpoch,
+    this.syncState,
     this.keyringRemoteName = 'v1/keyring.bin',
   });
 
   final KeyManager keyManager;
-  final CryptoEngine crypto;
   final CloudProvider cloud;
   final int Function() activeKeyEpoch;
+
+  /// Where the device announces itself (§9.9 step 5) and remembers what
+  /// it published; optional for the pre-unlock restore path, which has
+  /// no open database yet.
+  final SyncStateRepository? syncState;
 
   /// §9.2 layout: the keyring sits next to `blobs/` and `logs/`.
   final String keyringRemoteName;
 
-  /// §9.9 step 2 (and every rotation afterwards): seal the current
-  /// keyring and upload it. Overwrites by name, idempotently.
-  Future<Result<void, VaultFailure>> uploadKeyring({
+  /// §9.9 step 2 (and after every rotation): the current keyring, in
+  /// recovery form, uploaded under its fixed name. Overwrites
+  /// idempotently; records the epoch it was published for.
+  Future<Result<void, VaultFailure>> publishKeyring({
     required DeviceId deviceId,
   }) => guardUseCase(() async {
     final exported = await keyManager.exportKeyring(deviceId: deviceId);
     if (exported.isErr) {
       return Err(exported.errOrNull!);
     }
-    final json = keyringToJson(exported.okOrNull!);
-    final sealed = await crypto.sealSmall(
-      utf8.encode(json),
-      keyEpoch: activeKeyEpoch(),
-      purpose: EnvelopePurpose.keyring,
-    );
-    if (sealed.isErr) {
-      return Err(sealed.errOrNull!);
-    }
-    final bytes = sealed.okOrNull!;
+    final bytes = utf8.encode(keyringToJson(exported.okOrNull!));
     final put = await cloud.put(
       keyringRemoteName,
       Stream.value(bytes),
       totalBytes: bytes.length,
     );
-    return put.map((_) {});
+    if (put.isErr) {
+      return Err(put.errOrNull!);
+    }
+    final state = syncState;
+    if (state != null) {
+      return state.setKeyringCloudEpoch(activeKeyEpoch());
+    }
+    return const Ok(null);
   });
 
-  /// §9.9 steps 2–4 for a wiped or new device: find the keyring, open it
-  /// with the recovery passphrase, rewrap MK under this device's Keystore
-  /// and the fresh [pin].
-  Future<Result<void, VaultFailure>> restoreKeyring({
-    required String pin,
-    required String recoveryPassphrase,
+  /// Publishes only when the cloud copy is not the one for the active
+  /// epoch (never published, or the keys moved on since). Cheap when
+  /// nothing changed: one metadata read.
+  Future<Result<void, VaultFailure>> ensureKeyringPublished({
+    required DeviceId deviceId,
   }) => guardUseCase(() async {
-    final listed = await cloud.list(namePrefix: keyringRemoteName);
-    if (listed.isErr) {
-      return Err(listed.errOrNull!);
+    final state = syncState;
+    if (state == null) {
+      return publishKeyring(deviceId: deviceId);
     }
-    final remote = listed.okOrNull!
-        .where((o) => o.name == keyringRemoteName)
-        .firstOrNull;
-    if (remote == null) {
-      return const Err(RemoteObjectMissing('v1/keyring.bin'));
+    final published = await state.keyringCloudEpoch();
+    if (published.isErr) {
+      return Err(published.errOrNull!);
     }
-    final got = await cloud.get(remote.remoteId);
-    if (got.isErr) {
-      return Err(got.errOrNull!);
+    if (published.okOrNull == activeKeyEpoch()) {
+      return const Ok(null);
     }
-    final bytes = <int>[];
-    await got.okOrNull!.forEach(bytes.addAll);
-    final opened = await crypto.openSmall(
-      bytes,
-      expectedPurpose: EnvelopePurpose.keyring,
+    return publishKeyring(deviceId: deviceId);
+  });
+
+  /// §9.9 step 5: `DeviceJoinedOp` in this device's own log, so every
+  /// peer learns the device exists (the `devices` table is what tombstone
+  /// GC consults before anything remote is ever deleted, §9.8). Once per
+  /// connect; idempotent on replay (upsert by id).
+  Future<Result<void, VaultFailure>> announceDevice({
+    required DeviceId deviceId,
+    required String label,
+    required Hlc hlc,
+    required DateTime now,
+  }) async {
+    final state = syncState;
+    if (state == null) {
+      return const Ok(null);
+    }
+    return state.appendLogOp(
+      DeviceJoinedOp(
+        hlc: hlc,
+        origin: deviceId,
+        deviceId: deviceId,
+        label: label,
+      ),
+      now: now,
     );
-    if (opened.isErr) {
-      return Err(opened.errOrNull!);
-    }
-    final keyring = keyringFromJson(utf8.decode(opened.okOrNull!));
-    return keyManager.importKeyring(
+  }
+
+  /// The keyring on the cloud, or [RemoteObjectMissing] when this account
+  /// holds no vault.
+  Future<Result<RecoveryKeyringBlob, VaultFailure>> fetchCloudKeyring() =>
+      guardUseCase(() async {
+        final listed = await cloud.list(namePrefix: keyringRemoteName);
+        if (listed.isErr) {
+          return Err(listed.errOrNull!);
+        }
+        final remote = listed.okOrNull!
+            .where((o) => o.name == keyringRemoteName)
+            .firstOrNull;
+        if (remote == null) {
+          return Err(RemoteObjectMissing(keyringRemoteName));
+        }
+        final got = await cloud.get(remote.remoteId);
+        if (got.isErr) {
+          return Err(got.errOrNull!);
+        }
+        final bytes = <int>[];
+        await got.okOrNull!.forEach(bytes.addAll);
+        return Ok(keyringFromJson(utf8.decode(bytes)));
+      });
+
+  /// §9.9 steps 2–4 for a wiped or new device: find the keyring, open
+  /// every epoch with the recovery passphrase, rewrap under this device's
+  /// Keystore (behind the phone's own authentication).
+  Future<Result<void, VaultFailure>> restoreKeyring({
+    required String recoveryPassphrase,
+  }) => fetchCloudKeyring().asyncFlatMap(
+    (keyring) => keyManager.importKeyring(
       keyring: keyring,
       recoveryPassphrase: recoveryPassphrase,
-      pin: pin,
-    );
-  });
+    ),
+  );
+
+  /// Keys were rotated on a peer (`KeyEpochUnknown` from a cycle): add
+  /// the epochs this device lacks from the cloud keyring. Returns how
+  /// many were added. The caller mirrors them into `key_epochs` and, if
+  /// the active epoch moved, rekeys the database.
+  Future<Result<int, VaultFailure>> mergeKeyringFromCloud({
+    required String recoveryPassphrase,
+  }) => fetchCloudKeyring().asyncFlatMap(
+    (keyring) => keyManager.mergeKeyring(
+      keyring: keyring,
+      recoveryPassphrase: recoveryPassphrase,
+    ),
+  );
 }
 
 // ── Keyring JSON codec ────────────────────────────────────────────────────
 
+/// Recovery form only: the device-KEK wrap and the Keystore alias are
+/// meaningless on any other device and say something about this one.
 String keyringToJson(RecoveryKeyringBlob keyring) => jsonEncode({
   'formatVersion': keyring.formatVersion,
   'deviceId': keyring.deviceId,
@@ -108,13 +175,10 @@ String keyringToJson(RecoveryKeyringBlob keyring) => jsonEncode({
         'createdAt': epoch.createdAt.millisecondsSinceEpoch,
         'retiredAt': epoch.retiredAt?.millisecondsSinceEpoch,
         'wrapAlgorithm': epoch.wrapAlgorithm,
-        'wrappedMkDevice': base64Encode(epoch.wrappedMkDevice),
         'wrappedMkRecovery': epoch.wrappedMkRecovery == null
             ? null
             : base64Encode(epoch.wrappedMkRecovery!),
         'kdfParamsJson': epoch.kdfParamsJson,
-        'keystoreAlias': epoch.keystoreAlias,
-        'strongbox': epoch.strongbox,
       },
   ],
 });
@@ -129,20 +193,21 @@ RecoveryKeyringBlob keyringFromJson(String json) {
     deviceId: map['deviceId']! as String,
     createdAt: at((map['createdAt'] as num).toInt()),
     epochs: [
-      for (final e in (map['epochs']! as List<Object?>)
-          .cast<Map<Object?, Object?>>())
+      for (final e
+          in (map['epochs']! as List<Object?>).cast<Map<Object?, Object?>>())
         KeyEpoch(
           epoch: (e['epoch'] as num).toInt(),
           createdAt: at((e['createdAt'] as num).toInt()),
           retiredAt: atOrNull((e['retiredAt'] as num?)?.toInt()),
           wrapAlgorithm: e['wrapAlgorithm']! as String,
-          wrappedMkDevice: base64Decode(e['wrappedMkDevice']! as String),
+          // Device form is never on the cloud; the importer rewraps.
+          wrappedMkDevice: const [],
           wrappedMkRecovery: (e['wrappedMkRecovery'] as String?) == null
               ? null
               : base64Decode(e['wrappedMkRecovery']! as String),
           kdfParamsJson: e['kdfParamsJson'] as String?,
-          keystoreAlias: e['keystoreAlias']! as String,
-          strongbox: e['strongbox']! as bool,
+          keystoreAlias: '',
+          strongbox: false,
         ),
     ],
   );

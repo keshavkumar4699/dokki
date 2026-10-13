@@ -7,6 +7,8 @@
 /// side detects by ciphertext hash.
 library;
 
+import 'dart:convert';
+
 import 'package:vault_domain/vault_domain.dart';
 
 import 'error_boundary.dart';
@@ -32,12 +34,14 @@ final class SegmentSealer {
   /// non-empty open segment seals.
   final Duration maxAge;
 
-  /// Seals the device's open segment when it is due and queues the
-  /// upload. Returns the sealed record, or null when there is nothing to
-  /// seal (or it is not due yet).
+  /// Seals the device's open segment when it is due — or right away when
+  /// [force] is set (a manual sync, the first cycle after connecting) —
+  /// and queues the upload. Returns the sealed record, or null when there
+  /// is nothing to seal (or it is not due yet).
   Future<Result<LogSegmentRecord?, VaultFailure>> sealIfDue(
-    DeviceId deviceId,
-  ) => guardSync('sealIfDue', () async {
+    DeviceId deviceId, {
+    bool force = false,
+  }) => guardSync('sealIfDue', () async {
     final open = unwrapSync(await syncState.openSegment(deviceId));
     if (open == null || open.opCount == 0) {
       return null;
@@ -46,23 +50,23 @@ final class SegmentSealer {
     if (ops.isEmpty) {
       return null;
     }
-    final payload = encodeSegmentPayload(
-      deviceId: deviceId,
-      seq: open.seq,
-      ops: ops,
+    // The payload travels as UTF-8 (the reader decodes UTF-8); a device
+    // label or a tag with a non-Latin character must survive the trip.
+    final payload = utf8.encode(
+      encodeSegmentPayload(deviceId: deviceId, seq: open.seq, ops: ops),
     );
     final aged =
         open.hlcLow != null &&
         clock.now().millisecondsSinceEpoch -
                 Hlc.parse(open.hlcLow!).physicalMillis >=
             maxAge.inMilliseconds;
-    if (payload.length < maxPayloadBytes && !aged) {
+    if (!force && payload.length < maxPayloadBytes && !aged) {
       return null;
     }
 
     final written = unwrapSync(
       await blobStore.write(
-        Stream.value(payload.codeUnits),
+        Stream.value(payload),
         storageClass: StorageClass.syncLog,
         expectedSize: payload.length,
       ),

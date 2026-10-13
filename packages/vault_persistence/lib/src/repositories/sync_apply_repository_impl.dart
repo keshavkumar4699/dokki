@@ -54,29 +54,30 @@ final class SyncApplyRepositoryImpl implements SyncApplyPort {
       });
 
   @override
-  Future<Result<bool, VaultFailure>> versionExists(VersionId id) =>
-      guardDb('versionExists', () async => await _versions.versionById(id) != null);
+  Future<Result<bool, VaultFailure>> versionExists(VersionId id) => guardDb(
+    'versionExists',
+    () async => await _versions.versionById(id) != null,
+  );
 
   @override
-  Future<Result<List<VersionId>, VaultFailure>> versionLineage(
-    VersionId id,
-  ) => guardDb('versionLineage', () async {
-    final lineage = <VersionId>[];
-    var current = id;
-    for (var hops = 0; hops < 64; hops++) {
-      final row = await _versions.versionById(current);
-      if (row == null) {
-        break;
-      }
-      lineage.add(row.id);
-      final parent = row.parentVersionId;
-      if (parent == null) {
-        break;
-      }
-      current = parent;
-    }
-    return lineage;
-  });
+  Future<Result<List<VersionId>, VaultFailure>> versionLineage(VersionId id) =>
+      guardDb('versionLineage', () async {
+        final lineage = <VersionId>[];
+        var current = id;
+        for (var hops = 0; hops < 64; hops++) {
+          final row = await _versions.versionById(current);
+          if (row == null) {
+            break;
+          }
+          lineage.add(row.id);
+          final parent = row.parentVersionId;
+          if (parent == null) {
+            break;
+          }
+          current = parent;
+        }
+        return lineage;
+      });
 
   @override
   Future<Result<bool, VaultFailure>> assetExists(AssetId id) =>
@@ -95,50 +96,55 @@ final class SyncApplyRepositoryImpl implements SyncApplyPort {
     required DateTime? deletedAt,
     required Hlc updatedHlc,
     required DeviceId originDevice,
-  }) => guardDb('upsertEntryRemote', () => _db.transaction(() async {
-    final existing = await _entries.entryById(id);
-    if (existing == null) {
-      await _entries.insertEntry(
-        VaultEntriesCompanion.insert(
-          id: id,
-          type: type,
-          titleEnc: Value(_blobOrNull(sealedTitle)),
-          noteEnc: Value(_blobOrNull(sealedNote)),
-          tagsEnc: Value(_blobOrNull(sealedTags)),
-          createdAt: createdAt,
-          updatedAt: createdAt,
-          updatedHlc: updatedHlc.toSortableString(),
-          originDevice: originDevice,
-          deletedAt: Value(deletedAt),
+  }) => guardDb(
+    'upsertEntryRemote',
+    () => _db.transaction(() async {
+      final existing = await _entries.entryById(id);
+      if (existing == null) {
+        await _entries.insertEntry(
+          VaultEntriesCompanion.insert(
+            id: id,
+            type: type,
+            titleEnc: Value(_blobOrNull(sealedTitle)),
+            noteEnc: Value(_blobOrNull(sealedNote)),
+            tagsEnc: Value(_blobOrNull(sealedTags)),
+            createdAt: createdAt,
+            updatedAt: createdAt,
+            updatedHlc: updatedHlc.toSortableString(),
+            originDevice: originDevice,
+            deletedAt: Value(deletedAt),
+          ),
+        );
+        return true;
+      }
+      final localHlc = Hlc.parse(existing.updatedHlc);
+      if (!updatedHlc.isAfter(localHlc)) {
+        return false; // stale or replayed (P6)
+      }
+      await _entries.updateEntryRow(
+        id,
+        VaultEntriesCompanion(
+          titleEnc: sealedTitle == null
+              ? const Value.absent()
+              : Value(_blobOrNull(sealedTitle)),
+          noteEnc: sealedNote == null
+              ? const Value.absent()
+              : Value(_blobOrNull(sealedNote)),
+          tagsEnc: sealedTags == null
+              ? const Value.absent()
+              : Value(_blobOrNull(sealedTags)),
+          updatedAt: Value(createdAt),
+          updatedHlc: Value(updatedHlc.toSortableString()),
+          // An upsert without an explicit tombstone must NOT resurrect a
+          // locally deleted entry (deletion flows through TombstoneOp).
+          deletedAt: deletedAt == null
+              ? const Value.absent()
+              : Value(deletedAt),
         ),
       );
       return true;
-    }
-    final localHlc = Hlc.parse(existing.updatedHlc);
-    if (!updatedHlc.isAfter(localHlc)) {
-      return false; // stale or replayed (P6)
-    }
-    await _entries.updateEntryRow(
-      id,
-      VaultEntriesCompanion(
-        titleEnc: sealedTitle == null
-            ? const Value.absent()
-            : Value(_blobOrNull(sealedTitle)),
-        noteEnc: sealedNote == null
-            ? const Value.absent()
-            : Value(_blobOrNull(sealedNote)),
-        tagsEnc: sealedTags == null
-            ? const Value.absent()
-            : Value(_blobOrNull(sealedTags)),
-        updatedAt: Value(createdAt),
-        updatedHlc: Value(updatedHlc.toSortableString()),
-        // An upsert without an explicit tombstone must NOT resurrect a
-        // locally deleted entry (deletion flows through TombstoneOp).
-        deletedAt: deletedAt == null ? const Value.absent() : Value(deletedAt),
-      ),
-    );
-    return true;
-  }));
+    }),
+  );
 
   @override
   Future<Result<bool, VaultFailure>> upsertAssetRemote({
@@ -150,39 +156,44 @@ final class SyncApplyRepositoryImpl implements SyncApplyPort {
     required DateTime? deletedAt,
     required Hlc updatedHlc,
     required DeviceId originDevice,
-  }) => guardDb('upsertAssetRemote', () => _db.transaction(() async {
-    final existing = await _entries.assetById(id);
-    if (existing == null) {
-      await _entries.insertAsset(
-        AssetsCompanion.insert(
-          id: id,
-          entryId: entryId,
-          role: role,
+  }) => guardDb(
+    'upsertAssetRemote',
+    () => _db.transaction(() async {
+      final existing = await _entries.assetById(id);
+      if (existing == null) {
+        await _entries.insertAsset(
+          AssetsCompanion.insert(
+            id: id,
+            entryId: entryId,
+            role: role,
+            ordinal: Value(ordinal),
+            createdAt: createdAt,
+            updatedAt: createdAt,
+            updatedHlc: updatedHlc.toSortableString(),
+            originDevice: originDevice,
+            deletedAt: Value(deletedAt),
+          ),
+        );
+        return true;
+      }
+      final localHlc = Hlc.parse(existing.updatedHlc);
+      if (!updatedHlc.isAfter(localHlc)) {
+        return false;
+      }
+      await _entries.updateAsset(
+        id,
+        AssetsCompanion(
           ordinal: Value(ordinal),
-          createdAt: createdAt,
-          updatedAt: createdAt,
-          updatedHlc: updatedHlc.toSortableString(),
-          originDevice: originDevice,
-          deletedAt: Value(deletedAt),
+          updatedAt: Value(createdAt),
+          updatedHlc: Value(updatedHlc.toSortableString()),
+          deletedAt: deletedAt == null
+              ? const Value.absent()
+              : Value(deletedAt),
         ),
       );
       return true;
-    }
-    final localHlc = Hlc.parse(existing.updatedHlc);
-    if (!updatedHlc.isAfter(localHlc)) {
-      return false;
-    }
-    await _entries.updateAsset(
-      id,
-      AssetsCompanion(
-        ordinal: Value(ordinal),
-        updatedAt: Value(createdAt),
-        updatedHlc: Value(updatedHlc.toSortableString()),
-        deletedAt: deletedAt == null ? const Value.absent() : Value(deletedAt),
-      ),
-    );
-    return true;
-  }));
+    }),
+  );
 
   @override
   Future<Result<void, VaultFailure>> addVersionRemote({
@@ -249,39 +260,45 @@ final class SyncApplyRepositoryImpl implements SyncApplyPort {
     required EntryId entryId,
     required List<AssetId> order,
     required Hlc hlc,
-  }) => guardDb('reorderPagesRemote', () => _db.transaction(() async {
-    // Same two-pass dance as the local reorder (ux_assets_slot).
-    for (var i = 0; i < order.length; i++) {
-      await _entries.setAssetOrdinal(order[i], _reorderParkingOffset + i);
-    }
-    for (var i = 0; i < order.length; i++) {
-      await _entries.setAssetOrdinal(order[i], i);
-    }
-    await _entries.updateEntryRow(
-      entryId,
-      VaultEntriesCompanion(
-        updatedAt: Value(hlc.toDateTime()),
-        updatedHlc: Value(hlc.toSortableString()),
-      ),
-    );
-  }));
+  }) => guardDb(
+    'reorderPagesRemote',
+    () => _db.transaction(() async {
+      // Same two-pass dance as the local reorder (ux_assets_slot).
+      for (var i = 0; i < order.length; i++) {
+        await _entries.setAssetOrdinal(order[i], _reorderParkingOffset + i);
+      }
+      for (var i = 0; i < order.length; i++) {
+        await _entries.setAssetOrdinal(order[i], i);
+      }
+      await _entries.updateEntryRow(
+        entryId,
+        VaultEntriesCompanion(
+          updatedAt: Value(hlc.toDateTime()),
+          updatedHlc: Value(hlc.toSortableString()),
+        ),
+      );
+    }),
+  );
 
   @override
-  Future<Result<bool, VaultFailure>> evictVersionRemote(
+  Future<Result<BlobId?, VaultFailure>> evictVersionRemote(
     VersionId id, {
     required DateTime evictedAt,
-  }) => guardDb('evictVersionRemote', () => _db.transaction(() async {
-    final row = await _versions.versionById(id);
-    if (row == null || row.evictedAt != null) {
-      return false; // unknown or already evicted (P6)
-    }
-    await _versions.evictVersionBlobs([id], evictedAt);
-    final blobId = row.blobId;
-    if (blobId != null) {
-      await _versions.markBlobsEvicted([blobId]);
-    }
-    return true;
-  }));
+  }) => guardDb(
+    'evictVersionRemote',
+    () => _db.transaction(() async {
+      final row = await _versions.versionById(id);
+      if (row == null || row.evictedAt != null) {
+        return null; // unknown or already evicted (P6)
+      }
+      await _versions.evictVersionBlobs([id], evictedAt);
+      final blobId = row.blobId;
+      if (blobId != null) {
+        await _versions.markBlobsEvicted([blobId]);
+      }
+      return blobId;
+    }),
+  );
 
   @override
   Future<Result<void, VaultFailure>> applyTombstoneRemote({
@@ -290,37 +307,39 @@ final class SyncApplyRepositoryImpl implements SyncApplyPort {
     required Hlc deletedHlc,
     required DeviceId originDevice,
     required DateTime purgeAfter,
-  }) => guardDb('applyTombstoneRemote', () => _db.transaction(() async {
-    await _sync.insertTombstoneRow(
-      TombstonesCompanion.insert(
-        entityKind: entityKind.dbValue,
-        entityId: entityId,
-        deletedHlc: deletedHlc.toSortableString(),
-        originDevice: originDevice,
-        purgeAfter: purgeAfter,
-      ),
-    );
-    final deletedAt = deletedHlc.toDateTime();
-    switch (entityKind) {
-      case TombstoneEntityKind.entry:
-        final row = await _entries.entryById(entityId);
-        if (row != null && row.deletedAt == null) {
-          await _entries.updateEntryRow(
-            entityId,
-            VaultEntriesCompanion(
-              deletedAt: Value(deletedAt),
-              updatedAt: Value(deletedAt),
-              updatedHlc: Value(deletedHlc.toSortableString()),
-            ),
-          );
-        }
-      case TombstoneEntityKind.asset:
-        await _entries.markAssetDeleted(entityId, deletedAt);
-      case TombstoneEntityKind.version ||
-          TombstoneEntityKind.export:
-        break; // covered by eviction / artifact expiry
-    }
-  }));
+  }) => guardDb(
+    'applyTombstoneRemote',
+    () => _db.transaction(() async {
+      await _sync.insertTombstoneRow(
+        TombstonesCompanion.insert(
+          entityKind: entityKind.dbValue,
+          entityId: entityId,
+          deletedHlc: deletedHlc.toSortableString(),
+          originDevice: originDevice,
+          purgeAfter: purgeAfter,
+        ),
+      );
+      final deletedAt = deletedHlc.toDateTime();
+      switch (entityKind) {
+        case TombstoneEntityKind.entry:
+          final row = await _entries.entryById(entityId);
+          if (row != null && row.deletedAt == null) {
+            await _entries.updateEntryRow(
+              entityId,
+              VaultEntriesCompanion(
+                deletedAt: Value(deletedAt),
+                updatedAt: Value(deletedAt),
+                updatedHlc: Value(deletedHlc.toSortableString()),
+              ),
+            );
+          }
+        case TombstoneEntityKind.asset:
+          await _entries.markAssetDeleted(entityId, deletedAt);
+        case TombstoneEntityKind.version || TombstoneEntityKind.export:
+          break; // covered by eviction / artifact expiry
+      }
+    }),
+  );
 
   @override
   Future<Result<void, VaultFailure>> pinVersion({
@@ -338,6 +357,10 @@ final class SyncApplyRepositoryImpl implements SyncApplyPort {
       ),
     ),
   );
+
+  @override
+  Future<Result<bool, VaultFailure>> keyEpochKnown(int epoch) =>
+      guardDb('keyEpochKnown', () => _db.epochsDao.epochExists(epoch));
 
   @override
   Future<Result<void, VaultFailure>> markBlobRemoteOnly({

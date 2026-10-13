@@ -14,7 +14,11 @@ import 'dart:typed_data';
 import 'package:convert/convert.dart' show AccumulatorSink, hex;
 import 'package:crypto/crypto.dart';
 import 'package:vault_crypto/vault_crypto.dart'
-    show EnvelopeHeader, EnvelopeHeaderRewriter;
+    show
+        EnvelopeBodyDigest,
+        EnvelopeHeader,
+        EnvelopeHeaderRewriter,
+        algIdLegacy;
 import 'package:vault_domain/vault_domain.dart';
 
 import '../error_boundary.dart';
@@ -76,7 +80,7 @@ final class FileBlobStore implements BlobStore, RotationBlobStore {
       await part.parent.create(recursive: true);
       final keyEpoch = activeKeyEpoch();
       final plaintextDigest = _Sha256Sink();
-      final ciphertextDigest = _Sha256Sink();
+      final ciphertextDigest = EnvelopeBodyDigest();
       var plaintextSize = 0;
       var ciphertextSize = 0;
       Uint8List? headerBytes;
@@ -239,7 +243,7 @@ final class FileBlobStore implements BlobStore, RotationBlobStore {
     final part = File(paths.partFile(relPath));
     return guardIo('writeSealed', blobId: id, () async {
       await part.parent.create(recursive: true);
-      final digest = _Sha256Sink();
+      final digest = EnvelopeBodyDigest();
       var size = 0;
       final sink = part.openWrite();
       try {
@@ -298,12 +302,12 @@ final class FileBlobStore implements BlobStore, RotationBlobStore {
   /// version (I10), before this is ever called.
   /// §8.6 step 4: rewrites this blob's header under [toEpoch] (new
   /// wrapped DEK + fresh tag) and atomically replaces the file. The body
-  /// is streamed, never loaded — rotation touches metadata, not bytes.
-  Future<Result<void, VaultFailure>> rewrapBlobHeader(
+  /// is streamed, never loaded — rotation touches metadata, not bytes,
+  /// and `ciphertext_sha256` (a body digest) does not change.
+  Future<Result<RewrappedBlob, VaultFailure>> rewrapBlobHeader(
     BlobId id, {
     required int toEpoch,
-    required Future<Uint8List> Function(Uint8List wrappedDek, int purpose)
-    rewrapDek,
+    required DekRewrapper rewrapDek,
   }) => guardIo('rewrapBlobHeader', blobId: id, () async {
     final rewriter = headerRewriter;
     if (rewriter == null) {
@@ -325,10 +329,39 @@ final class FileBlobStore implements BlobStore, RotationBlobStore {
     } finally {
       await raf.close();
     }
+    final current = EnvelopeHeader.parse(headerBytes);
+    if (current.keyEpoch == toEpoch) {
+      // Already rewritten (a crash between the rename and the row
+      // update): nothing to do on disk, the row learns what is here.
+      return RewrappedBlob(wrappedDek: current.wrappedDek);
+    }
+    if (current.algorithmId == algIdLegacy) {
+      // A pre-Phase-9 file: its chunks are bound to the header tag, so a
+      // new header would orphan the body. Re-seal the whole file under a
+      // fresh DEK of the new epoch — the one-time cost of the format
+      // change, paid per blob and resumable like the rest of the job.
+      return _resealUnder(
+        located,
+        toEpoch: toEpoch,
+        purpose: BlobPaths.purposeFor(located.storageClass),
+      );
+    }
     final rewritten = await rewriter.rewrap(
       headerBytes,
       toEpoch: toEpoch,
-      rewrapDek: rewrapDek,
+      // A key-backend failure unwinds through the rewriter (which only
+      // releases its key on the way) to this guard, typed.
+      rewrapDek: (wrapped, purpose) async {
+        final result = await rewrapDek(
+          wrapped,
+          fromEpoch: current.keyEpoch,
+          purpose: purpose,
+        );
+        return result.fold(
+          (bytes) => bytes,
+          (failure) => throw StorageException(failure),
+        );
+      },
     );
     final newHeader = rewritten.fold(
       (bytes) => bytes,
@@ -344,7 +377,52 @@ final class FileBlobStore implements BlobStore, RotationBlobStore {
       await sink.close();
     }
     await part.rename(path);
+    return RewrappedBlob(
+      wrappedDek: EnvelopeHeader.parse(newHeader).wrappedDek,
+    );
   });
+
+  /// Streams the plaintext of [located] (opened under its current epoch,
+  /// still unlocked during rotation) into a new envelope under [toEpoch]
+  /// at a `.part` path, then renames over the original.
+  Future<RewrappedBlob> _resealUnder(
+    FileBlobHandle located, {
+    required int toEpoch,
+    required EnvelopePurpose purpose,
+  }) async {
+    final path = paths.absolute(located.relPath);
+    final part = File('$path.part');
+    final digest = EnvelopeBodyDigest();
+    var ciphertextSize = 0;
+    Uint8List? headerBytes;
+    final sealed = crypto.sealStream(
+      crypto.openStream(File(path).openRead(), expectedPurpose: purpose),
+      keyEpoch: toEpoch,
+      purpose: purpose,
+    );
+    final sink = part.openWrite();
+    try {
+      await for (final chunk in sealed) {
+        headerBytes ??= Uint8List.fromList(chunk);
+        digest.add(chunk);
+        ciphertextSize += chunk.length;
+        sink.add(chunk);
+      }
+      await sink.flush();
+    } finally {
+      await sink.close();
+    }
+    if (headerBytes == null) {
+      await _deleteQuietly(part);
+      throw const StorageException(StorageIoFailure('reseal: empty seal'));
+    }
+    await part.rename(path);
+    return RewrappedBlob(
+      wrappedDek: EnvelopeHeader.parse(headerBytes).wrappedDek,
+      ciphertextSha256: digest.hexDigest(),
+      ciphertextSize: ciphertextSize,
+    );
+  }
 
   @override
   Future<Result<void, VaultFailure>> evict(BlobId id) => purge(id);

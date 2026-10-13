@@ -1,0 +1,10 @@
+# Flutter gen-l10n. The English file is the template: every key lives there
+# first, with a description for translators; the others may lag, and
+# gen-l10n falls back to English for whatever they lack.
+arb-dir: lib/l10n
+template-arb-file: app_en.arb
+output-localization-file: app_localizations.dart
+output-class: AppLocalizations
+output-dir: lib/l10n/gen
+nullable-getter: false
+untranslated-messages-file: build/untranslated_messages.json

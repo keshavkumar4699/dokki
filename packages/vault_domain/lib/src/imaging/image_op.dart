@@ -30,10 +30,36 @@ enum FitMode {
 /// A named filter preset.
 typedef FilterId = String;
 
-/// Parameters for background removal/replacement — the only
-/// non-deterministic op in v1.
+/// How the background was told apart from the subject — and with it,
+/// whether the op can be re-run to the same pixels (§10.3).
+enum BackgroundMethod {
+  /// Grow a region inward from the frame's border while the colour
+  /// stays within [BackgroundSpec.tolerance] of the border's average.
+  /// Plain arithmetic on the pixels that are there: the same input and
+  /// the same parameters always give the same output, so an evicted
+  /// version carrying it can be rebuilt.
+  floodFill,
+
+  /// A learned matte: the segmenter is asked which pixels are the
+  /// subject, and everything else takes the new colour. It is the only
+  /// method that copes with a busy background, because it recognises the
+  /// person rather than guessing from the border inward.
+  ///
+  /// A model is not arithmetic — another device or model revision may
+  /// answer slightly differently — so a version carrying this can never
+  /// be rebuilt from its recipe, and the retention policy refuses to
+  /// evict it (§10.2, §10.3).
+  segment,
+}
+
+/// Parameters for background removal/replacement.
 final class BackgroundSpec {
-  const BackgroundSpec({required this.color, this.blurRadius = 0});
+  const BackgroundSpec({
+    required this.color,
+    this.blurRadius = 0,
+    this.tolerance = 0.18,
+    this.method = BackgroundMethod.floodFill,
+  });
 
   /// Fill color as ARGB.
   final int color;
@@ -41,21 +67,39 @@ final class BackgroundSpec {
   /// Optional edge blur in pixels (0 = hard edge).
   final double blurRadius;
 
-  Map<String, Object?> toJson() => {'color': color, 'blurRadius': blurRadius};
+  /// How far a pixel's colour may sit from the border's average and
+  /// still count as background, as a fraction of the full channel
+  /// range. Only [BackgroundMethod.floodFill] reads it.
+  final double tolerance;
+
+  final BackgroundMethod method;
+
+  Map<String, Object?> toJson() => {
+    'color': color,
+    'blurRadius': blurRadius,
+    'tolerance': tolerance,
+    'method': method.name,
+  };
 
   static BackgroundSpec fromJson(Map<String, Object?> json) => BackgroundSpec(
     color: (json['color'] as num).toInt(),
     blurRadius: (json['blurRadius'] as num).toDouble(),
+    tolerance: (json['tolerance'] as num?)?.toDouble() ?? 0.18,
+    method:
+        BackgroundMethod.values.asNameMap()[json['method']] ??
+        BackgroundMethod.floodFill,
   );
 
   @override
   bool operator ==(Object other) =>
       other is BackgroundSpec &&
       other.color == color &&
-      other.blurRadius == blurRadius;
+      other.blurRadius == blurRadius &&
+      other.tolerance == tolerance &&
+      other.method == method;
 
   @override
-  int get hashCode => Object.hash(color, blurRadius);
+  int get hashCode => Object.hash(color, blurRadius, tolerance, method);
 }
 
 /// One declarative image operation.
@@ -376,8 +420,9 @@ final class FilterOp extends ImageOp {
   int get hashCode => Object.hash(opType, id);
 }
 
-/// Background removal/replacement. NON-deterministic: an evicted version
-/// with this op cannot be re-materialized (§10.3).
+/// Background removal/replacement. Deterministic when the mask comes
+/// from the border flood fill; a learned matte is not, and an evicted
+/// version carrying one cannot be re-materialized (§10.3).
 final class BackgroundOp extends ImageOp {
   const BackgroundOp(this.spec);
 
@@ -385,7 +430,7 @@ final class BackgroundOp extends ImageOp {
   String get opType => 'background';
 
   @override
-  bool get deterministic => false;
+  bool get deterministic => spec.method == BackgroundMethod.floodFill;
 
   final BackgroundSpec spec;
 

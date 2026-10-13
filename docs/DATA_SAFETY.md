@@ -21,6 +21,9 @@ PRIVACY.md). Every answer below is verifiable in code._
 - **Personal info (titles/notes the user types)** — same as above; those
   fields carry an extra encryption layer even inside the database.
 - **App activity** — not collected.
+- **Email address** — not collected: signing in with Google is required, and the
+  app shows the account's email on the device (Settings → Sync), but it is never
+  sent to the developer or any server of ours.
 - **Device or other IDs** — not collected; the sync device id is a random
   UUID kept on-device and inside encrypted logs only.
 

@@ -22,6 +22,14 @@ final class InMemoryEntryRepository implements EntryRepository {
 
   void _touch() => _changes.add(null);
 
+  /// Test hook: pretend [versionId]'s bytes are still on the cloud
+  /// (§9.9 step 7), as the sync path leaves a peer's version until its
+  /// download lands.
+  void markRemoteOnly(VersionId versionId) {
+    _versions[versionId] = _versions[versionId]!.copyWith(remoteOnly: true);
+    _touch();
+  }
+
   Result<T, VaultFailure>? _maybeFail<T>() {
     final failure = failNextWrite;
     if (failure == null) {

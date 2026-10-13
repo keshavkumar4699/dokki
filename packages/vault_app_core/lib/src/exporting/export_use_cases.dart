@@ -34,55 +34,18 @@ final class FullQualityPreset implements ExportPreset {
   );
 }
 
-/// "Email-friendly": aims at ~200 KB, shrinking if the quality floor
-/// alone cannot get there; the result says how close it got.
-final class EmailFriendlyPreset implements ExportPreset {
-  const EmailFriendlyPreset();
-
-  static const targetBytes = 200 * 1024;
-
-  @override
-  String get id => 'email';
-
-  @override
-  String get displayName => 'Email-friendly (≈200 KB)';
-
-  @override
-  bool appliesTo(EntryType type) => true;
-
-  @override
-  ExportRequest build(ExportContext context) => ExportRequest(
-    source: context.source,
-    format: OutputFormat.jpeg,
-    quality: const QualitySpec(targetBytes: targetBytes),
-  );
-}
-
-/// Lossless PNG, pixels untouched.
-final class LosslessPngPreset implements ExportPreset {
-  const LosslessPngPreset();
-
-  @override
-  String get id => 'png';
-
-  @override
-  String get displayName => 'Lossless PNG';
-
-  @override
-  bool appliesTo(EntryType type) => true;
-
-  @override
-  ExportRequest build(ExportContext context) => ExportRequest(
-    source: context.source,
-    format: OutputFormat.png,
-    quality: const QualitySpec(),
-  );
-}
-
-/// Print-ready A4 PDF (§11.6, Phase 6). An ID lands front+back
-/// side-by-side on one page; a document becomes one page per scan.
+/// Print-ready A4 PDF (§11.6, Phase 6). An ID with both sides lands
+/// like a photocopy: front and back side by side from the page's
+/// top-left corner, each at card width, inside the normal margins — two
+/// 85.6 mm cards and 8 mm between them are 179.2 mm, so an A4's 190 mm
+/// of printable width takes both. A single side, a photo or a document
+/// page gets the whole page; a document becomes one page per scan.
 final class A4PdfPreset implements ExportPreset {
   const A4PdfPreset();
+
+  /// ISO/IEC 7810 ID-1 — the width of a bank card, driving licence or
+  /// national ID, so a straightened scan prints at its real size.
+  static const idCardWidthMm = 85.6;
 
   @override
   String get id => 'a4pdf';
@@ -98,22 +61,39 @@ final class A4PdfPreset implements ExportPreset {
     source: context.source,
     format: OutputFormat.pdf,
     quality: const QualitySpec(quality: 90),
-    page: PageLayoutSpec(
-      paper: PaperSize.a4,
-      layout: context.entryType == EntryType.id
-          ? LayoutMode.sideBySide
-          : LayoutMode.single,
-    ),
+    page: _bothSides(context)
+        ? const PageLayoutSpec(
+            paper: PaperSize.a4,
+            layout: LayoutMode.tile,
+            contentWidthMm: idCardWidthMm,
+            centerContent: false,
+          )
+        : const PageLayoutSpec(paper: PaperSize.a4),
   );
+
+  /// The photocopy layout only when two sides will actually be on the
+  /// page; one image on its own gets the whole page instead of a card-
+  /// sized corner of it.
+  static bool _bothSides(ExportContext context) {
+    if (context.entryType != EntryType.id) {
+      return false;
+    }
+    return switch (context.source) {
+      CurrentOfEntrySource() =>
+        context.currentFor(AssetRole.idFront.dbValue) != null &&
+            context.currentFor(AssetRole.idBack.dbValue) != null,
+      IdPairSource(:final front, :final back) => front != null && back != null,
+      DocumentPagesSource(:final pages) => pages.length >= 2,
+      SingleVersionSource() => false,
+    };
+  }
 }
 
-/// The presets every build ships with.
-ExportPresetRegistry builtInExportPresets() => ExportPresetRegistry(const [
-  FullQualityPreset(),
-  EmailFriendlyPreset(),
-  LosslessPngPreset(),
-  A4PdfPreset(),
-]);
+/// The presets every build ships with: full quality (a signature's is
+/// PNG already) and the print-ready PDF. Size and dimensions are the
+/// sheet's own controls on top of either, not presets of their own.
+ExportPresetRegistry builtInExportPresets() =>
+    ExportPresetRegistry(const [FullQualityPreset(), A4PdfPreset()]);
 
 // ── Use cases ───────────────────────────────────────────────────────────
 
@@ -133,11 +113,32 @@ final class ExportUseCases {
   final ExportPresetRegistry presets;
 
   /// Quick export (§11.1): the entry's current versions — or just
-  /// [onlyVersion] — through [presetId]. ≤2 taps, no editor.
+  /// [onlyVersion], or the selected [pages] in that order (§17 Phase 6
+  /// "page selection") — through [presetId]. ≤2 taps, no editor.
+  ///
+  /// [page] overrides the paper/orientation/layout a PDF preset chose
+  /// ("paper/layout control") and only applies to PDF presets; [raster]
+  /// overrides the output dimensions ("select the dimension of export...
+  /// in cms, pixels, ratio") and only applies to raster (non-PDF)
+  /// presets; [quality] overrides quality/size targeting — including the
+  /// `minBytes`/`maxBytes` range ("select the maximum and minimum size
+  /// for the export") — for either, since both pipelines take one. Each
+  /// override replaces that whole part of the preset's request, the same
+  /// way [page] always has; [caption] prints a line under each image on
+  /// a PDF page (a name and date beneath a photo) and is ignored by the
+  /// raster formats, which have no page to put it on; a caller that wants to change only a field
+  /// or two reads the preset's own spec first via `preset.build(context)`
+  /// and builds the override from that. The request that ran is what the
+  /// record replays, overrides included.
   Future<Result<ExportResult, VaultFailure>> quick(
     EntryId entryId, {
     required String presetId,
     VersionId? onlyVersion,
+    List<VersionId>? pages,
+    PageLayoutSpec? page,
+    RasterSpec? raster,
+    QualitySpec? quality,
+    CaptionSpec? caption,
     bool retainArtifact = false,
     ProgressSink? progress,
     CancellationToken? cancel,
@@ -145,6 +146,9 @@ final class ExportUseCases {
     final preset = presets.byId(presetId);
     if (preset == null) {
       return Err(InvalidAsset('unknown export preset $presetId'));
+    }
+    if (onlyVersion != null && pages != null) {
+      return const Err(InvalidAsset('onlyVersion and pages are exclusive'));
     }
     return entries.findEntry(entryId).asyncFlatMap((entry) {
       if (!preset.appliesTo(entry.type)) {
@@ -154,18 +158,49 @@ final class ExportUseCases {
           ),
         );
       }
-      final request = preset.build(
+      final ExportSource source;
+      if (onlyVersion != null) {
+        source = SingleVersionSource(onlyVersion);
+      } else if (pages != null) {
+        source = pages.length == 1
+            ? SingleVersionSource(pages.single)
+            : DocumentPagesSource(pages);
+      } else {
+        source = CurrentOfEntrySource(entryId);
+      }
+      final built = preset.build(
         ExportContext(
           entryType: entry.type,
           currentVersionIds: {
             for (final asset in entry.liveAssets)
               asset.role.dbValue: asset.currentVersionId,
           },
-          source: onlyVersion == null
-              ? CurrentOfEntrySource(entryId)
-              : SingleVersionSource(onlyVersion),
+          source: source,
         ),
       );
+      final overridePage = page != null && built.format == OutputFormat.pdf;
+      final overrideRaster = raster != null && built.format != OutputFormat.pdf;
+      final overrideQuality = quality != null;
+      // A caption is printed on a page; a raster export has none.
+      final overrideCaption =
+          caption != null && built.format == OutputFormat.pdf;
+      final request =
+          !overridePage &&
+              !overrideRaster &&
+              !overrideQuality &&
+              !overrideCaption
+          ? built
+          : ExportRequest(
+              source: built.source,
+              format: built.format,
+              quality: overrideQuality ? quality : built.quality,
+              raster: overrideRaster ? raster : built.raster,
+              page: overridePage ? page : built.page,
+              color: built.color,
+              caption: overrideCaption ? caption : built.caption,
+              extensions: built.extensions,
+              requestSchemaVersion: built.requestSchemaVersion,
+            );
       return engine.run(
         request,
         progress: progress,
@@ -215,6 +250,7 @@ final class ExportUseCases {
           raster: original.raster,
           page: original.page,
           color: original.color,
+          caption: original.caption,
           extensions: original.extensions,
           requestSchemaVersion: original.requestSchemaVersion,
         ),

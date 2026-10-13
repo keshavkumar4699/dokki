@@ -9,12 +9,16 @@ coverage/
 
 # Android
 **/android/.gradle/
+**/android/.kotlin/
 **/android/local.properties
 **/android/**/gradle-wrapper.jar
 **/android/gradlew
 **/android/gradlew.bat
 *.jks
 *.keystore
+# Play upload key passwords (docs/RELEASE.md); the keystore itself lives
+# outside the repo.
+**/android/key.properties
 
 # iOS / macOS
 **/ios/Flutter/ephemeral/

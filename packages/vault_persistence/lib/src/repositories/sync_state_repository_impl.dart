@@ -104,6 +104,7 @@ final class SyncStateRepositoryImpl implements SyncStateRepository {
         workerId,
         now.add(lease),
         candidate.attempts,
+        now: now,
       );
       if (claimed == 0) {
         return null;
@@ -133,7 +134,6 @@ final class SyncStateRepositoryImpl implements SyncStateRepository {
       errorCode: errorCode,
       retryAt: retryAt,
       resumeToken: resumeToken,
-      attempts: row.attempts,
     );
   });
 
@@ -422,6 +422,28 @@ final class SyncStateRepositoryImpl implements SyncStateRepository {
     ),
   );
 
+  /// `app_meta` key: the active epoch whose keyring is on the cloud.
+  static const keyringCloudEpochKey = 'keyring_cloud_epoch';
+
+  @override
+  Future<Result<int?, VaultFailure>> keyringCloudEpoch() =>
+      guardDb('keyringCloudEpoch', () async {
+        final row = await _devices.appMetaGet(keyringCloudEpochKey);
+        if (row == null) {
+          return null;
+        }
+        return int.tryParse(String.fromCharCodes(row.value));
+      });
+
+  @override
+  Future<Result<void, VaultFailure>> setKeyringCloudEpoch(int epoch) => guardDb(
+    'setKeyringCloudEpoch',
+    () => _devices.appMetaSet(
+      keyringCloudEpochKey,
+      Uint8List.fromList('$epoch'.codeUnits),
+    ),
+  );
+
   // ── Conflicts ──────────────────────────────────────────────────────────
 
   @override
@@ -510,6 +532,95 @@ final class SyncStateRepositoryImpl implements SyncStateRepository {
     final rows = await _sync.expiredTombstoneRows(now);
     return rows.map(_tombstoneFrom).toList(growable: false);
   });
+
+  @override
+  Future<Result<List<BlobId>, VaultFailure>> purgeTombstonedEntity(
+    TombstoneEntityKind kind,
+    String entityId,
+  ) => guardDb(
+    'purgeTombstonedEntity',
+    () => _db.transaction(() async {
+      final released = <BlobId>[];
+      switch (kind) {
+        case TombstoneEntityKind.entry:
+          final assets = await _db.entriesDao.assetsForEntry(
+            entityId,
+            includeDeleted: true,
+          );
+          // Export history first: its sources RESTRICT on the versions.
+          released.addAll(await _purgeExportRows(entityId));
+          for (final asset in assets) {
+            released.addAll(await _purgeAssetRows(asset.id));
+          }
+          await _db.entriesDao.deleteEntryRow(entityId);
+        case TombstoneEntityKind.asset:
+          released.addAll(await _purgeAssetRows(entityId));
+          await _db.entriesDao.deleteAssetRow(entityId);
+        case TombstoneEntityKind.version || TombstoneEntityKind.export:
+          break; // never tombstoned as such in v1; the row is all there is
+      }
+      await _sync.deleteTombstoneRow(kind.dbValue, entityId);
+      return released;
+    }),
+  );
+
+  /// Drops an asset's versions (children first — the parent link is
+  /// RESTRICT), their pins and thumbnails, then the blob rows nothing
+  /// references any more. Cloud pointers go with the blob rows: nothing
+  /// remote is deleted here (§9.8 waits for every device's cursor, which
+  /// v1 does not track — Drive keeps the bytes, this device forgets them).
+  Future<List<BlobId>> _purgeAssetRows(AssetId assetId) async {
+    final versions = await _versions.versionsForAsset(assetId);
+    final versionIds = [for (final v in versions) v.id];
+    final blobIds = <BlobId>{
+      for (final v in versions) ?v.blobId,
+      ...await _db.versionsDao.thumbnailBlobIdsFor(versionIds),
+    };
+    await _db.entriesDao.clearCurrentVersion(assetId);
+    for (final id in versionIds) {
+      await _versions.deletePinsForVersion(id);
+    }
+    // Leaves first: a parent row cannot go while a child names it (I4
+    // also forbids blanking the link), so peel the graph from the tips.
+    var remaining = versions;
+    while (remaining.isNotEmpty) {
+      final parents = {for (final v in remaining) ?v.parentVersionId};
+      final leaves = [
+        for (final v in remaining)
+          if (!parents.contains(v.id)) v.id,
+      ];
+      if (leaves.isEmpty) {
+        break; // a cycle cannot exist (I4); defensive only
+      }
+      await _versions.deleteVersionRows(leaves); // thumbnails cascade
+      remaining = remaining
+          .where((v) => !leaves.contains(v.id))
+          .toList(growable: false);
+    }
+    for (final blobId in blobIds) {
+      await _sync.deleteCloudObjectRow(blobId);
+      await _versions.deleteBlobRow(blobId);
+    }
+    return blobIds.toList(growable: false);
+  }
+
+  /// An entry's export history goes with it (I5 only guards live rows);
+  /// retained artifacts are blobs too.
+  Future<List<BlobId>> _purgeExportRows(EntryId entryId) async {
+    final records = await _db.exportsDao.exportRowsForEntry(entryId);
+    final artifacts = <BlobId>[for (final r in records) ?r.artifactBlobId];
+    for (final record in records) {
+      await _versions.deletePinsByRef(
+        PinReason.exportRetained.dbValue,
+        record.id,
+      );
+      await _db.exportsDao.deleteExportRow(record.id); // sources cascade
+    }
+    for (final blobId in artifacts) {
+      await _versions.deleteBlobRow(blobId);
+    }
+    return artifacts;
+  }
 
   @override
   Future<Result<void, VaultFailure>> purgeTombstone(
@@ -665,5 +776,4 @@ final class SyncStateRepositoryImpl implements SyncStateRepository {
     originDevice: row.originDevice,
     purgeAfter: row.purgeAfter,
   );
-
 }

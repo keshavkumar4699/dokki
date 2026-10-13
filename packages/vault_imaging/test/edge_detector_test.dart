@@ -56,25 +56,28 @@ void main() {
     detector = EdgeDetectorImpl(bridge: bridge, files: _Files());
   });
 
-  test('a detected quad maps to normalised corners clockwise from TL', () async {
-    bridge.quad = const DetectedQuad(
-      x0: 0.10,
-      y0: 0.20,
-      x1: 0.90,
-      y1: 0.15,
-      x2: 0.85,
-      y2: 0.80,
-      x3: 0.05,
-      y3: 0.75,
-    );
-    final quad = (await detector.detect(const _Handle('b1'))).okOrNull!;
-    expect(bridge.lastPath, '/vault/blobs/b1');
-    expect(bridge.lastPurpose, 1);
-    expect(quad.topLeft, const PointN(0.10, 0.20));
-    expect(quad.topRight, const PointN(0.90, 0.15));
-    expect(quad.bottomRight, const PointN(0.85, 0.80));
-    expect(quad.bottomLeft, const PointN(0.05, 0.75));
-  });
+  test(
+    'a detected quad maps to normalised corners clockwise from TL',
+    () async {
+      bridge.quad = const DetectedQuad(
+        x0: 0.10,
+        y0: 0.20,
+        x1: 0.90,
+        y1: 0.15,
+        x2: 0.85,
+        y2: 0.80,
+        x3: 0.05,
+        y3: 0.75,
+      );
+      final quad = (await detector.detect(const _Handle('b1'))).okOrNull!;
+      expect(bridge.lastPath, '/vault/blobs/b1');
+      expect(bridge.lastPurpose, 1);
+      expect(quad.topLeft, const PointN(0.10, 0.20));
+      expect(quad.topRight, const PointN(0.90, 0.15));
+      expect(quad.bottomRight, const PointN(0.85, 0.80));
+      expect(quad.bottomLeft, const PointN(0.05, 0.75));
+    },
+  );
 
   test('no quad found is Ok(null), never an error', () async {
     bridge.quad = null;

@@ -18,6 +18,14 @@ final class ExportSummaryRow {
     required this.actualBytes,
     required this.pageCount,
     required this.artifactBlobId,
+    required this.outWidth,
+    required this.outHeight,
+    required this.targetBytes,
+    required this.layout,
+    required this.paperSize,
+    required this.retainArtifact,
+    required this.artifactExpiresAt,
+    required this.warningsJson,
   });
 
   final String id;
@@ -27,6 +35,14 @@ final class ExportSummaryRow {
   final int? actualBytes;
   final int? pageCount;
   final String? artifactBlobId;
+  final int? outWidth;
+  final int? outHeight;
+  final int? targetBytes;
+  final String? layout;
+  final String? paperSize;
+  final bool retainArtifact;
+  final DateTime? artifactExpiresAt;
+  final String? warningsJson;
 }
 
 @DriftAccessor(tables: [ExportRecords, ExportRecordSources])
@@ -49,21 +65,29 @@ class ExportsDao extends DatabaseAccessor<AppDatabase> with _$ExportsDaoMixin {
     return query.get();
   }
 
-  /// Records still holding an artifact that is not retained, or whose
-  /// retention expired at or before [now] (§11.7 GC).
+  /// Records still holding an artifact whose expiry — the share window
+  /// for a plain export, the retention period for a retained one — has
+  /// passed at [now] (§11.7 GC). No expiry at all means an artifact from
+  /// before expiries were always written: release it.
   Future<List<ExportRecordData>> releasableExportRows(DateTime now) {
     final query = select(exportRecords)
       ..where(
         (t) =>
             t.artifactBlobId.isNotNull() &
-            (t.retainArtifact.equals(false) |
-                t.artifactExpiresAt.isNull() |
+            (t.artifactExpiresAt.isNull() |
                 t.artifactExpiresAt.isSmallerOrEqualValue(
                   now.millisecondsSinceEpoch,
                 )),
       );
     return query.get();
   }
+
+  Future<List<ExportRecordData>> exportRowsForEntry(String entryId) =>
+      (select(exportRecords)..where((t) => t.entryId.equals(entryId))).get();
+
+  /// Hard delete (stage-two purge of the entry, §6.5); sources cascade.
+  Future<void> deleteExportRow(String exportId) =>
+      (delete(exportRecords)..where((t) => t.id.equals(exportId))).go();
 
   Future<void> detachArtifact(String exportId) =>
       (update(exportRecords)..where((t) => t.id.equals(exportId))).write(
@@ -88,6 +112,14 @@ class ExportsDao extends DatabaseAccessor<AppDatabase> with _$ExportsDaoMixin {
             actualBytes: row.actualBytes,
             pageCount: row.pageCount,
             artifactBlobId: row.artifactBlobId,
+            outWidth: row.outWidth,
+            outHeight: row.outHeight,
+            targetBytes: row.targetBytes,
+            layout: row.layout,
+            paperSize: row.paperSize,
+            retainArtifact: row.retainArtifact,
+            artifactExpiresAt: row.artifactExpiresAt,
+            warningsJson: row.warningsJson,
           ),
         )
         .get();

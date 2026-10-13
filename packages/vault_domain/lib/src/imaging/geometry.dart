@@ -78,6 +78,51 @@ final class Quad {
     PointN(0, 1),
   );
 
+  /// Signed shoelace area in normalised units: `1` is the whole frame.
+  /// Positive for the clockwise order the corners are declared in (image
+  /// space, y down), negative for a quad whose corners cross over.
+  double get signedArea {
+    var sum = 0.0;
+    final c = corners;
+    for (var i = 0; i < 4; i++) {
+      final a = c[i];
+      final b = c[(i + 1) % 4];
+      sum += a.x * b.y - b.x * a.y;
+    }
+    return sum / 2;
+  }
+
+  double get area => signedArea.abs();
+
+  /// Every turn goes the same way and none is degenerate: the quad is a
+  /// convex, non-self-intersecting polygon in the declared corner order.
+  bool get isConvex {
+    final c = corners;
+    var sign = 0;
+    for (var i = 0; i < 4; i++) {
+      final a = c[i];
+      final b = c[(i + 1) % 4];
+      final d = c[(i + 2) % 4];
+      final cross = (b.x - a.x) * (d.y - b.y) - (b.y - a.y) * (d.x - b.x);
+      if (cross.abs() < 1e-9) {
+        return false; // three corners on a line
+      }
+      final s = cross > 0 ? 1 : -1;
+      if (sign == 0) {
+        sign = s;
+      } else if (s != sign) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Convex, clockwise as declared, and at least [minArea] of the frame
+  /// — what a perspective warp can accept and what a detector must
+  /// produce. Anything else is "no quad", never a kernel error.
+  bool isProper({double minArea = 0.01}) =>
+      isConvex && signedArea > 0 && area >= minArea;
+
   @override
   bool operator ==(Object other) =>
       other is Quad &&

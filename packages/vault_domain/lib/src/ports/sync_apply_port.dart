@@ -109,9 +109,10 @@ abstract interface class SyncApplyPort {
     required Hlc hlc,
   });
 
-  /// Soft-evict a version's binary (§10.3); returns false when the row
-  /// was already evicted (P6 idempotence reporting).
-  Future<Result<bool, VaultFailure>> evictVersionRemote(
+  /// Soft-evict a version's binary (§10.3). Returns the blob the version
+  /// held so the caller can drop its local file, or `null` when the row
+  /// was unknown or already evicted (P6 idempotence reporting).
+  Future<Result<BlobId?, VaultFailure>> evictVersionRemote(
     VersionId id, {
     required DateTime evictedAt,
   });
@@ -136,6 +137,12 @@ abstract interface class SyncApplyPort {
   });
 
   /// Register a blob the remote references but we have not downloaded:
+  /// Whether this device holds key [epoch] (`key_epochs` row). A peer's
+  /// blob sealed under an epoch we do not have cannot be registered — the
+  /// reducer turns that into [KeyEpochUnknown] instead of a foreign-key
+  /// crash, so the UI can ask for the passphrase and merge the keyring.
+  Future<Result<bool, VaultFailure>> keyEpochKnown(int epoch);
+
   /// `blobs.local_state = REMOTE_ONLY`, no file on disk (§9.9 step 7).
   Future<Result<void, VaultFailure>> markBlobRemoteOnly({
     required BlobId blobId,

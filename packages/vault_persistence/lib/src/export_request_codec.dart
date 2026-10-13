@@ -19,6 +19,7 @@ String encodeExportRequest(ExportRequest request) => jsonEncode({
   'quality': _encodeQuality(request.quality),
   'page': request.page == null ? null : _encodePage(request.page!),
   'color': _encodeColor(request.color),
+  'caption': request.caption == null ? null : _encodeCaption(request.caption!),
   'extensions': request.extensions,
 });
 
@@ -36,6 +37,9 @@ ExportRequest decodeExportRequest(String json) {
     color: map['color'] == null
         ? const ColorSpec()
         : _decodeColor(_map(map, 'color')),
+    caption: map['caption'] == null
+        ? null
+        : _decodeCaption(_map(map, 'caption')),
     extensions: (map['extensions'] as Map? ?? const {}).cast<String, Object?>(),
     requestSchemaVersion: _int(map, 'schema') ?? 1,
   );
@@ -71,6 +75,7 @@ Object? _encodeQuality(QualitySpec spec) => {
   'quality': spec.quality,
   'targetBytes': spec.targetBytes,
   'maxBytes': spec.maxBytes,
+  'minBytes': spec.minBytes,
   'minQualityFloor': spec.minQualityFloor,
   'allowDownscale': spec.allowDownscale,
 };
@@ -90,7 +95,24 @@ Object? _encodePage(PageLayoutSpec spec) => {
   'gridRows': spec.gridRows,
   'cellFit': spec.cellFit.name,
   'centerContent': spec.centerContent,
+  'customWidthMm': spec.customWidthMm,
+  'customHeightMm': spec.customHeightMm,
+  'contentWidthMm': spec.contentWidthMm,
+  'copies': spec.copies,
+  'captionBandMm': spec.captionBandMm,
 };
+
+Object? _encodeCaption(CaptionSpec spec) => {
+  'text': spec.text,
+  'heightMm': spec.heightMm,
+  'fontSizePt': spec.fontSizePt,
+};
+
+CaptionSpec _decodeCaption(Map<String, Object?> map) => CaptionSpec(
+  text: _string(map, 'text') ?? '',
+  heightMm: (map['heightMm'] as num?)?.toDouble() ?? 6,
+  fontSizePt: (map['fontSizePt'] as num?)?.toDouble() ?? 7,
+);
 
 Object? _encodeColor(ColorSpec spec) => {
   'grayscale': spec.grayscale,
@@ -133,6 +155,7 @@ QualitySpec _decodeQuality(Map<String, Object?> map) => QualitySpec(
   quality: _int(map, 'quality'),
   targetBytes: _int(map, 'targetBytes'),
   maxBytes: _int(map, 'maxBytes'),
+  minBytes: _int(map, 'minBytes'),
   minQualityFloor: _int(map, 'minQualityFloor') ?? 40,
   allowDownscale: map['allowDownscale'] as bool? ?? true,
 );
@@ -156,6 +179,11 @@ PageLayoutSpec _decodePage(Map<String, Object?> map) {
     cellFit:
         CellFit.values.asNameMap()[_string(map, 'cellFit')] ?? CellFit.fitCell,
     centerContent: map['centerContent'] as bool? ?? true,
+    customWidthMm: (map['customWidthMm'] as num?)?.toDouble(),
+    customHeightMm: (map['customHeightMm'] as num?)?.toDouble(),
+    contentWidthMm: (map['contentWidthMm'] as num?)?.toDouble(),
+    copies: _int(map, 'copies') ?? 1,
+    captionBandMm: (map['captionBandMm'] as num?)?.toDouble() ?? 0,
   );
 }
 

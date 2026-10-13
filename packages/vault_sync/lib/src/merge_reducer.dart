@@ -33,11 +33,16 @@ final class ReplayReport {
     required this.applied,
     required this.skipped,
     required this.conflictsRaised,
+    this.evictedBlobIds = const [],
   });
 
   final int applied;
   final int skipped;
   final int conflictsRaised;
+
+  /// Blobs whose versions a peer evicted (§10.3 replicated retention):
+  /// their local files are the engine's to drop.
+  final List<BlobId> evictedBlobIds;
 }
 
 final class MergeReducer {
@@ -54,40 +59,41 @@ final class MergeReducer {
   final Clock clock;
 
   /// Replays [ops] in HLC order. Idempotent: a second pass is all no-ops.
-  Future<Result<ReplayReport, VaultFailure>> replay(
-    List<SyncOp> ops,
-  ) => guardSync('replay', () async {
-    final sorted = [...ops]..sort((a, b) => a.hlc.compareTo(b.hlc));
-    var applied = 0;
-    var skipped = 0;
-    var conflicts = 0;
-    for (final op in sorted) {
-      final outcome = await _applyOp(op);
-      switch (outcome) {
-        case _Outcome.applied:
-          applied++;
-        case _Outcome.skipped:
-          skipped++;
-        case _Outcome.conflict:
-          applied++;
-          conflicts++;
-      }
-    }
-    return ReplayReport(
-      applied: applied,
-      skipped: skipped,
-      conflictsRaised: conflicts,
-    );
-  });
+  Future<Result<ReplayReport, VaultFailure>> replay(List<SyncOp> ops) =>
+      guardSync('replay', () async {
+        final sorted = [...ops]..sort((a, b) => a.hlc.compareTo(b.hlc));
+        var applied = 0;
+        var skipped = 0;
+        var conflicts = 0;
+        final evicted = <BlobId>[];
+        for (final op in sorted) {
+          final outcome = await _applyOp(op, evicted);
+          switch (outcome) {
+            case _Outcome.applied:
+              applied++;
+            case _Outcome.skipped:
+              skipped++;
+            case _Outcome.conflict:
+              applied++;
+              conflicts++;
+          }
+        }
+        return ReplayReport(
+          applied: applied,
+          skipped: skipped,
+          conflictsRaised: conflicts,
+          evictedBlobIds: evicted,
+        );
+      });
 
-  Future<_Outcome> _applyOp(SyncOp op) => switch (op) {
+  Future<_Outcome> _applyOp(SyncOp op, List<BlobId> evicted) => switch (op) {
     UnknownSyncOp() => Future.value(_Outcome.skipped),
     UpsertEntryOp() => _upsertEntry(op),
     UpsertAssetOp() => _upsertAsset(op),
     AddVersionOp() => _addVersion(op),
     SetCurrentOp() => _setCurrent(op),
     ReorderPagesOp() => _reorderPages(op),
-    EvictVersionOp() => _evictVersion(op),
+    EvictVersionOp() => _evictVersion(op, evicted),
     TombstoneOp() => _tombstone(op),
     ResolveConflictOp() => _resolveConflict(op),
     DeviceJoinedOp() => _deviceJoined(op),
@@ -102,9 +108,7 @@ final class MergeReducer {
         sealedNote: _b64(op.sealedNoteBase64),
         sealedTags: _b64(op.sealedTagsBase64),
         createdAt: _at(op.createdAtMillis),
-        deletedAt: op.deletedAtMillis == null
-            ? null
-            : _at(op.deletedAtMillis!),
+        deletedAt: op.deletedAtMillis == null ? null : _at(op.deletedAtMillis!),
         updatedHlc: op.hlc,
         originDevice: op.origin,
       ),
@@ -120,9 +124,7 @@ final class MergeReducer {
         role: op.role,
         ordinal: op.ordinal,
         createdAt: _at(op.createdAtMillis),
-        deletedAt: op.deletedAtMillis == null
-            ? null
-            : _at(op.deletedAtMillis!),
+        deletedAt: op.deletedAtMillis == null ? null : _at(op.deletedAtMillis!),
         updatedHlc: op.hlc,
         originDevice: op.origin,
       ),
@@ -139,6 +141,14 @@ final class MergeReducer {
     // `blob_id` foreign key demands it exists.
     final blobId = op.blobId;
     if (blobId != null && op.evictedAtMillis == null) {
+      // The blob row's epoch is a foreign key into `key_epochs`: a peer
+      // that rotated keys seals under an epoch this device may not hold
+      // yet. Say so (the UI merges the cloud keyring) rather than fail
+      // the cycle on a constraint the user cannot read.
+      final epoch = op.blobKeyEpoch ?? 1;
+      if (!unwrapSync(await apply.keyEpochKnown(epoch))) {
+        throw SyncException(KeyEpochUnknown(epoch));
+      }
       unwrapSync(
         await apply.markBlobRemoteOnly(
           blobId: blobId,
@@ -168,9 +178,7 @@ final class MergeReducer {
         createdAt: _at(op.createdAtMillis),
         createdHlc: op.hlc,
         originDevice: op.origin,
-        evictedAt: op.evictedAtMillis == null
-            ? null
-            : _at(op.evictedAtMillis!),
+        evictedAt: op.evictedAtMillis == null ? null : _at(op.evictedAtMillis!),
       ),
     );
     return _Outcome.applied;
@@ -204,6 +212,13 @@ final class MergeReducer {
       return _Outcome.applied;
     }
     if (pointer.versionId == op.versionId) {
+      return _Outcome.skipped;
+    }
+    // The remote version is an ancestor of where we already are: a stale
+    // echo of a state this device moved past (its own edit built on the
+    // remote's). Not a fork — nothing to raise.
+    final ours = unwrapSync(await apply.versionLineage(pointer.versionId));
+    if (ours.contains(op.versionId)) {
       return _Outcome.skipped;
     }
     final lineage = unwrapSync(await apply.versionLineage(op.versionId));
@@ -283,14 +298,21 @@ final class MergeReducer {
     return _Outcome.applied;
   }
 
-  Future<_Outcome> _evictVersion(EvictVersionOp op) async {
+  Future<_Outcome> _evictVersion(
+    EvictVersionOp op,
+    List<BlobId> evicted,
+  ) async {
     if (!unwrapSync(await apply.versionExists(op.versionId))) {
       return _Outcome.skipped;
     }
-    final changed = unwrapSync(
+    final blobId = unwrapSync(
       await apply.evictVersionRemote(op.versionId, evictedAt: clock.now()),
     );
-    return changed ? _Outcome.applied : _Outcome.skipped;
+    if (blobId == null) {
+      return _Outcome.skipped;
+    }
+    evicted.add(blobId);
+    return _Outcome.applied;
   }
 
   /// `TOMBSTONE_VS_EDIT` (§9.5): an edit the tombstone could not have
@@ -377,14 +399,12 @@ final class MergeReducer {
     ),
   );
 
-  DateTime _defaultPurgeAfter() =>
-      clock.now().add(const Duration(days: 180));
+  DateTime _defaultPurgeAfter() => clock.now().add(const Duration(days: 180));
 
   DateTime _at(int millis) =>
       DateTime.fromMillisecondsSinceEpoch(millis, isUtc: true);
 
-  List<int>? _b64(String? value) =>
-      value == null ? null : base64Decode(value);
+  List<int>? _b64(String? value) => value == null ? null : base64Decode(value);
 }
 
 enum _Outcome { applied, skipped, conflict }

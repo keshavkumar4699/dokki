@@ -1,13 +1,16 @@
 /// `DartImageProcessor` over an in-memory store: op semantics, normalised
-/// coordinates, determinism, and refusal of Phase-8 ops.
+/// coordinates, determinism, the Phase 8 reference kernels, and refusal
+/// of the non-deterministic op.
 library;
 
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 import 'package:test/test.dart';
 import 'package:vault_domain/vault_domain.dart';
 import 'package:vault_imaging/vault_imaging.dart';
+import 'package:vault_imaging/vault_imaging.dart' as cv;
 
 final class _Handle implements BlobHandle {
   const _Handle(this.token);
@@ -146,6 +149,22 @@ void main() {
     expect(info.mime, 'image/png');
   });
 
+  test('inspect reports upright dimensions for an EXIF-rotated JPEG', () async {
+    // A landscape-stored phone photo tagged "rotate 90": every decode
+    // bakes the orientation, so the version must record it as portrait.
+    final image = img.Image(width: 640, height: 480)
+      ..exif.imageIfd.orientation = 6;
+    final id = store.put(img.encodeJpg(image));
+    final info = (await processor.inspect(_Handle(id))).okOrNull!;
+    expect(info.width, 480);
+    expect(info.height, 640);
+    expect(info.mime, 'image/jpeg');
+    // And the pixels agree: a preview of it comes out portrait.
+    final preview = (await processor.preview(_Handle(id))).okOrNull!;
+    expect(preview.meta.width, 480);
+    expect(preview.meta.height, 640);
+  });
+
   test('inspect of non-image bytes is UnsupportedFormat', () async {
     final id = store.put([1, 2, 3, 4, 5]);
     expect(
@@ -232,13 +251,242 @@ void main() {
     expect(await dims(FitMode.cover), (100, 100));
   });
 
-  test('Phase-8 ops are refused, not silently skipped', () async {
+  // ── Phase 8 reference kernels ─────────────────────────────────────────
+
+  test('perspective to the full frame is the identity', () async {
+    final id = store.put(_testImage(40, 30));
+    final out = (await processor.apply(
+      _Handle(id),
+      ops: const [PerspectiveOp(Quad.fullFrame)],
+      decode: const DecodeSpec(
+        targetMaxPixels: 1 << 20,
+        preferredMime: 'image/png',
+      ),
+    )).okOrNull!;
+    expect((out.meta.width, out.meta.height), (40, 30));
+    final image = _decode(store, out.blobRef);
+    // Same quadrant colouring, sampled away from the seam.
+    expect(image.getPixel(5, 5).r, 255);
+    expect(image.getPixel(30, 20).b, 255);
+    expect(image.getPixel(30, 20).r, 0);
+  });
+
+  test('perspective warps the red quadrant to fill the output', () async {
+    // The red quadrant is the top-left 20×15 of a 40×30 image; a quad on
+    // it (in normalised coordinates) must come out all red, sized by the
+    // quad's edge lengths in source pixels.
+    final id = store.put(_testImage(40, 30));
+    final out = (await processor.apply(
+      _Handle(id),
+      ops: const [
+        PerspectiveOp(
+          Quad(PointN(0, 0), PointN(0.5, 0), PointN(0.5, 0.5), PointN(0, 0.5)),
+        ),
+      ],
+      decode: const DecodeSpec(
+        targetMaxPixels: 1 << 20,
+        preferredMime: 'image/png',
+      ),
+    )).okOrNull!;
+    expect((out.meta.width, out.meta.height), (20, 15));
+    final image = _decode(store, out.blobRef);
+    for (final (x, y) in [(2, 2), (10, 7), (17, 12)]) {
+      expect(image.getPixel(x, y).r, 255, reason: 'red at $x,$y');
+      expect(image.getPixel(x, y).b, 0, reason: 'no blue at $x,$y');
+    }
+  });
+
+  test('perspective output size follows the quad at any decode scale', () {
+    const quad = Quad(
+      PointN(0.1, 0.1),
+      PointN(0.9, 0.1),
+      PointN(0.9, 0.7),
+      PointN(0.1, 0.7),
+    );
+    final big = warpOutputSize(quad, 4000, 3000);
+    final small = warpOutputSize(quad, 400, 300);
+    expect(big, (width: 3200, height: 1800));
+    expect(small, (width: 320, height: 180));
+  });
+
+  test('a degenerate quad is an ImageProcessingFailed, not a crash', () async {
+    final id = store.put(_testImage(10, 10));
+    const bowTie = Quad(PointN(0, 0), PointN(1, 1), PointN(1, 0), PointN(0, 1));
+    final failure = (await processor.apply(
+      _Handle(id),
+      ops: const [PerspectiveOp(bowTie)],
+    )).errOrNull;
+    expect(failure, isA<ImageProcessingFailed>());
+  });
+
+  test('denoise is a no-op on a flat field and keeps a step edge', () async {
+    final image = img.Image(width: 20, height: 10);
+    for (var y = 0; y < 10; y++) {
+      for (var x = 0; x < 20; x++) {
+        final v = x < 10 ? 40 : 220;
+        image.setPixelRgb(x, y, v, v, v);
+      }
+    }
+    final id = store.put(img.encodePng(image));
+    final out = (await processor.apply(
+      _Handle(id),
+      ops: const [DenoiseOp(DenoiseStrength.strong)],
+      decode: const DecodeSpec(
+        targetMaxPixels: 1 << 20,
+        preferredMime: 'image/png',
+      ),
+    )).okOrNull!;
+    final result = _decode(store, out.blobRef);
+    expect(result.getPixel(3, 5).r, 40);
+    expect(result.getPixel(16, 5).r, 220);
+    // Right at the seam the edge-aware kernel stays on its side.
+    expect(result.getPixel(9, 5).r, lessThan(100));
+    expect(result.getPixel(10, 5).r, greaterThan(160));
+  });
+
+  test('denoise pulls grain toward the local mean', () async {
+    final image = img.Image(width: 16, height: 16);
+    var seed = 7;
+    for (var y = 0; y < 16; y++) {
+      for (var x = 0; x < 16; x++) {
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+        final v = 100 + (seed % 51) - 25;
+        image.setPixelRgb(x, y, v, v, v);
+      }
+    }
+    double variance(img.Image im) {
+      final values = [
+        for (var y = 0; y < im.height; y++)
+          for (var x = 0; x < im.width; x++) im.getPixel(x, y).r.toDouble(),
+      ];
+      final mean = values.reduce((a, b) => a + b) / values.length;
+      return values
+              .map((v) => (v - mean) * (v - mean))
+              .reduce((a, b) => a + b) /
+          values.length;
+    }
+
+    final id = store.put(img.encodePng(image));
+    final out = (await processor.apply(
+      _Handle(id),
+      ops: const [DenoiseOp(DenoiseStrength.light)],
+      decode: const DecodeSpec(
+        targetMaxPixels: 1 << 20,
+        preferredMime: 'image/png',
+      ),
+    )).okOrNull!;
+    final result = _decode(store, out.blobRef);
+    expect(variance(result), lessThan(variance(image) * 0.8));
+  });
+
+  test('a learned matte is refused, not silently skipped', () async {
     final id = store.put(_testImage(10, 10));
     final failure = (await processor.apply(
       _Handle(id),
-      ops: const [PerspectiveOp(Quad.fullFrame)],
+      ops: const [
+        BackgroundOp(
+          BackgroundSpec(color: 0xFFFFFFFF, method: BackgroundMethod.segment),
+        ),
+      ],
     )).errOrNull;
     expect(failure, isA<ImageProcessingFailed>());
+  });
+
+  group('background replacement (border flood fill)', () {
+    /// A [w] × [h] frame of [bg] with a [fg] rectangle inset by [inset].
+    img.Image subjectOnPlain(int w, int h, int bg, int fg, {int inset = 4}) {
+      final image = img.Image(width: w, height: h, numChannels: 4);
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          final inside =
+              x >= inset && x < w - inset && y >= inset && y < h - inset;
+          final c = inside ? fg : bg;
+          image.setPixelRgba(
+            x,
+            y,
+            (c >> 16) & 0xFF,
+            (c >> 8) & 0xFF,
+            c & 0xFF,
+            255,
+          );
+        }
+      }
+      return image;
+    }
+
+    test('the border becomes the new colour, the subject does not', () {
+      const lightBlue = 0xFFADD8E6;
+      final out = cv.replaceBackground(
+        subjectOnPlain(16, 16, 0xFF202020, 0xFFEE1122),
+        const BackgroundSpec(color: lightBlue),
+      );
+      int at(int x, int y) {
+        final p = out.getPixel(x, y);
+        return (p.r.toInt() << 16) | (p.g.toInt() << 8) | p.b.toInt();
+      }
+
+      expect(at(0, 0), lightBlue & 0xFFFFFF);
+      expect(at(15, 0), lightBlue & 0xFFFFFF);
+      expect(at(8, 8), 0xEE1122);
+    });
+
+    test('the mask matches the Kotlin kernel\'s integer arithmetic', () {
+      // The same expectations `CvOpsTest` asserts natively: corners in,
+      // subject out, and the kept area is exactly the rectangle.
+      const w = 24;
+      const h = 20;
+      final px = Int32List(w * h);
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          final inside = x >= 5 && x < w - 5 && y >= 5 && y < h - 5;
+          px[y * w + x] = inside ? 0x203040 : 0xEFEFEF;
+        }
+      }
+      final mask = cv.backgroundMask(px, w, h, 0.18);
+      expect(mask[0], 255);
+      expect(mask[w - 1], 255);
+      expect(mask[(h - 1) * w], 255);
+      expect(mask[(h ~/ 2) * w + w ~/ 2], 0);
+      expect(mask.where((m) => m == 0).length, (w - 10) * (h - 10));
+    });
+
+    test('a blurred edge is a ramp, and nothing bleeds into the subject', () {
+      const w = 20;
+      const h = 20;
+      final px = Int32List(w * h);
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          final inside = x >= 6 && x < w - 6 && y >= 6 && y < h - 6;
+          px[y * w + x] = inside ? 0x101010 : 0xF0F0F0;
+        }
+      }
+      final mask = cv.boxBlurMask(cv.backgroundMask(px, w, h, 0.18), w, h, 2);
+      const row = (h ~/ 2) * w;
+      final across = [for (var x = 4; x < 10; x++) mask[row + x]];
+      expect(across.any((v) => v > 0 && v < 255), isTrue, reason: '$across');
+      expect(mask[row + w ~/ 2], 0);
+    });
+
+    test('a frame with no plain border is left alone', () {
+      final image = img.Image(width: 8, height: 8, numChannels: 4);
+      for (var y = 0; y < 8; y++) {
+        for (var x = 0; x < 8; x++) {
+          final black = (y * 8 + x).isEven;
+          final v = black ? 0 : 255;
+          image.setPixelRgba(x, y, v, v, v, 255);
+        }
+      }
+      final out = cv.replaceBackground(
+        image,
+        const BackgroundSpec(color: 0xFF00FF00, tolerance: 0.02),
+      );
+      for (var y = 0; y < 8; y++) {
+        for (var x = 0; x < 8; x++) {
+          expect(out.getPixel(x, y).r, image.getPixel(x, y).r);
+          expect(out.getPixel(x, y).g, image.getPixel(x, y).g);
+        }
+      }
+    });
   });
 
   test('oversized decodes are refused up front (R2)', () async {
@@ -270,5 +518,59 @@ void main() {
       cancel: token,
     );
     expect(result.errOrNull, isA<OperationCancelled>());
+  });
+
+  group('thumb impression cleanup (FilterOp thumb)', () {
+    /// The Kotlin test's fixture: unevenly lit paper (bright left, a shadow
+    /// to the right) with concentric ink ridges around ([cx], [cy]).
+    img.Image inkedPhoto(int w, int h, int cx, int cy, int r) {
+      final image = img.Image(width: w, height: h, numChannels: 4);
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          final paper = 240 - 90 * x ~/ w;
+          final d = math.sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
+          final ridge = d < r && (d.round() ~/ 4).isEven;
+          final v = ridge ? paper * 30 ~/ 100 : paper;
+          image.setPixelRgba(x, y, v, v, v, 255);
+        }
+      }
+      return image;
+    }
+
+    int lum(img.Image image, int x, int y) => image.getPixel(x, y).r.toInt();
+
+    test('a thumb photo becomes a white square around the print', () {
+      final out = cv.thumbImpression(inkedPhoto(400, 300, 250, 150, 60));
+      expect(out.width, out.height);
+      expect(out.width, inInclusiveRange(140, 170));
+      final s = out.width;
+      for (final (x, y) in [(0, 0), (s - 1, 0), (0, s - 1), (s - 1, s - 1)]) {
+        expect(lum(out, x, y), 255, reason: 'corner $x,$y');
+      }
+      var dark = 0;
+      for (var y = s ~/ 2 - 10; y < s ~/ 2 + 10; y++) {
+        for (var x = s ~/ 2 - 10; x < s ~/ 2 + 10; x++) {
+          if (lum(out, x, y) < 100) {
+            dark++;
+          }
+        }
+      }
+      expect(dark, greaterThan(60));
+    });
+
+    test('shadowed paper with no ink stays its size and turns white', () {
+      final blank = img.Image(width: 200, height: 120, numChannels: 4);
+      for (var y = 0; y < 120; y++) {
+        for (var x = 0; x < 200; x++) {
+          final v = 240 - 100 * x ~/ 200;
+          blank.setPixelRgba(x, y, v, v, v, 255);
+        }
+      }
+      final out = cv.thumbImpression(blank);
+      expect((out.width, out.height), (200, 120));
+      for (var x = 0; x < 200; x += 7) {
+        expect(lum(out, x, 60), greaterThanOrEqualTo(250));
+      }
+    });
   });
 }

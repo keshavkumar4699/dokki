@@ -29,6 +29,7 @@ NativeFailure _translate(PlatformException e) => switch (e.code) {
   'UNSUPPORTED_FORMAT' => const NativeUnsupportedFormat(),
   'DECODE_TOO_LARGE' => const NativeDecodeTooLarge(),
   'UNSUPPORTED_OP' => const NativeUnsupportedOp(),
+  'CANCELLED' => const NativeCancelled(),
   'OUT_OF_MEMORY' => const NativeOutOfMemory(),
   'STORAGE_IO' => const NativeStorageIo(),
   _ => NativeGenericFailure(e.code),

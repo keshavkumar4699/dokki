@@ -23,6 +23,7 @@ final class AssetVersion {
     required this.originDevice,
     this.evictedAt,
     this.isPinned = false,
+    this.remoteOnly = false,
   });
 
   final VersionId id;
@@ -58,11 +59,20 @@ final class AssetVersion {
   /// Derived from `version_pins` at load time; not persisted on the row.
   final bool isPinned;
 
+  /// The blob row exists but its bytes are still on the cloud (§9.9 step
+  /// 7): a peer's version whose download has not landed yet. Derived from
+  /// `blobs.local_state` at load time.
+  final bool remoteOnly;
+
   bool get isOriginal => kind == VersionKind.original;
 
   bool get isDerived => kind == VersionKind.derived;
 
-  bool get isMaterialized => blobId != null;
+  /// The bytes are here: a blob is named and it is on this device.
+  bool get isMaterialized => blobId != null && !remoteOnly;
+
+  /// Named but not here yet — show "downloading", not "corrupt".
+  bool get awaitingDownload => blobId != null && remoteOnly;
 
   bool get isEvicted => evictedAt != null || blobId == null;
 
@@ -79,6 +89,7 @@ final class AssetVersion {
     Object? blobId = _unset,
     Object? evictedAt = _unset,
     bool? isPinned,
+    bool? remoteOnly,
   }) => AssetVersion(
     id: id,
     assetId: assetId,
@@ -96,6 +107,7 @@ final class AssetVersion {
         ? this.evictedAt
         : evictedAt as DateTime?,
     isPinned: isPinned ?? this.isPinned,
+    remoteOnly: remoteOnly ?? this.remoteOnly,
   );
 
   @override

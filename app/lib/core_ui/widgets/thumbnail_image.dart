@@ -58,6 +58,18 @@ class ThumbnailImage extends ConsumerWidget {
         gaplessPlayback: true,
         // Previews are already ≤ the requested edge; never upsample.
       ),
+      // A peer's version whose bytes are still on the cloud: say so with
+      // a cloud, not a broken image.
+      AsyncError(:final error)
+          when error is VaultFailureException &&
+              error.failure is BlobNotDownloaded =>
+        _Placeholder(
+          tint: tint,
+          child: Icon(
+            Icons.cloud_download_outlined,
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
       AsyncError() => _Placeholder(
         tint: tint,
         child: Icon(
@@ -79,6 +91,14 @@ class ThumbnailImage extends ConsumerWidget {
         duration: reduceMotion(context) ? Duration.zero : DokkiDuration.slow,
         switchInCurve: Curves.easeOut,
         switchOutCurve: Curves.easeIn,
+        // The default layout loosens the constraints, and a cover-fit
+        // image under loose constraints shrinks to its own aspect ratio
+        // instead of filling a tile. Pass the parent's through.
+        layoutBuilder: (current, previous) => Stack(
+          fit: StackFit.passthrough,
+          alignment: Alignment.center,
+          children: [...previous, ?current],
+        ),
         child: KeyedSubtree(
           key: ValueKey(bytes.hasValue || standInBytes != null),
           child: child,

@@ -29,12 +29,18 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
   Future<void> insertQueueRow(SyncQueueCompanion companion) =>
       into(syncQueue).insert(companion, mode: InsertMode.insertOrIgnore);
 
+  /// The next op a worker may take: PENDING and due, or INFLIGHT under a
+  /// lease that expired (§9.7) — the worker that held it died mid-op, so
+  /// the op is not lost, it is retried.
   Future<SyncQueueData?> nextPendingRow(DateTime now) {
+    final nowMs = now.millisecondsSinceEpoch;
     final query = select(syncQueue)
       ..where(
         (t) =>
-            t.state.equals('PENDING') &
-            t.nextAttemptAt.isSmallerOrEqualValue(now.millisecondsSinceEpoch),
+            (t.state.equals('PENDING') &
+                t.nextAttemptAt.isSmallerOrEqualValue(nowMs)) |
+            (t.state.equals('INFLIGHT') &
+                t.leaseExpiresAt.isSmallerOrEqualValue(nowMs)),
       )
       ..orderBy([
         (t) => OrderingTerm.asc(t.priority),
@@ -44,23 +50,33 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
     return query.getSingleOrNull();
   }
 
-  /// Conditional claim: only succeeds while the row is still PENDING.
+  /// Conditional claim: only succeeds while the row is still claimable
+  /// (PENDING, or INFLIGHT with an expired lease). The attempt is counted
+  /// here and nowhere else.
   Future<int> tryClaim(
     int id,
     String workerId,
     DateTime leaseExpiresAt,
-    int attempts,
-  ) =>
-      (update(
-        syncQueue,
-      )..where((t) => t.id.equals(id) & t.state.equals('PENDING'))).write(
-        SyncQueueCompanion(
-          state: const Value('INFLIGHT'),
-          leaseOwner: Value(workerId),
-          leaseExpiresAt: Value(leaseExpiresAt),
-          attempts: Value(attempts + 1),
-        ),
-      );
+    int attempts, {
+    required DateTime now,
+  }) =>
+      (update(syncQueue)..where(
+            (t) =>
+                t.id.equals(id) &
+                (t.state.equals('PENDING') |
+                    (t.state.equals('INFLIGHT') &
+                        t.leaseExpiresAt.isSmallerOrEqualValue(
+                          now.millisecondsSinceEpoch,
+                        ))),
+          ))
+          .write(
+            SyncQueueCompanion(
+              state: const Value('INFLIGHT'),
+              leaseOwner: Value(workerId),
+              leaseExpiresAt: Value(leaseExpiresAt),
+              attempts: Value(attempts + 1),
+            ),
+          );
 
   Future<SyncQueueData?> queueRowById(int id) =>
       (select(syncQueue)..where((t) => t.id.equals(id))).getSingleOrNull();
@@ -74,12 +90,14 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
         ),
       );
 
+  /// Releases a claimed op for a later retry. The attempt was already
+  /// counted by [tryClaim]; counting it again here would halve the retry
+  /// budget and double the backoff.
   Future<void> failQueueOp(
     int id, {
     required String errorCode,
     required DateTime retryAt,
     String? resumeToken,
-    required int attempts,
   }) => (update(syncQueue)..where((t) => t.id.equals(id))).write(
     SyncQueueCompanion(
       state: const Value('PENDING'),
@@ -87,7 +105,6 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
       lastErrorCode: Value(errorCode),
       lastErrorAt: Value(retryAt),
       resumeToken: Value(resumeToken),
-      attempts: Value(attempts + 1),
       leaseOwner: const Value(null),
       leaseExpiresAt: const Value(null),
     ),
@@ -106,9 +123,11 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
     ),
   );
 
+  /// Everything not yet done: PENDING rows and in-flight ones (a stuck
+  /// lease still counts as pending work for the status surface).
   Future<List<SyncQueueData>> pendingQueueRows() {
     final query = select(syncQueue)
-      ..where((t) => t.state.equals('PENDING'))
+      ..where((t) => t.state.equals('PENDING') | t.state.equals('INFLIGHT'))
       ..orderBy([
         (t) => OrderingTerm.asc(t.priority),
         (t) => OrderingTerm.asc(t.id),
@@ -124,6 +143,9 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
 
   Future<void> upsertCloudObjectRow(CloudObjectsCompanion companion) =>
       into(cloudObjects).insert(companion, mode: InsertMode.insertOrReplace);
+
+  Future<void> deleteCloudObjectRow(String blobId) =>
+      (delete(cloudObjects)..where((t) => t.blobId.equals(blobId))).go();
 
   Future<void> updateCloudState(
     String blobId,

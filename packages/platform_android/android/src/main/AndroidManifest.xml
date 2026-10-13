@@ -1,3 +1,20 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
   package="dev.dokki.platform_android">
+  <application>
+    <!-- §7.1 export output: serves cache/export_tmp to the app the user
+         picks in the share sheet, and nothing else. Not exported; access
+         is only ever granted per-URI by the chooser. -->
+    <provider
+      android:name="androidx.core.content.FileProvider"
+      android:authorities="${applicationId}.dokki.share"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data
+        android:name="android.support.FILE_PROVIDER_PATHS"
+        android:resource="@xml/dokki_share_paths" />
+    </provider>
+    <receiver
+      android:name="dev.dokki.platform_android.ShareTargetReceiver"
+      android:exported="false" />
+  </application>
 </manifest>

@@ -149,6 +149,16 @@ Widget → CropPageUseCase(pageAssetId, Quad)
 
 Note what the widget never sees: file paths, keys, bytes, SQL, blob IDs.
 
+**The size range outranks the dimensions (§11.4).** A request may carry both a `RasterSpec` and a `QualitySpec` range. The pixels asked for are a preference; the byte range is the promise. The solver encodes at the requested size while that fits under the cap, then searches quality, then — past the quality floor — scales the raster down in both axes, so the shape asked for survives as a ratio even when the pixel count cannot. Eight downscale rounds (~½ the pixels each) mean a cap is met by shrinking rather than by failing; a version of the request that still cannot fit is the only one that errors. When the pixels gave way, the result says so: `ExportWarning.dimensionsReducedForSize`.
+
+**A caption is print geometry, not an edit (§11.5).** `ExportRequest.caption` prints one line — the name and date a form wants under a photo — inside a fixed `PageLayoutSpec.captionBandMm` strip at the bottom of every cell. The layout fits the picture into the cell *minus* the strip and keeps the strip in the frame, so a 35 mm photo with a 6 mm caption occupies 35 × (picture + 6) and the picture keeps its print size. The PDF composer draws it as vector text. It is deliberately not an `ImageOp`: text rendering differs between Android's canvas and the Dart reference, and a stored version whose bytes depend on which pipeline drew a glyph could not be re-materialized (§10.3). An export artifact has no such promise to keep.
+
+**Background replacement says which kind it is (§5.3).** `BackgroundSpec.method` decides. `floodFill` grows a region inward from the frame's border while the colour stays within `tolerance` of the border's integer mean, box-blurs that mask by `blurRadius`, and mixes each pixel toward the new colour — the same integer expressions in `dart_cv.replaceBackground` and Kotlin `CvOps.replaceBackground`, so either pipeline rebuilds the other's bytes and `BackgroundOp.deterministic` is true. It is also blind: it knows a border colour, not a subject, so a busy background defeats it. `segment` asks the bundled ML Kit selfie model for a person matte (`SelfieMatte`, Android only) and composites over it with `CvOps.matteToBackgroundAlpha` + `compositeOverColor` — the mask is sampled to the image, feathered by the same box blur, and blended by the same expression, so both methods land the same edge. The Dart reference processor has no model and refuses `segment` rather than degrading to a flood fill, which would put different pixels under a recipe that asked for a matte.
+
+**A non-deterministic version is never evicted (§10.2).** Eviction is a cache decision, and it is only sound while the bytes can be earned back from the recipe. A chain containing an ML matte cannot be replayed, so dropping it would not free a cache entry — it would delete the version. `VersionGraph.isReplayable` answers “could this be rebuilt if it were evicted?” and the retention policy filters on it; `isRematerializable` remains the narrower question asked of a row that is already evicted. Conversely `ImageProcessor.apply` may run a non-deterministic op — it is the edit the user just asked for, and its bytes are about to be stored — while `applyChain`, which exists to reproduce evicted bytes, still refuses one.
+
+**Edits are sessions, committed on Save.** The flow above runs once per *saved* edit, not per tap. `StartEditSessionUseCase` (`vault_app_core`) opens an `EditSession` on the current version: a ≤1024 px scratch preview (`ImageProcessor.preview`, a sealed thumbnail-class blob), an op list the UI appends to (rotate, denoise, filter, `PerspectiveOp` from the corner editor), `preview()` re-rendering the list over the scratch copy through the same `ImageProcessor` (native on device; the read-back is the same bounded-plaintext class as thumbnails, §8.4), `undo()`, and `detect()` running the edge detector over the preview *as it stands* so a dragged quad lands in the frame the user saw. `save()` runs `CommitEditUseCase` once with the whole recipe — one `DERIVED` version, parent = the version the session opened on, and refuses if that pointer moved underneath (a peer's edit) — then purges the scratch blobs; `discard()` purges them and nothing else happened. Re-materialization (§10.3) is unaffected: a saved version's recipe is the full list.
+
 ---
 
 ## 3. Module Boundaries
@@ -324,7 +334,7 @@ Detection is separate from application. `EdgeDetector.detect(handle) → Quad` i
 
 ### 5.5 Sessions (application layer, not domain)
 
-- **`UnlockSession`** — holds the in-memory master key handle for the duration of an unlocked app session. Owns the auto-lock timer, clears on background/timeout, and is the single object the crypto layer asks "are we unlocked?".
+- **`UnlockSession`** — holds the in-memory master key handle for the duration of an unlocked app session. *(Revised 2026-10-12: no timer — the vault stays open in the background and locks when the phone's screen turns off or the user locks it.)* Originally: owns the auto-lock timer, clears on background/timeout, and is the single object the crypto layer asks "are we unlocked?".
 - **`EditSession`** — accumulates `ImageOp`s against one or more assets, renders previews at reduced resolution, and commits atomically. For `ID` coordinated editing, one `EditSession` spans `ID_FRONT` and `ID_BACK` and commits both new versions in one DB transaction, so the pair never diverges halfway.
 
 ---
@@ -497,7 +507,7 @@ CREATE TABLE export_records (
   request_schema_version INTEGER NOT NULL,
   -- denormalised for list/filter without parsing JSON. Intentional, not over-normalised.
   format                 TEXT    NOT NULL,      -- JPEG|PNG|WEBP|PDF
-  layout                 TEXT,                  -- SINGLE|SIDE_BY_SIDE|VERTICAL|GRID
+  layout                 TEXT,                  -- SINGLE|SIDE_BY_SIDE|VERTICAL|GRID|FLOW|TILE
   paper_size             TEXT,                  -- A4|A5|LETTER|CUSTOM|NULL
   out_width              INTEGER,
   out_height             INTEGER,
@@ -696,7 +706,11 @@ Every sealed file on disk and every blob in Drive uses the same byte format. Thi
 ┌─ HEADER (authenticated, fixed + variable) ──────────────────────────────┐
 │ magic          5B   "PVLT1"                                             │
 │ envelope_ver   1B   0x01                                                │
-│ alg_id         1B   0x01 = AES-256-GCM-HKDF-STREAMING, 256 KiB chunks   │
+│ alg_id         1B   0x02 = AES-256-GCM-HKDF-STREAMING, 256 KiB chunks,  │
+│                     chunk AAD anchored to stream_salt (current)          │
+│                     0x01 = same, chunk AAD anchored to header_tag        │
+│                     (legacy: still read, never written, re-sealed by    │
+│                     rotation)                                           │
 │ flags          1B   bit0 = compressed-before-encryption                 │
 │ key_epoch      4B   big-endian uint32                                   │
 │ purpose        1B   1=ASSET 2=THUMB 3=EXPORT 4=LOG 5=KEYRING            │
@@ -709,14 +723,15 @@ Every sealed file on disk and every blob in Drive uses the same byte format. Thi
 │ chunk[0]  ... chunk[n]                                                  │
 │   each: 256 KiB plaintext → ciphertext + 16B tag                        │
 │   nonce = 7B random prefix (from header) || 4B BE counter || 1B final   │
-│   AAD   = stream_salt || counter || final_flag                          │
+│   AAD   = anchor || counter || final_flag                               │
+│            anchor = stream_salt (alg 0x02) | header_tag (alg 0x01)      │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
 Why each piece exists:
 
 - **`header_tag` covers the whole header**, so `alg_id`, `key_epoch`, and `flags` cannot be downgraded by an attacker who can write to the file. Without it, an attacker flips `alg_id` to a weaker algorithm we support in a future version.
-- **The chunk AAD anchors to `stream_salt`, not `header_tag`** (revised in Phase 9). Chaining chunks to the header tag would make §8.6 rotation impossible: rewriting the header (new epoch, rewrapped DEK, fresh tag) would invalidate every chunk's AAD and force a full body re-encryption — the exact cost rotation exists to avoid. The salt is the per-file random anchor that never changes; a header/body swap across files still fails because nonces and the stream key are salt-bound, and the header's own tag still protects the header fields from downgrade.
+- **The chunk AAD anchors to `stream_salt`, not `header_tag`** (revised in Phase 9, versioned as `alg_id 0x02`). Chaining chunks to the header tag would make §8.6 rotation impossible: rewriting the header (new epoch, rewrapped DEK, fresh tag) would invalidate every chunk's AAD and force a full body re-encryption — the exact cost rotation exists to avoid. The salt is the per-file random anchor that never changes; a header/body swap across files still fails because nonces and the stream key are salt-bound, and the header's own tag still protects the header fields from downgrade. **Files written before the change carry `alg_id 0x01` and stay readable forever** (both the Dart and the Kotlin reader select the anchor by `alg_id`); the rotation job cannot rewrite their headers in place, so it re-seals them in full under the new epoch, once, and records the new digest. A format change must never strand a vault — that is what the `alg_id` byte is for.
 - **Chunked streaming** keeps peak memory at ~256 KiB regardless of a 60 MB scan. Single-shot AES-GCM on a 60 MB file means a 60 MB plaintext buffer plus a 60 MB ciphertext buffer, which OOMs a 2 GB device.
 - **The counter in the nonce** prevents chunk reordering. **The final-chunk flag** prevents truncation, which is otherwise an undetectable attack against naive chunked schemes.
 - **`key_epoch` in the header** makes key rotation possible without re-encrypting file bodies. Rotation rewraps DEKs only.
@@ -792,6 +807,22 @@ A `StorageBudget` service reports: originals, derived versions, thumbnails, reta
 
 ### 8.1 Key hierarchy
 
+> **Revised 2026-10-12 — no app PIN.** The product decision is that dokki
+> opens with the phone's own authentication (fingerprint, face, or the
+> screen-lock PIN / pattern / password) and nothing else. `wrap_alg` is now
+> `KEYSTORE_AES_GCM_V2`: `wrapped_mk_device = 0x02 || Keystore-AES-GCM(MK)`,
+> the auth-bound Keystore key wraps MK directly, and there is no PIN salt.
+> M1 is still avoided — no key is ever derived from a low-entropy secret in
+> software, and an extracted dataset is useless without this phone's
+> secure hardware — but the "second factor" of §8.2 is gone by design:
+> whoever can unlock the phone can open dokki. Unlock always shows the
+> system prompt (never just the Keystore's 30 s window), biometric
+> enrolment no longer invalidates the key (removing the screen lock still
+> does), and the recovery passphrase is how a phone whose key was
+> invalidated gets back in (`KeyManager.recoverOnThisDevice`). V1 keyrings
+> read as invalidated and are recovered the same way. See README
+> "Deviations".
+
 ```
                     ┌───────────────────────────────────────┐
                     │   Android Keystore (TEE / StrongBox)  │
@@ -864,11 +895,11 @@ KeyGenParameterSpec.Builder("vault.kek.$epoch",
 
 | Where | Policy |
 |---|---|
-| MK | Kotlin `SecretKey` in a session object. Zeroed and released on lock, on `onStop` after the auto-lock timeout, and on `onTrimMemory(TRIM_MEMORY_UI_HIDDEN)` |
+| MK | Kotlin `SecretKey` in a session object. Zeroed and released on lock, the instant the screen turns off (`ACTION_SCREEN_OFF`, natively, before Dart hears of it), and on process death. *(Revised 2026-10-12: no background timeout.)* |
 | DEKs | Unwrapped per operation, held for the duration of one stream, zeroed in a `finally` |
 | Image plaintext | Native `DirectByteBuffer`s, explicitly zeroed after encode. Never a Dart `Uint8List` at full resolution |
 | Preview bitmaps | Dart heap, but downsampled (≤ 1024 px). Accepted risk, bounded |
-| Export output | `cache/export_tmp/`, sealed while at rest, decrypted only into the share intent's stream. Swept on every launch and on lock |
+| Export output | `cache/export_tmp/`, sealed while at rest, decrypted only for the share intent — one plaintext file, served by the app's own `FileProvider` with a grant scoped to the chosen receiver (no library-side copy). Discarded at once if the sheet is dismissed; otherwise swept on every launch, on lock, and shortly after the app returns to the foreground |
 | SQLCipher | `PRAGMA cipher_memory_security = ON`, key passed as raw bytes and zeroed after `sqlite3_key` |
 
 Dart offers no reliable memory zeroing (strings are immutable, the GC copies). That is precisely why key material lives in Kotlin.
@@ -901,12 +932,14 @@ Rotation is a first-class operation from day one because retrofitting it is impo
 
 Old epochs stay readable until the rewrap completes, so rotation is never a cliff. Triggers: user-initiated, passphrase change, suspected compromise, or a scheduled policy.
 
+*Implementation note (2026-09-22):* step 5 runs immediately after step 3 and step 4 runs in the background afterwards, resumed on every vault open — the database must never be keyed under an epoch the key manager no longer treats as active, and a rewrap over thousands of blobs cannot be a foreground wait. The open path tries every epoch's `K_db` newest-first and rekeys when a retired one answers. With sync, cloud copies keep the epoch they were uploaded with, so step 6 (deleting the old alias) is not done in v1 and every epoch stays readable; the keyring on Drive is republished whenever the active epoch changes, and peers merge new epochs with the passphrase. `ciphertext_sha256` is a digest of the envelope body so a header rewrite does not change it.
+
 ### 8.7 Threat model
 
 | # | Threat | Protected? | Mechanism / limitation |
 |---|---|---|---|
-| T1 | **Stolen phone, locked** | **Yes** | Blobs + DB encrypted; MK needs Keystore (hardware, rate-limited) *and* PIN. Android FBE adds a second layer |
-| T2 | **Stolen phone, unlocked and app open** | **No** | Nothing can protect an unlocked vault on an unlocked device. Mitigated by short auto-lock (default 60 s background), lock on screen-off, `FLAG_SECURE` |
+| T1 | **Stolen phone, locked** | **Yes** | Blobs + DB encrypted; MK needs the auth-bound Keystore key (hardware, rate-limited by the phone's own lock screen). *(Revised 2026-10-12: no separate app PIN — the phone's lock is the factor.)* Android FBE adds a second layer |
+| T2 | **Stolen phone, unlocked and app open** | **No** | Nothing can protect an unlocked vault on an unlocked device. Mitigated by lock on screen-off *(revised 2026-10-12: no background timer — the vault stays open while the phone stays unlocked)*, `FLAG_SECURE` |
 | T3 | **Malicious app, no root** | **Yes** | Android sandbox isolates `/data/data/<pkg>`. No exported components, no content provider, no external storage, `allowBackup=false`. Share intents use a scoped `FileProvider` with per-URI grants |
 | T4 | **Malicious app with root / compromised OS** | **No** | Out of scope. Root can read our memory while unlocked. We do add root/emulator/debugger *detection* as a warning signal in Phase 9, not as a defence |
 | T5 | **Stolen Google Drive files** | **Yes** | Every blob is AES-256-GCM sealed under a key never sent to Google. Filenames opaque, `appProperties` carry no semantics. Residual leak: object count, sizes, timestamps, activity pattern |
@@ -919,7 +952,7 @@ Old epochs stay readable until the rewrap completes, so rotation is never a clif
 | T12 | **Maliciously modified cloud blob** | **Yes (detect)** | GCM tag fails → `DecryptionFailed`, object marked `TAMPERED`, never surfaced as content. Chunk counter + final flag block reorder and truncation. `ciphertext_sha256` cross-check before decrypt |
 | T13 | **Rollback / freshness attack** (serving an older *valid* segment, or withholding a new one) | **Partial** | We store `last_applied_seq` per device locally and refuse to go backwards, so replaying old segments is rejected. We **cannot** detect pure withholding by a hostile cloud. Documented limitation; a signed monotonic head would need a server we do not have |
 | T14 | **Shoulder surfing / screenshots by another app** | **Partial** | `FLAG_SECURE` blocks screenshots and most screen capture; an accessibility-service-abusing app or a physical camera is out of scope |
-| T15 | **Supply-chain (malicious dependency)** | **Partial** | Pinned versions, `pubspec.lock` committed, a small allowlist of deps, license + provenance review per dep (§15), no dep with network access inside the crypto or storage packages |
+| T15 | **Supply-chain (malicious dependency)** | **Partial** | Pinned versions, `pubspec.lock` committed, a small allowlist of deps, license + provenance review per dep (§15), no dep with network access inside the crypto or storage packages, an OSV scan of the lockfile in CI |
 | T16 | **Coercion / rubber-hose** | **No** | Explicitly out of scope. No duress PIN, no hidden volume, in v1 |
 
 **We do not invent cryptography.** Primitives: AES-256-GCM, HKDF-SHA256, Argon2id, SHA-256, `SecureRandom`. Constructions: Tink's `StreamingAead`, SQLCipher, Android Keystore. Every one is a published, reviewed, widely deployed design.
@@ -1133,7 +1166,7 @@ Error classification drives behaviour:
 
 **Download:** stream to `files/tmp/<uuid>.part`, verify `ciphertext_sha256` against `cloud_objects`, then verify the AEAD tags via `BlobStore.verify`, then atomically rename into `blobs/`. A partially downloaded file is never visible under a real blob path, so an interrupted download can never be mistaken for a corrupt blob.
 
-**Deletion and GC:** `TombstoneOp` marks the entity deleted everywhere. A remote blob is only deleted from Drive when (a) its tombstone is older than `TOMBSTONE_TTL` (180 days) and (b) every device in `devices` has a `sync_cursor` past the tombstone's HLC. If a device has been silent for longer than a configured horizon, the user is asked to forget it explicitly. Deleting a blob a peer still references is unrecoverable; waiting is free.
+**Deletion and GC:** `TombstoneOp` marks the entity deleted everywhere. A remote blob is only deleted from Drive when (a) its tombstone is older than `TOMBSTONE_TTL` (180 days) and (b) every device in `devices` has a `sync_cursor` past the tombstone's HLC. If a device has been silent for longer than a configured horizon, the user is asked to forget it explicitly. Deleting a blob a peer still references is unrecoverable; waiting is free. *v1 implements the local half only* (`TombstoneGc`: rows and files go after 180 days); devices do not yet publish cursors, so no remote object is ever deleted.
 
 ### 9.9 Bootstrap on a new device
 
@@ -1303,15 +1336,23 @@ final class QualitySpec {
 }
 
 final class PageLayoutSpec {
-  final PaperSize paper;                  // a4 | a5 | letter | legal | custom(w,h,unit)
+  final PaperSize paper;                  // a4 | a5 | letter | legal | custom
+  final double? customWidthMm, customHeightMm;  // for custom; validated ≤ 2000 mm
   final Orientation orientation;
   final EdgeInsetsMm margins;
   final double spacingMm;
-  final LayoutMode layout;                // single | sideBySide | vertical | grid(r,c)
+  final LayoutMode layout;                // single | sideBySide | vertical | grid(r,c) | flow | tile
   final CellFit cellFit;                  // fitCell | fillCell | actualSize
   final bool centerContent;
+  final double? contentWidthMm;           // flow/tile: each item's width (null = area width)
+  final int copies;                       // place each item N times (default 1)
+  final double captionBandMm;             // strip reserved under each cell for printed text
 }
 ```
+
+`LayoutMode.flow` is the photocopy: items one under the other from the content area's top-left corner, each at `contentWidthMm` with its own aspect, `spacingMm` apart, a new page when the next would cross the bottom margin. The page count follows the sizes placed (`LayoutEngine.pageCount(placed)`), not a grid. The A4 preset uses it for a two-sided ID at the ID-1 card width (85.6 mm); cell fit, centring and the grid dimensions do not apply to it.
+
+`LayoutMode.tile` is the same at a fixed width but fills each row before starting the next — a sheet of passport photos to cut out, and the layout a two-sided ID now uses: two 85.6 mm cards and the 8 mm between them are 179.2 mm, so both fit across A4's 190 mm of printable width, front beside back from the top-left corner. `PageLayoutSpec.copies` places every content item N times (≤ 64, validated), which is what makes that sheet one image: the composer embeds it once and draws it at each placement, so eight copies cost one decode and one JPEG encode. The export engine takes each source's raster plan from its *first* placement, since the copies are all one size.
 
 `CurrentOfEntrySource` is what makes **quick export** a one-liner: open an entry, tap Export, and the engine resolves current versions for whatever asset shape that entry has. No editor, no configuration, one call.
 
@@ -1409,7 +1450,7 @@ final class PlacedCell { final int pageIndex; final RectMm frame; final int cont
 
 A side-by-side ID on A4 with 10 mm margins and 8 mm spacing is arithmetic. Testing it requires no image, no PDF library, no device. This is why the layout step is separated from the composition step: the part most likely to have off-by-one bugs is the part easiest to test in isolation.
 
-`PdfComposer` then takes `List<PlacedCell>` plus image handles and emits bytes. Swapping the PDF library changes `PdfComposer` and nothing else.
+`PdfComposer` then takes `List<PlacedCell>` plus one prepared raster per cell (the engine has the raster engine decode each image at the frame's pixel need for the current effective DPI, native on device, so no bitmap enters the Dart heap — M10) and emits bytes; each raster is asked only for its JPEG at the probed quality. Swapping the PDF library changes `PdfComposer` and nothing else.
 
 ### 11.6 Presets without touching the core model
 
@@ -2063,6 +2104,7 @@ Each phase lists goals, modules, dependencies, tests, acceptance criteria, and a
 - **Tests:** detection accuracy against a labelled fixture set (target ≥90% IoU on well-lit documents); graceful degradation to manual corners; that non-deterministic versions are correctly marked and never silently re-materialized; APK size regression gate.
 - **Acceptance:** auto edge detection + perspective correction on a typical document photo, with manual correction always available. APK growth within the agreed budget.
 - **NOT YET:** OCR, classification, any ML model that requires uploading content anywhere.
+- *Implementation note (2026-09-21):* delivered with hand-written kernels (no OpenCV, so no ABI-split decision was forced): detector, perspective, denoise, the corner editor as the manual path, the labelled fixture set as synthetic document photos, and the APK gate. `BackgroundOp` is not shipped: the designed op is a subject cut-out that needs an on-device segmentation model; the recipe type and the non-deterministic handling are in place for it.
 
 ### Phase 9 — Security hardening
 
@@ -2079,6 +2121,10 @@ Each phase lists goals, modules, dependencies, tests, acceptance criteria, and a
 - **Tests:** cold start < 2 s on API 26; 1000-entry grid scroll without jank; 50-page PDF export memory ceiling; a 4-hour soak test; battery profiling of background sync; the full matrix on 4 devices.
 - **Acceptance:** all coverage gates green; all performance budgets met on the lowest-spec target device; the data-safety form is accurate; no P0/P1 bugs open.
 - **NOT YET:** subscriptions, sharing, additional cloud providers, OCR, AI classification.
+
+The release mechanics live in `docs/RELEASE.md`: upload key and signing config, the App Bundle build and its tags-only CI job, the Play listing and data-safety answers, the OAuth clients one per signing certificate, and the consent-screen verification that removes the 100-test-user cap — that cap, not any API quota, is what bounds how many people can sign in.
+
+**Onboarding now opens on sign-in (§9.9 read forwards).** First launch asks for the Google account before the vault exists: the email it answers with is the Drive every later upload goes to, and signing in re-runs the keyring look-up with that grant, so a reinstall is offered its own vault to restore instead of quietly creating a second one. A vault created while signed in publishes its keyring on first open rather than waiting for a trip to Settings. "Use without an account" still creates a local-only vault — the §1 promise that nothing leaves the device unless sync is on survives, because sign-in by itself uploads nothing.
 
 ---
 

@@ -81,6 +81,7 @@ final class SyncEngine {
   /// resumes on the next kick.
   Future<Result<SyncCycleReport, VaultFailure>> syncNow({
     CancellationToken? cancel,
+    bool sealNow = false,
   }) => guardSync('syncNow', () async {
     final sealer = SegmentSealer(
       syncState: syncState,
@@ -96,7 +97,8 @@ final class SyncEngine {
       random: random,
     );
 
-    final sealed = unwrapSync(await sealer.sealIfDue(deviceId)) != null;
+    final sealed =
+        unwrapSync(await sealer.sealIfDue(deviceId, force: sealNow)) != null;
     final up = unwrapSync(await executor.drain(cancel: cancel));
     if (up.paused) {
       return SyncCycleReport(
@@ -110,9 +112,8 @@ final class SyncEngine {
     }
 
     final applied = await _fetchAndReplay(cancel);
-    final report = applied.$1;
-    final downloadsQueued = applied.$2;
-    final down = downloadsQueued
+    final report = applied.report;
+    final down = applied.downloadsQueued
         ? unwrapSync(await executor.drain(cancel: cancel))
         : const DrainReport(completed: 0, rescheduled: 0, paused: false);
 
@@ -123,6 +124,13 @@ final class SyncEngine {
         lastSyncedAt: clock.now(),
       ),
     );
+    // Whatever could be applied was; a listing or segment fetch that
+    // failed still makes this an unfinished cycle, and the status surface
+    // must say so rather than "up to date".
+    final fetchFailure = applied.failure;
+    if (fetchFailure != null) {
+      throw SyncException(fetchFailure);
+    }
     return SyncCycleReport(
       sealedSegment: sealed,
       uploads: up.completed,
@@ -136,11 +144,16 @@ final class SyncEngine {
   /// Lists remote log segments, downloads the unknown ones, and replays
   /// them in (deviceId, seq) order — the order that keeps every device's
   /// replay deterministic (§9.3).
-  Future<(MergeReport, bool)> _fetchAndReplay(CancellationToken? cancel) async {
+  Future<_FetchOutcome> _fetchAndReplay(CancellationToken? cancel) async {
     final listed = await cloud.list(namePrefix: _logsPrefix);
     if (listed.isErr) {
-      return (const MergeReport(0, 0), false);
+      return _FetchOutcome(
+        const MergeReport(0, 0),
+        downloadsQueued: false,
+        failure: listed.errOrNull,
+      );
     }
+    VaultFailure? fetchFailure;
     var downloadsQueued = false;
     for (final remote in listed.okOrNull!) {
       cancel?.throwIfCancelled();
@@ -156,7 +169,10 @@ final class SyncEngine {
       }
       final got = await cloud.get(remote.remoteId);
       if (got.isErr) {
-        continue; // a vanished segment skips this round, not the cycle
+        // A vanished or unreachable segment skips this round, not the
+        // cycle — but the cycle reports it.
+        fetchFailure ??= got.errOrNull;
+        continue;
       }
       // No hash check against the listing here: the provider's checksum
       // is advisory (§9.2); the authoritative integrity check is the
@@ -170,6 +186,7 @@ final class SyncEngine {
         cancel: cancel,
       );
       if (stored.isErr) {
+        fetchFailure ??= stored.errOrNull;
         continue;
       }
       unwrapSync(
@@ -206,27 +223,49 @@ final class SyncEngine {
       }
       final report = unwrapSync(await reducer.replay(payload.ops));
       conflictCount += report.conflictsRaised;
-      unwrapSync(
-        await syncState.markSegmentApplied(segment, now: clock.now()),
-      );
+      // A peer evicted these versions' binaries (§10.3 replicated
+      // retention): the rows are marked, the files go.
+      for (final blobId in report.evictedBlobIds) {
+        await blobStore.purge(blobId);
+      }
+      unwrapSync(await syncState.markSegmentApplied(segment, now: clock.now()));
       unwrapSync(
         await syncState.setLastAppliedSeq(
           segment.deviceId,
           segment.seq,
-          hlc: payload.ops.isEmpty
-              ? Hlc(0, 0, deviceId)
-              : payload.ops.last.hlc,
+          hlc: payload.ops.isEmpty ? Hlc(0, 0, deviceId) : payload.ops.last.hlc,
         ),
       );
       appliedCount++;
       // Queue downloads for blobs the merge registered as REMOTE_ONLY.
+      // The op carries what the download needs to verify the bytes (the
+      // ciphertext digest and key epoch, §9.2 routing metadata); the
+      // remote id is looked up by name at download time.
       for (final op in payload.ops) {
-        if (op is AddVersionOp && op.blobId != null) {
+        if (op is AddVersionOp &&
+            op.blobId != null &&
+            op.evictedAtMillis == null) {
+          final blobId = op.blobId!;
+          final remoteName = '$_blobsPrefix$blobId.bin';
+          final known = unwrapSync(await syncState.findCloudObject(blobId));
+          if (known == null) {
+            unwrapSync(
+              await syncState.upsertCloudObject(
+                CloudObjectRecord(
+                  blobId: blobId,
+                  remoteName: remoteName,
+                  ciphertextSha256: op.blobCiphertextSha256 ?? '',
+                  keyEpoch: op.blobKeyEpoch ?? 1,
+                  state: CloudObjectState.remoteOnly,
+                ),
+              ),
+            );
+          }
           unwrapSync(
             await syncState.enqueueDownloadBlob(
-              blobId: op.blobId!,
-              remoteName: '$_blobsPrefix${op.blobId}.bin',
-              idempotencyKey: 'download:${op.blobId}',
+              blobId: blobId,
+              remoteName: remoteName,
+              idempotencyKey: 'download:$blobId',
               priority: 100,
               now: clock.now(),
             ),
@@ -235,7 +274,11 @@ final class SyncEngine {
         }
       }
     }
-    return (MergeReport(appliedCount, conflictCount), downloadsQueued);
+    return _FetchOutcome(
+      MergeReport(appliedCount, conflictCount),
+      downloadsQueued: downloadsQueued,
+      failure: fetchFailure,
+    );
   }
 
   /// Decrypts a segment blob and parses its payload.
@@ -282,6 +325,21 @@ final class MergeReport {
   final int conflictsRaised;
 }
 
+final class _FetchOutcome {
+  const _FetchOutcome(
+    this.report, {
+    required this.downloadsQueued,
+    required this.failure,
+  });
+
+  final MergeReport report;
+  final bool downloadsQueued;
+
+  /// The first listing/fetch failure of the phase, if any: reported as
+  /// the cycle's outcome once everything that could be applied was.
+  final VaultFailure? failure;
+}
+
 /// Adapts the engine to the domain's `SyncRunner` port, so the
 /// application layer can drive cycles without importing this package
 /// (§3).
@@ -293,8 +351,11 @@ final class SyncEngineRunner implements SyncRunner {
   @override
   Future<Result<SyncCycleOutcome, VaultFailure>> syncNow({
     CancellationToken? cancel,
-  }) => _engine.syncNow(cancel: cancel).map(
-    (report) =>
-        report.paused ? SyncCycleOutcome.paused : SyncCycleOutcome.done,
-  );
+    bool sealNow = false,
+  }) => _engine
+      .syncNow(cancel: cancel, sealNow: sealNow)
+      .map(
+        (report) =>
+            report.paused ? SyncCycleOutcome.paused : SyncCycleOutcome.done,
+      );
 }

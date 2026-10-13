@@ -3,8 +3,7 @@
 /// the cloud is the domain's `CloudProvider` port (§3, rule 7).
 library;
 
-export 'src/error_boundary.dart'
-    show SyncException, SegmentRequiresUpgrade;
+export 'src/error_boundary.dart' show SyncException, SegmentRequiresUpgrade;
 export 'src/merge_reducer.dart';
 export 'src/op_codec.dart';
 export 'src/segment_sealer.dart';

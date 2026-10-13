@@ -23,12 +23,16 @@ class UserAuthRequiredException : Exception("user authentication required")
  * `vault.kek.<epoch>`, non-exportable, auth-bound, StrongBox when the
  * device has it.
  *
- * Deviation from §8.3 (documented): user authentication is bound with a
- * validity window rather than per-use (`setUserAuthenticationParameters(0,…)`),
- * because per-use requires the CryptoObject prompt flow for every unwrap;
- * a 30 s window lets the PIN screen authenticate once and unwrap every
- * epoch in one go. Both factors remain mandatory: the Keystore gate and the
- * PIN-derived HKDF salt (§8.2).
+ * User authentication is bound with a validity window rather than per-use
+ * (`setUserAuthenticationParameters(0,…)` would need the CryptoObject
+ * prompt flow for every unwrap): one prompt unwraps every epoch. Unlock
+ * never relies on the window alone — [UserAuthGate.withPrompt] always asks
+ * — so a phone unlocked a moment ago still prompts when dokki opens.
+ *
+ * Enrolling a new fingerprint or face does NOT invalidate the key: the
+ * phone's own authentication is the only factor, and a user adding a
+ * finger must not lose their vault. Removing the screen lock still does
+ * (Android deletes auth-bound keys), and the recovery words answer that.
  */
 class KeystoreKek(private val context: Context) {
     companion object {
@@ -66,7 +70,7 @@ class KeystoreKek(private val context: Context) {
             .setKeySize(256)
             .setRandomizedEncryptionRequired(true)
             .setUserAuthenticationRequired(true)
-            .setInvalidatedByBiometricEnrollment(true)
+            .setInvalidatedByBiometricEnrollment(false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             builder.setUserAuthenticationParameters(
                 AUTH_VALIDITY_SECONDS,

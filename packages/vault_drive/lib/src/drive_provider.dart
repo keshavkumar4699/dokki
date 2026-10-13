@@ -45,10 +45,9 @@ final class GoogleDriveCloudProvider implements CloudProvider {
       });
 
   @override
-  Future<Result<void, VaultFailure>> ensureAuthorized() =>
-      guardDrive(() async {
-        await _api();
-      });
+  Future<Result<void, VaultFailure>> ensureAuthorized() => guardDrive(() async {
+    await _api();
+  });
 
   @override
   Future<Result<RemoteObject, VaultFailure>> put(
@@ -152,10 +151,7 @@ final class GoogleDriveCloudProvider implements CloudProvider {
   });
 
   /// Name-keyed lookup for upload idempotency (§9.3).
-  Future<RemoteObject?> _findByName(
-    drive.DriveApi api,
-    String name,
-  ) async {
+  Future<RemoteObject?> _findByName(drive.DriveApi api, String name) async {
     final result = await api.files.list(
       spaces: _folder,
       q: "trashed = false and name = '${_escape(name)}'",

@@ -7,6 +7,7 @@ import '../assets/asset_role.dart';
 import '../entries/entry_type.dart';
 import '../entries/vault_entry.dart';
 import '../export/export_request.dart';
+import '../export/export_result.dart';
 import '../failures/vault_failure.dart';
 import '../ids.dart';
 import '../imaging/image_meta.dart';
@@ -169,6 +170,14 @@ final class ExportRecordSummary {
     required this.actualBytes,
     required this.pageCount,
     this.artifactBlobId,
+    this.outWidth,
+    this.outHeight,
+    this.targetBytes,
+    this.layout,
+    this.paperSize,
+    this.retainArtifact = false,
+    this.artifactExpiresAt,
+    this.warnings = const [],
   });
 
   final ExportId id;
@@ -178,6 +187,17 @@ final class ExportRecordSummary {
   final int? actualBytes;
   final int? pageCount;
   final BlobId? artifactBlobId;
+
+  /// Enough of the request to tell two rows apart in a list without
+  /// parsing `request_json` (§6.7): what it produced, what it aimed at.
+  final int? outWidth;
+  final int? outHeight;
+  final int? targetBytes;
+  final String? layout;
+  final String? paperSize;
+  final bool retainArtifact;
+  final DateTime? artifactExpiresAt;
+  final List<ExportWarning> warnings;
 }
 
 /// How a commit should be applied — all of §10.5 in one call.

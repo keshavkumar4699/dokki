@@ -73,15 +73,31 @@ final class VersionGraph {
       source.toList(growable: false)
         ..sort((AssetVersion a, AssetVersion b) => b.seq.compareTo(a.seq));
 
-  /// Whether every step from the original to [id] is deterministic —
-  /// i.e. the version can be re-materialized (§10.3).
-  bool isRematerializable(VersionId id) {
+  /// Whether every step from the original to [id] is deterministic, so
+  /// replaying the chain would reproduce these exact bytes (§10.3).
+  ///
+  /// Says nothing about whether the version is evicted: this is the
+  /// question eviction itself has to ask *before* dropping the bytes —
+  /// could they be earned back? [isRematerializable] is the narrower
+  /// question asked afterwards.
+  bool isReplayable(VersionId id) {
     final version = this[id];
-    if (version == null || !version.canRematerialize) {
+    if (version == null || version.isOriginal) {
       return false;
     }
     return pathFromOriginal(id)
         .where((AssetVersion v) => v.isDerived)
         .every((AssetVersion v) => v.recipeDeterministic);
+  }
+
+  /// Whether an evicted [id] can be rebuilt from its recipe chain now
+  /// (§10.3): the bytes are gone, a recipe is on file, and every step
+  /// from the original is deterministic.
+  bool isRematerializable(VersionId id) {
+    final version = this[id];
+    if (version == null || !version.canRematerialize) {
+      return false;
+    }
+    return isReplayable(id);
   }
 }

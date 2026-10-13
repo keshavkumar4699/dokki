@@ -12,11 +12,13 @@ import java.security.MessageDigest
  * `vault_crypto`'s `EnvelopeCipher` writes and reads:
  *
  * ```
- * magic "PVLT1" | ver 0x01 | alg 0x01 | flags | epoch u32 BE | purpose |
+ * magic "PVLT1" | ver 0x01 | alg | flags | epoch u32 BE | purpose |
  * wrapped_dek_len u16 BE | wrapped_dek | stream_salt[16] | header_tag[16]
  * body: chunks of AES-GCM(stream_key, nonce, aad, 256 KiB plaintext)
  *   nonce = salt[0..7] || counter u32 BE || final
- *   aad   = stream_salt || counter u32 BE || final
+ *   aad   = anchor || counter u32 BE || final
+ *   anchor = stream_salt (alg 0x02, current) | header_tag (alg 0x01, legacy:
+ *            read, never written, re-sealed by rotation)
  * ```
  * The native image pipeline reads and writes sealed files directly so
  * that no full-resolution plaintext ever crosses into Dart (§8.4).
@@ -24,7 +26,15 @@ import java.security.MessageDigest
 object EnvelopeFormat {
     val MAGIC: ByteArray = "PVLT1".toByteArray(Charsets.US_ASCII)
     const val VERSION = 1
-    const val ALG_ID = 1
+
+    /** Legacy (Phase 1–8 files): chunk AAD anchored to the header tag. */
+    const val ALG_ID_LEGACY = 1
+
+    /** Current: chunk AAD anchored to the immutable stream salt. */
+    const val ALG_ID_CURRENT = 2
+
+    /** What new envelopes are written as. */
+    const val ALG_ID = ALG_ID_CURRENT
     const val CHUNK_SIZE = 256 * 1024
     const val TAG_SIZE = 16
     const val SALT_SIZE = 16
@@ -39,13 +49,14 @@ object EnvelopeFormat {
     }
 
     /**
-     * The chunk AAD anchors to the IMMUTABLE stream salt, not the header
-     * tag: rotation (§8.6) rewrites the header (new epoch, rewrapped DEK,
-     * fresh tag) while the body must keep verifying.
+     * `anchor || counter || final`. Current files anchor to the IMMUTABLE
+     * stream salt so rotation (§8.6) can rewrite the header alone; legacy
+     * files anchored to the header tag, which is why they are re-sealed
+     * rather than rewritten.
      */
-    fun chunkAad(streamSalt: ByteArray, counter: Int, final: Int): ByteArray {
+    fun chunkAad(anchor: ByteArray, counter: Int, final: Int): ByteArray {
         val aad = ByteArray(21)
-        System.arraycopy(streamSalt, 0, aad, 0, 16)
+        System.arraycopy(anchor, 0, aad, 0, 16)
         ByteBuffer.wrap(aad, 16, 4).putInt(counter)
         aad[20] = final.toByte()
         return aad
@@ -66,13 +77,20 @@ class EnvelopeHeader(
     val wrappedDek: ByteArray,
     val streamSalt: ByteArray,
     val headerTag: ByteArray,
+    val algorithmId: Int = EnvelopeFormat.ALG_ID,
 ) {
+    /** The 16 bytes every chunk's AAD is anchored to under [algorithmId]. */
+    val chunkAadAnchor: ByteArray
+        get() = if (algorithmId == EnvelopeFormat.ALG_ID_LEGACY) headerTag else streamSalt
+
+    fun chunkAad(counter: Int, final: Int): ByteArray = EnvelopeFormat.chunkAad(chunkAadAnchor, counter, final)
+
     /** Serialised header EXCLUDING the tag (the tag's AAD). */
     fun bytesWithoutTag(): ByteArray {
         val out = ByteBuffer.allocate(EnvelopeFormat.FIXED_HEAD + wrappedDek.size + EnvelopeFormat.SALT_SIZE)
         out.put(EnvelopeFormat.MAGIC)
         out.put(EnvelopeFormat.VERSION.toByte())
-        out.put(EnvelopeFormat.ALG_ID.toByte())
+        out.put(algorithmId.toByte())
         out.put(if (compressed) 1 else 0)
         out.putInt(keyEpoch)
         out.put(purpose.toByte())
@@ -95,7 +113,10 @@ class EnvelopeHeader(
                 if (bytes[i] != EnvelopeFormat.MAGIC[i]) throw EnvelopeFormatException("bad magic")
             }
             if (bytes[5].toInt() != EnvelopeFormat.VERSION) throw EnvelopeFormatException("unsupported version")
-            if (bytes[6].toInt() != EnvelopeFormat.ALG_ID) throw EnvelopeFormatException("unsupported alg_id")
+            val alg = bytes[6].toInt()
+            if (alg != EnvelopeFormat.ALG_ID_LEGACY && alg != EnvelopeFormat.ALG_ID_CURRENT) {
+                throw EnvelopeFormatException("unsupported alg_id")
+            }
             val flags = bytes[7].toInt()
             val buf = ByteBuffer.wrap(bytes)
             val epoch = buf.getInt(8)
@@ -112,12 +133,19 @@ class EnvelopeHeader(
                 wrappedDek = bytes.copyOfRange(EnvelopeFormat.FIXED_HEAD, saltStart),
                 streamSalt = bytes.copyOfRange(saltStart, saltStart + EnvelopeFormat.SALT_SIZE),
                 headerTag = bytes.copyOfRange(saltStart + EnvelopeFormat.SALT_SIZE, saltStart + 32),
+                algorithmId = alg,
             )
         }
     }
 }
 
-/** What a seal produced, for the `blobs` row Dart writes (§7.3 step 5). */
+/**
+ * What a seal produced, for the `blobs` row Dart writes (§7.3 step 5).
+ * [ciphertextSha256] covers the envelope BODY only — every byte after the
+ * header — so a key rotation (which rewrites the header, §8.6) never
+ * changes it; peers verify downloads against the digest the op log
+ * carried. Same rule as the Dart `EnvelopeBodyDigest`.
+ */
 class SealedFileInfo(
     val keyEpoch: Int,
     val wrappedDek: ByteArray,
@@ -148,10 +176,23 @@ class EnvelopeReader(private val session: KeySession) {
                 sealed.copyOfRange(0, headerLength - EnvelopeFormat.TAG_SIZE),
                 header.headerTag,
             )
-            val out = java.io.ByteArrayOutputStream(maxOf(0, sealed.size - headerLength))
-            var offset = headerLength
-            var counter = 0
             val fullChunk = EnvelopeFormat.CHUNK_SIZE + EnvelopeFormat.TAG_SIZE
+            val bodyLength = sealed.size - headerLength
+            // The body is n full chunks plus one strictly shorter final
+            // chunk (possibly just a tag), so a body that is a whole number
+            // of full chunks has lost its final chunk, and the plaintext
+            // size is known up front: one exact allocation, no growing
+            // buffer and no trailing copy (R2: peak memory matters).
+            if (bodyLength < EnvelopeFormat.TAG_SIZE || bodyLength % fullChunk == 0) {
+                throw EnvelopeFormatException("truncated: missing final chunk")
+            }
+            val chunkCount = bodyLength / fullChunk + 1
+            val plaintextLength = bodyLength - chunkCount * EnvelopeFormat.TAG_SIZE
+            if (plaintextLength < 0) throw EnvelopeFormatException("truncated: final chunk shorter than a tag")
+            val out = ByteArray(plaintextLength)
+            var offset = headerLength
+            var written = 0
+            var counter = 0
             while (true) {
                 val remaining = sealed.size - offset
                 if (remaining <= 0) throw EnvelopeFormatException("truncated: missing final chunk")
@@ -161,19 +202,21 @@ class EnvelopeReader(private val session: KeySession) {
                     keyId,
                     header.streamSalt,
                     EnvelopeFormat.chunkNonce(header.streamSalt, counter, final),
-                    EnvelopeFormat.chunkAad(header.streamSalt, counter, final),
+                    header.chunkAad(counter, final),
                     sealed.copyOfRange(offset, offset + take),
                 )
                 if (final == 0 && plaintext.size != EnvelopeFormat.CHUNK_SIZE) {
                     throw EnvelopeFormatException("non-final chunk has invalid size")
                 }
-                out.write(plaintext)
+                System.arraycopy(plaintext, 0, out, written, plaintext.size)
+                written += plaintext.size
                 plaintext.fill(0)
                 offset += take
                 counter++
                 if (final == 1) break
             }
-            return out.toByteArray()
+            if (written != plaintextLength) throw EnvelopeFormatException("plaintext length mismatch")
+            return out
         } finally {
             session.release(keyId)
         }
@@ -200,18 +243,26 @@ class EnvelopeWriter(private val session: KeySession) {
         }
     }
 
-    fun seal(out: OutputStream, plaintext: ByteArray, epoch: Int, purpose: Int): SealedFileInfo {
+    /** [algorithmId] is a test seam for producing legacy files; production always writes the current one. */
+    fun seal(
+        out: OutputStream,
+        plaintext: ByteArray,
+        epoch: Int,
+        purpose: Int,
+        algorithmId: Int = EnvelopeFormat.ALG_ID,
+    ): SealedFileInfo {
         val (wrapped, keyId) = session.generateAndBind(epoch, purpose)
         try {
             val salt = Primitives.randomBytes(EnvelopeFormat.SALT_SIZE)
-            val untagged = EnvelopeHeader(epoch, purpose, false, wrapped, salt, ByteArray(16)).bytesWithoutTag()
+            val untagged = EnvelopeHeader(epoch, purpose, false, wrapped, salt, ByteArray(16), algorithmId).bytesWithoutTag()
             val tag = session.sealHeader(keyId, salt, untagged)
+            val header = EnvelopeHeader(epoch, purpose, false, wrapped, salt, tag, algorithmId)
             val headerBytes = untagged + tag
             val ciphertextDigest = MessageDigest.getInstance("SHA-256")
             val plaintextDigest = MessageDigest.getInstance("SHA-256")
             plaintextDigest.update(plaintext)
             out.write(headerBytes)
-            ciphertextDigest.update(headerBytes)
+            // The header is not part of the digest: rotation rewrites it.
             var ciphertextSize = headerBytes.size.toLong()
 
             var offset = 0
@@ -222,7 +273,7 @@ class EnvelopeWriter(private val session: KeySession) {
                 val ct = session.encryptChunk(
                     keyId, salt,
                     EnvelopeFormat.chunkNonce(salt, counter, 0),
-                    EnvelopeFormat.chunkAad(salt, counter, 0),
+                    header.chunkAad(counter, 0),
                     plaintext.copyOfRange(offset, offset + EnvelopeFormat.CHUNK_SIZE),
                 )
                 out.write(ct)
@@ -234,7 +285,7 @@ class EnvelopeWriter(private val session: KeySession) {
             val last = session.encryptChunk(
                 keyId, salt,
                 EnvelopeFormat.chunkNonce(salt, counter, 1),
-                EnvelopeFormat.chunkAad(salt, counter, 1),
+                header.chunkAad(counter, 1),
                 plaintext.copyOfRange(offset, plaintext.size),
             )
             out.write(last)

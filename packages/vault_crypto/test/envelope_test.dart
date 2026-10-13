@@ -280,6 +280,82 @@ void main() {
     });
   });
 
+  group('format versions', () {
+    test('new envelopes are alg 2, salt-anchored', () async {
+      final sealed = await _seal(_cipher(), _pattern(10));
+      expect(sealed[6], algIdCurrent);
+      expect(
+        EnvelopeHeader.parse(Uint8List.fromList(sealed)).chunkAadAnchor,
+        EnvelopeHeader.parse(Uint8List.fromList(sealed)).streamSalt,
+      );
+    });
+
+    test('legacy alg-1 envelopes (Phase 1–8 files) still open', () async {
+      // Sealed the way every blob before Phase 9 was: chunks bound to
+      // the header tag. A format change must never strand a vault.
+      final plaintext = _pattern(chunkSize + 123);
+      final sealed = <int>[];
+      await _cipher()
+          .sealStream(
+            Stream<List<int>>.value(plaintext),
+            keyEpoch: 1,
+            purpose: EnvelopePurpose.asset,
+            algorithmId: algIdLegacy,
+          )
+          .forEach(sealed.addAll);
+      expect(sealed[6], algIdLegacy);
+      final header = EnvelopeHeader.parse(Uint8List.fromList(sealed));
+      expect(header.chunkAadAnchor, header.headerTag);
+      expect(await _open(_cipher(), sealed), plaintext);
+      final small = await _cipher().sealSmall(
+        _pattern(50),
+        keyEpoch: 1,
+        purpose: EnvelopePurpose.asset,
+        algorithmId: algIdLegacy,
+      );
+      expect(
+        await _cipher().openSmall(
+          small.ciphertext,
+          expectedPurpose: EnvelopePurpose.asset,
+        ),
+        _pattern(50),
+      );
+    });
+
+    test(
+      'the alg byte is covered by the header tag on both versions',
+      () async {
+        for (final alg in [algIdLegacy, algIdCurrent]) {
+          final sealed = <int>[];
+          await _cipher()
+              .sealStream(
+                Stream<List<int>>.value(_pattern(100)),
+                keyEpoch: 1,
+                purpose: EnvelopePurpose.asset,
+                algorithmId: alg,
+              )
+              .forEach(sealed.addAll);
+          final flipped = [...sealed]
+            ..[6] = alg == algIdLegacy ? algIdCurrent : algIdLegacy;
+          await expectLater(
+            () => _open(_cipher(), flipped),
+            throwsA(
+              anyOf(isA<TagVerificationFailed>(), isA<FormatException>()),
+            ),
+            reason: 'alg $alg',
+          );
+        }
+      },
+    );
+
+    test('an unknown alg byte is rejected outright', () {
+      final sealed = Uint8List(64)..setRange(0, 5, 'PVLT1'.codeUnits);
+      sealed[5] = 1;
+      sealed[6] = 3;
+      expect(() => EnvelopeHeader.parse(sealed), throwsFormatException);
+    });
+  });
+
   group('CryptoEngineImpl', () {
     test('sealSmall/openSmall return Result values', () async {
       final engine = CryptoEngineImpl(

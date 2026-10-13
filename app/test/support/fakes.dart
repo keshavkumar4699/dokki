@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dokki/bootstrap/app_graph.dart';
+import 'package:dokki/core_ui/clipboard.dart';
 import 'package:vault_app_core/vault_app_core.dart';
 import 'package:vault_domain/vault_domain.dart';
 
@@ -348,12 +349,17 @@ final class FakeSyncRunner implements SyncRunner {
   int calls = 0;
   SyncCycleOutcome outcome = SyncCycleOutcome.done;
 
+  /// When set, every cycle fails with it (e.g. `KeyEpochUnknown`).
+  VaultFailure? failWith;
+
   @override
   Future<Result<SyncCycleOutcome, VaultFailure>> syncNow({
     CancellationToken? cancel,
+    bool sealNow = false,
   }) async {
     calls++;
-    return Ok(outcome);
+    final failure = failWith;
+    return failure == null ? Ok(outcome) : Err(failure);
   }
 }
 
@@ -421,17 +427,31 @@ final class FakeStorageBudget implements StorageBudget {
   );
 }
 
-/// A signed-out `SyncLink` for widget tests.
+/// A `SyncLink` for widget tests: signed out unless told otherwise.
 final class FakeSyncLink implements SyncLink {
-  const FakeSyncLink();
+  FakeSyncLink({this.signedIn = false, this.email});
+
+  final bool signedIn;
+  final String? email;
+
+  /// Devices this link was asked to connect — the onboarding hand-off
+  /// is only honest if exactly one connect happens.
+  final List<DeviceId> connected = [];
 
   @override
-  Future<CloudAuthState> authState() async => CloudAuthState.signedOut;
+  Future<CloudAuthState> authState() async =>
+      signedIn ? CloudAuthState.signedIn : CloudAuthState.signedOut;
+
+  @override
+  Future<String?> accountEmail() async => signedIn ? email : null;
 
   @override
   Future<Result<void, VaultFailure>> connect({
     required DeviceId deviceId,
-  }) async => const Ok(null);
+  }) async {
+    connected.add(deviceId);
+    return const Ok(null);
+  }
 
   @override
   Future<Result<void, VaultFailure>> disconnect() async => const Ok(null);
@@ -440,12 +460,25 @@ final class FakeSyncLink implements SyncLink {
 // ── KeyManager ──────────────────────────────────────────────────────────
 
 final class FakeKeyManager implements KeyManager {
-  FakeKeyManager({this.pin = '1234', this.hasVault = true});
+  FakeKeyManager({
+    this.passphrase = 'apple river stone cloud maple ember',
+    this.hasVault = true,
+  });
 
-  final String pin;
+  /// The recovery passphrase this vault answers to. Mutable: a restore
+  /// rewraps the keyring under whatever words were typed.
+  String passphrase;
   bool hasVault;
   bool _unlocked = false;
   int lockCalls = 0;
+  int unlockCalls = 0;
+
+  /// What the phone's authentication prompt answers: `false` is the user
+  /// dismissing it.
+  bool promptAnswer = true;
+
+  /// The phone threw its key for dokki away (screen lock changed).
+  bool invalidated = false;
 
   @override
   bool get isUnlocked => _unlocked;
@@ -458,29 +491,43 @@ final class FakeKeyManager implements KeyManager {
 
   @override
   Future<Result<void, VaultFailure>> createVault({
-    required String pin,
     required String recoveryPassphrase,
   }) async {
+    if (!promptAnswer) {
+      return const Err(OperationCancelled());
+    }
+    passphrase = recoveryPassphrase;
     hasVault = true;
     _unlocked = true;
     return const Ok(null);
   }
 
   @override
-  Future<Result<void, VaultFailure>> unlock({
-    String? pin,
-    bool biometric = false,
-  }) async {
-    if (biometric || pin == this.pin) {
-      _unlocked = true;
-      return const Ok(null);
+  Future<Result<void, VaultFailure>> unlock() async {
+    unlockCalls++;
+    if (invalidated) {
+      return const Err(
+        KeyUnavailable(KeyUnavailableReason.keystoreInvalidated),
+      );
     }
-    return const Err(AuthenticationFailed(4));
+    if (!promptAnswer) {
+      return const Err(OperationCancelled());
+    }
+    _unlocked = true;
+    return const Ok(null);
   }
 
   @override
-  Future<Result<bool, VaultFailure>> verifyPin(String pin) async =>
-      Ok(pin == this.pin);
+  Future<Result<void, VaultFailure>> recoverOnThisDevice({
+    required String recoveryPassphrase,
+  }) async {
+    if (recoveryPassphrase != passphrase) {
+      return const Err(AuthenticationFailed(-1));
+    }
+    invalidated = false;
+    _unlocked = true;
+    return const Ok(null);
+  }
 
   @override
   Future<Result<void, VaultFailure>> lock() async {
@@ -492,7 +539,7 @@ final class FakeKeyManager implements KeyManager {
   @override
   Future<Result<bool, VaultFailure>> verifyRecoveryPassphrase(
     String passphrase,
-  ) async => const Ok(true);
+  ) async => Ok(passphrase == this.passphrase);
 
   @override
   Future<Result<void, VaultFailure>> changeRecoveryPassphrase(
@@ -501,7 +548,6 @@ final class FakeKeyManager implements KeyManager {
 
   @override
   Future<Result<void, VaultFailure>> rotate({
-    required String pin,
     required String recoveryPassphrase,
   }) async => const Ok(null);
 
@@ -529,12 +575,29 @@ final class FakeKeyManager implements KeyManager {
   Future<Result<void, VaultFailure>> importKeyring({
     required RecoveryKeyringBlob keyring,
     required String recoveryPassphrase,
-    required String pin,
   }) async => const Ok(null);
 
+  /// Epochs a merge would add; tests set it to script the peer-rotation
+  /// path.
+  int mergeAdds = 0;
+  int mergeCalls = 0;
+
   @override
-  Future<Result<List<int>, VaultFailure>> deriveDbKey() async => _unlocked
-      ? Ok(List<int>.filled(32, 7))
+  Future<Result<int, VaultFailure>> mergeKeyring({
+    required RecoveryKeyringBlob keyring,
+    required String recoveryPassphrase,
+  }) async {
+    mergeCalls++;
+    if (recoveryPassphrase != passphrase) {
+      return const Err(AuthenticationFailed(-1));
+    }
+    return Ok(mergeAdds);
+  }
+
+  @override
+  Future<Result<List<int>, VaultFailure>> deriveDbKey({int? epoch}) async =>
+      _unlocked
+      ? Ok(List<int>.filled(32, 7 + (epoch ?? 0)))
       : const Err(KeyUnavailable(KeyUnavailableReason.vaultLocked));
 }
 
@@ -558,3 +621,34 @@ VaultFailure unwrapErr<T>(Result<T, VaultFailure> result) => result.fold(
   (value) => throw StateError('expected Err, got Ok($value)'),
   (failure) => failure,
 );
+
+/// A clipboard in memory: what was copied, what is there now.
+final class FakeClipboard implements SensitiveClipboard {
+  String? current;
+  final List<String> copied = [];
+  int clears = 0;
+
+  @override
+  Future<void> copy(String text) async {
+    current = text;
+    copied.add(text);
+  }
+
+  @override
+  Future<bool> clearIfStill(String text) async {
+    if (current != text) {
+      return false;
+    }
+    current = null;
+    clears++;
+    return true;
+  }
+}
+
+/// The allowlist as a list: what was reported, in order.
+final class RecordingAnalytics implements AnalyticsPort {
+  final List<VaultEvent> events = [];
+
+  @override
+  void report(VaultEvent event) => events.add(event);
+}

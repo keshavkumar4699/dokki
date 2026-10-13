@@ -2,6 +2,7 @@
 /// view of the `blobs` table.
 library;
 
+import 'package:convert/convert.dart' show hex;
 import 'package:drift/drift.dart';
 import 'package:vault_domain/vault_domain.dart';
 
@@ -49,14 +50,20 @@ final class BlobEpochRepositoryImpl implements BlobEpochRepository {
     BlobId blobId, {
     required int toEpoch,
     required List<int> wrappedDek,
+    String? ciphertextSha256,
+    int? ciphertextSize,
   }) => guardDb(
     'updateBlobEpoch',
-    () => (_db.update(
-      _db.blobs,
-    )..where((t) => t.id.equals(blobId))).write(
+    () => (_db.update(_db.blobs)..where((t) => t.id.equals(blobId))).write(
       BlobsCompanion(
         keyEpoch: Value(toEpoch),
         wrappedDek: Value(Uint8List.fromList(wrappedDek)),
+        ciphertextSha256: ciphertextSha256 == null
+            ? const Value.absent()
+            : Value(Uint8List.fromList(hex.decode(ciphertextSha256))),
+        ciphertextSize: ciphertextSize == null
+            ? const Value.absent()
+            : Value(ciphertextSize),
       ),
     ),
   );

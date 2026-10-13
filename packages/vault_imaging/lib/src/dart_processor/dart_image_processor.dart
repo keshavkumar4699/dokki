@@ -17,6 +17,7 @@ import 'package:vault_domain/vault_domain.dart';
 
 import '../error_boundary.dart';
 import '../plaintext_source.dart';
+import 'dart_cv.dart' as cv;
 import 'dart_decode.dart';
 
 final class DartImageProcessor implements ImageProcessor {
@@ -51,9 +52,13 @@ final class DartImageProcessor implements ImageProcessor {
         if (info == null) {
           throw const ImagingException(UnsupportedFormat('undecodable'));
         }
+        // Every decode bakes the EXIF orientation, so the dimensions a
+        // version records must be the upright ones (viewer aspect, PDF
+        // layout). Only JPEG carries an orientation tag.
+        final swap = decoder is img.JpegDecoder && orientationSwapsAxes(bytes);
         return ImageInfo(
-          width: info.width,
-          height: info.height,
+          width: swap ? info.height : info.width,
+          height: swap ? info.width : info.height,
           mime: mimeOf(decoder),
         );
       });
@@ -171,19 +176,31 @@ final class DartImageProcessor implements ImageProcessor {
       'sepia' => img.sepia(image),
       'invert' => img.invert(image),
       'bw' => img.luminanceThreshold(image),
+      'thumb' => cv.thumbImpression(image),
       _ => throw ImagingException(ImageProcessingFailed('filter:$id')),
     },
-    // Phase 8 (§17): the op types exist so recipes can carry them; the
-    // reference pipeline has no CV kernels.
-    PerspectiveOp() => throw const ImagingException(
-      ImageProcessingFailed('perspective'),
-    ),
-    DenoiseOp() => throw const ImagingException(
-      ImageProcessingFailed('denoise'),
-    ),
-    BackgroundOp() => throw const ImagingException(
-      ImageProcessingFailed('background'),
-    ),
+    // Phase 8 (§17): the deterministic CV ops have reference kernels
+    // (`dart_cv.dart`); a quad the warp cannot accept is an op error,
+    // not a solver crash.
+    PerspectiveOp(:final quad) =>
+      quad.isProper()
+          ? cv.perspective(image, quad)
+          : throw const ImagingException(
+              ImageProcessingFailed('perspective: degenerate quad'),
+            ),
+    DenoiseOp(:final strength) => cv.denoise(image, strength),
+    // The flood-fill mask is arithmetic and has a reference kernel. The
+    // learned matte lives in the Android plugin and has no pure-Dart
+    // counterpart by design — this processor is the *deterministic*
+    // reference, and a model would make it neither. Refused loudly
+    // rather than silently degraded to a flood fill, which would put
+    // different pixels under a recipe that asked for a matte.
+    BackgroundOp(:final spec) =>
+      spec.method == BackgroundMethod.floodFill
+          ? cv.replaceBackground(image, spec)
+          : throw const ImagingException(
+              ImageProcessingFailed('background: segment needs the device'),
+            ),
   };
 
   static img.Image _crop(img.Image image, RectN rect) {
