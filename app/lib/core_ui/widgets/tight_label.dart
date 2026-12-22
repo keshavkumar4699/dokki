@@ -72,6 +72,38 @@ class TightLabel extends StatelessWidget {
   }
 }
 
+/// The width [text]'s longest word takes. In less than that, the word
+/// would be broken in its middle.
+double longestWord(BuildContext context, String text, TextStyle? style) {
+  final painter = TextPainter(
+    text: TextSpan(
+      text: text,
+      style: DefaultTextStyle.of(context).style.merge(style),
+    ),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    locale: Localizations.maybeLocaleOf(context),
+  )..layout();
+  final width = painter.minIntrinsicWidth;
+  painter.dispose();
+  return width;
+}
+
+/// A field's name inside the field: smaller in a narrow one, instead of
+/// "Max (K…".
+class FieldLabel extends StatelessWidget {
+  const FieldLabel(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: AlignmentDirectional.centerStart,
+    child: Text(text, maxLines: 1),
+  );
+}
+
 /// A name the user gave, in a place of a fixed size. It can be of any
 /// length, so unlike dokki's own words it gets only a little smaller, and
 /// ends in "…" where that is not enough.

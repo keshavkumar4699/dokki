@@ -622,6 +622,7 @@ void main() {
       retainArtifact: retain,
       artifactExpiresAt: expires,
       actualBytes: artifact?.plaintextSize,
+      maxBytes: 50 * 1024,
       pageCount: 1,
       sources: [(versionId: entry.assets.single.currentVersionId, ordinal: 0)],
     );
@@ -655,6 +656,7 @@ void main() {
       );
       final list = unwrap(await repo.listExportRecords(entry.id));
       expect(list.single.actualBytes, 4321);
+      expect(list.single.maxBytes, 50 * 1024);
     });
 
     test('an artifact id without its BlobRef is rejected', () async {

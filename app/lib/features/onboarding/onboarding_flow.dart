@@ -580,7 +580,7 @@ class _Problem extends StatelessWidget {
 /// A backup from before 2026-12-22: the PIN — or the six words — its owner
 /// chose opens it once more. From the next backup on the account is
 /// enough.
-class _OldBackup extends StatelessWidget {
+class _OldBackup extends StatefulWidget {
   const _OldBackup({
     required this.error,
     required this.busy,
@@ -597,10 +597,18 @@ class _OldBackup extends StatelessWidget {
   final VoidCallback onBack;
 
   @override
+  State<_OldBackup> createState() => _OldBackupState();
+}
+
+class _OldBackupState extends State<_OldBackup> {
+  bool _words = false;
+
+  @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
+    final heading = recoveryHeading(l, words: _words);
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         DokkiSpace.gutter,
@@ -615,23 +623,28 @@ class _OldBackup extends StatelessWidget {
             icon: Icons.arrow_back_rounded,
             tooltip: l.commonBack,
             size: const Size(62, 42),
-            onPressed: busy ? null : onBack,
+            onPressed: widget.busy ? null : widget.onBack,
           ),
         ),
         const SizedBox(height: DokkiSpace.xl),
         Text(
-          l.restorePinTitle,
+          heading.title,
           textAlign: TextAlign.center,
           style: text.headlineSmall,
         ),
         const SizedBox(height: DokkiSpace.sm),
         Text(
-          l.restorePinBody,
+          heading.body,
           textAlign: TextAlign.center,
           style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
         ),
         const SizedBox(height: DokkiSpace.xl),
-        RecoverySecretInput(error: error, busy: busy, onSubmit: onSubmit),
+        RecoverySecretInput(
+          error: widget.error,
+          busy: widget.busy,
+          onSubmit: widget.onSubmit,
+          onWords: (words) => setState(() => _words = words),
+        ),
         const SizedBox(height: DokkiSpace.md),
         Text(
           l.restoreWordsNext,

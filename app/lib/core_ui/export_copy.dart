@@ -37,6 +37,10 @@ String describeExportPurpose(AppLocalizations l, ExportRecordSummary record) {
   if (record.targetBytes != null) {
     return l.exportPurposeEmail(formatBytes(record.targetBytes!));
   }
+  // A form's size: "Up to 50 KB", as on Home.
+  if (record.maxBytes != null) {
+    return l.kitUpTo(formatBytes(record.maxBytes!));
+  }
   return l.presetFullQuality;
 }
 
@@ -61,7 +65,7 @@ String describePrintSize(AppLocalizations l, PrintSize size) {
 
 /// Format names are the same in every language.
 String formatLabel(OutputFormat format) => switch (format) {
-  OutputFormat.jpeg => 'JPEG',
+  OutputFormat.jpeg => 'JPG',
   OutputFormat.png => 'PNG',
   OutputFormat.webp => 'WebP',
   OutputFormat.pdf => 'PDF',

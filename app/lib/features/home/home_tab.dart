@@ -257,20 +257,24 @@ class _Greeting extends ConsumerWidget {
             ],
           ),
         ),
-        RoundButton(
-          icon: Icons.lock_rounded,
-          tooltip: l.homeLockNow,
-          size: 38,
-          fill: Colors.transparent,
-          color: DokkiColors.cream,
-          outlined: true,
-          onPressed: () => unawaited(ref.read(sessionProvider).lock()),
-        ),
-        RoundButton(
-          icon: Icons.settings_rounded,
-          tooltip: l.homeSettings,
-          size: 38,
-          onPressed: () => context.push(Routes.settings),
+        CornerButtons(
+          children: [
+            RoundButton(
+              icon: Icons.lock_rounded,
+              tooltip: l.homeLockNow,
+              size: 38,
+              fill: Colors.transparent,
+              color: DokkiColors.cream,
+              outlined: true,
+              onPressed: () => unawaited(ref.read(sessionProvider).lock()),
+            ),
+            RoundButton(
+              icon: Icons.settings_rounded,
+              tooltip: l.homeSettings,
+              size: 38,
+              onPressed: () => context.push(Routes.settings),
+            ),
+          ],
         ),
       ],
     );

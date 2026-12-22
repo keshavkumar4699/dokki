@@ -87,23 +87,28 @@ class PersonAvatar extends StatelessWidget {
           ),
         ],
       ),
-      clipBehavior: Clip.antiAlias,
       alignment: Alignment.center,
+      // A picture is cut to the circle inside the ring: cut to the outer
+      // one, its straight sides would show on top of the ring.
       child: photo != null
-          ? Image.memory(
-              photo,
-              width: size,
-              height: size,
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
+          ? ClipOval(
+              child: Image.memory(
+                photo,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+              ),
             )
           : fallback != null
-          ? SizedBox.square(
-              dimension: size,
-              child: ThumbnailImage(
-                versionId: fallback!,
-                size: size > 48 ? ThumbnailSizeClass.m : ThumbnailSizeClass.s,
-                type: EntryType.photo,
+          ? ClipOval(
+              child: SizedBox.square(
+                dimension: size,
+                child: ThumbnailImage(
+                  versionId: fallback!,
+                  size: size > 48 ? ThumbnailSizeClass.m : ThumbnailSizeClass.s,
+                  type: EntryType.photo,
+                ),
               ),
             )
           : Text(

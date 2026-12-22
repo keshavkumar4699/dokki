@@ -101,16 +101,24 @@ class FilesTab extends ConsumerWidget {
                   Row(
                     children: [
                       Expanded(child: PageTitle(l.tabFiles)),
-                      RoundButton(
-                        icon: newest
-                            ? Icons.sort_by_alpha_rounded
-                            : Icons.schedule_rounded,
-                        tooltip: newest ? l.filesSortByName : l.filesSortNewest,
-                        size: 38,
-                        onPressed: () =>
-                            ref.read(filesOrderProvider.notifier).state = newest
-                            ? FilesOrder.name
-                            : FilesOrder.newest,
+                      CornerButtons(
+                        children: [
+                          RoundButton(
+                            icon: newest
+                                ? Icons.sort_by_alpha_rounded
+                                : Icons.schedule_rounded,
+                            tooltip: newest
+                                ? l.filesSortByName
+                                : l.filesSortNewest,
+                            size: 38,
+                            onPressed: () =>
+                                ref
+                                    .read(filesOrderProvider.notifier)
+                                    .state = newest
+                                ? FilesOrder.name
+                                : FilesOrder.newest,
+                          ),
+                        ],
                       ),
                     ],
                   ),

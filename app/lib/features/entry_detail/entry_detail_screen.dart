@@ -982,24 +982,6 @@ class _ExportHistory extends ConsumerWidget {
     if (records.isEmpty) {
       return const SizedBox.shrink();
     }
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    final now = ref.read(appGraphProvider).context.now();
-    String line(ExportRecordSummary record) => [
-      formatLabel(OutputFormat.fromDbValue(record.format) ?? OutputFormat.jpeg),
-      if (record.actualBytes != null) formatBytes(record.actualBytes!),
-      if (record.status != 'SUCCESS') context.l10n.exportStatus(record.status),
-    ].join(' · ');
-    String subtitle(ExportRecordSummary record) => [
-      describeExportPurpose(context.l10n, record),
-      if (record.format == OutputFormat.pdf.dbValue && record.pageCount != null)
-        context.l10n.entryPageCount(record.pageCount!)
-      else if (record.outWidth != null && record.outHeight != null)
-        '${record.outWidth} × ${record.outHeight}',
-      relativeTime(context.l10n, record.createdAt, now),
-      if (record.artifactBlobId != null && record.retainArtifact)
-        describeKept(context.l10n, record.artifactExpiresAt, now),
-    ].join(' · ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1011,80 +993,136 @@ class _ExportHistory extends ConsumerWidget {
               children: [
                 for (final (i, record) in records.take(5).indexed) ...[
                   if (i > 0) const Divider(indent: DokkiSpace.lg),
-                  ListTile(
-                    dense: true,
-                    leading: Icon(
-                      switch (record.status) {
-                        'SUCCESS' => Icons.check_circle_outline,
-                        'CANCELLED' => Icons.remove_circle_outline,
-                        _ => Icons.error_outline,
-                      },
-                      color: record.status == 'FAILED'
-                          ? scheme.error
-                          : scheme.onSurfaceVariant,
-                    ),
-                    title: Text(line(record), style: text.bodyMedium),
-                    subtitle: Text(subtitle(record)),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (record.warnings.isNotEmpty)
-                          Tooltip(
-                            message: record.warnings
-                                .map(
-                                  (w) => describeExportWarning(context.l10n, w),
-                                )
-                                .join('\n'),
-                            triggerMode: TooltipTriggerMode.tap,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: DokkiSpace.xs,
-                              ),
-                              child: Icon(
-                                Icons.info_outline,
-                                size: 20,
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        if (record.artifactBlobId != null) ...[
-                          IconButton(
-                            tooltip: context.l10n.commonShare,
-                            icon: const Icon(Icons.ios_share_rounded),
-                            onPressed: () => shareExport(context, ref, [
-                              record.id,
-                            ], title: title),
-                          ),
-                          IconButton(
-                            tooltip: context.l10n.commonSaveToDownloads,
-                            icon: const Icon(Icons.download_outlined),
-                            onPressed: () => saveExportToDownloads(
-                              context,
-                              ref,
-                              [record.id],
-                              title: title,
-                            ),
-                          ),
-                        ],
-                        IconButton(
-                          tooltip: context.l10n.exportAgain,
-                          icon: const Icon(Icons.replay_outlined),
-                          onPressed: () => showExportAgainSheet(
-                            context,
-                            entryId,
-                            record.id,
-                            title: title,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  _ExportRow(entryId: entryId, title: title, record: record),
                 ],
               ],
             ),
           ),
         ),
       ],
+    );
+  }
+}
+
+/// A file made earlier: what it was, and what can be done with it now.
+/// While the file is still here that is three things, on a line of their
+/// own: beside the words they would leave them no room.
+class _ExportRow extends ConsumerWidget {
+  const _ExportRow({
+    required this.entryId,
+    required this.title,
+    required this.record,
+  });
+
+  final EntryId entryId;
+  final String title;
+  final ExportRecordSummary record;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final now = ref.read(appGraphProvider).context.now();
+    final expires = record.artifactExpiresAt;
+    final kept = record.artifactBlobId != null;
+    final what = [
+      formatLabel(OutputFormat.fromDbValue(record.format) ?? OutputFormat.jpeg),
+      if (record.actualBytes != null) formatBytes(record.actualBytes!),
+      if (record.status != 'SUCCESS') l.exportStatus(record.status),
+    ].join(' · ');
+    final details = [
+      describeExportPurpose(l, record),
+      if (record.format == OutputFormat.pdf.dbValue && record.pageCount != null)
+        l.entryPageCount(record.pageCount!)
+      else if (record.outWidth != null && record.outHeight != null)
+        '${record.outWidth} × ${record.outHeight}',
+      relativeTime(l, record.createdAt, now),
+      if (kept && record.retainArtifact && expires != null)
+        describeKept(l, expires, now),
+    ].join(' · ');
+    final actions = [
+      if (record.warnings.isNotEmpty)
+        Tooltip(
+          message: record.warnings
+              .map((w) => describeExportWarning(l, w))
+              .join('\n'),
+          triggerMode: TooltipTriggerMode.tap,
+          child: Padding(
+            padding: const EdgeInsets.all(DokkiSpace.md),
+            child: Icon(
+              Icons.info_outline,
+              size: 20,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      if (kept) ...[
+        IconButton(
+          tooltip: l.commonShare,
+          icon: const Icon(Icons.ios_share_rounded),
+          onPressed: () => shareExport(context, ref, [record.id], title: title),
+        ),
+        IconButton(
+          tooltip: l.commonSaveToDownloads,
+          icon: const Icon(Icons.download_outlined),
+          onPressed: () =>
+              saveExportToDownloads(context, ref, [record.id], title: title),
+        ),
+      ],
+      IconButton(
+        tooltip: l.exportAgain,
+        icon: const Icon(Icons.replay_outlined),
+        onPressed: () =>
+            showExportAgainSheet(context, entryId, record.id, title: title),
+      ),
+    ];
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        DokkiSpace.lg,
+        DokkiSpace.md,
+        DokkiSpace.sm,
+        kept ? 0 : DokkiSpace.md,
+      ),
+      child: Row(
+        crossAxisAlignment: kept
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.center,
+        children: [
+          Icon(
+            switch (record.status) {
+              'SUCCESS' => Icons.check_circle_outline,
+              'CANCELLED' => Icons.remove_circle_outline,
+              _ => Icons.error_outline,
+            },
+            color: record.status == 'FAILED'
+                ? scheme.error
+                : scheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: DokkiSpace.lg),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(what, style: text.bodyMedium),
+                const SizedBox(height: 2),
+                Text(
+                  details,
+                  style: text.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                if (kept)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: actions,
+                  ),
+              ],
+            ),
+          ),
+          if (!kept) ...actions,
+        ],
+      ),
     );
   }
 }

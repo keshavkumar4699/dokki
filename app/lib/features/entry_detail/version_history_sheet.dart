@@ -196,7 +196,7 @@ class _VersionTile extends StatelessWidget {
                             Expanded(
                               child: Text(
                                 label,
-                                maxLines: under ? 3 : 1,
+                                maxLines: 3,
                                 style: text.titleSmall,
                                 overflow: TextOverflow.ellipsis,
                               ),

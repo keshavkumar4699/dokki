@@ -821,7 +821,7 @@ class AppLocalizationsTe extends AppLocalizations {
 
   @override
   String get editBackdropSubtitle =>
-      'వ్యక్తిని గుర్తించి, వెనుక ఉన్న ప్రతిదీ తీసివేసి, ఆ చోట మీరు ఎంచుకున్న రంగును నింపుతుంది — చిందరవందరగా ఉన్న గది కూడా పోతుంది. ఇది ఫోన్‌లోనే నడుస్తుంది; ఫోటో ఎక్కడికీ అప్‌లోడ్ కాదు.';
+      'వ్యక్తిని గుర్తించి, వెనుక ఉన్న ప్రతిదీ తీసివేసి, ఆ చోట మీరు ఎంచుకున్న రంగును నింపుతుంది. ఇది ఫోన్‌లోనే నడుస్తుంది; ఫోటో ఎక్కడికీ అప్‌లోడ్ కాదు.';
 
   @override
   String backdropColor(String color) {
@@ -835,9 +835,6 @@ class AppLocalizationsTe extends AppLocalizations {
     });
     return '$_temp0';
   }
-
-  @override
-  String get editReplaceBackground => 'నేపథ్యం మార్చండి';
 
   @override
   String get editChipRotated => 'తిప్పబడింది';
@@ -1082,7 +1079,7 @@ class AppLocalizationsTe extends AppLocalizations {
 
   @override
   String get exportImagesHintSides =>
-      'ముందు, వెనుక రెండు JPEG ఫైళ్లుగా, కంప్రెస్ చేసి, అసలు పరిమాణంలో.';
+      'ముందు, వెనుక రెండు JPG ఫైళ్లుగా, కంప్రెస్ చేసి, అసలు పరిమాణంలో.';
 
   @override
   String exportImagesHintPages(int count) {
@@ -1090,7 +1087,7 @@ class AppLocalizationsTe extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          '$count పేజీలు $count JPEG ఫైళ్లుగా, కంప్రెస్ చేసి, అసలు పరిమాణంలో.',
+          '$count పేజీలు $count JPG ఫైళ్లుగా, కంప్రెస్ చేసి, అసలు పరిమాణంలో.',
     );
     return '$_temp0';
   }
@@ -1123,7 +1120,7 @@ class AppLocalizationsTe extends AppLocalizations {
 
   @override
   String exportPagesOne(int total) {
-    return '$total లో 1 పేజీ · JPEG, PNG లేదా PDF';
+    return '$total లో 1 పేజీ · JPG లేదా PDF';
   }
 
   @override

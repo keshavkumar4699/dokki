@@ -106,6 +106,10 @@ final class TestGraph {
         return const Ok(true);
       },
       sounds: sounds,
+      openSystemSettings: (page) async {
+        settingsPages.add(page);
+        return true;
+      },
       setAuthPromptText: ({required title, subtitle}) => promptTitle = title,
       scanner: scanner,
     );
@@ -238,6 +242,9 @@ final class TestGraph {
 
   /// dokki's camera in tests: hands out the shots tests queue up.
   final FakeDocumentScanner scanner = FakeDocumentScanner();
+
+  /// The phone's settings pages that were opened, in order.
+  final List<SystemSettingsPage> settingsPages = [];
 
   final FakeKeyManager keys;
   late final FakeSyncLink syncLink;

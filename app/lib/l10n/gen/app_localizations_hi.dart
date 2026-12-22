@@ -817,7 +817,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get editBackdropSubtitle =>
-      'व्यक्ति को पहचानता है, उसके पीछे का सब कुछ हटाता है और वहाँ आपका चुना रंग भर देता है — भरा हुआ कमरा भी हट जाता है। यह फ़ोन पर ही चलता है; फ़ोटो कहीं अपलोड नहीं होती।';
+      'व्यक्ति को पहचानता है, उसके पीछे का सब कुछ हटाता है और वहाँ आपका चुना रंग भर देता है। यह फ़ोन पर ही चलता है; फ़ोटो कहीं अपलोड नहीं होती।';
 
   @override
   String backdropColor(String color) {
@@ -831,9 +831,6 @@ class AppLocalizationsHi extends AppLocalizations {
     });
     return '$_temp0';
   }
-
-  @override
-  String get editReplaceBackground => 'बैकग्राउंड बदलें';
 
   @override
   String get editChipRotated => 'घुमाया गया';
@@ -1078,7 +1075,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get exportImagesHintSides =>
-      'आगे और पीछे दो JPEG फ़ाइलों के रूप में, कंप्रेस्ड, असली साइज़ में।';
+      'आगे और पीछे दो JPG फ़ाइलों के रूप में, कंप्रेस्ड, असली साइज़ में।';
 
   @override
   String exportImagesHintPages(int count) {
@@ -1086,7 +1083,7 @@ class AppLocalizationsHi extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          '$count पेज, $count JPEG फ़ाइलों के रूप में, कंप्रेस्ड, असली साइज़ में।',
+          '$count पेज, $count JPG फ़ाइलों के रूप में, कंप्रेस्ड, असली साइज़ में।',
     );
     return '$_temp0';
   }
@@ -1119,7 +1116,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String exportPagesOne(int total) {
-    return '$total में से 1 पेज · JPEG, PNG या PDF';
+    return '$total में से 1 पेज · JPG या PDF';
   }
 
   @override

@@ -178,6 +178,7 @@ Add opens the camera at once, on the kind added last, with Photo, ID and Documen
 - Signature and Thumb are two more frames under Photo, so the row above the shutter keeps three choices.
 - The picture is cut to its frame. Until it is saved, the editor can undo that cut; afterwards the picture is kept as cut.
 - Gallery, beside the shutter, picks existing pictures; Document picks several at once.
+- Without permission for the camera, the page says why dokki needs it and offers the phone's settings and the gallery.
 - Adding from a person's page files the item under that person.
 
 ### What is this?
@@ -197,7 +198,7 @@ The editor has four tools in a row at the bottom, Undo at the top and one large 
 | Crop | Shapes and sizes, Rotate, Straighten, Reset, Done | Every kind |
 | Filter | Magic color, Lighten, Grayscale, Black & white, Sharpen | Every kind |
 | Adjust | Brightness, Contrast, Exposure, Highlights, Shadows, Color, Warmth, Sharpness, one slider each | Every kind |
-| Backdrop | Paints a plain colour behind the person, on the phone | Photos |
+| Backdrop | Five plain colours to paint behind the person, one tap each, on the phone | Photos |
 
 Remove page joins the row for a page added during this edit, when there is more than one.
 
@@ -206,7 +207,7 @@ Crop opens the screen that suits the kind:
 - **Photos** get a crop frame with shapes. The kind's own form size comes first, then the main size of the other two kinds, then the rest. Rotate turns the picture a quarter turn and refits the frame. Straighten hands over to the corner screen.
 - **IDs and documents** get four draggable corners on the detected page edges, so straightening and cropping are one step. Auto finds the edges again; Rotate turns the picture and its corners together.
 
-The tool's panel stays open while the person works, so trying two filters takes two taps. Save turns each edited page's changes into one new version, and History keeps the earlier ones.
+The tool's panel stays open while the person works, and the next filter or backdrop takes the last one's place, so trying two takes two taps. Save turns each edited page's changes into one new version, and History keeps the earlier ones.
 
 No public source describes Instagram's 2026 editor, which was the user's example. This design follows the documented Google Photos layout; both use large labelled buttons in a bottom row.
 
@@ -393,7 +394,7 @@ An error offers Retry when its own button has left the screen. In a sheet whose 
 
 ### Languages
 
-English, Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Punjabi, Tamil and Telugu each carry all 540 messages. A check script flags any message a language lacks, and the first screen and Settings change the language.
+English, Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Punjabi, Tamil and Telugu each carry all 539 messages. A check script flags any message a language lacks, and the first screen and Settings change the language.
 
 ## Production checklist
 
@@ -412,7 +413,7 @@ The redesign is ready for a test on a real phone; production needs the open rows
 | Contrast of every text colour pair against 4.5:1, and every screen at the largest font size | Done | Claude Code | [Android accessibility guide](https://developer.android.com/guide/topics/ui/accessibility/apps); checked in the test harness |
 | Store text that leads with the value proposition | Done | Claude Code | In all ten languages |
 | Target Android 16, API level 36 | Done | Claude Code | Required for new apps and updates from 31 August 2026 ([source](https://developer.android.com/google/play/requirements/target-sdk)) |
-| Automated checks: 201 app tests, 586 package tests, 88 Kotlin tests, analysis, format, boundaries, translations | Done | Claude Code | All passing on 2026-12-22 |
+| Automated checks: 212 app tests, 587 package tests, 88 Kotlin tests, analysis, format, boundaries, translations | Done | Claude Code | All passing on 2026-12-22 |
 
 ### Risks to decide on
 

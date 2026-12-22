@@ -2,6 +2,8 @@
 /// chips, grouped list, page dots and the security-affordance chip.
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:vault_domain/vault_domain.dart';
 
@@ -319,6 +321,122 @@ class ChipRows extends StatelessWidget {
     spacing: DokkiSpace.sm,
     runSpacing: largeText(MediaQuery.textScalerOf(context)) ? DokkiSpace.sm : 0,
     children: children,
+  );
+}
+
+/// A question over the page, its answers under it. Material cuts a dialog's
+/// margins to a third at Android's largest text; with corners as round as
+/// these the words would run into them, so the margins are its own.
+class QuestionDialog extends StatelessWidget {
+  const QuestionDialog({
+    required this.title,
+    required this.message,
+    required this.answers,
+    super.key,
+  });
+
+  final String title;
+  final String message;
+  final List<Widget> answers;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    // Long words in large letters on a small phone.
+    scrollable: true,
+    titlePadding: EdgeInsets.zero,
+    contentPadding: EdgeInsets.zero,
+    title: Padding(
+      padding: const EdgeInsets.fromLTRB(
+        DokkiSpace.xl,
+        DokkiSpace.xl,
+        DokkiSpace.xl,
+        0,
+      ),
+      child: Text(title),
+    ),
+    content: Padding(
+      padding: const EdgeInsets.fromLTRB(
+        DokkiSpace.xl,
+        DokkiSpace.lg,
+        DokkiSpace.xl,
+        DokkiSpace.xl,
+      ),
+      child: Text(message),
+    ),
+    actions: answers,
+  );
+}
+
+/// Chips in a single line that scrolls sideways: as high as its words need,
+/// and running on to the edge of the screen instead of stopping dead at
+/// the margin it stands in. It fades out on the side where there is more.
+class ChipStrip extends StatefulWidget {
+  const ChipStrip({required this.children, super.key});
+
+  final List<Widget> children;
+
+  @override
+  State<ChipStrip> createState() => _ChipStripState();
+}
+
+class _ChipStripState extends State<ChipStrip> {
+  static const _margin = DokkiSpace.gutter;
+
+  bool _before = false;
+  bool _after = false;
+
+  bool _look(ScrollMetrics at) {
+    final before = at.extentBefore > 1;
+    final after = at.extentAfter > 1;
+    if (before != _before || after != _after) {
+      setState(() {
+        _before = before;
+        _after = after;
+      });
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 20 + 20 * math.max(1, MediaQuery.textScalerOf(context).scale(1)),
+    child: LayoutBuilder(
+      builder: (context, box) {
+        final width = box.maxWidth + 2 * _margin;
+        return OverflowBox(
+          minWidth: width,
+          maxWidth: width,
+          child: NotificationListener<Notification>(
+            onNotification: (n) => switch (n) {
+              ScrollMetricsNotification(:final metrics) => _look(metrics),
+              ScrollUpdateNotification(:final metrics) => _look(metrics),
+              _ => false,
+            },
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (rect) => LinearGradient(
+                colors: [
+                  if (_before) Colors.transparent else Colors.black,
+                  Colors.black,
+                  Colors.black,
+                  if (_after) Colors.transparent else Colors.black,
+                ],
+                stops: [0, 1.5 * _margin / width, 1 - 1.5 * _margin / width, 1],
+              ).createShader(rect),
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
+                padding: const EdgeInsets.symmetric(horizontal: _margin),
+                itemCount: widget.children.length,
+                separatorBuilder: (_, _) =>
+                    const SizedBox(width: DokkiSpace.sm),
+                itemBuilder: (_, i) => widget.children[i],
+              ),
+            ),
+          ),
+        );
+      },
+    ),
   );
 }
 

@@ -65,11 +65,15 @@ class PeopleTab extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(width: DokkiSpace.md),
-                    RoundButton(
-                      icon: Icons.person_add_alt_1_rounded,
-                      tooltip: l.peopleAdd,
-                      size: 38,
-                      onPressed: () => unawaited(addPerson(context)),
+                    CornerButtons(
+                      children: [
+                        RoundButton(
+                          icon: Icons.person_add_alt_1_rounded,
+                          tooltip: l.peopleAdd,
+                          size: 38,
+                          onPressed: () => unawaited(addPerson(context)),
+                        ),
+                      ],
                     ),
                   ],
                 ),

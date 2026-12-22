@@ -816,7 +816,7 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get editBackdropSubtitle =>
-      'વ્યક્તિને શોધે છે, તેમની પાછળનું બધું દૂર કરે છે, અને ત્યાં તમે પસંદ કરેલો રંગ ભરે છે — ભીડવાળો રૂમ પણ દૂર થાય છે. આ ફોન પર જ ચાલે છે; ફોટો ક્યાંય અપલોડ થતો નથી.';
+      'વ્યક્તિને શોધે છે, તેમની પાછળનું બધું દૂર કરે છે, અને ત્યાં તમે પસંદ કરેલો રંગ ભરે છે. આ ફોન પર જ ચાલે છે; ફોટો ક્યાંય અપલોડ થતો નથી.';
 
   @override
   String backdropColor(String color) {
@@ -830,9 +830,6 @@ class AppLocalizationsGu extends AppLocalizations {
     });
     return '$_temp0';
   }
-
-  @override
-  String get editReplaceBackground => 'બૅકગ્રાઉન્ડ બદલો';
 
   @override
   String get editChipRotated => 'ફેરવ્યું';
@@ -1076,15 +1073,14 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get exportImagesHintSides =>
-      'આગળ અને પાછળ બે JPEG ફાઇલો તરીકે, કૉમ્પ્રેસ કરેલી, મૂળ સાઇઝમાં.';
+      'આગળ અને પાછળ બે JPG ફાઇલો તરીકે, કૉમ્પ્રેસ કરેલી, મૂળ સાઇઝમાં.';
 
   @override
   String exportImagesHintPages(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other:
-          '$count પેજ $count JPEG ફાઇલો તરીકે, કૉમ્પ્રેસ કરેલી, મૂળ સાઇઝમાં.',
+      other: '$count પેજ $count JPG ફાઇલો તરીકે, કૉમ્પ્રેસ કરેલી, મૂળ સાઇઝમાં.',
     );
     return '$_temp0';
   }
@@ -1117,7 +1113,7 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String exportPagesOne(int total) {
-    return '$totalમાંથી 1 પેજ · JPEG, PNG અથવા PDF';
+    return '$totalમાંથી 1 પેજ · JPG અથવા PDF';
   }
 
   @override

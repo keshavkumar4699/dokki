@@ -827,7 +827,7 @@ class AppLocalizationsTa extends AppLocalizations {
 
   @override
   String get editBackdropSubtitle =>
-      'நபரைக் கண்டறிந்து, அவருக்குப் பின்னால் உள்ள அனைத்தையும் நீக்கி, அந்த இடத்தில் நீங்கள் தேர்ந்தெடுத்த நிறத்தை நிரப்புகிறது — நெரிசலான அறையும் நீங்கிவிடும். இது ஃபோனிலேயே இயங்குகிறது; புகைப்படம் எங்கும் பதிவேற்றப்படாது.';
+      'நபரைக் கண்டறிந்து, அவருக்குப் பின்னால் உள்ள அனைத்தையும் நீக்கி, அந்த இடத்தில் நீங்கள் தேர்ந்தெடுத்த நிறத்தை நிரப்புகிறது. இது ஃபோனிலேயே இயங்குகிறது; புகைப்படம் எங்கும் பதிவேற்றப்படாது.';
 
   @override
   String backdropColor(String color) {
@@ -841,9 +841,6 @@ class AppLocalizationsTa extends AppLocalizations {
     });
     return '$_temp0';
   }
-
-  @override
-  String get editReplaceBackground => 'பின்னணியை மாற்று';
 
   @override
   String get editChipRotated => 'சுழற்றப்பட்டது';
@@ -1091,7 +1088,7 @@ class AppLocalizationsTa extends AppLocalizations {
 
   @override
   String get exportImagesHintSides =>
-      'முன்பக்கமும் பின்பக்கமும் இரண்டு JPEG கோப்புகளாக, சுருக்கப்பட்டு, அசல் அளவில்.';
+      'முன்பக்கமும் பின்பக்கமும் இரண்டு JPG கோப்புகளாக, சுருக்கப்பட்டு, அசல் அளவில்.';
 
   @override
   String exportImagesHintPages(int count) {
@@ -1099,7 +1096,7 @@ class AppLocalizationsTa extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          '$count பக்கங்கள் $count JPEG கோப்புகளாக, சுருக்கப்பட்டு, அசல் அளவில்.',
+          '$count பக்கங்கள் $count JPG கோப்புகளாக, சுருக்கப்பட்டு, அசல் அளவில்.',
     );
     return '$_temp0';
   }
@@ -1132,7 +1129,7 @@ class AppLocalizationsTa extends AppLocalizations {
 
   @override
   String exportPagesOne(int total) {
-    return '$total-இல் 1 பக்கம் · JPEG, PNG அல்லது PDF';
+    return '$total-இல் 1 பக்கம் · JPG அல்லது PDF';
   }
 
   @override

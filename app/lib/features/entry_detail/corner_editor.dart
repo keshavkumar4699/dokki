@@ -189,9 +189,9 @@ class _CornerEditorScreenState extends State<_CornerEditorScreen> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(
-                DokkiSpace.lg,
+                DokkiSpace.gutter,
                 0,
-                DokkiSpace.lg,
+                DokkiSpace.gutter,
                 DokkiSpace.lg,
               ),
               child: Column(

@@ -817,7 +817,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get editBackdropSubtitle =>
-      'Finds the person, removes everything behind them and paints the colour you pick in its place — a cluttered room goes too. Runs on the phone; the photo is not uploaded anywhere.';
+      'Finds the person, removes everything behind them and paints the colour you pick in its place. Runs on the phone; the photo is not uploaded anywhere.';
 
   @override
   String backdropColor(String color) {
@@ -831,9 +831,6 @@ class AppLocalizationsEn extends AppLocalizations {
     });
     return '$_temp0';
   }
-
-  @override
-  String get editReplaceBackground => 'Replace background';
 
   @override
   String get editChipRotated => 'Rotated';
@@ -1077,7 +1074,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get exportImagesHintSides =>
-      'Front and back as two JPEG files, compressed, at their original size.';
+      'Front and back as two JPG files, compressed, at their original size.';
 
   @override
   String exportImagesHintPages(int count) {
@@ -1085,7 +1082,7 @@ class AppLocalizationsEn extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          '$count pages as $count JPEG files, compressed, at their original size.',
+          '$count pages as $count JPG files, compressed, at their original size.',
     );
     return '$_temp0';
   }
@@ -1118,7 +1115,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String exportPagesOne(int total) {
-    return '1 of $total pages · JPEG, PNG or PDF';
+    return '1 of $total pages · JPG or PDF';
   }
 
   @override
@@ -1151,10 +1148,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exportPerPageCard => 'Card';
 
   @override
-  String get exportPerPageSide => '2 side';
+  String get exportPerPageSide => '2 side by side';
 
   @override
-  String get exportPerPageStack => '2 stack';
+  String get exportPerPageStack => '2 stacked';
 
   @override
   String exportEachCopyPrints(String size) {

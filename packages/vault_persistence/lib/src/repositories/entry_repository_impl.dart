@@ -691,6 +691,7 @@ final class EntryRepositoryImpl implements EntryRepository {
             outWidth: row.outWidth,
             outHeight: row.outHeight,
             targetBytes: row.targetBytes,
+            maxBytes: row.maxBytes,
             layout: row.layout,
             paperSize: row.paperSize,
             retainArtifact: row.retainArtifact,

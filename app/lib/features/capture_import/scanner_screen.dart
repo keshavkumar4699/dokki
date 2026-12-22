@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vault_app_core/vault_app_core.dart';
 import 'package:vault_domain/vault_domain.dart';
 
+import '../../bootstrap/app_boot.dart';
 import '../../bootstrap/providers.dart';
 import '../../bootstrap/scanner.dart';
 import '../../core_ui/feedback.dart';
@@ -150,6 +151,13 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
   );
   StreamSubscription<ScanFrame>? _corners;
 
+  /// How often the camera was refused. After the second time Android shows
+  /// no question any more, and "Try again" would do nothing.
+  int _refusals = 0;
+
+  /// The user is in the phone's settings, allowing the camera there.
+  bool _inSettings = false;
+
   /// The page has held still (the native tracker says so).
   bool _steady = false;
 
@@ -254,8 +262,18 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
       unawaited(_scanner.stop());
       setState(() => _view = null);
     } else if (state == AppLifecycleState.resumed) {
+      if (_inSettings) {
+        _inSettings = false;
+        setState(() => _problem = null);
+      }
       _maybeRestart();
     }
+  }
+
+  /// The way out once Android has stopped asking for the camera: dokki's
+  /// page in the phone's settings. The camera starts by itself on return.
+  Future<void> _allowInSettings() async {
+    _inSettings = await openSettingsFrom(context)(SystemSettingsPage.app);
   }
 
   Future<void> _start() async {
@@ -268,8 +286,12 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
         case Ok(:final value):
           _view = value;
           _problem = null;
+          _refusals = 0;
         case Err(:final error):
           _problem = error;
+          if (error == ScannerProblem.permissionDenied) {
+            _refusals++;
+          }
       }
     });
     if (_tracing && started.isOk) {
@@ -506,6 +528,9 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                               key: const ValueKey('problem'),
                               problem: _problem!,
                               onRetry: _start,
+                              onSettings: _refusals > 1
+                                  ? _allowInSettings
+                                  : null,
                               onGallery: _gallery,
                             )
                           : view == null
@@ -962,12 +987,16 @@ class _Problem extends StatelessWidget {
   const _Problem({
     required this.problem,
     required this.onRetry,
+    required this.onSettings,
     required this.onGallery,
     super.key,
   });
 
   final ScannerProblem problem;
   final VoidCallback onRetry;
+
+  /// In place of [onRetry], where asking again cannot help.
+  final VoidCallback? onSettings;
   final VoidCallback onGallery;
 
   @override
@@ -982,31 +1011,49 @@ class _Problem extends StatelessWidget {
       ScannerProblem.noCamera => (l.scanNoCameraTitle, l.scanNoCameraBody),
       ScannerProblem.failed => (l.scanNoCameraTitle, l.scanFailed),
     };
+    final settings = onSettings;
     return Padding(
-      padding: const EdgeInsets.all(DokkiSpace.xl),
+      padding: const EdgeInsets.symmetric(
+        horizontal: DokkiSpace.xl,
+        vertical: DokkiSpace.sm,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
-            Icons.no_photography_outlined,
-            color: Colors.white54,
-            size: 48,
-          ),
-          const SizedBox(height: DokkiSpace.lg),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: text.titleMedium?.copyWith(color: Colors.white),
-          ),
-          const SizedBox(height: DokkiSpace.sm),
-          Text(
-            body,
-            textAlign: TextAlign.center,
-            style: text.bodyMedium?.copyWith(color: Colors.white70),
+          // With large text the words scroll, and have the picture's room
+          // too; the ways on stay in sight.
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  if (!largeText(MediaQuery.textScalerOf(context))) ...[
+                    const Icon(
+                      Icons.no_photography_outlined,
+                      color: Colors.white54,
+                      size: 48,
+                    ),
+                    const SizedBox(height: DokkiSpace.lg),
+                  ],
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: text.titleMedium?.copyWith(color: Colors.white),
+                  ),
+                  const SizedBox(height: DokkiSpace.sm),
+                  Text(
+                    body,
+                    textAlign: TextAlign.center,
+                    style: text.bodyMedium?.copyWith(color: Colors.white70),
+                  ),
+                ],
+              ),
+            ),
           ),
           const SizedBox(height: DokkiSpace.xl),
           Wrap(
+            alignment: WrapAlignment.center,
             spacing: DokkiSpace.md,
+            runSpacing: DokkiSpace.sm,
             children: [
               if (problem != ScannerProblem.noCamera)
                 OutlinedButton(
@@ -1014,8 +1061,12 @@ class _Problem extends StatelessWidget {
                     foregroundColor: Colors.white,
                     minimumSize: const Size(0, 44),
                   ),
-                  onPressed: onRetry,
-                  child: Text(l.openingTryAgain),
+                  onPressed: settings ?? onRetry,
+                  child: Text(
+                    settings == null
+                        ? l.openingTryAgain
+                        : l.failureActionOpenSettings,
+                  ),
                 ),
               FilledButton.icon(
                 style: FilledButton.styleFrom(

@@ -114,13 +114,20 @@ class EditScreen extends ConsumerStatefulWidget {
 /// One user action on a page's stack — a filter is several ops but one
 /// undo; a slider is the [tool] it moved and the sliders as they were.
 final class _Edit {
-  const _Edit.ops(this.label, this.ops) : tool = null, before = null;
+  const _Edit.ops(this.label, this.ops, {this.pick})
+    : tool = null,
+      before = null;
 
   const _Edit.adjust(this.label, AdjustTool this.tool, AdjustOp this.before)
-    : ops = 0;
+    : ops = const [],
+      pick = null;
 
   final String label;
-  final int ops;
+  final List<ImageOp> ops;
+
+  /// The [DocumentFilter] or [_Backdrop] this put on. A picture has one of
+  /// each at most: the next one picked takes the last one's place.
+  final Object? pick;
   final AdjustTool? tool;
   final AdjustOp? before;
 }
@@ -155,6 +162,45 @@ final class _Page {
 
   bool get ready =>
       page.session != null && !page.session!.isClosed && preview != null;
+
+  /// The filter, or the backdrop, that was put on here and is still on.
+  T? on<T extends Object>() =>
+      edits.map((edit) => edit.pick).whereType<T>().lastOrNull;
+
+  /// Lines [edit] up, in the place of the pick it replaces.
+  void put(_Edit edit) {
+    final last = edit.pick == null
+        ? -1
+        : edits.lastIndexWhere(
+            (e) => e.pick.runtimeType == edit.pick.runtimeType,
+          );
+    if (last >= 0 && !_framedOver(last)) {
+      edits.removeAt(last);
+    }
+    edits.add(edit);
+    _tell();
+  }
+
+  /// Takes the newest edit off again.
+  void undo() {
+    final edit = edits.removeLast();
+    if (edit.before case final before?) {
+      page.session!.setAdjustments(before);
+    } else {
+      _tell();
+    }
+  }
+
+  void _tell() => page.session!.setOps([for (final edit in edits) ...edit.ops]);
+
+  /// Sharpen also cuts a thumb impression square. A frame set after that
+  /// was set in the square, and would be wrong without it.
+  bool _framedOver(int i) =>
+      edits[i].pick == DocumentFilter.sharpen &&
+      edits
+          .skip(i + 1)
+          .expand((edit) => edit.ops)
+          .any((op) => op is CropOp || op is PerspectiveOp);
 }
 
 /// The sliders, each one field of the session's [AdjustOp]. All but
@@ -260,7 +306,6 @@ class _EditScreenState extends ConsumerState<EditScreen> {
   /// The slider's position while the finger is on it, −100…100; the
   /// session hears about it on release.
   double? _dragging;
-  _Backdrop _backdrop = _backdrops.first;
 
   /// A new Photo cropped to a signature box or a thumb impression is
   /// saved as one (2026-12-22: the three are added as Photo, and the size
@@ -435,9 +480,11 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     if (session == null || !mounted) {
       return;
     }
-    _addOps(page, context.l10n.editChipCropped, [
-      CropOp(frame!.within(session.aspectRatio)),
-    ]);
+    page.put(
+      _Edit.ops(context.l10n.editChipCropped, [
+        CropOp(frame!.within(session.aspectRatio)),
+      ]),
+    );
     page.aspect = page.page.session!.aspectRatio;
   }
 
@@ -550,7 +597,9 @@ class _EditScreenState extends ConsumerState<EditScreen> {
       setState(() => page.tracing = detected);
       return;
     }
-    _addOps(page, context.l10n.editChipStraightened, [PerspectiveOp(detected)]);
+    page.put(
+      _Edit.ops(context.l10n.editChipStraightened, [PerspectiveOp(detected)]),
+    );
     await _render(page);
   }
 
@@ -570,26 +619,23 @@ class _EditScreenState extends ConsumerState<EditScreen> {
       return;
     }
     setState(() {
-      page.tracing = null;
-      _addOps(page, context.l10n.editChipStraightened, [PerspectiveOp(quad)]);
+      page
+        ..tracing = null
+        ..put(
+          _Edit.ops(context.l10n.editChipStraightened, [PerspectiveOp(quad)]),
+        );
     });
     unawaited(_render(page));
   }
 
-  void _addOps(_Page page, String label, List<ImageOp> ops) {
-    page.page.session!.addAll(ops);
-    page.edits.add(_Edit.ops(label, ops.length));
-  }
-
-  Future<void> _apply(String label, List<ImageOp> ops) async {
+  /// Puts [edit] on the page in view. An open tool stays open, so that the
+  /// next look is one tap away.
+  Future<void> _apply(_Edit edit) async {
     final page = _current;
     if (page == null || page.page.session == null) {
       return;
     }
-    setState(() {
-      _addOps(page, label, ops);
-      _panel = _Panel.none;
-    });
+    setState(() => page.put(edit));
     await _render(page);
   }
 
@@ -598,17 +644,10 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     if (page == null || page.edits.isEmpty) {
       return;
     }
-    final session = page.page.session!;
-    final last = page.edits.removeLast();
-    final before = last.before;
-    if (before != null) {
-      session.setAdjustments(before);
-    } else {
-      for (var i = 0; i < last.ops; i++) {
-        session.undo();
-      }
-    }
-    setState(() => _dragging = null);
+    setState(() {
+      page.undo();
+      _dragging = null;
+    });
     await _render(page);
   }
 
@@ -692,19 +731,25 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     }
     final cropped = result.rect != const RectN(0, 0, 1, 1);
     await _apply(
-      cropped ? context.l10n.editChipCropped : context.l10n.editChipRotated,
-      [
-        if (result.turns > 0) RotateOp(result.turns),
-        if (cropped) CropOp(result.rect),
-      ],
+      _Edit.ops(
+        cropped ? context.l10n.editChipCropped : context.l10n.editChipRotated,
+        [
+          if (result.turns > 0) RotateOp(result.turns),
+          if (cropped) CropOp(result.rect),
+        ],
+      ),
     );
   }
 
-  /// A filter applies the moment it is picked. With several pages the
-  /// question comes right here — this page / side, or all of them.
+  /// A filter applies the moment it is picked, in the place of the one
+  /// before. With several pages the question comes right here — this page /
+  /// side, or all of them.
   Future<void> _chooseFilter(DocumentFilter filter) async {
     final l = context.l10n;
     final name = l.filterName(filter.name);
+    if (_pages.length == 1 && _current?.on<DocumentFilter>() == filter) {
+      return;
+    }
     var everywhere = false;
     if (_pages.length > 1) {
       final all = await _askFilterScope(_pages.length);
@@ -714,22 +759,22 @@ class _EditScreenState extends ConsumerState<EditScreen> {
       everywhere = all;
     }
     if (!everywhere) {
-      await _apply(name, filter.ops);
+      await _apply(_Edit.ops(name, filter.ops, pick: filter));
       return;
     }
     final label = _type == EntryType.id
         ? l.editChipBothSides(name)
         : l.editChipAllPages(name);
     final current = _current;
-    setState(() => _panel = _Panel.none);
     for (final page in _pages) {
       final session = await _open(page);
       if (session == null || !mounted) {
         continue;
       }
       setState(() {
-        _addOps(page, label, filter.ops);
-        page.stale = !identical(page, current);
+        page
+          ..put(_Edit.ops(label, filter.ops, pick: filter))
+          ..stale = !identical(page, current);
       });
     }
     if (current != null) {
@@ -738,17 +783,25 @@ class _EditScreenState extends ConsumerState<EditScreen> {
   }
 
   /// Cut the subject out (rembg's people model, edges refined against the
-  /// photo) and paint the new colour behind them.
-  Future<void> _applyBackdrop() =>
-      _apply(context.l10n.editChipBackdrop(_backdrop.label(context.l10n)), [
+  /// photo) and paint the tapped colour behind them. Another colour takes
+  /// the place of the last: cutting a person out of a painted picture again
+  /// would only cost time and edges.
+  Future<void> _paintBackdrop(_Backdrop backdrop) async {
+    if (_current?.on<_Backdrop>() == backdrop) {
+      return;
+    }
+    await _apply(
+      _Edit.ops(context.l10n.editChipBackdrop(backdrop.label(context.l10n)), [
         BackgroundOp(
           BackgroundSpec(
-            color: _backdrop.color,
+            color: backdrop.color,
             blurRadius: 2,
             method: BackgroundMethod.segment,
           ),
         ),
-      ]);
+      ], pick: backdrop),
+    );
+  }
 
   void _toggle(_Panel panel) => setState(() {
     _panel = _panel == panel ? _Panel.none : panel;
@@ -842,10 +895,12 @@ class _EditScreenState extends ConsumerState<EditScreen> {
       return;
     }
     await _apply(
-      result.isFullFrame
-          ? context.l10n.editChipRotated
-          : context.l10n.editChipStraightened,
-      ops,
+      _Edit.ops(
+        result.isFullFrame
+            ? context.l10n.editChipRotated
+            : context.l10n.editChipStraightened,
+        ops,
+      ),
     );
   }
 
@@ -1068,18 +1123,14 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     final isId = _type == EntryType.id;
     return showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(
-          isId
-              ? context.l10n.editApplyBothSidesTitle
-              : context.l10n.editApplyAllPagesTitle,
-        ),
-        content: Text(
-          isId
-              ? context.l10n.editApplyBothSidesBody
-              : context.l10n.editApplyAllPagesBody(count),
-        ),
-        actions: [
+      builder: (context) => QuestionDialog(
+        title: isId
+            ? context.l10n.editApplyBothSidesTitle
+            : context.l10n.editApplyAllPagesTitle,
+        message: isId
+            ? context.l10n.editApplyBothSidesBody
+            : context.l10n.editApplyAllPagesBody(count),
+        answers: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
             child: Text(
@@ -1110,10 +1161,10 @@ class _EditScreenState extends ConsumerState<EditScreen> {
       final l = context.l10n;
       final discard = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
-          title: Text(_isNew ? l.editorDiscardNewTitle : l.editDiscardTitle),
-          content: Text(_isNew ? l.editorDiscardNewBody : l.editDiscardBody),
-          actions: [
+        builder: (context) => QuestionDialog(
+          title: _isNew ? l.editorDiscardNewTitle : l.editDiscardTitle,
+          message: _isNew ? l.editorDiscardNewBody : l.editDiscardBody,
+          answers: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
               child: Text(l.editKeepEditing),
@@ -1268,32 +1319,38 @@ class _EditScreenState extends ConsumerState<EditScreen> {
               ),
               // The panel's own surface runs under a three-button
               // navigation bar; its controls stop above it.
-              _BottomPanel(
-                edits: edits,
-                canDetect: session?.canDetect ?? false,
-                ready: _ready,
-                panel: _panel,
-                tool: _tool,
-                sliderValue: sliderValue,
-                sliderEnabled: _ready,
-                onSliderChanged: (v) => setState(() => _dragging = v),
-                onSliderEnd: _commitAdjust,
-                onPickTool: _pickTool,
-                onToggle: _toggle,
-                backdrop: _backdrop,
-                onBackdrop: (b) => setState(() => _backdrop = b),
-                onApplyBackdrop: _applyBackdrop,
-                showBackdrop: _type == EntryType.photo,
-                filters: DocumentFilter.forType(_type),
-                onFilter: _chooseFilter,
-                onCrop: _crop,
-                onRemovePage: (page?.page.isNew ?? false) && _pages.length > 1
-                    ? _removePage
-                    : null,
-                hint: hint,
-                scheme: scheme,
-                saving: _saving,
-                onSave: _canSave ? _save : null,
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  // The photo keeps the rest: every tool is about it.
+                  maxHeight: MediaQuery.sizeOf(context).height * 0.64,
+                ),
+                child: _BottomPanel(
+                  edits: edits,
+                  canDetect: session?.canDetect ?? false,
+                  ready: _ready,
+                  panel: _panel,
+                  tool: _tool,
+                  sliderValue: sliderValue,
+                  sliderEnabled: _ready,
+                  onSliderChanged: (v) => setState(() => _dragging = v),
+                  onSliderEnd: _commitAdjust,
+                  onPickTool: _pickTool,
+                  onToggle: _toggle,
+                  backdrop: page?.on<_Backdrop>(),
+                  onBackdrop: _paintBackdrop,
+                  showBackdrop: _type == EntryType.photo,
+                  filters: DocumentFilter.forType(_type),
+                  filter: page?.on<DocumentFilter>(),
+                  onFilter: _chooseFilter,
+                  onCrop: _crop,
+                  onRemovePage: (page?.page.isNew ?? false) && _pages.length > 1
+                      ? _removePage
+                      : null,
+                  hint: hint,
+                  scheme: scheme,
+                  saving: _saving,
+                  onSave: _canSave ? _save : null,
+                ),
               ),
             ],
           ),
@@ -1639,9 +1696,9 @@ class _BottomPanel extends StatelessWidget {
     required this.onToggle,
     required this.backdrop,
     required this.onBackdrop,
-    required this.onApplyBackdrop,
     required this.showBackdrop,
     required this.filters,
+    required this.filter,
     required this.onFilter,
     required this.onCrop,
     required this.onRemovePage,
@@ -1662,15 +1719,18 @@ class _BottomPanel extends StatelessWidget {
   final ValueChanged<double> onSliderEnd;
   final ValueChanged<AdjustTool> onPickTool;
   final ValueChanged<_Panel> onToggle;
-  final _Backdrop backdrop;
+
+  /// What is behind the person now; a tap on another colour paints that.
+  final _Backdrop? backdrop;
   final ValueChanged<_Backdrop> onBackdrop;
-  final VoidCallback onApplyBackdrop;
 
   /// A backdrop is a portrait idea: only a photo offers it.
   final bool showBackdrop;
 
-  /// The filter chips for this entry's type; a tap applies one.
+  /// The filter chips for this entry's type; a tap applies one, in the
+  /// place of [filter], the one that is on.
   final List<DocumentFilter> filters;
+  final DocumentFilter? filter;
   final ValueChanged<DocumentFilter> onFilter;
 
   /// The frame: crop, rotate and straighten in one place.
@@ -1741,173 +1801,228 @@ class _BottomPanel extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.only(
-            top: DokkiSpace.md,
-            bottom: DokkiSpace.md,
-          ),
+          padding: const EdgeInsets.symmetric(vertical: DokkiSpace.md),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // What is lined up on this page, newest last — the Undo
-              // target.
-              AnimatedSize(
-                duration: DokkiDuration.fast,
-                alignment: Alignment.topCenter,
-                child: edits.isEmpty
-                    ? const SizedBox(width: double.infinity)
-                    : Padding(
-                        padding: const EdgeInsets.only(bottom: DokkiSpace.sm),
-                        child: SizedBox(
-                          height: 12 + 20 * textScale,
-                          child: ListView.separated(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: DokkiSpace.gutter,
-                            ),
-                            scrollDirection: Axis.horizontal,
-                            itemCount: edits.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(width: DokkiSpace.xs),
-                            itemBuilder: (context, i) => Chip(
-                              label: Text(edits[i].label),
-                              labelPadding: const EdgeInsets.symmetric(
-                                horizontal: DokkiSpace.sm,
-                              ),
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              avatar: const Icon(
-                                Icons.check,
-                                size: 16,
-                                color: DokkiColors.ink,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: DokkiSpace.gutter,
-                ),
-                child: AnimatedSwitcher(
-                  duration: DokkiDuration.fast,
-                  child: Text(
-                    hint,
-                    key: ValueKey(hint),
-                    textAlign: TextAlign.center,
-                    style: text.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: DokkiSpace.md),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.sm),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [for (final tool in tools) Expanded(child: tool)],
-                ),
-              ),
-              AnimatedSize(
-                duration: DokkiDuration.normal,
-                curve: DokkiCurves.standard,
-                alignment: Alignment.topCenter,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: DokkiSpace.gutter,
-                  ),
-                  child: switch (panel) {
-                    _Panel.none => const SizedBox(width: double.infinity),
-                    _Panel.adjust => Column(
-                      key: const ValueKey('adjust'),
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const SizedBox(height: DokkiSpace.md),
-                        // Which slider: one tap apart, the panel stays.
-                        SizedBox(
-                          height: 20 + 20 * textScale,
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: AdjustTool.values.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(width: DokkiSpace.xs),
-                            itemBuilder: (context, i) {
-                              final t = AdjustTool.values[i];
-                              return ChoiceChip(
-                                avatar: Icon(
-                                  t.icon,
-                                  size: 18,
-                                  color: t == tool
-                                      ? DokkiColors.cream
-                                      : DokkiColors.ink,
+              // On a small phone, or with large text, an open tool can need
+              // more than its share: then this part scrolls, from the foot
+              // up so the tool shows first, and Save stays where it is.
+              Flexible(
+                child: SingleChildScrollView(
+                  reverse: true,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // What is lined up on this page, newest last — the Undo
+                      // target.
+                      AnimatedSize(
+                        duration: DokkiDuration.fast,
+                        alignment: Alignment.topCenter,
+                        child: edits.isEmpty
+                            ? const SizedBox(width: double.infinity)
+                            : Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: DokkiSpace.sm,
                                 ),
-                                showCheckmark: false,
-                                label: Text(l.adjustTool(t.name)),
-                                selected: t == tool,
-                                onSelected: sliderEnabled
-                                    ? (_) => onPickTool(t)
-                                    : null,
-                              );
-                            },
-                          ),
-                        ),
-                        _AdjustPanel(
-                          key: ValueKey(tool),
-                          tool: tool,
-                          value: sliderValue,
-                          enabled: sliderEnabled,
-                          onChanged: onSliderChanged,
-                          onChangeEnd: onSliderEnd,
-                        ),
-                      ],
-                    ),
-                    _Panel.filter => Padding(
-                      key: const ValueKey('filter'),
-                      padding: const EdgeInsets.only(top: DokkiSpace.md),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          ChipRows(
-                            children: [
-                              for (final f in filters)
-                                ActionChip(
-                                  label: Text(context.l10n.filterName(f.name)),
-                                  onPressed: ready ? () => onFilter(f) : null,
+                                child: SizedBox(
+                                  height: 12 + 20 * textScale,
+                                  child: ListView.separated(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: DokkiSpace.gutter,
+                                    ),
+                                    scrollDirection: Axis.horizontal,
+                                    itemCount: edits.length,
+                                    separatorBuilder: (_, _) =>
+                                        const SizedBox(width: DokkiSpace.xs),
+                                    itemBuilder: (context, i) => Chip(
+                                      label: Text(edits[i].label),
+                                      // The tick stands in a square of its own, so
+                                      // it brings the space before the word along.
+                                      labelPadding:
+                                          const EdgeInsetsDirectional.only(
+                                            end: DokkiSpace.md,
+                                          ),
+                                      visualDensity: VisualDensity.compact,
+                                      padding: const EdgeInsetsDirectional.only(
+                                        start: DokkiSpace.xs,
+                                        top: DokkiSpace.xs,
+                                        bottom: DokkiSpace.xs,
+                                      ),
+                                      avatar: const Icon(
+                                        Icons.check,
+                                        size: 16,
+                                        color: DokkiColors.ink,
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                            ],
-                          ),
-                          const SizedBox(height: DokkiSpace.sm),
-                          Text(
-                            context.l10n.editFilterSubtitle,
-                            style: text.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    _Panel.backdrop => _PanelBody(
-                      key: const ValueKey('backdrop'),
-                      subtitle: context.l10n.editBackdropSubtitle,
-                      control: ChipRows(
-                        children: [
-                          for (final b in _backdrops)
-                            ChoiceChip(
-                              avatar: CircleAvatar(
-                                backgroundColor: Color(b.color),
-                                radius: 8,
                               ),
-                              label: Text(b.label(context.l10n)),
-                              selected: backdrop.id == b.id,
-                              onSelected: (_) => onBackdrop(b),
-                            ),
-                        ],
                       ),
-                      action: context.l10n.editReplaceBackground,
-                      onApply: ready ? onApplyBackdrop : null,
-                    ),
-                  },
+                      // What the picture is and what Save does — until a tool is
+                      // open, which says what it does itself.
+                      AnimatedSize(
+                        duration: DokkiDuration.fast,
+                        alignment: Alignment.topCenter,
+                        child: panel != _Panel.none
+                            ? const SizedBox(width: double.infinity)
+                            : Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  DokkiSpace.gutter,
+                                  0,
+                                  DokkiSpace.gutter,
+                                  DokkiSpace.md,
+                                ),
+                                child: AnimatedSwitcher(
+                                  duration: DokkiDuration.fast,
+                                  child: Text(
+                                    hint,
+                                    key: ValueKey(hint),
+                                    textAlign: TextAlign.center,
+                                    style: text.bodySmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: DokkiSpace.sm,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (final tool in tools) Expanded(child: tool),
+                          ],
+                        ),
+                      ),
+                      AnimatedSize(
+                        duration: DokkiDuration.normal,
+                        curve: DokkiCurves.standard,
+                        alignment: Alignment.topCenter,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: DokkiSpace.gutter,
+                          ),
+                          child: switch (panel) {
+                            _Panel.none => const SizedBox(
+                              width: double.infinity,
+                            ),
+                            _Panel.adjust => Column(
+                              key: const ValueKey('adjust'),
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const SizedBox(height: DokkiSpace.md),
+                                // Which slider: one tap apart, the panel stays.
+                                ChipStrip(
+                                  children: [
+                                    for (final t in AdjustTool.values)
+                                      ChoiceChip(
+                                        avatar: Icon(
+                                          t.icon,
+                                          size: 18,
+                                          color: t == tool
+                                              ? DokkiColors.cream
+                                              : DokkiColors.ink,
+                                        ),
+                                        showCheckmark: false,
+                                        label: Text(l.adjustTool(t.name)),
+                                        selected: t == tool,
+                                        onSelected: sliderEnabled
+                                            ? (_) => onPickTool(t)
+                                            : null,
+                                      ),
+                                  ],
+                                ),
+                                _AdjustPanel(
+                                  key: ValueKey(tool),
+                                  tool: tool,
+                                  value: sliderValue,
+                                  enabled: sliderEnabled,
+                                  onChanged: onSliderChanged,
+                                  onChangeEnd: onSliderEnd,
+                                ),
+                              ],
+                            ),
+                            _Panel.filter => Padding(
+                              key: const ValueKey('filter'),
+                              padding: const EdgeInsets.only(
+                                top: DokkiSpace.md,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  ChipStrip(
+                                    children: [
+                                      for (final f in filters)
+                                        ChoiceChip(
+                                          label: Text(l.filterName(f.name)),
+                                          selected: f == filter,
+                                          onSelected: ready
+                                              ? (_) => onFilter(f)
+                                              : null,
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: DokkiSpace.sm),
+                                  Text(
+                                    context.l10n.editFilterSubtitle,
+                                    style: text.bodySmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            _Panel.backdrop => Padding(
+                              key: const ValueKey('backdrop'),
+                              padding: const EdgeInsets.only(
+                                top: DokkiSpace.md,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                // The panel shows its foot first: where the
+                                // text is large, that must be the colours.
+                                verticalDirection:
+                                    largeText(MediaQuery.textScalerOf(context))
+                                    ? VerticalDirection.up
+                                    : VerticalDirection.down,
+                                children: [
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      for (final b in _backdrops)
+                                        Expanded(
+                                          child: _Swatch(
+                                            color: Color(b.color),
+                                            label: b.label(l),
+                                            on: b == backdrop,
+                                            onTap: ready
+                                                ? () => onBackdrop(b)
+                                                : null,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: DokkiSpace.sm),
+                                  Text(
+                                    l.editBackdropSubtitle,
+                                    style: text.bodySmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: DokkiSpace.md),
@@ -1991,6 +2106,8 @@ class _AdjustPanel extends StatelessWidget {
             min: min,
             max: 100,
             divisions: tool.signed ? 200 : 100,
+            // As wide as the row above it and Save below.
+            padding: const EdgeInsets.symmetric(vertical: 14),
             label: _signed(shown.round()),
             onChanged: enabled ? onChanged : null,
             onChangeEnd: enabled ? onChangeEnd : null,
@@ -2001,38 +2118,82 @@ class _AdjustPanel extends StatelessWidget {
   }
 }
 
-class _PanelBody extends StatelessWidget {
-  const _PanelBody({
-    required this.subtitle,
-    required this.control,
-    required this.action,
-    required this.onApply,
-    super.key,
+/// A colour to put behind a person, with its name: white and off-white
+/// look the same on many a phone.
+class _Swatch extends StatelessWidget {
+  const _Swatch({
+    required this.color,
+    required this.label,
+    required this.on,
+    required this.onTap,
   });
 
-  final String subtitle;
-  final Widget control;
-  final String action;
-  final VoidCallback? onApply;
+  final Color color;
+  final String label;
+
+  /// It is the one behind the person now.
+  final bool on;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.only(top: DokkiSpace.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          control,
-          const SizedBox(height: DokkiSpace.sm),
-          Text(
-            subtitle,
-            style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+    return Semantics(
+      button: true,
+      selected: on,
+      label: label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: PressScale(
+        scale: 0.9,
+        enabled: onTap != null,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(DokkiRadius.tile),
+          child: Padding(
+            padding: const EdgeInsets.all(DokkiSpace.xs),
+            child: Column(
+              children: [
+                // The chosen one draws in a little, inside a ring.
+                AnimatedContainer(
+                  duration: DokkiDuration.normal,
+                  curve: DokkiCurves.standard,
+                  width: 50,
+                  height: 50,
+                  padding: EdgeInsets.all(on ? 3 : 0),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: on ? scheme.onSurface : Colors.transparent,
+                      width: 2,
+                    ),
+                  ),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: scheme.outline),
+                    ),
+                    child: on
+                        ? const Center(
+                            child: Icon(
+                              Icons.check_rounded,
+                              size: 20,
+                              color: DokkiColors.ink,
+                            ),
+                          )
+                        : const SizedBox.expand(),
+                  ),
+                ),
+                const SizedBox(height: DokkiSpace.xs),
+                TightLabel(
+                  label,
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: DokkiSpace.sm),
-          FilledButton.tonal(onPressed: onApply, child: Text(action)),
-        ],
+        ),
       ),
     );
   }

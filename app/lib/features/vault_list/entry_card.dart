@@ -65,16 +65,26 @@ class EntryGrid extends StatelessWidget {
         ? SliverList.separated(
             itemCount: entries.length,
             separatorBuilder: (_, _) => const SizedBox(height: DokkiSpace.sm),
+            findItemIndexCallback: _whereIs,
             itemBuilder: _item,
           )
         : SliverLayoutBuilder(
             builder: (context, box) => SliverGrid.builder(
               gridDelegate: _delegate(context, box),
               itemCount: entries.length,
+              findChildIndexCallback: _whereIs,
               itemBuilder: _item,
             ),
           ),
   );
+
+  /// Where an item is now, so that its card moves along with its picture
+  /// when one before it comes or goes.
+  int? _whereIs(Key key) {
+    final id = (key as ValueKey<EntryId>).value;
+    final at = entries.indexWhere((entry) => entry.id == id);
+    return at < 0 ? null : at;
+  }
 
   SliverGridDelegate _delegate(BuildContext context, SliverConstraints box) {
     final across = math.max(2, box.crossAxisExtent ~/ 175);
@@ -104,15 +114,20 @@ class EntryGrid extends StatelessWidget {
             flying: flying,
             onTap: open,
           )
-        : MediaQuery.withClampedTextScaling(
+        // The key goes on a widget of its own: withClampedTextScaling takes
+        // one and drops it, and a card would then pass its state on to the
+        // item that moves into its place.
+        : KeyedSubtree(
             key: key,
-            maxScaleFactor: cardTextScale,
-            child: EntryCard(
-              summary: entry,
-              person: people[entry.folderId],
-              index: index,
-              flying: flying,
-              onTap: open,
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: cardTextScale,
+              child: EntryCard(
+                summary: entry,
+                person: people[entry.folderId],
+                index: index,
+                flying: flying,
+                onTap: open,
+              ),
             ),
           );
   }
@@ -447,19 +462,28 @@ class _ConflictMark extends StatelessWidget {
 }
 
 /// Cards of the first screenful rise in one after another.
-class _Entrance extends StatelessWidget {
+class _Entrance extends StatefulWidget {
   const _Entrance({required this.index, required this.child});
 
   final int index;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => index >= _animatedCards
-      ? child
-      : FadeSlideIn.staggered(
-          index,
+  State<_Entrance> createState() => _EntranceState();
+}
+
+class _EntranceState extends State<_Entrance> {
+  /// Settled when the card is made: one that moves up the list later is
+  /// already there.
+  late final _comesIn = widget.index < _animatedCards;
+
+  @override
+  Widget build(BuildContext context) => _comesIn
+      ? FadeSlideIn.staggered(
+          widget.index,
           offset: const Offset(0, 0.12),
           curve: DokkiSprings.snappy,
-          child: child,
-        );
+          child: widget.child,
+        )
+      : widget.child;
 }

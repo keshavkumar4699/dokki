@@ -21,6 +21,7 @@ final class ExportSummaryRow {
     required this.outWidth,
     required this.outHeight,
     required this.targetBytes,
+    required this.maxBytes,
     required this.layout,
     required this.paperSize,
     required this.retainArtifact,
@@ -38,6 +39,7 @@ final class ExportSummaryRow {
   final int? outWidth;
   final int? outHeight;
   final int? targetBytes;
+  final int? maxBytes;
   final String? layout;
   final String? paperSize;
   final bool retainArtifact;
@@ -115,6 +117,7 @@ class ExportsDao extends DatabaseAccessor<AppDatabase> with _$ExportsDaoMixin {
             outWidth: row.outWidth,
             outHeight: row.outHeight,
             targetBytes: row.targetBytes,
+            maxBytes: row.maxBytes,
             layout: row.layout,
             paperSize: row.paperSize,
             retainArtifact: row.retainArtifact,

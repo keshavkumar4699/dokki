@@ -895,7 +895,7 @@
       }
     }
   },
-  "editBackdropSubtitle": "Finds the person, removes everything behind them and paints the colour you pick in its place — a cluttered room goes too. Runs on the phone; the photo is not uploaded anywhere.",
+  "editBackdropSubtitle": "Finds the person, removes everything behind them and paints the colour you pick in its place. Runs on the phone; the photo is not uploaded anywhere.",
   "@editBackdropSubtitle": {
     "description": "Explanation in the backdrop panel."
   },
@@ -907,10 +907,6 @@
         "type": "String"
       }
     }
-  },
-  "editReplaceBackground": "Replace background",
-  "@editReplaceBackground": {
-    "description": "Button in the backdrop panel."
   },
   "editChipRotated": "Rotated",
   "@editChipRotated": {
@@ -1171,11 +1167,11 @@
   "@exportImagesTitle": {
     "description": "Export choice: every side/page as its own JPEG."
   },
-  "exportImagesHintSides": "Front and back as two JPEG files, compressed, at their original size.",
+  "exportImagesHintSides": "Front and back as two JPG files, compressed, at their original size.",
   "@exportImagesHintSides": {
     "description": "Under the separate-images choice, for an ID."
   },
-  "exportImagesHintPages": "{count, plural, other{{count} pages as {count} JPEG files, compressed, at their original size.}}",
+  "exportImagesHintPages": "{count, plural, other{{count} pages as {count} JPG files, compressed, at their original size.}}",
   "@exportImagesHintPages": {
     "description": "Under the separate-images choice, for a document.",
     "placeholders": {
@@ -1217,7 +1213,7 @@
   "@exportPagesNone": {
     "description": "Page picker: nothing selected."
   },
-  "exportPagesOne": "1 of {total} pages · JPEG, PNG or PDF",
+  "exportPagesOne": "1 of {total} pages · JPG or PDF",
   "@exportPagesOne": {
     "description": "Page picker summary: one page chosen, any format possible.",
     "placeholders": {
@@ -1270,13 +1266,13 @@
   "@exportPerPageCard": {
     "description": "Per-page option for IDs: both sides at real card size."
   },
-  "exportPerPageSide": "2 side",
+  "exportPerPageSide": "2 side by side",
   "@exportPerPageSide": {
-    "description": "Per-page option: two images next to each other. Keep it very short."
+    "description": "Per-page option: two images next to each other. Keep it short: it is a chip."
   },
-  "exportPerPageStack": "2 stack",
+  "exportPerPageStack": "2 stacked",
   "@exportPerPageStack": {
-    "description": "Per-page option: two images one above the other. Keep it very short."
+    "description": "Per-page option: two images one above the other. Keep it short: it is a chip."
   },
   "exportEachCopyPrints": "Each copy prints {size}.",
   "@exportEachCopyPrints": {

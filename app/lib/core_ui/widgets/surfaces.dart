@@ -328,6 +328,24 @@ class RoundButton extends StatelessWidget {
   );
 }
 
+/// The round buttons at the end of a tab's first line. Their circles stand
+/// on the page margin, in line with the cards below; only the touch area
+/// around them reaches past it.
+class CornerButtons extends StatelessWidget {
+  const CornerButtons({required this.children, super.key});
+
+  final List<Widget> children;
+
+  /// How far a circle of 38 stands inside its touch area.
+  static const inset = 5.0;
+
+  @override
+  Widget build(BuildContext context) => Transform.translate(
+    offset: const Offset(inset, 0),
+    child: Row(mainAxisSize: MainAxisSize.min, children: children),
+  );
+}
+
 /// The top of a cream page ([DokkiSpace.md] in from the edges): the white
 /// back pill on the left page margin, the page's round buttons on the
 /// right one.
@@ -347,8 +365,7 @@ class CreamBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    // A round button's circle stands 5 inside its own touch area.
-    padding: const EdgeInsets.only(left: _in, right: _in - 5),
+    padding: const EdgeInsets.only(left: _in, right: _in - CornerButtons.inset),
     child: Row(
       children: [
         KeyButton(

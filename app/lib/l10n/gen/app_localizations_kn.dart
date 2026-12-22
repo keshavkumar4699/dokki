@@ -821,7 +821,7 @@ class AppLocalizationsKn extends AppLocalizations {
 
   @override
   String get editBackdropSubtitle =>
-      'ವ್ಯಕ್ತಿಯನ್ನು ಗುರುತಿಸಿ, ಅವರ ಹಿಂದಿರುವ ಎಲ್ಲವನ್ನೂ ತೆಗೆದು, ಆ ಜಾಗದಲ್ಲಿ ನೀವು ಆಯ್ಕೆಮಾಡಿದ ಬಣ್ಣ ತುಂಬುತ್ತದೆ — ಗಿಜಿಗುಡುವ ಕೋಣೆಯೂ ತೆಗೆದುಹೋಗುತ್ತದೆ. ಇದು ಫೋನ್‌ನಲ್ಲೇ ನಡೆಯುತ್ತದೆ; ಫೋಟೋ ಎಲ್ಲಿಗೂ ಅಪ್‌ಲೋಡ್ ಆಗುವುದಿಲ್ಲ.';
+      'ವ್ಯಕ್ತಿಯನ್ನು ಗುರುತಿಸಿ, ಅವರ ಹಿಂದಿರುವ ಎಲ್ಲವನ್ನೂ ತೆಗೆದು, ಆ ಜಾಗದಲ್ಲಿ ನೀವು ಆಯ್ಕೆಮಾಡಿದ ಬಣ್ಣ ತುಂಬುತ್ತದೆ. ಇದು ಫೋನ್‌ನಲ್ಲೇ ನಡೆಯುತ್ತದೆ; ಫೋಟೋ ಎಲ್ಲಿಗೂ ಅಪ್‌ಲೋಡ್ ಆಗುವುದಿಲ್ಲ.';
 
   @override
   String backdropColor(String color) {
@@ -835,9 +835,6 @@ class AppLocalizationsKn extends AppLocalizations {
     });
     return '$_temp0';
   }
-
-  @override
-  String get editReplaceBackground => 'ಹಿನ್ನೆಲೆ ಬದಲಾಯಿಸಿ';
 
   @override
   String get editChipRotated => 'ತಿರುಗಿಸಲಾಗಿದೆ';
@@ -1082,7 +1079,7 @@ class AppLocalizationsKn extends AppLocalizations {
 
   @override
   String get exportImagesHintSides =>
-      'ಮುಂಭಾಗ ಮತ್ತು ಹಿಂಭಾಗ ಎರಡು JPEG ಫೈಲ್‌ಗಳಾಗಿ, ಕಂಪ್ರೆಸ್ ಮಾಡಿ, ಮೂಲ ಗಾತ್ರದಲ್ಲಿ.';
+      'ಮುಂಭಾಗ ಮತ್ತು ಹಿಂಭಾಗ ಎರಡು JPG ಫೈಲ್‌ಗಳಾಗಿ, ಕಂಪ್ರೆಸ್ ಮಾಡಿ, ಮೂಲ ಗಾತ್ರದಲ್ಲಿ.';
 
   @override
   String exportImagesHintPages(int count) {
@@ -1090,7 +1087,7 @@ class AppLocalizationsKn extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          '$count ಪುಟಗಳು $count JPEG ಫೈಲ್‌ಗಳಾಗಿ, ಕಂಪ್ರೆಸ್ ಮಾಡಿ, ಮೂಲ ಗಾತ್ರದಲ್ಲಿ.',
+          '$count ಪುಟಗಳು $count JPG ಫೈಲ್‌ಗಳಾಗಿ, ಕಂಪ್ರೆಸ್ ಮಾಡಿ, ಮೂಲ ಗಾತ್ರದಲ್ಲಿ.',
     );
     return '$_temp0';
   }
@@ -1123,7 +1120,7 @@ class AppLocalizationsKn extends AppLocalizations {
 
   @override
   String exportPagesOne(int total) {
-    return '$total ರಲ್ಲಿ 1 ಪುಟ · JPEG, PNG ಅಥವಾ PDF';
+    return '$total ರಲ್ಲಿ 1 ಪುಟ · JPG ಅಥವಾ PDF';
   }
 
   @override

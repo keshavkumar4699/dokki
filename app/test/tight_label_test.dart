@@ -70,6 +70,27 @@ void main() {
     expect(scale, closeTo(80 / 170, 0.001));
   });
 
+  testWidgets('the longest word says how narrow a name can stand', (
+    tester,
+  ) async {
+    late double width;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) {
+            width = longestWord(
+              context,
+              'AB CDEFG HI',
+              const TextStyle(fontSize: 10, height: 1, letterSpacing: 0),
+            );
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    expect(width, 50);
+  });
+
   group('a name the user gave', () {
     /// The size [name] is set in, in [room] px, and whether it lost its
     /// end.

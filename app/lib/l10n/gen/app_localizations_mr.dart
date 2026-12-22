@@ -819,7 +819,7 @@ class AppLocalizationsMr extends AppLocalizations {
 
   @override
   String get editBackdropSubtitle =>
-      'व्यक्ती ओळखते, तिच्या मागचे सर्व काही काढते आणि तिथे तुम्ही निवडलेला रंग भरते — पसाऱ्याची खोलीही निघून जाते. हे फोनवरच चालते; फोटो कुठेही अपलोड होत नाही.';
+      'व्यक्ती ओळखते, तिच्या मागचे सर्व काही काढते आणि तिथे तुम्ही निवडलेला रंग भरते. हे फोनवरच चालते; फोटो कुठेही अपलोड होत नाही.';
 
   @override
   String backdropColor(String color) {
@@ -833,9 +833,6 @@ class AppLocalizationsMr extends AppLocalizations {
     });
     return '$_temp0';
   }
-
-  @override
-  String get editReplaceBackground => 'पार्श्वभूमी बदला';
 
   @override
   String get editChipRotated => 'फिरवले';
@@ -1080,7 +1077,7 @@ class AppLocalizationsMr extends AppLocalizations {
 
   @override
   String get exportImagesHintSides =>
-      'पुढची आणि मागची बाजू दोन JPEG फाइल्स म्हणून, कॉम्प्रेस केलेल्या, मूळ आकारात.';
+      'पुढची आणि मागची बाजू दोन JPG फाइल्स म्हणून, कॉम्प्रेस केलेल्या, मूळ आकारात.';
 
   @override
   String exportImagesHintPages(int count) {
@@ -1088,7 +1085,7 @@ class AppLocalizationsMr extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          '$count पाने $count JPEG फाइल्स म्हणून, कॉम्प्रेस केलेल्या, मूळ आकारात.',
+          '$count पाने $count JPG फाइल्स म्हणून, कॉम्प्रेस केलेल्या, मूळ आकारात.',
     );
     return '$_temp0';
   }
@@ -1121,7 +1118,7 @@ class AppLocalizationsMr extends AppLocalizations {
 
   @override
   String exportPagesOne(int total) {
-    return '$total पैकी 1 पान · JPEG, PNG किंवा PDF';
+    return '$total पैकी 1 पान · JPG किंवा PDF';
   }
 
   @override

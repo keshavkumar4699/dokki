@@ -1293,7 +1293,7 @@ abstract class AppLocalizations {
   /// Explanation in the backdrop panel.
   ///
   /// In en, this message translates to:
-  /// **'Finds the person, removes everything behind them and paints the colour you pick in its place — a cluttered room goes too. Runs on the phone; the photo is not uploaded anywhere.'**
+  /// **'Finds the person, removes everything behind them and paints the colour you pick in its place. Runs on the phone; the photo is not uploaded anywhere.'**
   String get editBackdropSubtitle;
 
   /// Background colours for passport-style photos.
@@ -1301,12 +1301,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{color, select, lightBlue{Light blue} white{White} offWhite{Off-white} grey{Grey} red{Red} other{}}'**
   String backdropColor(String color);
-
-  /// Button in the backdrop panel.
-  ///
-  /// In en, this message translates to:
-  /// **'Replace background'**
-  String get editReplaceBackground;
 
   /// Label of a pending edit in the editor's list.
   ///
@@ -1605,13 +1599,13 @@ abstract class AppLocalizations {
   /// Under the separate-images choice, for an ID.
   ///
   /// In en, this message translates to:
-  /// **'Front and back as two JPEG files, compressed, at their original size.'**
+  /// **'Front and back as two JPG files, compressed, at their original size.'**
   String get exportImagesHintSides;
 
   /// Under the separate-images choice, for a document.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, other{{count} pages as {count} JPEG files, compressed, at their original size.}}'**
+  /// **'{count, plural, other{{count} pages as {count} JPG files, compressed, at their original size.}}'**
   String exportImagesHintPages(int count);
 
   /// Summary fact after a separate-images export.
@@ -1647,7 +1641,7 @@ abstract class AppLocalizations {
   /// Page picker summary: one page chosen, any format possible.
   ///
   /// In en, this message translates to:
-  /// **'1 of {total} pages · JPEG, PNG or PDF'**
+  /// **'1 of {total} pages · JPG or PDF'**
   String exportPagesOne(int total);
 
   /// Page picker summary: several pages chosen, so the export is a PDF.
@@ -1704,16 +1698,16 @@ abstract class AppLocalizations {
   /// **'Card'**
   String get exportPerPageCard;
 
-  /// Per-page option: two images next to each other. Keep it very short.
+  /// Per-page option: two images next to each other. Keep it short: it is a chip.
   ///
   /// In en, this message translates to:
-  /// **'2 side'**
+  /// **'2 side by side'**
   String get exportPerPageSide;
 
-  /// Per-page option: two images one above the other. Keep it very short.
+  /// Per-page option: two images one above the other. Keep it short: it is a chip.
   ///
   /// In en, this message translates to:
-  /// **'2 stack'**
+  /// **'2 stacked'**
   String get exportPerPageStack;
 
   /// Print preview note; {size} is like '35 × 45 mm'.

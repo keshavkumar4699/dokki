@@ -818,7 +818,7 @@ class AppLocalizationsPa extends AppLocalizations {
 
   @override
   String get editBackdropSubtitle =>
-      'ਵਿਅਕਤੀ ਨੂੰ ਪਛਾਣਦਾ ਹੈ, ਉਹਨਾਂ ਦੇ ਪਿੱਛੇ ਸਭ ਕੁਝ ਹਟਾਉਂਦਾ ਹੈ, ਅਤੇ ਉਸ ਥਾਂ ਤੁਹਾਡਾ ਚੁਣਿਆ ਰੰਗ ਭਰਦਾ ਹੈ — ਭੀੜ ਵਾਲਾ ਕਮਰਾ ਵੀ ਹਟ ਜਾਂਦਾ ਹੈ। ਇਹ ਫ਼ੋਨ \'ਤੇ ਹੀ ਚੱਲਦਾ ਹੈ; ਫ਼ੋਟੋ ਕਿਤੇ ਵੀ ਅੱਪਲੋਡ ਨਹੀਂ ਹੁੰਦੀ।';
+      'ਵਿਅਕਤੀ ਨੂੰ ਪਛਾਣਦਾ ਹੈ, ਉਹਨਾਂ ਦੇ ਪਿੱਛੇ ਸਭ ਕੁਝ ਹਟਾਉਂਦਾ ਹੈ, ਅਤੇ ਉਸ ਥਾਂ ਤੁਹਾਡਾ ਚੁਣਿਆ ਰੰਗ ਭਰਦਾ ਹੈ। ਇਹ ਫ਼ੋਨ \'ਤੇ ਹੀ ਚੱਲਦਾ ਹੈ; ਫ਼ੋਟੋ ਕਿਤੇ ਵੀ ਅੱਪਲੋਡ ਨਹੀਂ ਹੁੰਦੀ।';
 
   @override
   String backdropColor(String color) {
@@ -832,9 +832,6 @@ class AppLocalizationsPa extends AppLocalizations {
     });
     return '$_temp0';
   }
-
-  @override
-  String get editReplaceBackground => 'ਪਿਛੋਕੜ ਬਦਲੋ';
 
   @override
   String get editChipRotated => 'ਘੁਮਾਇਆ';
@@ -1078,7 +1075,7 @@ class AppLocalizationsPa extends AppLocalizations {
 
   @override
   String get exportImagesHintSides =>
-      'ਅਗਲਾ ਅਤੇ ਪਿਛਲਾ ਪਾਸਾ ਦੋ JPEG ਫ਼ਾਈਲਾਂ ਵਜੋਂ, ਕੰਪ੍ਰੈੱਸ ਕਰਕੇ, ਅਸਲ ਆਕਾਰ ਵਿੱਚ।';
+      'ਅਗਲਾ ਅਤੇ ਪਿਛਲਾ ਪਾਸਾ ਦੋ JPG ਫ਼ਾਈਲਾਂ ਵਜੋਂ, ਕੰਪ੍ਰੈੱਸ ਕਰਕੇ, ਅਸਲ ਆਕਾਰ ਵਿੱਚ।';
 
   @override
   String exportImagesHintPages(int count) {
@@ -1086,7 +1083,7 @@ class AppLocalizationsPa extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          '$count ਪੰਨੇ $count JPEG ਫ਼ਾਈਲਾਂ ਵਜੋਂ, ਕੰਪ੍ਰੈੱਸ ਕਰਕੇ, ਅਸਲ ਆਕਾਰ ਵਿੱਚ।',
+          '$count ਪੰਨੇ $count JPG ਫ਼ਾਈਲਾਂ ਵਜੋਂ, ਕੰਪ੍ਰੈੱਸ ਕਰਕੇ, ਅਸਲ ਆਕਾਰ ਵਿੱਚ।',
     );
     return '$_temp0';
   }
@@ -1119,7 +1116,7 @@ class AppLocalizationsPa extends AppLocalizations {
 
   @override
   String exportPagesOne(int total) {
-    return '$total ਵਿੱਚੋਂ 1 ਪੰਨਾ · JPEG, PNG ਜਾਂ PDF';
+    return '$total ਵਿੱਚੋਂ 1 ਪੰਨਾ · JPG ਜਾਂ PDF';
   }
 
   @override

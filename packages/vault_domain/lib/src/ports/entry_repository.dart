@@ -177,6 +177,7 @@ final class ExportRecordSummary {
     this.outWidth,
     this.outHeight,
     this.targetBytes,
+    this.maxBytes,
     this.layout,
     this.paperSize,
     this.retainArtifact = false,
@@ -197,6 +198,9 @@ final class ExportRecordSummary {
   final int? outWidth;
   final int? outHeight;
   final int? targetBytes;
+
+  /// The most the file was allowed to weigh, as every form size asks.
+  final int? maxBytes;
   final String? layout;
   final String? paperSize;
   final bool retainArtifact;

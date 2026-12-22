@@ -4,6 +4,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:vault_domain/vault_domain.dart';
 
@@ -564,6 +565,19 @@ final class InMemoryEntryRepository
             actualBytes: e.actualBytes,
             pageCount: e.pageCount,
             artifactBlobId: e.artifactBlobId,
+            outWidth: e.outWidth,
+            outHeight: e.outHeight,
+            targetBytes: e.targetBytes,
+            maxBytes: e.maxBytes,
+            layout: e.layout,
+            paperSize: e.paperSize,
+            retainArtifact: e.retainArtifact,
+            artifactExpiresAt: e.artifactExpiresAt,
+            warnings: [
+              if (e.warningsJson case final json?)
+                for (final name in jsonDecode(json) as List)
+                  ExportWarning.values.byName(name as String),
+            ],
           ),
         )
         .toList(growable: false),

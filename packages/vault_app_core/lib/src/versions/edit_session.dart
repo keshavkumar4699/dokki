@@ -248,6 +248,17 @@ final class EditSession {
     _ops.addAll([for (final op in ops) _Pending(op, shared: alsoToSiblings)]);
   }
 
+  /// Replaces every op lined up so far, for an editor that keeps the list
+  /// itself — picking another filter takes the last one's place wherever
+  /// it stands. The sliders stay as they are.
+  void setOps(Iterable<ImageOp> ops) {
+    _assertOpen();
+    final next = [for (final op in ops) _Pending(op, shared: false)];
+    _ops
+      ..clear()
+      ..addAll(next);
+  }
+
   /// Drops the last added op; `null` when there was none. The sliders
   /// are not on this stack: [setAdjustments] puts them back.
   ImageOp? undo() {

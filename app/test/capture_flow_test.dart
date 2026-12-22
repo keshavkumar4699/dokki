@@ -5,6 +5,7 @@
 /// instead leaves nothing behind.
 library;
 
+import 'package:dokki/bootstrap/app_boot.dart' show SystemSettingsPage;
 import 'package:dokki/bootstrap/scanner.dart';
 import 'package:dokki/features/capture_import/shot_frame.dart';
 import 'package:dokki/features/entry_detail/entry_detail_screen.dart';
@@ -406,5 +407,38 @@ void main() {
     expect(find.text('Try again'), findsOneWidget);
     // Both the problem's own button and the one beside the shutter.
     expect(find.text('Gallery'), findsNWidgets(2));
+  });
+
+  testWidgets('refused again, Android asks no more: the way on is the phone\'s '
+      'settings, and the camera starts on return', (tester) async {
+    final working = g.scanner.startResult;
+    g.scanner.startResult = const Err(ScannerProblem.permissionDenied);
+    await openCamera(tester);
+    expect(find.text('Open settings'), findsNothing);
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.text('Try again'), findsNothing);
+
+    await tester.tap(find.text('Open settings'));
+    await tester.pumpAndSettle();
+    expect(g.settingsPages, [SystemSettingsPage.app]);
+
+    [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ].forEach(tester.binding.handleAppLifecycleStateChanged);
+    // Allowed there.
+    g.scanner.startResult = working;
+    final starts = g.scanner.starts;
+    [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ].forEach(tester.binding.handleAppLifecycleStateChanged);
+    await tester.pumpAndSettle();
+    expect(g.scanner.starts, starts + 1);
+    expect(find.text('dokki needs the camera'), findsNothing);
+    expect(find.bySemanticsLabel('Take picture'), findsOneWidget);
   });
 }

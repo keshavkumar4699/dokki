@@ -67,6 +67,11 @@ class PeopleGrid extends StatelessWidget {
             ),
           ),
           itemCount: folders.length + (showAdd ? 1 : 0),
+          // A card moves along when one before it comes or goes.
+          findChildIndexCallback: (key) {
+            final at = folders.indexWhere((f) => ValueKey(f.id) == key);
+            return at < 0 ? null : at + (showAdd ? 1 : 0);
+          },
           itemBuilder: (context, i) {
             final at = i - (showAdd ? 1 : 0);
             return FadeSlideIn.staggered(

@@ -2,6 +2,7 @@
 /// place then still shows its words whole.
 library;
 
+import 'package:dokki/bootstrap/scanner.dart' show ScannerProblem;
 import 'package:dokki/core_ui/feedback.dart';
 import 'package:dokki/core_ui/theme.dart';
 import 'package:dokki/core_ui/tokens.dart';
@@ -15,12 +16,50 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_app_core/vault_app_core.dart';
+import 'package:vault_domain/vault_domain.dart';
 
 import 'lock_gate_test.dart' show app;
 import 'support/fakes.dart';
 import 'support/test_graph.dart';
 
 void main() {
+  // Measured in the letters dokki is really set in.
+  setUpAll(() async {
+    final outfit = FontLoader(DokkiFont.family);
+    for (final weight in ['Regular', 'Medium', 'SemiBold']) {
+      outfit.addFont(rootBundle.load('assets/fonts/Outfit-$weight.ttf'));
+    }
+    await outfit.load();
+  });
+
+  /// The whole app on a small phone at the largest text.
+  Future<void> smallPhone(WidgetTester tester, TestGraph g) async {
+    tester.view
+      ..physicalSize = const Size(360, 640)
+      ..devicePixelRatio = 1
+      // Its status bar, and the bar that takes one home.
+      ..padding = const FakeViewPadding(top: 32, bottom: 24)
+      ..viewPadding = const FakeViewPadding(top: 32, bottom: 24);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(app(g));
+    await tester.pumpAndSettle();
+  }
+
+  /// [part] stands whole inside what scrolls it: nothing of it is cut off
+  /// before anyone has scrolled.
+  void expectWhole(WidgetTester tester, Finder part) {
+    final view = tester.getRect(
+      find
+          .ancestor(of: part, matching: find.byType(SingleChildScrollView))
+          .first,
+    );
+    final at = tester.getRect(part);
+    expect(at.top, greaterThanOrEqualTo(view.top), reason: '$part');
+    expect(at.bottom, lessThanOrEqualTo(view.bottom), reason: '$part');
+  }
+
   Future<void> pump(WidgetTester tester, Widget child, {double text = 2}) =>
       tester.pumpWidget(
         MaterialApp(
@@ -36,12 +75,6 @@ void main() {
       );
 
   testWidgets('every ready name is whole on its card', (tester) async {
-    // Measured in the letters dokki is really set in.
-    final outfit = FontLoader(DokkiFont.family);
-    for (final weight in ['Regular', 'Medium', 'SemiBold']) {
-      outfit.addFont(rootBundle.load('assets/fonts/Outfit-$weight.ttf'));
-    }
-    await outfit.load();
     final g = TestGraph(unlocked: true);
     final l = lookupAppLocalizations(const Locale('en'));
     final names = [for (final idea in NameIdea.values) idea.label(l)];
@@ -188,6 +221,87 @@ void main() {
     expect(await gap(1), greaterThan(4));
     expect(await gap(2), greaterThan(4));
   });
+
+  testWidgets('a question keeps its words clear of the round corners', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      QuestionDialog(
+        title: 'Discard the edits?',
+        message: 'Nothing has been saved yet.',
+        answers: [TextButton(onPressed: () {}, child: const Text('Discard'))],
+      ),
+    );
+    final box = tester.getRect(
+      find
+          .descendant(of: find.byType(Dialog), matching: find.byType(Material))
+          .first,
+    );
+    for (final words in ['Discard the edits?', 'Nothing has been saved yet.']) {
+      expect(
+        tester.getRect(find.text(words)).left - box.left,
+        DokkiSpace.xl,
+        reason: words,
+      );
+    }
+  });
+
+  testWidgets('the colours of a new backdrop are in sight at once', (
+    tester,
+  ) async {
+    final g = TestGraph(unlocked: true);
+    unwrap(
+      await g.graph.createEntry.execute(
+        CreateEntryCommand(
+          type: EntryType.photo,
+          title: 'Passport photo',
+          source: sourceOf(300, 400),
+        ),
+      ),
+    );
+    await smallPhone(tester, g);
+    await tester.tap(find.byTooltip('Files'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byType(EntryCard));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(EntryCard));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Backdrop'));
+    await tester.pumpAndSettle();
+    for (final colour in ['Light blue', 'White', 'Off-white', 'Grey', 'Red']) {
+      expectWhole(
+        tester,
+        find.descendant(
+          of: find.bySemanticsLabel(colour),
+          matching: find.byType(AnimatedContainer),
+        ),
+      );
+    }
+    expect(
+      find.widgetWithText(FilledButton, 'Save').hitTestable(),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+    'without the camera, what is wrong and the ways on are in sight',
+    (tester) async {
+      final g = TestGraph(unlocked: true);
+      g.scanner.startResult = const Err(ScannerProblem.permissionDenied);
+      await smallPhone(tester, g);
+      await tester.tap(find.bySemanticsLabel('Add'));
+      await tester.pumpAndSettle();
+      // Refused twice: the longer way on, and so two rows of buttons.
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.text('Open settings').hitTestable(), findsOneWidget);
+      expect(find.text('Gallery').hitTestable(), findsNWidgets(2));
+      expectWhole(tester, find.text('dokki needs the camera'));
+    },
+  );
 
   testWidgets('a long word fits its part of a split button', (tester) async {
     await pump(

@@ -299,16 +299,18 @@ abstract final class DokkiTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          foregroundBuilder: _centred,
           minimumSize: const Size.fromHeight(54),
-          padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.xl),
+          padding: _buttonPadding,
           shape: button,
           textStyle: text.labelLarge?.copyWith(fontSize: 16),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          foregroundBuilder: _centred,
           minimumSize: const Size.fromHeight(54),
-          padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.xl),
+          padding: _buttonPadding,
           shape: button,
           side: BorderSide(color: scheme.outline),
           foregroundColor: scheme.onSurface,
@@ -317,6 +319,7 @@ abstract final class DokkiTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
+          foregroundBuilder: _centred,
           shape: button,
           foregroundColor: scheme.onSurface,
           textStyle: text.labelLarge,
@@ -437,6 +440,21 @@ abstract final class DokkiTheme {
     );
   }
 }
+
+/// Above and below only a label of two lines needs it: one line stands free
+/// in the button's height.
+const _buttonPadding = EdgeInsets.symmetric(
+  horizontal: DokkiSpace.xl,
+  vertical: DokkiSpace.sm,
+);
+
+/// A label that takes two lines (a long language, large text) keeps them in
+/// the middle of the button.
+Widget _centred(BuildContext context, Set<WidgetState> states, Widget? label) =>
+    DefaultTextStyle.merge(
+      textAlign: TextAlign.center,
+      child: label ?? const SizedBox.shrink(),
+    );
 
 /// A field's outline with the label inside the box, above the words: the
 /// boxes are filled and mostly have no line, so a label on the edge would

@@ -210,43 +210,38 @@ class _Stuck extends ConsumerWidget {
         borderRadius: BorderRadius.circular(DokkiRadius.tile),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-        child: Row(
+        padding: EdgeInsets.fromLTRB(14, 12, 14, fix == null ? 12 : 4),
+        // The way out stands under the words: beside them it would leave
+        // the longer languages a column of one word.
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    rotated ? l.syncKeysRotatedTitle : copy.title,
-                    style: text.titleSmall?.copyWith(
-                      color: scheme.onErrorContainer,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    rotated
-                        ? l.syncKeysRotatedBody
-                        : [copy.detail, ?copy.safe].join(' '),
-                    style: text.bodySmall?.copyWith(
-                      color: scheme.onErrorContainer,
-                    ),
-                  ),
-                ],
-              ),
+            Text(
+              rotated ? l.syncKeysRotatedTitle : copy.title,
+              style: text.titleSmall?.copyWith(color: scheme.onErrorContainer),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              rotated
+                  ? l.syncKeysRotatedBody
+                  : [copy.detail, ?copy.safe].join(' '),
+              style: text.bodySmall?.copyWith(color: scheme.onErrorContainer),
             ),
             if (fix != null)
-              TextButton(
-                style: TextButton.styleFrom(
-                  foregroundColor: scheme.onErrorContainer,
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: scheme.onErrorContainer,
+                  ),
+                  onPressed: busy ? null : () => fixBackup(context, ref, fix),
+                  child: Text(switch (fix) {
+                    BackupFix.signIn => l.failureActionSignIn,
+                    BackupFix.mergeKeys => l.mergeKeysUpdate,
+                    BackupFix.otherAccount => l.syncSwitchChoose,
+                    BackupFix.retry => l.failureActionRetry,
+                  }),
                 ),
-                onPressed: busy ? null : () => fixBackup(context, ref, fix),
-                child: Text(switch (fix) {
-                  BackupFix.signIn => l.failureActionSignIn,
-                  BackupFix.mergeKeys => l.mergeKeysUpdate,
-                  BackupFix.otherAccount => l.syncSwitchChoose,
-                  BackupFix.retry => l.failureActionRetry,
-                }),
               ),
           ],
         ),

@@ -11,6 +11,7 @@ import 'package:vault_domain/vault_domain.dart';
 import '../../bootstrap/providers.dart';
 import '../../core_ui/backup_copy.dart';
 import '../../core_ui/feedback.dart';
+import '../../core_ui/widgets/common.dart';
 import '../../l10n/l10n.dart';
 import 'merge_keys_sheet.dart';
 
@@ -64,12 +65,12 @@ Future<void> switchBackupAccount(
   final l = context.l10n;
   final go = await showDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
-      title: Text(l.syncSwitchTitle),
-      content: Text(
-        current == null ? l.syncSwitchBodyUnknown : l.syncSwitchBody(current),
-      ),
-      actions: [
+    builder: (context) => QuestionDialog(
+      title: l.syncSwitchTitle,
+      message: current == null
+          ? l.syncSwitchBodyUnknown
+          : l.syncSwitchBody(current),
+      answers: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
           child: Text(l.commonCancel),

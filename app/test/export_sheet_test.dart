@@ -395,7 +395,10 @@ void main() {
     testWidgets('side by side is still a tap away', (tester) async {
       target = await twoSidedId();
       await open(tester);
-      await tester.tap(find.text('2 side'));
+      final sideBySide = find.text('2 side by side');
+      await tester.ensureVisible(sideBySide);
+      await tester.pumpAndSettle();
+      await tester.tap(sideBySide);
       await tester.pumpAndSettle();
       await tapExport(tester);
       final page = g.exportEngine.requests.single.page!;
@@ -668,7 +671,7 @@ void main() {
       // "All pages" off: just the page on screen (the first).
       await tester.tap(find.text('All pages'));
       await tester.pumpAndSettle();
-      expect(find.text('1 of 3 pages \u00b7 JPEG, PNG or PDF'), findsOneWidget);
+      expect(find.text('1 of 3 pages \u00b7 JPG or PDF'), findsOneWidget);
       expect(find.text('Full quality'), findsOneWidget);
       expect(find.text('Dimensions'), findsNothing);
       await tester.tap(find.text('Full quality'));

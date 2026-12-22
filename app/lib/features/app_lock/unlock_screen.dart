@@ -65,6 +65,9 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen>
   /// Why the old PIN (or words) did not open the vault.
   String? _oldSecretError;
 
+  /// The old backup's words are being typed, not its PIN.
+  bool _words = false;
+
   /// The automatic prompt runs once per visit, and only once dokki is
   /// actually in front (never behind the phone's lock screen).
   bool _autoPrompted = false;
@@ -192,7 +195,8 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen>
     final session = ref.watch(sessionProvider);
     ref.watch(lockStateProvider);
     final failure = _failure;
-    final title = _way == _Way.oldSecret ? l.restorePinTitle : l.unlockTitle;
+    final heading = recoveryHeading(l, words: _words);
+    final title = _way == _Way.oldSecret ? heading.title : l.unlockTitle;
     final subtitle = switch (_way) {
       _ when failure != null => failure.detail,
       _Way.phone => switch (session.lastLockReason) {
@@ -201,7 +205,7 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen>
       },
       _Way.google when _wrongAccount => l.unlockNoBackup,
       _Way.google => l.unlockKeyInvalidated,
-      _Way.oldSecret => l.restorePinBody,
+      _Way.oldSecret => heading.body,
     };
 
     return Scaffold(
@@ -218,19 +222,21 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      // The pad needs the room, and its dots show the work.
                       if (_way == _Way.oldSecret)
                         const SizedBox(height: DokkiSpace.xxl)
-                      else
+                      else ...[
                         const Spacer(),
-                      Center(
-                        child: PopIn(
-                          child: LockMark(
-                            verifying: _busy,
-                            unlocked: _unlocked,
+                        Center(
+                          child: PopIn(
+                            child: LockMark(
+                              verifying: _busy,
+                              unlocked: _unlocked,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: DokkiSpace.xl),
+                        const SizedBox(height: DokkiSpace.xl),
+                      ],
                       FadeSlideIn.staggered(
                         1,
                         child: Text(
@@ -286,6 +292,7 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen>
         busy: _busy,
         error: _oldSecretError,
         onSubmit: _recoverWithOldSecret,
+        onWords: (words) => setState(() => _words = words),
       );
     }
     // A failure the phone's settings fix ("no screen lock") says so.

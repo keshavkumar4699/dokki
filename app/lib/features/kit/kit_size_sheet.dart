@@ -15,6 +15,7 @@ import '../../core_ui/insets.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
+import '../../core_ui/widgets/tight_label.dart';
 import '../../l10n/l10n.dart';
 import 'kit_copy.dart';
 import 'kit_providers.dart';
@@ -576,7 +577,7 @@ class _NumberField extends StatelessWidget {
     onChanged: (_) => onChanged(),
     onSubmitted: onDone == null ? null : (_) => onDone!(),
     decoration: InputDecoration(
-      labelText: label,
+      label: FieldLabel(label),
       suffixText: suffix,
       hintText: hint,
       errorText: error,

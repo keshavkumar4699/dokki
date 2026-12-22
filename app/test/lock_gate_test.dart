@@ -8,6 +8,7 @@ library;
 
 import 'package:dokki/bootstrap/app_boot.dart';
 import 'package:dokki/bootstrap/providers.dart';
+import 'package:dokki/core_ui/widgets/pin_pad.dart';
 import 'package:dokki/features/home/home_tab.dart';
 import 'package:dokki/features/onboarding/kit_fan.dart';
 import 'package:dokki/features/vault_list/entry_card.dart';
@@ -221,7 +222,11 @@ void main() {
     await enterPin(tester, '111111');
     expect(g.restoreCalls, 1);
     expect(find.text('Enter your vault PIN'), findsOneWidget);
-    expect(find.textContaining('didn’t open this vault'), findsOneWidget);
+    // Said over the pad: under it, a small phone would not show it.
+    expect(
+      tester.getRect(find.textContaining('didn’t open this vault')).bottom,
+      lessThan(tester.getRect(find.byType(PinPad)).top),
+    );
     await enterPin(tester, '482915');
     expect(g.restoreCalls, 2);
     expect(find.byType(HomeTab), findsOneWidget);
@@ -239,6 +244,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('I have recovery words instead'));
     await tester.pumpAndSettle();
+    // The page now asks for the words, once.
+    expect(find.text('Six words, in order'), findsOneWidget);
+    expect(find.text('Enter your vault PIN'), findsNothing);
     // Five words: not enough to continue.
     await tester.enterText(
       find.byType(TextField),
