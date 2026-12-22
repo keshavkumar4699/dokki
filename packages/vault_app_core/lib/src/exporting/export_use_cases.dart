@@ -7,6 +7,7 @@ import 'package:vault_domain/vault_domain.dart';
 
 import '../context/vault_context.dart';
 import '../error_boundary.dart';
+import '../kit/form_kit.dart';
 import 'form_sizes.dart';
 
 // ── Presets ─────────────────────────────────────────────────────────────
@@ -236,6 +237,61 @@ final class ExportUseCases {
     progress: progress,
     cancel: cancel,
   );
+
+  /// An item of the form kit in the size chosen for it (2026-12-22): one
+  /// file, or one per side or page ([KitFormat.images]). A failure half
+  /// way through leaves what was made in the history and says why.
+  Future<Result<List<ExportResult>, VaultFailure>> forKit(
+    EntryId entryId,
+    KitSize size, {
+    ProgressSink? progress,
+    CancellationToken? cancel,
+  }) => guardUseCase(() async {
+    Result<List<ExportResult>, VaultFailure> one(
+      Result<ExportResult, VaultFailure> made,
+    ) => made.map((result) => [result]);
+    switch (size.format) {
+      case KitFormat.image:
+        return one(
+          await forForm(
+            entryId,
+            size.form!,
+            progress: progress,
+            cancel: cancel,
+          ),
+        );
+      case KitFormat.pdf:
+        return one(
+          await quick(
+            entryId,
+            presetId: 'a4pdf',
+            quality: QualitySpec(quality: 90, maxBytes: size.maxKB * 1024),
+            progress: progress,
+            cancel: cancel,
+          ),
+        );
+      case KitFormat.images:
+        final found = await entries.findEntry(entryId);
+        return found.asyncFlatMap((entry) async {
+          final made = <ExportResult>[];
+          for (final asset in entry.liveAssets) {
+            final result = await quick(
+              entryId,
+              presetId: 'full',
+              onlyVersion: asset.currentVersionId,
+              quality: QualitySpec(quality: 90, maxBytes: size.maxKB * 1024),
+              progress: progress,
+              cancel: cancel,
+            );
+            if (result case Err(:final error)) {
+              return Err(error);
+            }
+            made.add(result.okOrNull!);
+          }
+          return Ok(made);
+        });
+    }
+  });
 
   /// A caller-built request (the configured editor, or a preset with
   /// overrides).

@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:dokki/bootstrap/app_boot.dart';
 import 'package:dokki/bootstrap/app_graph.dart';
+import 'package:dokki/bootstrap/share_names.dart';
 import 'package:dokki/core_ui/clipboard.dart';
 import 'package:vault_app_core/vault_app_core.dart';
 import 'package:vault_domain/vault_domain.dart';
@@ -47,7 +48,6 @@ final class TestGraph {
     boot = AppBoot(
       session: session,
       keyManager: keys,
-      random: SeededRandom(),
       cryptoBackend: CryptoBackend.softwareDev,
       // Like the real one, opening needs the keys: a locked session must
       // never be able to "open" the vault by accident.
@@ -57,24 +57,38 @@ final class TestGraph {
       closeVault: () async => closeCount++,
       sweepShareCacheSoon: () async {},
       securitySignals: Future.value(const <String>[]),
-      // The fake "Drive" holds one vault whose recovery words are these
-      // six; the right words install the keyring on this phone and open
-      // it (as the real import does), after the phone's prompt.
-      restoreFromDrive: ({required recoveryPassphrase}) async {
+      createVault: () => session.createVault(recoveryPassphrase: 'its own'),
+      // The fake "Drive" holds one vault. A backup made today opens with
+      // the account alone; one from before, with its PIN or words. Either
+      // way it is installed on this phone and opened (as the real import
+      // does), after the phone's prompt.
+      restoreFromDrive: ({recoveryPassphrase}) async {
         restoreCalls++;
-        if (recoveryPassphrase != cloudSecret) {
+        if (restoreFailure case final failure?) {
+          return Err(failure);
+        }
+        if (cloudSecret != null && recoveryPassphrase != cloudSecret) {
           return const Err(AuthenticationFailed(-1));
         }
-        keys
-          ..hasVault = true
-          ..passphrase = recoveryPassphrase;
+        keys.hasVault = true;
         return keys.unlock();
       },
+      recoverWithAccount: () async {
+        recoverCalls++;
+        if (recoverFailure case final failure?) {
+          return Err(failure);
+        }
+        return session.recover(keys.passphrase);
+      },
       // What a fresh install finds in the account's Drive; tests set it.
-      findCloudBackup: () async => Ok(cloudBackup),
+      findCloudBackup: () async => switch (lookUpFailure) {
+        final failure? => Err(failure),
+        null => Ok(cloudBackup),
+      },
       accountKinds: const [AccountKind.google],
-      signIn: (kind) async {
+      signIn: (kind, {another = false}) async {
         signInCalls++;
+        anotherAccountAsked = another;
         final account = signInAs;
         if (account == null) {
           return const Err(OperationCancelled());
@@ -87,6 +101,11 @@ final class TestGraph {
       clipboard: ClipboardFuse(fakeClipboard),
       log: VaultLog(sink: const _SilentSink(), debugEnabled: false),
       phoneLocked: phoneLocked.stream,
+      shareText: (text) async {
+        sharedTexts.add(text);
+        return const Ok(true);
+      },
+      sounds: sounds,
       setAuthPromptText: ({required title, subtitle}) => promptTitle = title,
       scanner: scanner,
     );
@@ -123,26 +142,39 @@ final class TestGraph {
         blobStore: store,
         presets: builtInExportPresets(),
       ),
-      prepareShare: (exportIds, {title}) async => Ok(
-        ShareHandle(
-          paths: [for (final id in exportIds) 'share/$id.bin'],
-          mimeType: 'application/octet-stream',
-          fileNames: [for (final id in exportIds) 'dokki-$id.bin'],
-          present: () async {
-            shared.addAll(exportIds);
-            return const Ok(true);
-          },
-          saveToDownloads: () async {
-            await downloadsGate?.future;
-            if (downloadsFailure case final failure?) {
-              return Err(failure);
-            }
-            savedToDownloads.addAll(exportIds);
-            return Ok([for (final id in exportIds) 'dokki-$id.bin']);
-          },
-          discard: () async {},
-        ),
-      ),
+      prepareShare: (exportIds, {title, titles}) async {
+        final names = [
+          for (final stem in fileStems([
+            for (final id in exportIds) titles?[id] ?? title,
+          ], fallback: 'dokki'))
+            '$stem.bin',
+        ];
+        return Ok(
+          ShareHandle(
+            paths: [for (final id in exportIds) 'share/$id.bin'],
+            mimeType: 'application/octet-stream',
+            fileNames: names,
+            present: ({text}) async {
+              shared.addAll(exportIds);
+              sharedNames.addAll(names);
+              if (text != null) {
+                sharedTexts.add(text);
+              }
+              return Ok(shareTaken);
+            },
+            saveToDownloads: () async {
+              await downloadsGate?.future;
+              if (downloadsFailure case final failure?) {
+                return Err(failure);
+              }
+              savedToDownloads.addAll(exportIds);
+              downloadNames.addAll(names);
+              return Ok(names);
+            },
+            discard: () async {},
+          ),
+        );
+      },
       sync: SyncController(
         runner: runner,
         syncState: FakeSyncStateRepository(),
@@ -153,13 +185,17 @@ final class TestGraph {
         keyManager: keys,
         cloud: FakeCloudProvider(),
         activeKeyEpoch: () => 1,
+        random: SeededRandom(),
       ),
       syncLink: syncLink,
-      rotateKeys: ({required recoveryPassphrase}) async => const Ok(null),
+      rotateKeys: () async {
+        rotateCalls++;
+        return const Ok(null);
+      },
       rotation: KeyRotationDriver(),
       mergeCloudKeyring: ({required recoveryPassphrase}) async {
         mergeCalls++;
-        if (recoveryPassphrase != keys.passphrase) {
+        if (recoveryPassphrase != mergeSecret) {
           return const Err(AuthenticationFailed(-1));
         }
         // Like the composition root: a merge that added epochs kicks sync.
@@ -177,6 +213,7 @@ final class TestGraph {
         images: images,
       ),
       recents: RecentsUseCases(context: context, recents: recents),
+      kitSizes: KitSizes(choices: choices),
       folders: FolderUseCases(
         context: context,
         folders: repo,
@@ -190,6 +227,12 @@ final class TestGraph {
   /// The phone's recent visits, in memory.
   final InMemoryRecents recents = InMemoryRecents();
 
+  /// The sizes picked on this phone, in memory.
+  final InMemoryChoices choices = InMemoryChoices();
+
+  /// The sounds the app asked for, in order.
+  final RecordingSounds sounds = RecordingSounds();
+
   /// The vault's clock: still unless a test moves it on.
   final FixedClock clock = FixedClock();
 
@@ -202,6 +245,8 @@ final class TestGraph {
   final FakeClipboard fakeClipboard = FakeClipboard();
   final RecordingAnalytics analytics = RecordingAnalytics();
   int restoreCalls = 0;
+  int recoverCalls = 0;
+  int rotateCalls = 0;
   int mergeCalls = 0;
 
   /// What the platform says when the phone's screen turns off. Lives as
@@ -212,9 +257,18 @@ final class TestGraph {
   /// The prompt title the app last handed to the platform.
   String? promptTitle;
 
-  /// What opens the vault in the fake Drive: its vault PIN, or the six
-  /// words of a vault made before PINs.
-  String cloudSecret = '482915';
+  /// What opens the vault in the fake Drive when the account alone does
+  /// not: the PIN of a backup from before, or its six words.
+  String? cloudSecret;
+
+  /// What a restore, a recovery with the account, or the look-up for a
+  /// backup fails with (`null`: it works).
+  VaultFailure? restoreFailure;
+  VaultFailure? recoverFailure;
+  VaultFailure? lookUpFailure;
+
+  /// The PIN of the phone that rotated its keys with an older dokki.
+  String mergeSecret = '482915';
 
   /// The backup a fresh install finds in the account's Drive (`null`:
   /// no account or no vault there).
@@ -229,12 +283,25 @@ final class TestGraph {
   /// What the copy into Downloads fails with (`null`: it succeeds).
   VaultFailure? downloadsFailure;
 
-  /// What reached the share sheet.
+  /// What reached the share sheet, under which names, and the words that
+  /// went along (or alone).
   final List<ExportId> shared = [];
+  final List<String> sharedNames = [];
+  final List<String> sharedTexts = [];
+
+  /// Whether an app takes what the share sheet offers (`false`: the user
+  /// backs out of it).
+  bool shareTaken = true;
+
+  /// The names the copies in Downloads got.
+  final List<String> downloadNames = [];
 
   /// Who the sign-in step signs in as; `null` = the user backed out.
   CloudAccount? signInAs;
   int signInCalls = 0;
+
+  /// Whether the last sign-in asked for a different account.
+  bool anotherAccountAsked = false;
 
   /// What that account turns out to hold, once its grant exists — the
   /// reinstall a silent look-up could not see yet.

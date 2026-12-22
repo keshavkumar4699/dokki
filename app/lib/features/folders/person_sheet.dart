@@ -18,15 +18,24 @@ import '../../l10n/l10n.dart';
 import '../capture_import/scanner_screen.dart';
 import 'person_avatar.dart';
 
-/// Opens the sheet; resolves to the person as saved, or `null`.
-Future<Folder?> showPersonSheet(BuildContext context, {Folder? existing}) =>
-    showModalBottomSheet<Folder>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      sheetAnimationStyle: DokkiMotion.sheet,
-      builder: (_) => _PersonSheet(existing: existing),
-    );
+/// Opens the sheet; resolves to the person as saved, or `null`. With
+/// [self] the new person is the user: the relation is filled in.
+Future<Folder?> showPersonSheet(
+  BuildContext context, {
+  Folder? existing,
+  bool self = false,
+}) => showModalBottomSheet<Folder>(
+  context: context,
+  // Over the bar at the foot of the tabs, not above it.
+  useRootNavigator: true,
+  isScrollControlled: true,
+  useSafeArea: true,
+  sheetAnimationStyle: DokkiMotion.sheet,
+  builder: (context) => _PersonSheet(
+    existing: existing,
+    relation: self ? context.l10n.personRelationName('self') : null,
+  ),
+);
 
 /// The relations offered as one-tap chips (the field takes anything).
 const _relations = [
@@ -41,9 +50,12 @@ const _relations = [
 ];
 
 class _PersonSheet extends ConsumerStatefulWidget {
-  const _PersonSheet({this.existing});
+  const _PersonSheet({this.existing, this.relation});
 
   final Folder? existing;
+
+  /// Filled in for a new person.
+  final String? relation;
 
   @override
   ConsumerState<_PersonSheet> createState() => _PersonSheetState();
@@ -54,7 +66,7 @@ class _PersonSheetState extends ConsumerState<_PersonSheet> {
     text: widget.existing?.name ?? '',
   );
   late final TextEditingController _relation = TextEditingController(
-    text: widget.existing?.relation ?? '',
+    text: widget.existing?.relation ?? widget.relation ?? '',
   );
   late String? _birthDate = widget.existing?.birthDate;
   late Uint8List? _photo = widget.existing?.photo;
@@ -201,6 +213,11 @@ class _PersonSheetState extends ConsumerState<_PersonSheet> {
       originDevice: '',
     );
     final born = DateTime.tryParse(_birthDate ?? '');
+    // Without a photo of their own the app shows their newest photo file;
+    // so does this preview.
+    final face = facesFor(
+      ref.watch(entriesProvider(null)).valueOrNull ?? const [],
+    )[widget.existing?.id];
     return Padding(
       padding: EdgeInsets.fromLTRB(
         DokkiSpace.gutter,
@@ -231,6 +248,7 @@ class _PersonSheetState extends ConsumerState<_PersonSheet> {
                           key: ValueKey((_photo?.length, _name.text)),
                           folder: preview,
                           size: 104,
+                          fallback: face,
                         ),
                       ),
                       Positioned(
@@ -282,8 +300,7 @@ class _PersonSheetState extends ConsumerState<_PersonSheet> {
             ),
             const SizedBox(height: DokkiSpace.sm),
             Wrap(
-              spacing: DokkiSpace.xs,
-              runSpacing: DokkiSpace.xs,
+              spacing: DokkiSpace.sm,
               children: [
                 for (final relation in _relations)
                   ChoiceChip(

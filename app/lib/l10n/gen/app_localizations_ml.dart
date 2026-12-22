@@ -59,22 +59,6 @@ class AppLocalizationsMl extends AppLocalizations {
   String get commonCopy => 'പകർത്തുക';
 
   @override
-  String get onboardingTagline =>
-      'നഷ്ടപ്പെടുത്താനോ ചോർത്താനോ പാടില്ലാത്ത രേഖകൾക്കുള്ള വോൾട്ട്.';
-
-  @override
-  String get onboardingPointEncrypted =>
-      'സ്റ്റോറേജിൽ എത്തുന്നതിന് മുമ്പേ എല്ലാം എൻക്രിപ്റ്റ് ചെയ്യപ്പെടുന്നു.';
-
-  @override
-  String get onboardingPointBackup =>
-      'എൻക്രിപ്റ്റ് ചെയ്ത ബാക്കപ്പ് നിങ്ങളുടെ സ്വന്തം Google Drive-ലേക്ക് പോകുന്നു.';
-
-  @override
-  String get onboardingPointKeys =>
-      'നിങ്ങളുടെ കീകൾ നിങ്ങളുടേതാണ്. dokki-ക്ക് നിങ്ങളുടെ വോൾട്ട് വായിക്കാൻ കഴിയില്ല.';
-
-  @override
   String get onboardingLookingForBackup =>
       'Google Drive-ൽ ബാക്കപ്പ് തിരയുന്നു…';
 
@@ -85,23 +69,13 @@ class AppLocalizationsMl extends AppLocalizations {
   String get onboardingContinueWithGoogle => 'Google ഉപയോഗിച്ച് തുടരുക';
 
   @override
-  String get onboardingRestoreNote =>
-      'ഇത് നിങ്ങളുടെ വോൾട്ട് പിൻ മാത്രമേ തുറക്കൂ, മറ്റൊന്നും അല്ല.';
-
-  @override
   String get onboardingGoogleNote =>
       'എൻക്രിപ്റ്റ് ചെയ്ത ബാക്കപ്പ് എവിടെ പോകണമെന്ന് നിങ്ങളുടെ Google അക്കൗണ്ട് തീരുമാനിക്കുന്നു. dokki-ക്കും Google-നും എൻക്രിപ്റ്റ് ചെയ്ത ഡാറ്റ മാത്രമേ കാണാനാകൂ.';
-
-  @override
-  String get onboardingBackupFoundTitle => 'ബാക്കപ്പ് കണ്ടെത്തി';
 
   @override
   String onboardingBackupFoundBody(String account, String date) {
     return '$account · വോൾട്ട് $date-ന് സൃഷ്ടിച്ചു. നിങ്ങളുടെ വോൾട്ട് പിൻ ഇത് തുറക്കും.';
   }
-
-  @override
-  String get restoreChip => 'Google Drive-ൽ നിന്ന് പുനഃസ്ഥാപിക്കുക';
 
   @override
   String get restoreWordsLabel => 'ആറ് വാക്കുകൾ, ക്രമത്തിൽ';
@@ -124,12 +98,6 @@ class AppLocalizationsMl extends AppLocalizations {
   @override
   String get restoringSubtitle =>
       'സൈൻ ഇൻ ചെയ്യുന്നു, സീൽ ചെയ്ത കീറിംഗ് കൊണ്ടുവരുന്നു, നിങ്ങളുടെ കീ തുറക്കുന്നു.';
-
-  @override
-  String get passphraseChip => 'വോൾട്ട് പിൻ';
-
-  @override
-  String get passphraseCreateVault => 'വോൾട്ട് സൃഷ്ടിക്കുക';
 
   @override
   String get failureInvalidAssetTitle => 'അത് പ്രവർത്തിച്ചില്ല';
@@ -463,19 +431,6 @@ class AppLocalizationsMl extends AppLocalizations {
   }
 
   @override
-  String untitledEntry(String type) {
-    String _temp0 = intl.Intl.selectLogic(type, {
-      'photo': 'പേരില്ലാത്ത ഫോട്ടോ',
-      'id': 'പേരില്ലാത്ത ഐഡി കാർഡ്',
-      'signature': 'പേരില്ലാത്ത ഒപ്പ്',
-      'thumbprint': 'പേരില്ലാത്ത വിരലടയാളം',
-      'document': 'പേരില്ലാത്ത രേഖ',
-      'other': 'പേരില്ലാത്തത്',
-    });
-    return '$_temp0';
-  }
-
-  @override
   String entryUntitled(String type) {
     String _temp0 = intl.Intl.selectLogic(type, {
       'photo': 'പേരില്ലാത്ത ഫോട്ടോ',
@@ -562,9 +517,6 @@ class AppLocalizationsMl extends AppLocalizations {
 
   @override
   String get sourceGallery => 'ഗാലറി';
-
-  @override
-  String get unlockEncryptedChip => 'ഈ ഉപകരണത്തിൽ എൻക്രിപ്റ്റ് ചെയ്തത്';
 
   @override
   String get unlockTitle => 'dokki ലോക്ക് ചെയ്തിരിക്കുന്നു';
@@ -669,9 +621,6 @@ class AppLocalizationsMl extends AppLocalizations {
   String get detailActionHistory => 'ചരിത്രം';
 
   @override
-  String get detailActionExport => 'എക്‌സ്‌പോർട്ട്';
-
-  @override
   String get detailSectionDetails => 'വിശദാംശങ്ങൾ';
 
   @override
@@ -679,11 +628,6 @@ class AppLocalizationsMl extends AppLocalizations {
 
   @override
   String get detailSectionRecentExports => 'സമീപകാല എക്‌സ്‌പോർട്ടുകൾ';
-
-  @override
-  String detailAddedUpdated(String added, String updated) {
-    return 'ചേർത്തത് $added · അപ്‌ഡേറ്റ് ചെയ്തത് $updated';
-  }
 
   @override
   String get slotFront => 'മുൻഭാഗം';
@@ -1451,9 +1395,6 @@ class AppLocalizationsMl extends AppLocalizations {
       'സ്റ്റോറേജ് ഏതാണ്ട് നിറഞ്ഞു. ആദ്യം തംബ്‌നെയിലുകൾ ചെറുതാകും; ഇടം കിട്ടുന്നത് വരെ പുതിയ ഇമ്പോർട്ടുകൾ നിൽക്കും.';
 
   @override
-  String get syncTitle => 'സിങ്ക്';
-
-  @override
   String get syncConnect => 'Google Drive ബന്ധിപ്പിക്കുക';
 
   @override
@@ -1508,18 +1449,11 @@ class AppLocalizationsMl extends AppLocalizations {
   String get syncNow => 'ഇപ്പോൾ സിങ്ക് ചെയ്യുക';
 
   @override
-  String get syncNowBody => 'ഓരോ മാറ്റവും ഉടൻ അപ്‌ലോഡ് ചെയ്യുന്നു.';
-
-  @override
   String get syncDisconnect => 'വിച്ഛേദിക്കുക';
 
   @override
   String get syncDisconnectBody =>
       'സീൽ ചെയ്ത ഡാറ്റ Drive-ൽ നിൽക്കും; ഈ ഉപകരണം സിങ്ക് ചെയ്യുന്നത് നിർത്തും.';
-
-  @override
-  String get keysFieldPassphrase =>
-      'വോൾട്ട് പിൻ (അല്ലെങ്കിൽ വീണ്ടെടുക്കൽ വാക്കുകൾ)';
 
   @override
   String get mergeKeysTitle => 'എൻക്രിപ്ഷൻ കീകൾ അപ്‌ഡേറ്റ് ചെയ്യുക';
@@ -1534,9 +1468,6 @@ class AppLocalizationsMl extends AppLocalizations {
   @override
   String get mergeKeysUpdated =>
       'കീകൾ അപ്‌ഡേറ്റ് ചെയ്തു. സിങ്ക് പുനരാരംഭിക്കുന്നു.';
-
-  @override
-  String get mergeKeysUpdating => 'അപ്‌ഡേറ്റ് ചെയ്യുന്നു…';
 
   @override
   String get mergeKeysUpdate => 'കീകൾ അപ്‌ഡേറ്റ് ചെയ്യുക';
@@ -1796,42 +1727,6 @@ class AppLocalizationsMl extends AppLocalizations {
   String get detailMoveToFolder => 'ഫോൾഡറിലേക്ക് മാറ്റുക';
 
   @override
-  String get pinChooseTitle => 'നിങ്ങളുടെ വോൾട്ട് പിൻ തിരഞ്ഞെടുക്കുക';
-
-  @override
-  String get pinChooseBody =>
-      'നിങ്ങൾ ഓർക്കുന്ന ആറ് അക്കങ്ങൾ. പുതിയ ഫോണിലോ dokki വീണ്ടും ഇൻസ്റ്റാൾ ചെയ്ത ശേഷമോ വോൾട്ട് തിരികെ കിട്ടാൻ ഈ പിൻ വേണം. ദിവസവും ഇത് തുറക്കുന്നത് നിങ്ങളുടെ വിരലടയാളം, മുഖം അല്ലെങ്കിൽ സ്ക്രീൻ ലോക്ക് ആണ്.';
-
-  @override
-  String get pinConfirmTitle => 'അതേ പിൻ വീണ്ടും നൽകുക';
-
-  @override
-  String get pinConfirmBody => 'നിങ്ങൾ ഉദ്ദേശിച്ച പിൻ ഇതാണെന്ന് ഉറപ്പാക്കാൻ.';
-
-  @override
-  String get pinMismatch =>
-      'രണ്ട് പിനുകളും പൊരുത്തപ്പെട്ടില്ല. പിൻ വീണ്ടും തിരഞ്ഞെടുക്കുക.';
-
-  @override
-  String get pinTooEasy =>
-      'ഈ പിൻ എളുപ്പത്തിൽ ഊഹിക്കാം. മറ്റൊന്ന് തിരഞ്ഞെടുക്കുക.';
-
-  @override
-  String get pinWarningTitle => 'നിങ്ങളുടെ പിൻ മറക്കരുത്';
-
-  @override
-  String get pinWarningBody =>
-      'ഇത് ആർക്കും റീസെറ്റ് ചെയ്യാനാവില്ല — dokki-ക്കോ Google-നോ പോലും. ഇതില്ലാതെ പുതിയ ഫോണിലോ വീണ്ടും ഇൻസ്റ്റാൾ ചെയ്ത ശേഷമോ നിങ്ങളുടെ ബാക്കപ്പ് തുറക്കാനാവില്ല, അതിലുള്ളതെല്ലാം എന്നെന്നേക്കുമായി നഷ്ടപ്പെടും.';
-
-  @override
-  String get pinWarningTip =>
-      'ജന്മദിനങ്ങളും ഫോൺ നമ്പറുകളും ഒഴിവാക്കുക. ആവശ്യമെങ്കിൽ എഴുതി സുരക്ഷിതമായ ഒരിടത്ത് സൂക്ഷിക്കുക.';
-
-  @override
-  String get pinRemember =>
-      'പിൻ ഞാൻ ഓർക്കും. ഇത് റീസെറ്റ് ചെയ്യാനാവില്ലെന്ന് എനിക്കറിയാം.';
-
-  @override
   String get restorePinTitle => 'നിങ്ങളുടെ വോൾട്ട് പിൻ നൽകുക';
 
   @override
@@ -1872,9 +1767,6 @@ class AppLocalizationsMl extends AppLocalizations {
   }
 
   @override
-  String get homeVaultTitle => 'നിങ്ങളുടെ വോൾട്ട്';
-
-  @override
   String homeStatusPeople(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -1894,17 +1786,10 @@ class AppLocalizationsMl extends AppLocalizations {
   }
 
   @override
-  String get peopleSeeAll => 'എല്ലാം കാണുക';
-
-  @override
   String get searchItems => 'ഇനങ്ങൾ';
 
   @override
   String get searchStartHint => 'ഒരു തലക്കെട്ടോ ആളുടെ പേരോ ടൈപ്പ് ചെയ്യുക.';
-
-  @override
-  String get homeWelcomeMessage =>
-      'എന്ത് ചേർക്കണമെന്ന് താഴെ തിരഞ്ഞെടുക്കുക. ക്യാമറ ഉടൻ തുറക്കും, സേവ് ചെയ്യുന്ന നിമിഷം എല്ലാം എൻക്രിപ്റ്റ് ആകും.';
 
   @override
   String get failureSafeNothingChanged =>
@@ -1947,9 +1832,6 @@ class AppLocalizationsMl extends AppLocalizations {
 
   @override
   String get savedNextAddPerson => 'ഒരാളിലേക്ക് ചേർക്കുക';
-
-  @override
-  String get savedNextExport => 'എക്‌സ്‌പോർട്ട് ചെയ്യുക';
 
   @override
   String get editorNoEdges =>
@@ -2106,12 +1988,6 @@ class AppLocalizationsMl extends AppLocalizations {
   String get tabFiles => 'ഫയലുകൾ';
 
   @override
-  String get homeRecentlyOpened => 'അടുത്തിടെ തുറന്നവ';
-
-  @override
-  String get homeRecentlyAdded => 'അടുത്തിടെ ചേർത്തവ';
-
-  @override
   String get filesSortByName => 'പേര് അനുസരിച്ച് ക്രമീകരിക്കുക';
 
   @override
@@ -2134,4 +2010,339 @@ class AppLocalizationsMl extends AppLocalizations {
   @override
   String get settingsLockRuleBody =>
       'ആപ്പ് മാറിയാലും dokki അടച്ചാലും ഇത് തുറന്നുതന്നെ ഇരിക്കും. നേരത്തേ ലോക്ക് ചെയ്യാൻ ഹോമിൽ ഇപ്പോൾ ലോക്ക് ചെയ്യുക ടാപ്പ് ചെയ്യുക.';
+
+  @override
+  String get onboardingHeadline => 'Every form,\nready in one tap';
+
+  @override
+  String get onboardingPitch =>
+      'Your photo, signature, thumb impression, ID and marksheets, in the exact size each form asks for.';
+
+  @override
+  String get onboardingWelcomeBack => 'Welcome back';
+
+  @override
+  String get onboardingSigningIn => 'Signing in…';
+
+  @override
+  String get onboardingPreparing => 'Getting dokki ready…';
+
+  @override
+  String get onboardingRestoring => 'Bringing your files back…';
+
+  @override
+  String get onboardingOldBackupNote =>
+      'This backup was made by an older dokki. The PIN you chose then opens it.';
+
+  @override
+  String get onboardingOtherAccount => 'Use another Google account';
+
+  @override
+  String get unlockNoBackup =>
+      'There is no dokki backup in that account. Pick the Google account you back up to.';
+
+  @override
+  String get settingsApp => 'App';
+
+  @override
+  String get settingsSounds => 'Sounds';
+
+  @override
+  String get settingsSoundsBody => 'Short and soft. Silent when your phone is.';
+
+  @override
+  String get settingsShareApp => 'Share dokki';
+
+  @override
+  String get settingsShareAppBody => 'Send a friend the link to get the app';
+
+  @override
+  String get syncRestoreNote =>
+      'To get everything back on a new phone, sign in with this Google account. Nothing else is needed, so keep the account safe.';
+
+  @override
+  String get homeSearch => 'Search';
+
+  @override
+  String homeHello(String name) {
+    return 'Hi, $name';
+  }
+
+  @override
+  String get homeQuestion => 'What form are you filling today?';
+
+  @override
+  String get homeMe => 'My page';
+
+  @override
+  String get homeAddFamily => 'Keep your family’s papers here too';
+
+  @override
+  String get homeRecent => 'Recent';
+
+  @override
+  String get homeAllFiles => 'All files';
+
+  @override
+  String get homeBackupTitle => 'Backup';
+
+  @override
+  String get homeBackupTurnOn =>
+      'Off. Tap to keep a copy in your Google Drive.';
+
+  @override
+  String get kitTitle => 'Form kit';
+
+  @override
+  String kitSlotName(String slot) {
+    String _temp0 = intl.Intl.selectLogic(slot, {
+      'photo': 'Passport photo',
+      'signature': 'Signature',
+      'thumb': 'Thumb impression',
+      'id': 'ID card',
+      'marks10': '10th marksheet',
+      'marks12': '12th marksheet',
+      'certificate': 'Certificate',
+      'other': 'Item',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String kitSlotShort(String slot) {
+    String _temp0 = intl.Intl.selectLogic(slot, {
+      'photo': 'Photo',
+      'signature': 'Sign',
+      'thumb': 'Thumb',
+      'id': 'ID',
+      'marks10': '10th',
+      'marks12': '12th',
+      'certificate': 'Certificate',
+      'other': 'Item',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String kitSlotTip(String slot) {
+    String _temp0 = intl.Intl.selectLogic(slot, {
+      'photo': 'Stand before a plain, light wall in even light.',
+      'signature': 'Sign with a dark pen on plain white paper.',
+      'thumb': 'Ink the left thumb and press it on white paper.',
+      'id': 'Aadhaar, PAN or voter ID, front and back.',
+      'marks10': 'Lay it flat. dokki finds the edges.',
+      'marks12': 'Lay it flat. dokki finds the edges.',
+      'certificate': 'Degree, caste, income or domicile certificate.',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String kitBarReady(String name) {
+    return '$name: ready';
+  }
+
+  @override
+  String kitBarMissing(String name) {
+    return '$name: not added yet';
+  }
+
+  @override
+  String kitProgress(int ready, int total, String next) {
+    return '$ready of $total ready. Next: $next';
+  }
+
+  @override
+  String kitReady(int ready, int total) {
+    return '$ready of $total ready';
+  }
+
+  @override
+  String get kitComplete => 'Everything a form asks for is ready';
+
+  @override
+  String get kitPrevious => 'Previous';
+
+  @override
+  String get kitNext => 'Next';
+
+  @override
+  String get kitScan => 'Scan now';
+
+  @override
+  String kitScanNext(String name) {
+    return 'Add $name';
+  }
+
+  @override
+  String get kitDownload => 'Download';
+
+  @override
+  String get kitDownloaded => 'Downloaded';
+
+  @override
+  String kitDownloadAll(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Download all $count files that are ready',
+      one: 'Download the one file that is ready',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get kitLimit => 'File size';
+
+  @override
+  String get kitSizeTitle => 'Size';
+
+  @override
+  String kitSizeBody(String name) {
+    return '$name: pick what your form asks for. dokki remembers it.';
+  }
+
+  @override
+  String get kitSizeChange => 'Change size';
+
+  @override
+  String get kitSizeOwn => 'My own size';
+
+  @override
+  String get kitSizeOwnHint => 'Any width, height and file size';
+
+  @override
+  String get kitSizeUse => 'Use this size';
+
+  @override
+  String get kitSizeCheck => 'Check this number';
+
+  @override
+  String get kitSizeImages => 'JPG, one for each page';
+
+  @override
+  String get kitSizeImagesShort => 'JPG';
+
+  @override
+  String shareCaption(String url) {
+    return 'Shared with dokki: photo, signature and documents ready for every form. Get the app: $url';
+  }
+
+  @override
+  String shareAppText(String url) {
+    return 'I keep my photo, signature, thumb impression and marksheets in dokki, ready in the size every form asks for. Get it here: $url';
+  }
+
+  @override
+  String get nameTitle => 'What is this?';
+
+  @override
+  String get nameBody => 'It is saved, downloaded and shared under this name.';
+
+  @override
+  String get nameField => 'Name';
+
+  @override
+  String nameIdea(String id) {
+    String _temp0 = intl.Intl.selectLogic(id, {
+      'passportPhoto': 'Passport photo',
+      'signature': 'Signature',
+      'leftThumb': 'Left thumb',
+      'rightThumb': 'Right thumb',
+      'guardianSignature': 'Guardian’s signature',
+      'aadhaar': 'Aadhaar',
+      'pan': 'PAN card',
+      'voterId': 'Voter ID',
+      'drivingLicence': 'Driving licence',
+      'passport': 'Passport',
+      'studentId': 'Student ID',
+      'rationCard': 'Ration card',
+      'marks10': '10th marksheet',
+      'marks12': '12th marksheet',
+      'degree': 'Degree',
+      'casteCertificate': 'Caste certificate',
+      'incomeCertificate': 'Income certificate',
+      'domicile': 'Domicile certificate',
+      'birthCertificate': 'Birth certificate',
+      'experience': 'Experience certificate',
+      'bankPassbook': 'Bank passbook',
+      'admitCard': 'Admit card',
+      'declaration': 'Declaration',
+      'resume': 'Resume',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get scanFrame => 'Frame';
+
+  @override
+  String shotFrameName(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'photo': 'Photo',
+      'signature': 'Signature',
+      'thumbprint': 'Thumb',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get filesPanelTitle => 'My files';
+
+  @override
+  String get filesGrid => 'Grid';
+
+  @override
+  String get filesList => 'List';
+
+  @override
+  String get peopleBody => 'Everyone’s papers, each in their own place.';
+
+  @override
+  String get peopleAddHint => 'Family, friends, anyone';
+
+  @override
+  String get commonMore => 'More';
+
+  @override
+  String get statPicture => 'Picture';
+
+  @override
+  String get statSides => 'Sides';
+
+  @override
+  String get statKind => 'Kind';
+
+  @override
+  String get statAdded => 'Added';
+
+  @override
+  String get detailForForms => 'Ready for forms';
+
+  @override
+  String get detailNotes => 'My notes';
+
+  @override
+  String get detailAddNote => 'Add a note';
+
+  @override
+  String get detailNotesHint =>
+      'Roll number, expiry date, which form you used it for: keep it here.';
+
+  @override
+  String kitUpTo(String size) {
+    return 'Up to $size';
+  }
+
+  @override
+  String folderAddFor(String name) {
+    return 'Add for $name';
+  }
+
+  @override
+  String get failureOfflineDetail =>
+      'Check your internet connection, then try again.';
 }

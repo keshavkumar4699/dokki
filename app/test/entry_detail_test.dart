@@ -1,6 +1,7 @@
-/// The entry screen's action row (Edit, History, Export) and the editor
-/// behind Edit: edits and new pages land only on Save, and pages are
-/// added with the + beside the page in view, through dokki's camera.
+/// An item's page (Edit, Share and Download at the thumb; History and the
+/// rest above) and the editor behind Edit: edits and new pages land only
+/// on Save, and pages are added with the + beside the page in view,
+/// through dokki's camera.
 library;
 
 import 'package:dokki/bootstrap/providers.dart';
@@ -56,16 +57,24 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('a photo offers Edit, History and Export, in that order', (
-    tester,
-  ) async {
+  testWidgets('a photo offers Edit, Share and Download at the thumb, in '
+      'that order; History and Export are above', (tester) async {
     await show(tester, await create(EntryType.photo));
     double left(String label) => tester.getTopLeft(find.text(label)).dx;
-    expect(left('Edit'), lessThan(left('History')));
-    expect(left('History'), lessThan(left('Export')));
+    expect(left('Edit'), lessThan(left('Share')));
+    expect(left('Share'), lessThan(left('Download')));
+    expect(tester.getCenter(find.text('Download')).dy, greaterThan(1400));
     for (final gone in ['Rotate', 'Enhance', 'Add page', 'Add back']) {
       expect(find.text(gone), findsNothing, reason: gone);
     }
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    expect(find.text('Export'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 1200));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('History'));
+    await tester.pumpAndSettle();
+    expect(find.text('Current'), findsOneWidget);
   });
 
   testWidgets('an ID with one side: the + for the other is in the editor', (
@@ -440,7 +449,7 @@ void main() {
       'Free',
       'Passport 35 × 45',
       'Signature 35 × 15 mm',
-      'Thumbprint 25 × 25 mm',
+      'Thumbprint 35 × 15 mm',
     ]);
     await tester.tap(find.text('Passport 35 × 45'));
     await tester.pumpAndSettle();
@@ -503,9 +512,11 @@ void main() {
 
   testWidgets('Export opens the sheet on its one-tap choices', (tester) async {
     await show(tester, await create(EntryType.photo));
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Export'));
     await tester.pumpAndSettle();
-    expect(find.text('Photo for online forms'), findsOneWidget);
+    expect(find.text('Passport size, most forms'), findsWidgets);
     expect(find.text('A4 PDF'), findsOneWidget);
     // The full form waits under "More options".
     expect(find.text('Size range'), findsNothing);

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:vault_domain/vault_domain.dart';
 
+import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/thumbnail_image.dart';
 import '../../l10n/l10n.dart';
 
@@ -59,24 +60,25 @@ class PersonAvatar extends StatelessWidget {
     return letters.join().toUpperCase();
   }
 
+  /// A colour of the person's own, picked from the name: a soft pastel
+  /// that ink reads on.
+  static Color colorFor(String name) => HSLColor.fromAHSL(
+    1,
+    (name.hashCode % 360).abs().toDouble(),
+    0.62,
+    0.82,
+  ).toColor();
+
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final photo = folder.photo;
-    final hue = (folder.name.hashCode % 360).abs().toDouble();
-    final tint = HSLColor.fromAHSL(
-      1,
-      hue,
-      0.35,
-      scheme.brightness == Brightness.dark ? 0.32 : 0.82,
-    ).toColor();
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: tint,
-        border: Border.all(color: scheme.surface, width: size / 28),
+        color: colorFor(folder.name),
+        border: Border.all(color: DokkiColors.cream, width: size / 24),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.12),
@@ -109,7 +111,7 @@ class PersonAvatar extends StatelessWidget {
               style: TextStyle(
                 fontSize: size * 0.36,
                 fontWeight: FontWeight.w600,
-                color: scheme.onSurface,
+                color: DokkiColors.ink,
               ),
             ),
     );

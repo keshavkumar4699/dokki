@@ -116,6 +116,27 @@ final class FakeCloudProvider implements CloudProvider {
   }
 
   @override
+  Future<Result<RemoteObject, VaultFailure>> replace(
+    String opaqueName,
+    List<int> bytes,
+  ) async {
+    final failure = _nextFailure();
+    if (failure != null) {
+      return Err(failure);
+    }
+    final id =
+        objects.entries
+            .where((e) => e.value.name == opaqueName)
+            .firstOrNull
+            ?.key ??
+        'remote-${++_nextId}';
+    objects[id] = (name: opaqueName, bytes: bytes);
+    return Ok(
+      RemoteObject(remoteId: id, name: opaqueName, sizeBytes: bytes.length),
+    );
+  }
+
+  @override
   Future<Result<Stream<List<int>>, VaultFailure>> get(
     String remoteId, {
     ByteRange? range,
@@ -628,7 +649,7 @@ final class InMemorySyncState implements SyncStateRepository {
       Ok(keyringEpochOnCloud);
 
   @override
-  Future<Result<void, VaultFailure>> setKeyringCloudEpoch(int epoch) async {
+  Future<Result<void, VaultFailure>> setKeyringCloudEpoch(int? epoch) async {
     keyringEpochOnCloud = epoch;
     return const Ok(null);
   }

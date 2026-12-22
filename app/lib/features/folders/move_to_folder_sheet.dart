@@ -93,6 +93,9 @@ class _MoveSheetState extends ConsumerState<_MoveSheet> {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final folders = ref.watch(foldersProvider).valueOrNull ?? const [];
+    final faces = facesFor(
+      ref.watch(entriesProvider(null)).valueOrNull ?? const [],
+    );
     final current = widget.entry.folderId;
 
     Widget trailing(Object id, {required bool selected}) => AnimatedSwitcher(
@@ -150,7 +153,11 @@ class _MoveSheetState extends ConsumerState<_MoveSheet> {
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: DokkiSpace.gutter,
                       ),
-                      leading: PersonAvatar(folder: folder, size: 44),
+                      leading: PersonAvatar(
+                        folder: folder,
+                        size: 44,
+                        fallback: faces[folder.id],
+                      ),
                       title: Text(folder.name),
                       subtitle: switch (personDetails(context, folder)) {
                         final details? => Text(details),

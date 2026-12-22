@@ -40,8 +40,11 @@ enum BackupFix {
   /// Try now.
   retry,
 
-  /// Bring this phone's keys up to date (Settings → Sync).
+  /// Bring this phone's keys up to date with an old dokki's PIN.
   mergeKeys,
+
+  /// Back up to a different Google account.
+  otherAccount,
 }
 
 final class BackupCopy {
@@ -52,11 +55,11 @@ final class BackupCopy {
   final BackupFix? fix;
 
   IconData get icon => switch (tone) {
-    BackupTone.off => Icons.cloud_off_outlined,
-    BackupTone.ok => Icons.cloud_done_outlined,
-    BackupTone.busy => Icons.cloud_sync_outlined,
-    BackupTone.waiting => Icons.cloud_queue_outlined,
-    BackupTone.blocked => Icons.cloud_off_outlined,
+    BackupTone.off => Icons.cloud_off_rounded,
+    BackupTone.ok => Icons.cloud_done_rounded,
+    BackupTone.busy => Icons.cloud_sync_rounded,
+    BackupTone.waiting => Icons.cloud_queue_rounded,
+    BackupTone.blocked => Icons.cloud_off_rounded,
   };
 
   Color colorOn(ColorScheme scheme) => switch (tone) {
@@ -72,6 +75,8 @@ final class BackupCopy {
 BackupFix? backupFixFor(VaultFailure error) => switch (error) {
   SyncAuthRequired() => BackupFix.signIn,
   KeyEpochUnknown() => BackupFix.mergeKeys,
+  AccountSwitchRefused(reason: AccountSwitchBlock.otherVault) =>
+    BackupFix.otherAccount,
   CloudQuotaExceeded() => null,
   _ => BackupFix.retry,
 };
@@ -110,6 +115,11 @@ BackupCopy describeBackup(
       ),
       KeyEpochUnknown() => BackupCopy(
         l.backupKeysChanged,
+        BackupTone.blocked,
+        fix: fix,
+      ),
+      AccountSwitchRefused(reason: AccountSwitchBlock.otherVault) => BackupCopy(
+        l.failureSwitchOtherVaultTitle,
         BackupTone.blocked,
         fix: fix,
       ),

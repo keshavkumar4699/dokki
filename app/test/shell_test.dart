@@ -1,7 +1,7 @@
-/// The app's frame (2026-12-22): three tabs — Home, People, Files — with
-/// Add beside them at the thumb. Add is one tap from every tab and opens
-/// the camera at once; a new vault's welcome opens it on the kind tapped;
-/// Home shows what was opened and added lately; each tab keeps its place
+/// The app's frame (2026-12-22): three tabs — Home, Files, People — with
+/// Search and Add between them at the thumb. Add is one tap from every tab
+/// and opens the camera at once; a new vault's form kit opens it on what
+/// is missing; Home shows what was used last; each tab keeps its place
 /// while another is in front, and tapping it again goes back to its top.
 library;
 
@@ -148,25 +148,38 @@ void main() {
     expect(find.text('Take a photo'), findsOneWidget);
   });
 
-  testWidgets('a new vault welcomes with Photo, ID and Document, each one '
-      'tap from its camera', (tester) async {
+  testWidgets('a new vault welcomes with the form kit, each empty place one '
+      'tap from its own camera', (tester) async {
     await start(tester);
-    expect(find.text('Your vault is empty'), findsOneWidget);
-    expect(find.text('Recently added'), findsNothing);
+    expect(find.text('0 of 7 ready. Next: Passport photo'), findsOneWidget);
+    expect(find.text('Recent'), findsNothing);
 
-    await tester.tap(find.bySemanticsLabel('ID'));
+    // The card in front is the photo: every form asks for one.
+    await tester.tap(find.text('Scan now').hitTestable());
     await tester.pumpAndSettle();
-    // The kind was chosen on the tile: the camera opens on it alone.
-    expect(find.text('Scan an ID'), findsOneWidget);
+    // The kind was chosen on the card: the camera opens on it alone, over
+    // the bar with the tabs.
+    expect(find.text('Take a photo'), findsOneWidget);
     expect(find.text('Document'), findsNothing);
+    expect(find.byTooltip('Files').hitTestable(), findsNothing);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+
+    // A bar of the kit does the same for what it stands for.
+    final bar = find.bySemanticsLabel('Signature: not added yet');
+    await tester.ensureVisible(bar);
+    await tester.pumpAndSettle();
+    await tester.tap(bar);
+    await tester.pumpAndSettle();
+    expect(find.text('Scan a signature'), findsOneWidget);
   });
 
-  testWidgets('Home shows what this phone opened lately and what came in '
-      'last; See all opens Files', (tester) async {
+  testWidgets('Home shows what this phone opened lately, then what came in '
+      'last; All files opens Files', (tester) async {
     final asha = unwrap(await g.graph.folders.create(name: 'Asha'));
     final passport = await add('Passport', folderId: asha.id);
     await add('Lease');
-    for (var i = 0; i < homeAddedShown; i++) {
+    for (var i = 0; i < homeRecentShown; i++) {
       g.clock.advance(const Duration(minutes: 1));
       await add('Bill $i', type: EntryType.document);
     }
@@ -179,39 +192,32 @@ void main() {
     );
     await start(tester);
 
-    // Opened lately: the passport, with whose it is.
-    final opened = find.byKey(homeOpenedRowKey);
-    expect(find.text('Recently opened'), findsOneWidget);
-    expect(
-      find.descendant(of: opened, matching: find.text('Passport')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: opened, matching: find.text('Asha')),
-      findsOneWidget,
-    );
-    // Added lately: a page of the newest, newest first; the older ones
-    // are a See all away.
-    expect(find.text('Recently added'), findsOneWidget);
-    expect(
-      tester.widgetList<EntryCard>(find.byType(EntryCard)).first.summary.title,
-      'Bill ${homeAddedShown - 1}',
-    );
     final home = find
         .descendant(of: find.byType(HomeTab), matching: find.byType(Scrollable))
         .first;
+    // The passport was opened last: it comes first, with whose it is.
+    final passportCard = find.widgetWithText(EntryCard, 'Passport');
+    await tester.scrollUntilVisible(passportCard, 300, scrollable: home);
+    expect(find.text('Recent'), findsOneWidget);
+    expect(
+      find.descendant(of: passportCard, matching: find.text('Asha')),
+      findsOneWidget,
+    );
+    // Then the newest, newest first, and only a page of them: the older
+    // ones are an All files away.
     await tester.scrollUntilVisible(
-      find.widgetWithText(EntryCard, 'Bill 0'),
+      find.widgetWithText(EntryCard, 'Bill 1'),
       300,
       scrollable: home,
     );
+    expect(find.widgetWithText(EntryCard, 'Bill 0'), findsNothing);
     expect(find.widgetWithText(EntryCard, 'Lease'), findsNothing);
     await tester.scrollUntilVisible(
-      find.text('See all'),
+      find.text('All files'),
       -300,
       scrollable: home,
     );
-    await tester.tap(find.text('See all'));
+    await tester.tap(find.text('All files'));
     await tester.pumpAndSettle();
     expect(find.byType(FilesTab), findsOneWidget);
     expect(find.byType(HomeTab), findsNothing);
@@ -298,6 +304,10 @@ void main() {
     await tab(tester, 'People');
     await tester.tap(find.text('Asha'));
     await tester.pumpAndSettle();
+    // Her files begin on the first screen, under her form kit.
+    expect(tester.getTopLeft(find.byType(EntryCard)).dy, lessThan(720));
+    await tester.drag(find.byType(FolderScreen), const Offset(0, -300));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Passport'));
     await tester.pumpAndSettle();
     expect(find.byType(EntryDetailScreen), findsOneWidget);
@@ -339,30 +349,38 @@ void main() {
     expect(find.byType(FilesTab), findsOneWidget);
   });
 
-  test('Recently opened: entries only, newest first, each once, gone ones '
-      'skipped', () {
-    VaultEntrySummary entry(String id) => VaultEntrySummary(
+  test('Recent: what was opened, latest first, then the newest; each once, '
+      'gone ones skipped, no more than fit', () {
+    VaultEntrySummary entry(String id, int day) => VaultEntrySummary(
       id: id,
       type: EntryType.id,
       title: id,
-      createdAt: DateTime.utc(2026),
-      updatedAt: DateTime.utc(2026),
+      createdAt: DateTime.utc(2026, 1, day),
+      updatedAt: DateTime.utc(2026, 1, day),
       assetCount: 1,
       hasOpenConflict: false,
       coverVersionId: null,
     );
     RecentVisit visit(RecentKind kind, String id) =>
         RecentVisit(kind: kind, id: id, at: DateTime.utc(2026));
-    final shown = recentlyOpened(
-      [
-        visit(RecentKind.entry, 'b'),
-        visit(RecentKind.folder, 'f'),
-        visit(RecentKind.entry, 'gone'),
-        visit(RecentKind.entry, 'a'),
-        visit(RecentKind.entry, 'b'),
-      ],
-      [entry('a'), entry('b'), entry('c')],
-    );
-    expect([for (final e in shown) e.id], ['b', 'a']);
+    final visits = [
+      visit(RecentKind.entry, 'b'),
+      visit(RecentKind.folder, 'f'),
+      visit(RecentKind.entry, 'gone'),
+      visit(RecentKind.entry, 'a'),
+      visit(RecentKind.entry, 'b'),
+    ];
+    final entries = [
+      entry('a', 1),
+      entry('b', 2),
+      entry('c', 3),
+      entry('d', 4),
+    ];
+    List<String> shown(int limit) => [
+      for (final e in recentFiles(visits, entries, limit: limit)) e.id,
+    ];
+    expect(shown(6), ['b', 'a', 'd', 'c']);
+    expect(shown(3), ['b', 'a', 'd']);
+    expect(shown(1), ['b']);
   });
 }

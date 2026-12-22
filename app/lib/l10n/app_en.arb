@@ -16,7 +16,7 @@
   "@bootFailureDevVaultTitle": {
     "description": "Startup error title: the vault on the phone was created by a development build."
   },
-  "bootFailureDevVaultBody": "The vault on this phone was made by a development version of dokki, which does not use the secure hardware. The released app will not open it. Clear dokki’s storage in Android settings to start fresh, or restore from your Google Drive backup with your vault PIN.",
+  "bootFailureDevVaultBody": "The vault on this phone was made by a development version of dokki, which does not use the secure hardware. The released app will not open it. Clear dokki’s storage in Android settings to start fresh, or restore from your Google Drive backup.",
   "@bootFailureDevVaultBody": {
     "description": "Startup error explanation for bootFailureDevVaultTitle."
   },
@@ -62,27 +62,11 @@
   "@commonCopy": {
     "description": "Button that copies text to the clipboard."
   },
-  "onboardingTagline": "A vault for the documents you can’t afford to lose or leak.",
-  "@onboardingTagline": {
-    "description": "Welcome screen subtitle under the app name."
-  },
-  "onboardingPointEncrypted": "Everything is encrypted before it touches storage.",
-  "@onboardingPointEncrypted": {
-    "description": "Welcome screen bullet point."
-  },
-  "onboardingPointBackup": "An encrypted backup goes to your own Google Drive.",
-  "@onboardingPointBackup": {
-    "description": "Welcome screen point about the encrypted Google Drive backup."
-  },
-  "onboardingPointKeys": "Your keys are yours. dokki cannot read your vault.",
-  "@onboardingPointKeys": {
-    "description": "Welcome screen bullet point. 'dokki' is the app name; keep it lowercase."
-  },
   "onboardingLookingForBackup": "Looking for a backup in Google Drive…",
   "@onboardingLookingForBackup": {
     "description": "Progress note while checking Google Drive for an existing backup."
   },
-  "onboardingRestoreMyVault": "Restore my vault",
+  "onboardingRestoreMyVault": "Restore my files",
   "@onboardingRestoreMyVault": {
     "description": "Main button when a backup was found in Google Drive."
   },
@@ -90,21 +74,13 @@
   "@onboardingContinueWithGoogle": {
     "description": "Main sign-in button. Follows Google's own wording for sign-in buttons."
   },
-  "onboardingRestoreNote": "Your vault PIN opens it; nothing else can.",
-  "@onboardingRestoreNote": {
-    "description": "Small note under the buttons when a backup was found."
-  },
-  "onboardingGoogleNote": "Your Google account says where the encrypted backup goes. dokki and Google both only ever see ciphertext.",
+  "onboardingGoogleNote": "Everything is encrypted, then backed up to your own Google Drive. The same account brings it back on any phone, so keep that account safe.",
   "@onboardingGoogleNote": {
-    "description": "Small note under the sign-in buttons. 'Ciphertext' = encrypted, unreadable data."
+    "description": "Welcome screen, small print under the button: where the backup goes and what brings it back. Whoever gets into that Google account could open the backup, hence the last words."
   },
-  "onboardingBackupFoundTitle": "Backup found",
-  "@onboardingBackupFoundTitle": {
-    "description": "Card title when a vault backup exists in the user's Google Drive."
-  },
-  "onboardingBackupFoundBody": "{account} · vault created {date}. Your vault PIN opens it.",
+  "onboardingBackupFoundBody": "Your files are backed up in {account}, since {date}.",
   "@onboardingBackupFoundBody": {
-    "description": "Card text: which Google account and when the vault was created.",
+    "description": "Welcome screen when the signed-in Google account already holds a backup. {account} is an email address, {date} when the vault was created.",
     "placeholders": {
       "account": {
         "type": "String",
@@ -115,10 +91,6 @@
         "example": "2026-09-23"
       }
     }
-  },
-  "restoreChip": "Restore from Google Drive",
-  "@restoreChip": {
-    "description": "Small label at the top of the restore screen."
   },
   "restoreWordsLabel": "Six words, in order",
   "@restoreWordsLabel": {
@@ -143,14 +115,6 @@
   "restoringSubtitle": "Signing in, fetching the sealed keyring, unwrapping your key.",
   "@restoringSubtitle": {
     "description": "Progress subtitle while restoring."
-  },
-  "passphraseChip": "Vault PIN",
-  "@passphraseChip": {
-    "description": "Small label above the recovery words."
-  },
-  "passphraseCreateVault": "Create vault",
-  "@passphraseCreateVault": {
-    "description": "Button that creates the encrypted vault."
   },
   "failureInvalidAssetTitle": "That didn’t work",
   "@failureInvalidAssetTitle": {
@@ -244,7 +208,7 @@
   "@failureKeystoreInvalidatedTitle": {
     "description": "Error title shown to the user (KeystoreInvalidated)."
   },
-  "failureKeystoreInvalidatedDetail": "Enter your vault PIN to restore access.",
+  "failureKeystoreInvalidatedDetail": "Continue with Google to open your vault again.",
   "@failureKeystoreInvalidatedDetail": {
     "description": "Error explanation shown under the title (KeystoreInvalidated)."
   },
@@ -252,7 +216,7 @@
   "@failureBiometricChangedTitle": {
     "description": "Error title shown to the user (BiometricChanged)."
   },
-  "failureBiometricChangedDetail": "This phone’s security settings changed, which removed its key for dokki. Enter your vault PIN.",
+  "failureBiometricChangedDetail": "This phone’s security settings changed, which removed its key for dokki. Continue with Google to set it up again.",
   "@failureBiometricChangedDetail": {
     "description": "Error explanation shown under the title (BiometricChanged)."
   },
@@ -284,7 +248,7 @@
   "@failureKeyEpochUnknownTitle": {
     "description": "Error title shown to the user (KeyEpochUnknown)."
   },
-  "failureKeyEpochUnknownDetail": "Enter your vault PIN in Settings → Sync to bring this phone’s keys up to date.",
+  "failureKeyEpochUnknownDetail": "An older dokki on another phone changed the keys. Enter that vault’s PIN in Settings to go on.",
   "@failureKeyEpochUnknownDetail": {
     "description": "Error explanation shown under the title (KeyEpochUnknown)."
   },
@@ -364,7 +328,7 @@
   "@failureSwitchFilesTitle": {
     "description": "Account switch refused: some files exist only in Drive."
   },
-  "failureSwitchFilesDetail": "Tap Sync now and let them download to this phone, then switch accounts.",
+  "failureSwitchFilesDetail": "Tap Back up now and let them download to this phone, then switch accounts.",
   "failureSwitchOtherVaultTitle": "That account holds another vault",
   "@failureSwitchOtherVaultTitle": {
     "description": "Account switch refused: that account backs up a different vault."
@@ -513,15 +477,6 @@
       }
     }
   },
-  "untitledEntry": "{type, select, photo{Untitled photo} id{Untitled ID} signature{Untitled signature} thumbprint{Untitled thumbprint} document{Untitled document} other{Untitled}}",
-  "@untitledEntry": {
-    "description": "Name of a new entry before the user names it; numbered with \" 2\", \" 3\"… when taken.",
-    "placeholders": {
-      "type": {
-        "type": "String"
-      }
-    }
-  },
   "entryUntitled": "{type, select, photo{Untitled photo} id{Untitled ID} signature{Untitled signature} thumbprint{Untitled thumbprint} document{Untitled document} other{Untitled}}",
   "@entryUntitled": {
     "description": "Shown in place of a title the user has not given.",
@@ -586,7 +541,7 @@
   "@homeNoMatchesMessage": {
     "description": "Search found nothing."
   },
-  "homeSearchHint": "Search titles and people",
+  "homeSearchHint": "Search names, kinds and people",
   "@homeSearchHint": {
     "description": "Placeholder in the search box."
   },
@@ -610,10 +565,6 @@
   "@sourceGallery": {
     "description": "Pick an existing picture from the phone's gallery."
   },
-  "unlockEncryptedChip": "Encrypted on this device",
-  "@unlockEncryptedChip": {
-    "description": "Small reassurance label at the bottom of the lock screen."
-  },
   "unlockTitle": "dokki is locked",
   "@unlockTitle": {
     "description": "Unlock screen title."
@@ -630,7 +581,7 @@
   "@unlockPromptSubtitle": {
     "description": "Subtitle of the system authentication prompt."
   },
-  "unlockKeyInvalidated": "This phone’s screen lock changed, so its key for dokki was removed. Enter your vault PIN to set it up again.",
+  "unlockKeyInvalidated": "This phone’s screen lock changed, so Android removed dokki’s key. Continue with the Google account you back up to, and everything opens again.",
   "@unlockKeyInvalidated": {
     "description": "The phone removed dokki's hardware key (screen lock changed); asks for the recovery words."
   },
@@ -729,10 +680,6 @@
   "@detailActionHistory": {
     "description": "Action button: list of earlier versions of the image."
   },
-  "detailActionExport": "Export",
-  "@detailActionExport": {
-    "description": "Action button: make a file to share or print."
-  },
   "detailSectionDetails": "Details",
   "@detailSectionDetails": {
     "description": "Section heading."
@@ -744,18 +691,6 @@
   "detailSectionRecentExports": "Recent exports",
   "@detailSectionRecentExports": {
     "description": "Section heading above past exports."
-  },
-  "detailAddedUpdated": "Added {added} · Updated {updated}",
-  "@detailAddedUpdated": {
-    "description": "When the item was created and last changed; values are relative times like 'Just now'.",
-    "placeholders": {
-      "added": {
-        "type": "String"
-      },
-      "updated": {
-        "type": "String"
-      }
-    }
   },
   "slotFront": "Front",
   "@slotFront": {
@@ -1106,7 +1041,7 @@
   "@cropA4Page": {
     "description": "Crop shape chip: the proportions of an A4 sheet."
   },
-  "printSizeName": "{id, select, passport{Passport 35 × 45} stamp{Stamp 20 × 25} visa{Visa 2 × 2 in} square{Square 1:1} postcard{Postcard 4 × 6 in} formBox{Form box 35 × 15} wide{Wide 50 × 20} cheque{Cheque 60 × 15} impression{Impression 25 × 25} small{Small 20 × 20} box{Box 35 × 35} card{Card 85.6 × 54} halfCard{Half card 43 × 54} other{}}",
+  "printSizeName": "{id, select, passport{Passport 35 × 45} stamp{Stamp 20 × 25} visa{Visa 2 × 2 in} square{Square 1:1} postcard{Postcard 4 × 6 in} formBox{Form box 35 × 15} wide{Wide 50 × 20} cheque{Cheque 60 × 15} impression{Impression 30 × 30} small{Small 20 × 20} box{Box 35 × 35} card{Card 85.6 × 54} halfCard{Half card 43 × 54} other{}}",
   "@printSizeName": {
     "description": "Common print sizes; keep every number and unit exactly as written (mm unless 'in').",
     "placeholders": {
@@ -1560,7 +1495,7 @@
   "@settingsDevKeysTitle": {
     "description": "Shown only on development builds."
   },
-  "settingsDevKeysBody": "Keys are derived from your PIN in software. Data is encrypted at rest, but a stolen database could be brute-forced offline. The Keystore-backed build removes this.",
+  "settingsDevKeysBody": "Keys are kept in software, not in the phone’s secure hardware. This build is for testing, not for real documents.",
   "@settingsDevKeysBody": {
     "description": "Shown only on development builds."
   },
@@ -1568,7 +1503,7 @@
   "@settingsHardwareKeysTitle": {
     "description": "Card title: the vault key is protected by the phone's secure hardware."
   },
-  "settingsHardwareKeysBody": "Your master key is bound to this device’s secure hardware and your PIN.",
+  "settingsHardwareKeysBody": "The key to your files stays in this phone’s secure hardware and opens only with your fingerprint, face or screen lock.",
   "@settingsHardwareKeysBody": {
     "description": "Card text."
   },
@@ -1606,7 +1541,7 @@
       }
     }
   },
-  "settingsPrivacyNote": "dokki runs no server and collects no data. Nothing leaves this phone unless you connect Google Drive, and then only encrypted.",
+  "settingsPrivacyNote": "dokki runs no server and collects no data. Files leave this phone only when you share or save them, or encrypted, to your own Google Drive.",
   "@settingsPrivacyNote": {
     "description": "Short privacy statement in the About section."
   },
@@ -1661,15 +1596,11 @@
   "@storageNearlyFull": {
     "description": "Warning when the phone is almost out of space."
   },
-  "syncTitle": "Sync",
-  "@syncTitle": {
-    "description": "Settings section heading for Google Drive backup."
-  },
-  "syncConnect": "Connect Google Drive",
+  "syncConnect": "Back up to Google Drive",
   "@syncConnect": {
     "description": "Settings row: start backing up to Google Drive."
   },
-  "syncConnectBody": "Encrypted sync to your own Drive. Everything leaves this device already sealed — Google sees ciphertext, never content.",
+  "syncConnectBody": "Encrypted copies of everything go to your own Drive. The same Google account brings them back on any phone.",
   "@syncConnectBody": {
     "description": "Explanation under syncConnect."
   },
@@ -1724,17 +1655,13 @@
   "@syncKeysRotatedTitle": {
     "description": "Settings row when another phone changed the vault's keys."
   },
-  "syncKeysRotatedBody": "Enter your vault PIN to update this phone’s keys. Sync waits until then.",
+  "syncKeysRotatedBody": "An older dokki on another phone changed them. Enter that vault’s PIN; the backup waits until then.",
   "@syncKeysRotatedBody": {
     "description": "Explanation under syncKeysRotatedTitle."
   },
-  "syncNow": "Sync now",
+  "syncNow": "Back up now",
   "@syncNow": {
-    "description": "Settings row: upload changes immediately."
-  },
-  "syncNowBody": "Uploads every change right away.",
-  "@syncNowBody": {
-    "description": "Explanation under syncNow."
+    "description": "Button in Settings: upload everything now."
   },
   "syncDisconnect": "Disconnect",
   "@syncDisconnect": {
@@ -1744,15 +1671,11 @@
   "@syncDisconnectBody": {
     "description": "Explanation under syncDisconnect."
   },
-  "keysFieldPassphrase": "Vault PIN (or recovery words)",
-  "@keysFieldPassphrase": {
-    "description": "Field label for the six recovery words."
-  },
   "mergeKeysTitle": "Update encryption keys",
   "@mergeKeysTitle": {
     "description": "Sheet title."
   },
-  "mergeKeysBody": "Another device rotated the vault’s keys. Your vault PIN opens the new keys from Drive, and your phone’s lock seals them to this phone. Nothing is downloaded or changed until then.",
+  "mergeKeysBody": "Another phone changed the vault’s keys with an older dokki. That vault’s PIN opens the new keys, and your phone’s lock seals them to this phone.",
   "@mergeKeysBody": {
     "description": "Sheet explanation."
   },
@@ -1764,10 +1687,6 @@
   "@mergeKeysUpdated": {
     "description": "Result message."
   },
-  "mergeKeysUpdating": "Updating…",
-  "@mergeKeysUpdating": {
-    "description": "Button while working."
-  },
   "mergeKeysUpdate": "Update keys",
   "@mergeKeysUpdate": {
     "description": "Button."
@@ -1776,7 +1695,7 @@
   "@mergeKeysNotNow": {
     "description": "Button that closes the sheet."
   },
-  "rotateKeysBody": "A new master key is created and the vault follows it at once. Your files are then re-wrapped to it in the background (their contents are not re-encrypted); the old key stays readable until that finishes. Your vault PIN is checked first.",
+  "rotateKeysBody": "A new master key is created and the vault follows it at once. Your files are then re-wrapped to it in the background (their contents are not re-encrypted); the old key stays readable until that finishes. Your phone asks for its lock first.",
   "@rotateKeysBody": {
     "description": "Sheet explanation. 'Both factors' = the PIN and the recovery passphrase."
   },
@@ -1809,9 +1728,9 @@
   "@scanHoldSteady": {
     "description": "Camera hint once a document page's edges are traced."
   },
-  "scanHintFor": "{type, select, photo{Frame the photo, then tap the shutter.} id{Fill the frame with the card. You can add the back next.} signature{Fill the frame with the signature on plain paper.} thumbprint{Hold the inked thumbprint close and in focus.} document{Point the camera at the page} other{Tap the shutter when ready.}}",
+  "scanHintFor": "{type, select, photo{Fit the face inside the frame, then tap the shutter.} id{Fit the card inside the frame. You can add the back next.} signature{Fit the signature inside the wide frame.} thumbprint{Fit the thumb impression inside the wide frame.} document{Point the camera at the page} other{Tap the shutter when ready.}}",
   "@scanHintFor": {
-    "description": "Camera hint for each kind of item.",
+    "description": "One line over the camera's picture, telling how to hold it for this kind of thing. There is a frame on the screen for all but documents.",
     "placeholders": {
       "type": {
         "type": "String"
@@ -2065,46 +1984,6 @@
   "@detailMoveToFolder": {
     "description": "Menu item on an item: file it under a person."
   },
-  "pinChooseTitle": "Choose your vault PIN",
-  "@pinChooseTitle": {
-    "description": "Onboarding: title of the pad where the user picks the 6-digit vault PIN."
-  },
-  "pinChooseBody": "Six digits you will remember. You need this PIN to restore your vault on a new phone or after reinstalling dokki. Day to day, your fingerprint, face or screen lock opens it.",
-  "@pinChooseBody": {
-    "description": "Onboarding: what the vault PIN is for."
-  },
-  "pinConfirmTitle": "Enter the same PIN again",
-  "@pinConfirmTitle": {
-    "description": "Onboarding: second pad, to confirm the PIN."
-  },
-  "pinConfirmBody": "To make sure it is the PIN you meant.",
-  "@pinConfirmBody": {
-    "description": "Onboarding: text under the confirm title."
-  },
-  "pinMismatch": "Those PINs didn’t match. Choose your PIN again.",
-  "@pinMismatch": {
-    "description": "The two PINs typed differed."
-  },
-  "pinTooEasy": "That PIN is too easy to guess. Choose another.",
-  "@pinTooEasy": {
-    "description": "A PIN like 111111 or 123456 was refused."
-  },
-  "pinWarningTitle": "Don’t forget your PIN",
-  "@pinWarningTitle": {
-    "description": "Warning before the vault is created."
-  },
-  "pinWarningBody": "Nobody can reset it — not dokki, not Google. Without it, your backup can’t be opened on a new phone or after a reinstall, and everything in it is lost for good.",
-  "@pinWarningBody": {
-    "description": "Warning text: the PIN cannot be recovered."
-  },
-  "pinWarningTip": "Avoid birthdays and phone numbers. If you need to, write it down and keep it somewhere safe.",
-  "@pinWarningTip": {
-    "description": "Tip under the PIN warning."
-  },
-  "pinRemember": "I’ll remember my PIN. I understand it can’t be reset.",
-  "@pinRemember": {
-    "description": "Checkbox the user must tick before creating the vault."
-  },
   "restorePinTitle": "Enter your vault PIN",
   "@restorePinTitle": {
     "description": "Restore / set-up-again: title above the PIN pad."
@@ -2150,10 +2029,6 @@
       }
     }
   },
-  "homeVaultTitle": "Your vault",
-  "@homeVaultTitle": {
-    "description": "Home: big title under the greeting."
-  },
   "homeStatusPeople": "{count, plural, =1{1 person} other{{count} people}}",
   "@homeStatusPeople": {
     "description": "Home status line: how many people have folders.",
@@ -2176,21 +2051,13 @@
       }
     }
   },
-  "peopleSeeAll": "See all",
-  "@peopleSeeAll": {
-    "description": "Home People row: opens the page with everyone."
-  },
   "searchItems": "Items",
   "@searchItems": {
     "description": "Search: heading over the matching items."
   },
-  "searchStartHint": "Type a title or a person’s name.",
+  "searchStartHint": "Type a name, a kind or a person.",
   "@searchStartHint": {
     "description": "Search page before anything is typed."
-  },
-  "homeWelcomeMessage": "Pick what to add below. The camera opens straight away, and everything is encrypted the moment it’s saved.",
-  "@homeWelcomeMessage": {
-    "description": "Welcome card on a new vault, above the three add tiles."
   },
   "failureSafeNothingChanged": "Nothing in your vault was changed.",
   "@failureSafeNothingChanged": {
@@ -2236,10 +2103,6 @@
   "savedNextAddPerson": "Add to a person",
   "@savedNextAddPerson": {
     "description": "Snackbar action right after a new item is saved: file it under a person."
-  },
-  "savedNextExport": "Export",
-  "@savedNextExport": {
-    "description": "Snackbar action right after a new item (already in a person's folder) is saved: export it."
   },
   "editorNoEdges": "Couldn’t find the page’s edges. Tap Crop to set the corners.",
   "@editorNoEdges": {
@@ -2316,9 +2179,9 @@
   "@exportSavesToDownloads": {
     "description": "Export sheet subtitle: tapping a choice exports and saves the file into the phone's Downloads at once."
   },
-  "formSizeName": "{id, select, formPhoto{Photo for online forms} formSignature{Signature for online forms} formThumb{Thumb impression for online forms} formDeclaration{Declaration for online forms} other{Form size}}",
+  "formSizeName": "{id, select, photoPassport{Passport size, most forms} photoBank{Bank exams} photoPan{PAN card} photoVisa{Visa, 2 × 2 in} photoPostcard{Postcard, 4 × 6 in} signBox{Most forms} signBank{Bank exams} signWide{SSC} signPan{PAN card} thumbBox{Most forms} thumbBank{Bank exams} declaration{Handwritten declaration} custom{My own size} other{Form size}}",
   "@formSizeName": {
-    "description": "Name of a size that online application forms ask for (exact pixels and a KB range). id is formPhoto, formSignature, formThumb or formDeclaration.",
+    "description": "What a form size is for, in the list of sizes. photo…, sign… and thumb… ids are the same few places: most forms, bank recruitment exams, India's PAN card, SSC (Staff Selection Commission), a visa, a postcard-size photo. The size itself is printed beside it. 'custom' is a size the user typed in.",
     "placeholders": {
       "id": {
         "type": "String"
@@ -2398,14 +2261,6 @@
   "@tabFiles": {
     "description": "Bottom tab and page title: every item in the vault."
   },
-  "homeRecentlyOpened": "Recently opened",
-  "@homeRecentlyOpened": {
-    "description": "Home section: items this phone opened lately."
-  },
-  "homeRecentlyAdded": "Recently added",
-  "@homeRecentlyAdded": {
-    "description": "Home section: the newest items."
-  },
   "filesSortByName": "Sort by name",
   "@filesSortByName": {
     "description": "Files: button that sorts the items A to Z."
@@ -2430,5 +2285,399 @@
   "settingsLockRuleBody": "Switching apps or closing dokki keeps it open. To lock it sooner, tap Lock now on Home.",
   "@settingsLockRuleBody": {
     "description": "Settings, Security: under 'Locks when your phone locks'. 'Lock now' and 'Home' are the labels of the lock button and the first tab."
+  },
+  "onboardingHeadline": "Every form,\nready in one tap",
+  "@onboardingHeadline": {
+    "description": "Welcome screen headline: what dokki does for someone who fills exam, bank and government forms. Short; it must be understood in three seconds. Two lines of about the same length: \\n is the break."
+  },
+  "onboardingPitch": "Your photo, signature, thumb impression, ID and marksheets, in the exact size each form asks for.",
+  "@onboardingPitch": {
+    "description": "Welcome screen, one sentence under the headline."
+  },
+  "onboardingWelcomeBack": "Welcome back",
+  "@onboardingWelcomeBack": {
+    "description": "Welcome screen headline when this Google account already holds a backup."
+  },
+  "onboardingSigningIn": "Signing in…",
+  "@onboardingSigningIn": {
+    "description": "On the button while the Google sign-in runs."
+  },
+  "onboardingPreparing": "Getting dokki ready…",
+  "@onboardingPreparing": {
+    "description": "On the button while a new vault is created."
+  },
+  "onboardingRestoring": "Bringing your files back…",
+  "@onboardingRestoring": {
+    "description": "On the button while the backup is restored."
+  },
+  "onboardingOldBackupNote": "This backup was made by an older dokki. The PIN you chose then opens it.",
+  "@onboardingOldBackupNote": {
+    "description": "Welcome screen, small print when the backup found is from an older version and still needs its PIN."
+  },
+  "onboardingOtherAccount": "Use another Google account",
+  "@onboardingOtherAccount": {
+    "description": "Button: opens the Google account chooser again."
+  },
+  "unlockNoBackup": "There is no dokki backup in that account. Pick the Google account you back up to.",
+  "@unlockNoBackup": {
+    "description": "Unlock screen: the chosen Google account holds no backup."
+  },
+  "settingsApp": "App",
+  "@settingsApp": {
+    "description": "Settings section: language, sounds, sharing the app."
+  },
+  "settingsSounds": "Sounds",
+  "@settingsSounds": {
+    "description": "Settings switch: short sounds when something is done."
+  },
+  "settingsSoundsBody": "Short and soft. Silent when your phone is.",
+  "@settingsSoundsBody": {
+    "description": "Explanation under the Sounds switch: they do not play while the phone is on silent."
+  },
+  "settingsShareApp": "Share dokki",
+  "@settingsShareApp": {
+    "description": "Settings row: send someone the link to the app."
+  },
+  "settingsShareAppBody": "Send a friend the link to get the app",
+  "@settingsShareAppBody": {
+    "description": "Explanation under Share dokki."
+  },
+  "syncRestoreNote": "To get everything back on a new phone, sign in with this Google account. Nothing else is needed, so keep the account safe.",
+  "@syncRestoreNote": {
+    "description": "Settings, under the backup: what a restore needs. Also a warning: that account opens the backup."
+  },
+  "homeSearch": "Search",
+  "@homeSearch": {
+    "description": "Button in the bottom bar."
+  },
+  "homeHello": "Hi, {name}",
+  "@homeHello": {
+    "description": "Home greeting in large type; {name} is the first name of the user. Keep it very short.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "homeQuestion": "What form are you filling today?",
+  "@homeQuestion": {
+    "description": "Home, under the greeting."
+  },
+  "homeMe": "My page",
+  "@homeMe": {
+    "description": "Home, the user's own picture: opens their own folder. Read out by screen readers only."
+  },
+  "homeAddFamily": "Keep your family’s papers here too",
+  "@homeAddFamily": {
+    "description": "Home, the row for people while there is nobody but the user yet."
+  },
+  "homeRecent": "Recent",
+  "@homeRecent": {
+    "description": "Home heading: items opened or added lately."
+  },
+  "homeAllFiles": "All files",
+  "@homeAllFiles": {
+    "description": "Button beside the Recent heading: opens the Files tab."
+  },
+  "homeBackupTitle": "Backup",
+  "@homeBackupTitle": {
+    "description": "Title of the backup card on Home and in Settings."
+  },
+  "homeBackupTurnOn": "Off. Tap to keep a copy in your Google Drive.",
+  "@homeBackupTurnOn": {
+    "description": "Home backup card while the backup is off."
+  },
+  "kitTitle": "Form kit",
+  "@kitTitle": {
+    "description": "The seven things an application form asks for, shown together with how many are ready."
+  },
+  "kitSlotName": "{slot, select, photo{Passport photo} signature{Signature} thumb{Thumb impression} id{ID card} marks10{10th marksheet} marks12{12th marksheet} certificate{Certificate} other{Item}}",
+  "@kitSlotName": {
+    "description": "One of the seven things in the form kit. 10th and 12th are the Indian school board exams.",
+    "placeholders": {
+      "slot": {
+        "type": "String"
+      }
+    }
+  },
+  "kitSlotShort": "{slot, select, photo{Photo} signature{Sign} thumb{Thumb} id{ID} marks10{10th} marks12{12th} certificate{Certificate} other{Item}}",
+  "@kitSlotShort": {
+    "description": "The same, short enough for a narrow bar (about 7 letters; it shrinks to fit).",
+    "placeholders": {
+      "slot": {
+        "type": "String"
+      }
+    }
+  },
+  "kitSlotTip": "{slot, select, photo{Stand before a plain, light wall in even light.} signature{Sign with a dark pen on plain white paper.} thumb{Ink the left thumb and press it on white paper.} id{Aadhaar, PAN or voter ID, front and back.} marks10{Lay it flat. dokki finds the edges.} marks12{Lay it flat. dokki finds the edges.} certificate{Degree, caste, income or domicile certificate.} other{}}",
+  "@kitSlotTip": {
+    "description": "How to get a good one, shown while that place in the form kit is still empty. Short: three lines of about 24 letters.",
+    "placeholders": {
+      "slot": {
+        "type": "String"
+      }
+    }
+  },
+  "kitBarReady": "{name}: ready",
+  "@kitBarReady": {
+    "description": "Screen reader only: a filled place in the form kit. {name} is like 'Signature'.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "kitBarMissing": "{name}: not added yet",
+  "@kitBarMissing": {
+    "description": "Screen reader only: an empty place in the form kit. {name} is like 'Signature'.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "kitProgress": "{ready} of {total} ready. Next: {next}",
+  "@kitProgress": {
+    "description": "Under 'Form kit'. {next} is the first thing missing, like '10th marksheet'.",
+    "placeholders": {
+      "ready": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "next": {
+        "type": "String"
+      }
+    }
+  },
+  "kitReady": "{ready} of {total} ready",
+  "@kitReady": {
+    "description": "How much of a person's form kit is there.",
+    "placeholders": {
+      "ready": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "kitComplete": "Everything a form asks for is ready",
+  "@kitComplete": {
+    "description": "Under 'Form kit' when nothing is missing."
+  },
+  "kitPrevious": "Previous",
+  "@kitPrevious": {
+    "description": "Arrow on the left of the form-kit card."
+  },
+  "kitNext": "Next",
+  "@kitNext": {
+    "description": "Arrow on the right of the form-kit card."
+  },
+  "kitScan": "Scan now",
+  "@kitScan": {
+    "description": "Button on an empty place in the form kit: opens the camera."
+  },
+  "kitScanNext": "Add {name}",
+  "@kitScanNext": {
+    "description": "Button after saving an item: opens the camera for the next thing missing from the form kit. {name} is like 'Sign' or '10th'.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "kitDownload": "Download",
+  "@kitDownload": {
+    "description": "Button: saves the item, in the size forms ask for, into the phone’s Downloads."
+  },
+  "kitDownloaded": "Downloaded",
+  "@kitDownloaded": {
+    "description": "The same button for two seconds after it worked."
+  },
+  "kitDownloadAll": "{count, plural, =1{Download the one file that is ready} other{Download all {count} files that are ready}}",
+  "@kitDownloadAll": {
+    "description": "Round button on the form-kit card: everything that is ready, into Downloads. Read out by screen readers and shown on a long press.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "kitLimit": "File size",
+  "@kitLimit": {
+    "description": "The slider under the form-kit card and the bar on an item: how many KB the file may have, like 20–50 KB or Up to 20 KB."
+  },
+  "kitSizeTitle": "Size",
+  "@kitSizeTitle": {
+    "description": "Title of the sheet where the size of a photo, signature, … for forms is picked."
+  },
+  "kitSizeBody": "{name}: pick what your form asks for. dokki remembers it.",
+  "@kitSizeBody": {
+    "description": "Under the title of the size sheet. {name} is like 'Signature'.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "kitSizeChange": "Change size",
+  "@kitSizeChange": {
+    "description": "Button on an item: opens the size sheet."
+  },
+  "kitSizeOwn": "My own size",
+  "@kitSizeOwn": {
+    "description": "Row in the size sheet: type any width, height and file size."
+  },
+  "kitSizeOwnHint": "Any width, height and file size",
+  "@kitSizeOwnHint": {
+    "description": "Under My own size."
+  },
+  "kitSizeUse": "Use this size",
+  "@kitSizeUse": {
+    "description": "Button in the size sheet after typing a size."
+  },
+  "kitSizeCheck": "Check this number",
+  "@kitSizeCheck": {
+    "description": "Under a number field in the size sheet that is empty or cannot work."
+  },
+  "kitSizeImages": "JPG, one for each page",
+  "@kitSizeImages": {
+    "description": "Choice for an ID or a document: separate pictures instead of one PDF."
+  },
+  "kitSizeImagesShort": "JPG",
+  "@kitSizeImagesShort": {
+    "description": "The same, beside a file-size limit. 'JPG' stays as it is."
+  },
+  "shareCaption": "Shared with dokki: photo, signature and documents ready for every form. Get the app: {url}",
+  "@shareCaption": {
+    "description": "Text that goes along with every file shared from dokki. {url} is the Play Store link.",
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "shareAppText": "I keep my photo, signature, thumb impression and marksheets in dokki, ready in the size every form asks for. Get it here: {url}",
+  "@shareAppText": {
+    "description": "Message a user sends to a friend to recommend the app. {url} is the Play Store link.",
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "nameTitle": "What is this?",
+  "@nameTitle": {
+    "description": "Title of the sheet that asks for the name of a new item before it is saved."
+  },
+  "nameBody": "It is saved, downloaded and shared under this name.",
+  "@nameBody": {
+    "description": "Under What is this?"
+  },
+  "nameField": "Name",
+  "@nameField": {
+    "description": "Field for the item’s name."
+  },
+  "nameIdea": "{id, select, passportPhoto{Passport photo} signature{Signature} leftThumb{Left thumb} rightThumb{Right thumb} guardianSignature{Guardian’s signature} aadhaar{Aadhaar} pan{PAN card} voterId{Voter ID} drivingLicence{Driving licence} passport{Passport} studentId{Student ID} rationCard{Ration card} marks10{10th marksheet} marks12{12th marksheet} degree{Degree} casteCertificate{Caste certificate} incomeCertificate{Income certificate} domicile{Domicile certificate} birthCertificate{Birth certificate} experience{Experience certificate} bankPassbook{Bank passbook} admitCard{Admit card} declaration{Declaration} resume{Resume} other{}}",
+  "@nameIdea": {
+    "description": "Names offered for a new item, one tap each. They become the file’s name, so use the word people write on forms.",
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "scanFrame": "Frame",
+  "@scanFrame": {
+    "description": "Switch in the camera: a frame in the shape forms ask for; what is inside it is kept."
+  },
+  "shotFrameName": "{kind, select, photo{Photo} signature{Signature} thumbprint{Thumb} other{}}",
+  "@shotFrameName": {
+    "description": "Which frame the camera shows: an upright passport photo, or a wide box for a signature or a thumb impression.",
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "filesPanelTitle": "My files",
+  "@filesPanelTitle": {
+    "description": "Title of the panel on the Files tab, above the number of files."
+  },
+  "filesGrid": "Grid",
+  "@filesGrid": {
+    "description": "Files tab: show covers side by side."
+  },
+  "filesList": "List",
+  "@filesList": {
+    "description": "Files tab: show one row for each file."
+  },
+  "peopleBody": "Everyone’s papers, each in their own place.",
+  "@peopleBody": {
+    "description": "People tab, under the title."
+  },
+  "peopleAddHint": "Family, friends, anyone",
+  "@peopleAddHint": {
+    "description": "On the card that adds a person: whose papers can be kept here. Two short lines at most, about 25 letters."
+  },
+  "commonMore": "More",
+  "@commonMore": {
+    "description": "Button with three dots: more actions."
+  },
+  "statPicture": "Picture",
+  "@statPicture": {
+    "description": "Item page: the picture’s size in pixels."
+  },
+  "statSides": "Sides",
+  "@statSides": {
+    "description": "Item page: how many sides of a card are there, like 2/2."
+  },
+  "statKind": "Kind",
+  "@statKind": {
+    "description": "Item page: photo, ID, document, …"
+  },
+  "statAdded": "Added",
+  "@statAdded": {
+    "description": "Item page: when it was added, like 3 days ago."
+  },
+  "detailForForms": "Ready for forms",
+  "@detailForForms": {
+    "description": "Item page: the size this item is downloaded and shared in."
+  },
+  "detailNotes": "My notes",
+  "@detailNotes": {
+    "description": "Item page: heading over the user’s note."
+  },
+  "detailAddNote": "Add a note",
+  "@detailAddNote": {
+    "description": "Item page: the button beside My notes."
+  },
+  "detailNotesHint": "Roll number, expiry date, which form you used it for: keep it here.",
+  "@detailNotesHint": {
+    "description": "Item page: shown while there is no note."
+  },
+  "kitUpTo": "Up to {size}",
+  "@kitUpTo": {
+    "description": "The largest file size, where a form names no smallest one. {size} is like 20 KB.",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "folderAddFor": "Add for {name}",
+  "@folderAddFor": {
+    "description": "Button at the foot of a person’s page: opens the camera, and what is added is filed under them. {name} is their first name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "failureOfflineDetail": "Check your internet connection, then try again.",
+  "@failureOfflineDetail": {
+    "description": "Under Network problem, while signing in or looking for the backup."
   }
 }

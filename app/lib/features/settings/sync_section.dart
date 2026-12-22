@@ -1,8 +1,10 @@
-/// The Sync section of Settings: the Google Drive the vault backs up to, honest
-/// status (pending, conflicts, last cycle), and a manual "Sync now". Tapping
-/// the account moves the backup to another Google account.
-/// The copy never claims more than the design delivers: ciphertext only,
-/// freshness limits included (§8.7 T5/T13).
+/// The backup, at the top of Settings: whose Google Drive it goes to, how
+/// far along it is, what is stuck and the one thing that gets it going,
+/// and "Back up now".
+///
+/// The copy never claims more than the design delivers (ADR 0011):
+/// everything goes up encrypted, and the Google account is what opens it
+/// again — so that account is worth protecting, and dokki says so.
 library;
 
 import 'package:flutter/material.dart';
@@ -12,234 +14,240 @@ import 'package:vault_domain/vault_domain.dart';
 import '../../bootstrap/providers.dart';
 import '../../core_ui/backup_copy.dart';
 import '../../core_ui/failure_messages.dart';
-import '../../core_ui/feedback.dart';
 import '../../core_ui/tokens.dart';
-import '../../core_ui/widgets/common.dart';
+import '../../core_ui/widgets/action_button.dart';
+import '../../core_ui/widgets/google_mark.dart';
+import '../../core_ui/widgets/surfaces.dart';
 import '../../l10n/l10n.dart';
-import 'merge_keys_sheet.dart';
+import 'backup_actions.dart';
 
 class SyncSection extends ConsumerWidget {
   const SyncSection({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final auth = ref.watch(syncAuthStateProvider);
-    final account = ref.watch(syncAccountProvider).valueOrNull;
-    final status = ref.watch(syncStatusProvider);
-    final scheme = Theme.of(context).colorScheme;
+    final signedIn =
+        ref.watch(syncAuthStateProvider).value == CloudAuthState.signedIn;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.gutter),
+      child: AnimatedSize(
+        duration: DokkiDuration.normal,
+        alignment: Alignment.topCenter,
+        child: signedIn ? const _Connected() : const _Off(),
+      ),
+    );
+  }
+}
 
-    final signedIn = auth.value == CloudAuthState.signedIn;
-    final syncing = status.value?.running ?? false;
-    final conflicts = status.value?.openConflicts ?? 0;
-    final lastError = status.value?.lastError;
-    final fix = lastError == null ? null : backupFixFor(lastError);
-    // The same words as the home screen's status line.
+/// Signed in at setup, so this shows only when that grant is gone (revoked
+/// or expired), or on a dev vault made without one.
+class _Off extends ConsumerWidget {
+  const _Off();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return DokkiPanel(
+      tone: PanelTone.haze,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l.syncConnect, style: text.titleLarge),
+          const SizedBox(height: DokkiSpace.xs),
+          Text(
+            l.syncConnectBody,
+            style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: DokkiSpace.lg),
+          FilledButton.icon(
+            onPressed: () => connectBackup(context, ref),
+            icon: const GoogleMark(),
+            label: Text(l.onboardingContinueWithGoogle),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Connected extends ConsumerWidget {
+  const _Connected();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final account = ref.watch(syncAccountProvider).valueOrNull;
+    final status = ref.watch(syncStatusProvider).valueOrNull;
+    final syncing = status?.running ?? false;
+    final conflicts = status?.openConflicts ?? 0;
+    final lastError = status?.lastError;
+    // The same words as Home.
     final backup = describeBackup(
-      context.l10n,
-      status.valueOrNull,
+      l,
+      status,
       ref.read(appGraphProvider).context.now(),
     );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SectionHeader(context.l10n.syncTitle),
-        if (!signedIn)
-          // Signed in at setup, so this shows only when that grant is gone
-          // (revoked or expired), or on a dev vault made without one.
-          ListGroup(
+    return DokkiPanel(
+      tone: PanelTone.haze,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              ListTile(
-                leading: const TileIcon(Icons.cloud_outlined),
-                title: Text(context.l10n.syncConnect),
-                subtitle: Text(context.l10n.syncConnectBody),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => _connect(context, ref),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(l.homeBackupTitle, style: text.titleLarge),
+                    const SizedBox(height: 2),
+                    // Whose Drive: the account chosen at first launch, and
+                    // the one every upload goes to.
+                    Text(
+                      account ?? l.syncConnected,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              TextButton(
+                onPressed: syncing
+                    ? null
+                    : () => switchBackupAccount(context, ref, account),
+                child: Text(l.syncSwitchAccount),
               ),
             ],
-          )
-        else
-          ListGroup(
+          ),
+          const SizedBox(height: DokkiSpace.md),
+          Row(
             children: [
-              ListTile(
-                leading: TileIcon(
-                  syncing
-                      ? Icons.cloud_sync_outlined
-                      : Icons.cloud_done_outlined,
-                ),
-                // Whose Drive: the account chosen at first launch, and the
-                // one every upload goes to. Tap to pick another.
-                title: Text(account ?? context.l10n.syncConnected),
-                trailing: Text(
-                  context.l10n.syncSwitchAccount,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.labelLarge?.copyWith(color: scheme.primary),
-                ),
-                onTap: syncing ? null : () => _switch(context, ref, account),
-                subtitle: AnimatedSwitcher(
+              Icon(
+                backup.icon,
+                size: 22,
+                color: backup.tone == BackupTone.blocked
+                    ? scheme.error
+                    : DokkiColors.sky,
+              ),
+              const SizedBox(width: DokkiSpace.md),
+              Expanded(
+                child: AnimatedSwitcher(
                   duration: DokkiDuration.normal,
                   layoutBuilder: (current, previous) => Stack(
-                    alignment: Alignment.centerLeft,
+                    alignment: AlignmentDirectional.centerStart,
                     children: [...previous, ?current],
                   ),
                   child: Text(
                     key: ValueKey((backup.label, conflicts)),
                     [
                       backup.label,
-                      if (conflicts > 0) context.l10n.syncConflicts(conflicts),
+                      if (conflicts > 0) l.syncConflicts(conflicts),
                     ].join(' · '),
+                    style: text.bodyMedium,
                   ),
                 ),
-              ),
-              // Stuck: why, what is still safe, and the one thing that
-              // gets it going again.
-              if (lastError != null)
-                ListTile(
-                  leading: TileIcon(
-                    lastError is KeyEpochUnknown
-                        ? Icons.key_outlined
-                        : Icons.error_outline_rounded,
-                    color: scheme.onErrorContainer,
-                    background: scheme.errorContainer,
-                  ),
-                  title: Text(
-                    lastError is KeyEpochUnknown
-                        ? context.l10n.syncKeysRotatedTitle
-                        : describeFailure(context.l10n, lastError).title,
-                  ),
-                  subtitle: Text(
-                    lastError is KeyEpochUnknown
-                        ? context.l10n.syncKeysRotatedBody
-                        : [
-                            describeFailure(context.l10n, lastError).detail,
-                            ?describeFailure(context.l10n, lastError).safe,
-                          ].join(' '),
-                  ),
-                  trailing: switch (fix) {
-                    null => null,
-                    BackupFix.mergeKeys => const Icon(
-                      Icons.chevron_right_rounded,
-                    ),
-                    final fix => TextButton(
-                      onPressed: syncing ? null : () => _fix(context, ref, fix),
-                      child: Text(
-                        fix == BackupFix.signIn
-                            ? context.l10n.failureActionSignIn
-                            : context.l10n.failureActionRetry,
-                      ),
-                    ),
-                  },
-                  onTap: fix == BackupFix.mergeKeys
-                      ? () => showMergeKeysSheet(context)
-                      : null,
-                ),
-              ListTile(
-                leading: const TileIcon(Icons.sync_rounded),
-                title: Text(context.l10n.syncNow),
-                subtitle: Text(context.l10n.syncNowBody),
-                enabled: !syncing,
-                onTap: () =>
-                    ref.read(appGraphProvider).sync.syncNow(sealNow: true),
               ),
             ],
           ),
-      ],
-    );
-  }
-
-  /// What gets a stuck backup going: sign in again, or simply try now.
-  Future<void> _fix(BuildContext context, WidgetRef ref, BackupFix fix) =>
-      switch (fix) {
-        BackupFix.signIn => _connect(context, ref),
-        BackupFix.mergeKeys => showMergeKeysSheet(context),
-        BackupFix.retry =>
-          ref.read(appGraphProvider).sync.syncNow(sealNow: true).then((_) {}),
-      };
-
-  /// Asks first — the whole vault goes up to the account picked, and the
-  /// old account's backup is left as it is — then opens the chooser.
-  Future<void> _switch(
-    BuildContext context,
-    WidgetRef ref,
-    String? current,
-  ) async {
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(context.l10n.syncSwitchTitle),
-        content: Text(
-          current == null
-              ? context.l10n.syncSwitchBodyUnknown
-              : context.l10n.syncSwitchBody(current),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(context.l10n.commonCancel),
+          // Stuck: why, what is still safe, and the one thing that gets it
+          // going again.
+          if (lastError != null) ...[
+            const SizedBox(height: DokkiSpace.md),
+            _Stuck(error: lastError, busy: syncing),
+          ],
+          const SizedBox(height: DokkiSpace.lg),
+          ActionButton(
+            label: l.syncNow,
+            icon: Icons.cloud_upload_rounded,
+            doneLabel: l.backupJustNow,
+            onPressed: syncing
+                ? null
+                : () async {
+                    final done = await ref
+                        .read(appGraphProvider)
+                        .sync
+                        .syncNow(sealNow: true);
+                    return done.okOrNull == SyncCycleOutcome.done;
+                  },
           ),
-          FilledButton(
-            style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(context.l10n.syncSwitchChoose),
+          const SizedBox(height: DokkiSpace.md),
+          Text(
+            l.syncRestoreNote,
+            style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
         ],
       ),
     );
-    if (!(go ?? false) || !context.mounted) {
-      return;
-    }
-    final graph = ref.read(appGraphProvider);
-    final result = await graph.syncLink.switchAccount(
-      deviceId: graph.context.deviceId,
-    );
-    ref
-      ..invalidate(syncAuthStateProvider)
-      ..invalidate(syncAccountProvider);
-    if (!context.mounted) {
-      return;
-    }
-    result.fold(
-      (email) {
-        showDone(
-          ScaffoldMessenger.of(context),
-          context.l10n.syncSwitchedTo(email),
-          icon: Icons.cloud_done_outlined,
-        );
-        // The new account starts empty: carry everything up now.
-        graph.sync.syncNow(sealNow: true);
-      },
-      (failure) {
-        if (failure is! OperationCancelled) {
-          showFailureSnack(context, failure);
-        }
-      },
-    );
   }
+}
 
-  Future<void> _connect(BuildContext context, WidgetRef ref) async {
-    final graph = ref.read(appGraphProvider);
-    final result = await graph.syncLink.connect(
-      deviceId: graph.context.deviceId,
-    );
-    ref
-      ..invalidate(syncAuthStateProvider)
-      ..invalidate(syncAccountProvider);
-    if (!context.mounted) {
-      return;
-    }
-    result.fold(
-      (_) {
-        // The first cycle carries the vault's whole history up: seal the
-        // open segment now rather than in five minutes.
-        graph.sync.syncNow(sealNow: true);
-      },
-      (failure) {
-        // Backing out of the account chooser is not an error.
-        if (failure is! OperationCancelled) {
-          showFailureSnack(context, failure);
-        }
-      },
+class _Stuck extends ConsumerWidget {
+  const _Stuck({required this.error, required this.busy});
+
+  final VaultFailure error;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final rotated = error is KeyEpochUnknown;
+    final copy = describeFailure(l, error);
+    final fix = backupFixFor(error);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.errorContainer,
+        borderRadius: BorderRadius.circular(DokkiRadius.tile),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    rotated ? l.syncKeysRotatedTitle : copy.title,
+                    style: text.titleSmall?.copyWith(
+                      color: scheme.onErrorContainer,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    rotated
+                        ? l.syncKeysRotatedBody
+                        : [copy.detail, ?copy.safe].join(' '),
+                    style: text.bodySmall?.copyWith(
+                      color: scheme.onErrorContainer,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (fix != null)
+              TextButton(
+                style: TextButton.styleFrom(
+                  foregroundColor: scheme.onErrorContainer,
+                ),
+                onPressed: busy ? null : () => fixBackup(context, ref, fix),
+                child: Text(switch (fix) {
+                  BackupFix.signIn => l.failureActionSignIn,
+                  BackupFix.mergeKeys => l.mergeKeysUpdate,
+                  BackupFix.otherAccount => l.syncSwitchChoose,
+                  BackupFix.retry => l.failureActionRetry,
+                }),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

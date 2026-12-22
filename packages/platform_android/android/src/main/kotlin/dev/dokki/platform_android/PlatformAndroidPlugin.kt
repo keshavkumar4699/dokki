@@ -42,6 +42,8 @@ import io.flutter.plugin.common.MethodChannel.Result
  *    sealed file in, sealed file out, bitmaps only in native memory.
  *  - `dokki/vault_share`      — the share sheet over this plugin's own
  *    FileProvider (§7.1 export output), no second plaintext copy.
+ *  - `dokki/vault_sounds`     — the app's few short sounds, silent when
+ *    the phone is.
  *  - `dokki/scanner` (+ `/events`) — dokki's own camera: preview texture,
  *    live document corners, full-resolution stills.
  */
@@ -51,6 +53,7 @@ class PlatformAndroidPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
     private lateinit var cryptoChannel: MethodChannel
     private lateinit var imagingChannel: MethodChannel
     private lateinit var shareChannel: MethodChannel
+    private lateinit var soundChannel: MethodChannel
     private lateinit var scannerChannel: MethodChannel
     private lateinit var scannerEvents: EventChannel
     private var scannerHandler: ScannerChannel? = null
@@ -58,6 +61,7 @@ class PlatformAndroidPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
     private var cryptoHandler: CryptoChannel? = null
     private var imagingHandler: ImagingChannel? = null
     private var shareHandler: ShareChannel? = null
+    private var soundHandler: SoundChannel? = null
     private var context: Context? = null
     private var activity: Activity? = null
     private var activityBinding: ActivityPluginBinding? = null
@@ -103,6 +107,9 @@ class PlatformAndroidPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
         shareHandler = ShareChannel(binding.applicationContext)
         shareChannel = MethodChannel(binding.binaryMessenger, "dokki/vault_share")
         shareChannel.setMethodCallHandler(shareHandler)
+        soundHandler = SoundChannel(binding.applicationContext)
+        soundChannel = MethodChannel(binding.binaryMessenger, "dokki/vault_sounds")
+        soundChannel.setMethodCallHandler(soundHandler)
         val scanner = ScannerChannel(binding.applicationContext, binding.textureRegistry)
         scannerHandler = scanner
         scannerChannel = MethodChannel(binding.binaryMessenger, "dokki/scanner")
@@ -117,6 +124,7 @@ class PlatformAndroidPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
         cryptoChannel.setMethodCallHandler(null)
         imagingChannel.setMethodCallHandler(null)
         shareChannel.setMethodCallHandler(null)
+        soundChannel.setMethodCallHandler(null)
         scannerChannel.setMethodCallHandler(null)
         scannerEvents.setStreamHandler(null)
         scannerHandler?.shutdown()
@@ -124,6 +132,7 @@ class PlatformAndroidPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
         cryptoHandler?.shutdown()
         imagingHandler?.close()
         shareHandler?.shutdown()
+        soundHandler?.shutdown()
         session.removeOnLock(phoneLocked)
         // This engine's Dart side bound the DEKs and can no longer release
         // them; the master keys stay open for the next engine (the user

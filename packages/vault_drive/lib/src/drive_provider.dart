@@ -80,12 +80,41 @@ final class GoogleDriveCloudProvider implements CloudProvider {
       uploadMedia: drive.Media(counted, totalBytes),
       $fields: _fileFields,
     );
-    return RemoteObject(
-      remoteId: created.id!,
-      name: created.name ?? opaqueName,
-      sizeBytes: int.tryParse(created.size ?? ''),
-      checksum: created.md5Checksum,
-      modifiedAt: created.modifiedTime,
+    return _remoteObject(created, opaqueName);
+  });
+
+  @override
+  Future<Result<RemoteObject, VaultFailure>> replace(
+    String opaqueName,
+    List<int> bytes,
+  ) => guardDrive(() async {
+    final api = await _api();
+    final existing = await _findByName(api, opaqueName);
+    final media = drive.Media(Stream.value(bytes), bytes.length);
+    if (existing == null) {
+      return _remoteObject(
+        await api.files.create(
+          drive.File(
+            name: opaqueName,
+            parents: const [_folder],
+            mimeType: _mime,
+          ),
+          uploadMedia: media,
+          $fields: _fileFields,
+        ),
+        opaqueName,
+      );
+    }
+    // New content under the same id. Drive switches to it only once the
+    // upload is complete, so a lost connection leaves the old one whole.
+    return _remoteObject(
+      await api.files.update(
+        drive.File(),
+        existing.remoteId,
+        uploadMedia: media,
+        $fields: _fileFields,
+      ),
+      opaqueName,
     );
   });
 
@@ -123,13 +152,7 @@ final class GoogleDriveCloudProvider implements CloudProvider {
     );
     return [
       for (final file in result.files ?? const <drive.File>[])
-        RemoteObject(
-          remoteId: file.id!,
-          name: file.name ?? '',
-          sizeBytes: int.tryParse(file.size ?? ''),
-          checksum: file.md5Checksum,
-          modifiedAt: file.modifiedTime,
-        ),
+        _remoteObject(file, ''),
     ];
   });
 
@@ -150,26 +173,28 @@ final class GoogleDriveCloudProvider implements CloudProvider {
     );
   });
 
-  /// Name-keyed lookup for upload idempotency (§9.3).
+  /// Name-keyed lookup for upload idempotency (§9.3); the newest first,
+  /// the one `SyncSetup` reads too.
   Future<RemoteObject?> _findByName(drive.DriveApi api, String name) async {
     final result = await api.files.list(
       spaces: _folder,
       q: "trashed = false and name = '${_escape(name)}'",
+      orderBy: 'modifiedTime desc',
       pageSize: 1,
       $fields: 'files($_fileFields)',
     );
     final file = result.files?.firstOrNull;
-    if (file == null) {
-      return null;
-    }
-    return RemoteObject(
-      remoteId: file.id!,
-      name: file.name ?? name,
-      sizeBytes: int.tryParse(file.size ?? ''),
-      checksum: file.md5Checksum,
-      modifiedAt: file.modifiedTime,
-    );
+    return file == null ? null : _remoteObject(file, name);
   }
+
+  static RemoteObject _remoteObject(drive.File file, String name) =>
+      RemoteObject(
+        remoteId: file.id!,
+        name: file.name ?? name,
+        sizeBytes: int.tryParse(file.size ?? ''),
+        checksum: file.md5Checksum,
+        modifiedAt: file.modifiedTime,
+      );
 
   static String _escape(String value) => value.replaceAll("'", r"\'");
 }

@@ -33,8 +33,10 @@ import java.util.concurrent.Executors
  * picks and nothing else.
  *
  * Nothing is copied anywhere: the file the Dart side wrote is the file
- * the receiver reads, so sweeping the share cache is sweeping every
- * plaintext copy there is. The call answers when the chooser closes,
+ * the receiver reads — under the name the user gave it — so sweeping the
+ * share cache is sweeping every plaintext copy there is. A line of text
+ * can go along (`EXTRA_TEXT`: where to get the app), or go alone
+ * (`shareText`). The call answers when the chooser closes,
  * with the chosen component (or null when it was dismissed); the receiver
  * may still be reading the file at that moment, so the Dart side keeps
  * it a little longer before discarding.
@@ -74,6 +76,7 @@ class ShareChannel(private val context: Context) :
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "shareFile" -> shareFile(call, result)
+            "shareText" -> shareText(call, result)
             "saveToDownloads" -> saveToDownloads(call, result)
             "cacheDirectory" -> result.success(File(context.cacheDir, CACHE_DIR).absolutePath)
             else -> result.notImplemented()
@@ -225,15 +228,6 @@ class ShareChannel(private val context: Context) :
         file.absolutePath.startsWith(root.absolutePath)
 
     private fun shareFile(call: MethodCall, result: MethodChannel.Result) {
-        val current = activity
-        if (current == null) {
-            result.error("USER_CANCELLED", null, null)
-            return
-        }
-        if (pending != null) {
-            result.error("NATIVE_SHARE_IN_PROGRESS", null, null)
-            return
-        }
         val paths = call.argument<List<String>>("paths")
             ?: listOfNotNull(call.argument<String>("path"))
         val root = File(context.cacheDir, CACHE_DIR).canonicalFile
@@ -257,6 +251,40 @@ class ShareChannel(private val context: Context) :
             type = mime
             clipData = clip
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            // A caption in a chat, the body and the subject in a mail; an
+            // app that wants only the file ignores both.
+            call.argument<String>("text")?.let { putExtra(Intent.EXTRA_TEXT, it) }
+            call.argument<String>("subject")?.let { putExtra(Intent.EXTRA_SUBJECT, it) }
+        }
+        choose(send, result)
+    }
+
+    /** Words alone: the user telling someone about the app. */
+    private fun shareText(call: MethodCall, result: MethodChannel.Result) {
+        val text = call.argument<String>("text")
+        if (text.isNullOrBlank()) {
+            result.error("ARGS", "text is required", null)
+            return
+        }
+        choose(
+            Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+            },
+            result,
+        )
+    }
+
+    /** Opens the system chooser on [send]; answered in [onActivityResult]. */
+    private fun choose(send: Intent, result: MethodChannel.Result) {
+        val current = activity
+        if (current == null) {
+            result.error("USER_CANCELLED", null, null)
+            return
+        }
+        if (pending != null) {
+            result.error("NATIVE_SHARE_IN_PROGRESS", null, null)
+            return
         }
         val chosenSender = PendingIntent.getBroadcast(
             context,

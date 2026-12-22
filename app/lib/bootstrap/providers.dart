@@ -146,6 +146,7 @@ VaultEntrySummary _unfiled(VaultEntrySummary e) => VaultEntrySummary(
   id: e.id,
   type: e.type,
   title: e.title,
+  tags: e.tags,
   createdAt: e.createdAt,
   updatedAt: e.updatedAt,
   assetCount: e.assetCount,

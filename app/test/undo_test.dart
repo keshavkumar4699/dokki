@@ -164,7 +164,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Asha'));
     await tester.pumpAndSettle();
-    await menu(tester, 'Delete person');
+    await tester.tap(find.byTooltip('Delete person'));
+    await tester.pumpAndSettle();
     // Back on People, without her.
     expect(find.text('Asha'), findsNothing);
 

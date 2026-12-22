@@ -135,6 +135,7 @@ final class InMemoryEntryRepository
             id: e.id,
             type: e.type,
             title: e.title,
+            tags: e.tags,
             createdAt: e.createdAt,
             updatedAt: e.updatedAt,
             assetCount: _assets.values

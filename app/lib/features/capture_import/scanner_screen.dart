@@ -21,9 +21,11 @@ import '../../bootstrap/providers.dart';
 import '../../bootstrap/scanner.dart';
 import '../../core_ui/feedback.dart';
 import '../../core_ui/motion.dart';
+import '../../core_ui/sounds.dart';
 import '../../core_ui/tokens.dart';
 import '../../l10n/l10n.dart';
 import 'image_source_picker.dart';
+import 'shot_frame.dart';
 
 final imageSourcePickerProvider = Provider<ImageSourcePicker>(
   (_) => ImageSourcePicker(),
@@ -32,7 +34,13 @@ final imageSourcePickerProvider = Provider<ImageSourcePicker>(
 /// What the scanner hands back: images for pages, and how to drop the
 /// plaintext files behind them once they are sealed.
 final class ScanOutcome {
-  const ScanOutcome(this.sources, {this.discard, this.hints, this.type});
+  const ScanOutcome(
+    this.sources, {
+    this.discard,
+    this.hints,
+    this.type,
+    this.frame,
+  });
 
   final List<ImportSource> sources;
   final Future<void> Function()? discard;
@@ -41,8 +49,17 @@ final class ScanOutcome {
   /// 2026-12-22); `null` when the kind was fixed by the caller.
   final EntryType? type;
 
-  ScanOutcome withType(EntryType type) =>
-      ScanOutcome(sources, discard: discard, hints: hints, type: type);
+  /// Where the camera's frame lay on the shot (0–1, upright): the picture
+  /// is cut to it. `null` for a page, a picked file, or no frame.
+  final RectN? frame;
+
+  ScanOutcome withType(EntryType type) => ScanOutcome(
+    sources,
+    discard: discard,
+    hints: hints,
+    type: type,
+    frame: frame,
+  );
 
   /// Per source, the page's corners the scanner was holding when the shot
   /// was taken (normalised, upright): the straightening to fall back on
@@ -159,6 +176,12 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
 
   bool get _traces => _type == EntryType.document;
 
+  /// The frame in the shape a form wants, unless it is switched off for
+  /// the whole picture.
+  bool _framing = true;
+
+  ShotFrame? get _frame => _framing ? ShotFrame.of(_type) : null;
+
   /// A document takes several pages from the gallery.
   bool get _pickMany =>
       widget.chooseKind ? _type == EntryType.document : widget.pickMany;
@@ -178,7 +201,13 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
     WidgetsBinding.instance.addObserver(this);
     // The viewfinder and the traced outline are laid out upright.
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _start());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        // The message about the item before would lie over the shutter.
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        unawaited(_start());
+      }
+    });
     // Kept under the lock (LockGate), the camera is let go too, and taken
     // up again only once the vault is open: nothing is shot blind.
     ref.listenManual<bool>(vaultOpenProvider, (_, open) {
@@ -315,6 +344,8 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
       _flash = true;
     });
     unawaited(HapticFeedback.mediumImpact());
+    playSound(context, DokkiSound.snap);
+    final frame = _view == null ? null : _frame?.within(_view!.uprightAspect);
     final shot = await _scanner.capture();
     if (!mounted) {
       return;
@@ -327,6 +358,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
             discard: value.discard,
             hints: [if (_traces && _seen) _to else null],
             type: widget.chooseKind ? _type : null,
+            frame: frame,
           ),
         );
       case Err():
@@ -500,6 +532,11 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                                           : view.rotationDegrees ~/ 90,
                                       child: Texture(textureId: view.textureId),
                                     ),
+                                    if (_frame case final frame?)
+                                      ShotFrameOverlay(
+                                        frame: frame,
+                                        aspect: view.uprightAspect,
+                                      ),
                                     if (_traces)
                                       AnimatedOpacity(
                                         duration: DokkiDuration.normal,
@@ -547,6 +584,24 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                         ),
                         if (widget.chooseKind) ...[
                           const SizedBox(height: DokkiSpace.md),
+                          // What of a photo: a face, a signature, a thumb.
+                          AnimatedSize(
+                            duration: reduceMotion(context)
+                                ? Duration.zero
+                                : DokkiDuration.normal,
+                            curve: DokkiCurves.enter,
+                            child: _KindStrip.asPhoto(_type)
+                                ? Padding(
+                                    padding: const EdgeInsets.only(
+                                      bottom: DokkiSpace.sm,
+                                    ),
+                                    child: _FrameStrip(
+                                      selected: _type,
+                                      onSelect: _capturing ? null : _choose,
+                                    ),
+                                  )
+                                : const SizedBox(width: double.infinity),
+                          ),
                           _KindStrip(
                             selected: _type,
                             onSelect: _capturing ? null : _choose,
@@ -572,7 +627,20 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                                 onTap: view == null ? null : _shutter,
                               ),
                             ),
-                            const SizedBox(width: 56),
+                            if (ShotFrame.of(_type) == null)
+                              const SizedBox(width: 56)
+                            else
+                              _RoundButton(
+                                icon: _framing
+                                    ? Icons.crop_rounded
+                                    : Icons.crop_free_rounded,
+                                label: l.scanFrame,
+                                on: _framing,
+                                onTap: _capturing
+                                    ? null
+                                    : () =>
+                                          setState(() => _framing = !_framing),
+                              ),
                           ],
                         ),
                       ],
@@ -608,12 +676,16 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
 }
 
 /// What is being added — Photo (a photo, signature or thumb impression:
-/// its size is chosen when cropping or exporting), ID or Document — as
-/// a camera's mode strip: one tap, the same live picture.
+/// [_FrameStrip] says which), ID or Document — as a camera's mode strip:
+/// one tap, the same live picture.
 class _KindStrip extends StatelessWidget {
   const _KindStrip({required this.selected, required this.onSelect});
 
   static const kinds = [EntryType.photo, EntryType.id, EntryType.document];
+
+  /// Shot under Photo.
+  static bool asPhoto(EntryType type) =>
+      type != EntryType.id && type != EntryType.document;
 
   final EntryType selected;
   final ValueChanged<EntryType>? onSelect;
@@ -621,6 +693,7 @@ class _KindStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final selected = asPhoto(this.selected) ? EntryType.photo : this.selected;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -660,6 +733,42 @@ class _KindStrip extends StatelessWidget {
                 ),
               ),
             ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The three things a "photo" is on a form, each with its own frame.
+class _FrameStrip extends StatelessWidget {
+  const _FrameStrip({required this.selected, required this.onSelect});
+
+  static const kinds = [
+    EntryType.photo,
+    EntryType.signature,
+    EntryType.thumbprint,
+  ];
+
+  final EntryType selected;
+  final ValueChanged<EntryType>? onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: DokkiSpace.sm,
+      children: [
+        for (final kind in kinds)
+          ChoiceChip(
+            avatar: Icon(
+              EntryTypeStyle.of(kind).icon,
+              size: 16,
+              color: kind == selected ? DokkiColors.cream : DokkiColors.ink,
+            ),
+            label: Text(l.shotFrameName(kind.name)),
+            selected: kind == selected,
+            onSelected: onSelect == null ? null : (_) => onSelect!(kind),
           ),
       ],
     );
@@ -805,11 +914,15 @@ class _RoundButton extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
+    this.on = false,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
+
+  /// Lit: what it switches is on.
+  final bool on;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -821,19 +934,21 @@ class _RoundButton extends StatelessWidget {
           tooltip: label,
           onPressed: onTap,
           style: IconButton.styleFrom(
-            backgroundColor: Colors.white12,
-            foregroundColor: Colors.white,
+            backgroundColor: on ? DokkiColors.cream : Colors.white12,
+            foregroundColor: on ? DokkiColors.ink : Colors.white,
           ),
           icon: Icon(icon),
         ),
         const SizedBox(height: DokkiSpace.xs),
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(
-            context,
-          ).textTheme.labelSmall?.copyWith(color: Colors.white70),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            maxLines: 1,
+            style: Theme.of(
+              context,
+            ).textTheme.labelSmall?.copyWith(color: Colors.white70),
+          ),
         ),
       ],
     ),

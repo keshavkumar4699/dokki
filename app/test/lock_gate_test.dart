@@ -1,12 +1,15 @@
 /// The lock (§15.2): onboarding without a vault, unlock while locked,
-/// vault once unlocked. Sign-in is mandatory, there is no app PIN, and the
-/// vault stays open until the phone itself locks or the user locks — and
-/// then the lock is drawn over the screen that was open, which is still
-/// there after the next unlock (2026-12-22, `LockGate`).
+/// vault once unlocked. The Google account is the only thing asked for,
+/// once, on the first launch (ADR 0011); from then on the phone's own lock
+/// opens the vault, which stays open until the phone itself locks or the
+/// user locks — and then the lock is drawn over the screen that was open,
+/// which is still there after the next unlock (`LockGate`).
 library;
 
 import 'package:dokki/bootstrap/app_boot.dart';
 import 'package:dokki/bootstrap/providers.dart';
+import 'package:dokki/features/home/home_tab.dart';
+import 'package:dokki/features/vault_list/entry_card.dart';
 import 'package:dokki/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -25,9 +28,19 @@ Widget app(TestGraph g) => ProviderScope(
 
 const _me = CloudAccount(email: 'me@example.com', kind: AccountKind.google);
 
+/// The vault in [_me]'s Drive: one the account alone opens, or — [old] —
+/// one from before 2026-12-22 that still needs its PIN or words.
+CloudBackup _vaultInDrive({bool old = false}) => CloudBackup(
+  account: 'me@example.com',
+  createdAt: DateTime.utc(2026, 3, 5, 12),
+  epochs: 1,
+  needsPassphrase: old,
+);
+
 void main() {
-  testWidgets('no vault → sign in, choose a PIN twice, accept the warning, '
-      'create', (tester) async {
+  testWidgets('no vault → one button: sign in, and the vault is there', (
+    tester,
+  ) async {
     final g = TestGraph(hasVault: false)..signInAs = _me;
     await tester.pumpWidget(app(g));
     await tester.pumpAndSettle();
@@ -37,85 +50,131 @@ void main() {
     await tester.tap(find.text('Continue with Google'));
     await tester.pumpAndSettle();
     expect(g.signInCalls, 1);
-    expect(find.text('Choose your vault PIN'), findsOneWidget);
-    await enterPin(tester, '482915');
-    expect(find.text('Enter the same PIN again'), findsOneWidget);
-    await enterPin(tester, '482915');
-    expect(find.text('Don’t forget your PIN'), findsOneWidget);
-    final create = find.widgetWithText(FilledButton, 'Create vault');
-    // Not until the user says they understand it cannot be reset.
-    expect(tester.widget<FilledButton>(create).onPressed, isNull);
-    await tester.tap(find.byType(Checkbox));
-    await tester.pumpAndSettle();
-    await tester.tap(create);
-    await tester.pumpAndSettle();
+    // No PIN to choose, nothing to write down or confirm: Home.
+    expect(find.byType(HomeTab), findsOneWidget);
     expect(g.keys.hasVault, isTrue);
-    expect(g.keys.passphrase, '482915');
-    expect(find.text('Your vault is empty'), findsOneWidget);
+    expect(g.restoreCalls, 0);
     // The vault opened, so the account chosen at the first screen is the
     // one the keyring was published to — exactly once.
     expect(g.syncLink.connected, [g.graph.context.deviceId]);
     expect(g.boot.connectSyncOnOpen, isFalse);
   });
 
-  testWidgets('a PIN that does not match, or is too easy, is chosen again', (
-    tester,
-  ) async {
-    final g = TestGraph(hasVault: false)..signInAs = _me;
-    await tester.pumpWidget(app(g));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Continue with Google'));
-    await tester.pumpAndSettle();
-    await enterPin(tester, '123456');
-    expect(
-      find.text('That PIN is too easy to guess. Choose another.'),
-      findsOneWidget,
-    );
-    expect(find.text('Choose your vault PIN'), findsOneWidget);
-    await enterPin(tester, '482915');
-    await enterPin(tester, '482916');
-    expect(find.text('Choose your vault PIN'), findsOneWidget);
-    expect(
-      find.text('Those PINs didn’t match. Choose your PIN again.'),
-      findsOneWidget,
-    );
-    expect(g.keys.hasVault, isFalse);
-  });
-
-  testWidgets('dismissing the phone prompt at Create keeps the warning step', (
-    tester,
-  ) async {
+  testWidgets('dismissing the phone\'s prompt makes no vault; Try again picks '
+      'up where it stopped', (tester) async {
     final g = TestGraph(hasVault: false)..signInAs = _me;
     g.keys.promptAnswer = false;
     await tester.pumpWidget(app(g));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Continue with Google'));
     await tester.pumpAndSettle();
-    await enterPin(tester, '482915');
-    await enterPin(tester, '482915');
-    await tester.tap(find.byType(Checkbox));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Create vault'));
-    await tester.pumpAndSettle();
     expect(g.keys.hasVault, isFalse);
-    expect(find.text('Don’t forget your PIN'), findsOneWidget);
+    expect(g.boot.connectSyncOnOpen, isFalse);
+    // Still signed in: not asked for the account a second time.
+    g.keys.promptAnswer = true;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(g.signInCalls, 1);
+    expect(g.keys.hasVault, isTrue);
+    expect(find.byType(HomeTab), findsOneWidget);
+    expect(g.syncLink.connected, [g.graph.context.deviceId]);
   });
 
-  testWidgets('no vault → restore from Drive: the PIN, then the vault', (
+  testWidgets('when Drive cannot be asked, no second vault is made beside '
+      'one that may be there', (tester) async {
+    final g = TestGraph(hasVault: false)
+      ..signInAs = _me
+      ..lookUpFailure = const SyncTransportFailure();
+    await tester.pumpWidget(app(g));
+    await tester.pumpAndSettle();
+    // Nobody asked yet, so nothing is said yet.
+    expect(find.text('Try again'), findsNothing);
+    await tester.tap(find.text('Continue with Google'));
+    await tester.pumpAndSettle();
+    expect(g.keys.hasVault, isFalse);
+    expect(
+      find.text('Check your internet connection, then try again.'),
+      findsOneWidget,
+    );
+
+    // Back online: there is a vault, and it comes back.
+    g
+      ..lookUpFailure = null
+      ..cloudBackup = _vaultInDrive();
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(g.restoreCalls, 1);
+    expect(find.byType(HomeTab), findsOneWidget);
+  });
+
+  testWidgets('signing into an account that already holds a vault brings it '
+      'back, without a PIN', (tester) async {
+    final g = TestGraph(hasVault: false)
+      ..signInAs = _me
+      // Nothing is visible until the account is signed in.
+      ..backupAfterSignIn = _vaultInDrive();
+    await tester.pumpWidget(app(g));
+    await tester.pumpAndSettle();
+    expect(find.text('Welcome back'), findsNothing);
+    await tester.tap(find.text('Continue with Google'));
+    await tester.pumpAndSettle();
+    expect(g.restoreCalls, 1);
+    expect(find.byType(HomeTab), findsOneWidget);
+  });
+
+  testWidgets('a fresh install that finds its backup in Drive leads with '
+      'Restore: one tap', (tester) async {
+    final g = TestGraph(hasVault: false)..cloudBackup = _vaultInDrive();
+    await tester.pumpWidget(app(g));
+    await tester.pumpAndSettle();
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.textContaining('me@example.com'), findsOneWidget);
+    expect(find.textContaining('Mar 5'), findsOneWidget);
+    expect(find.text('Continue with Google'), findsNothing);
+    await tester.tap(find.text('Restore my files'));
+    await tester.pumpAndSettle();
+    // The sign-in Android kept is enough.
+    expect(g.signInCalls, 0);
+    expect(g.restoreCalls, 1);
+    expect(find.byType(HomeTab), findsOneWidget);
+  });
+
+  testWidgets('…and offers another account, which the chooser then asks for', (
     tester,
   ) async {
     final g = TestGraph(hasVault: false)
-      ..signInAs = _me
-      ..cloudBackup = CloudBackup(
-        account: 'me@example.com',
-        createdAt: DateTime.utc(2026, 3, 5),
-        epochs: 1,
-      );
+      ..signInAs = const CloudAccount(
+        email: 'new@example.com',
+        kind: AccountKind.google,
+      )
+      ..cloudBackup = _vaultInDrive();
     await tester.pumpWidget(app(g));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Restore my vault'));
+    // The other account's Drive is empty.
+    g.cloudBackup = null;
+    await tester.tap(find.text('Use another Google account'));
+    await tester.pumpAndSettle();
+    expect(g.anotherAccountAsked, isTrue);
+    expect(g.restoreCalls, 0);
+    expect(g.keys.hasVault, isTrue);
+    expect(find.byType(HomeTab), findsOneWidget);
+  });
+
+  testWidgets('a backup from before 2026-12-22 asks for the PIN its owner '
+      'chose', (tester) async {
+    final g = TestGraph(hasVault: false)
+      ..cloudSecret = '482915'
+      ..cloudBackup = _vaultInDrive(old: true);
+    await tester.pumpWidget(app(g));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('This backup was made by an older dokki'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Restore my files'));
     await tester.pumpAndSettle();
     expect(find.text('Enter your vault PIN'), findsOneWidget);
+    expect(g.restoreCalls, 0);
     // The wrong PIN comes back to this step with a reason.
     await enterPin(tester, '111111');
     expect(g.restoreCalls, 1);
@@ -123,24 +182,18 @@ void main() {
     expect(find.textContaining('didn’t open this vault'), findsOneWidget);
     await enterPin(tester, '482915');
     expect(g.restoreCalls, 2);
-    expect(g.keys.hasVault, isTrue);
-    expect(find.text('Your vault is empty'), findsOneWidget);
+    expect(find.byType(HomeTab), findsOneWidget);
   });
 
   testWidgets('a vault made with recovery words still restores with them', (
     tester,
   ) async {
     final g = TestGraph(hasVault: false)
-      ..signInAs = _me
       ..cloudSecret = 'apple river stone cloud maple ember'
-      ..cloudBackup = CloudBackup(
-        account: 'me@example.com',
-        createdAt: DateTime.utc(2026, 3, 5),
-        epochs: 1,
-      );
+      ..cloudBackup = _vaultInDrive(old: true);
     await tester.pumpWidget(app(g));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Restore my vault'));
+    await tester.tap(find.text('Restore my files'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('I have recovery words instead'));
     await tester.pumpAndSettle();
@@ -163,7 +216,7 @@ void main() {
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     expect(g.keys.hasVault, isTrue);
-    expect(find.text('Your vault is empty'), findsOneWidget);
+    expect(find.byType(HomeTab), findsOneWidget);
   });
 
   testWidgets('backing out of the chooser leaves the welcome as it was', (
@@ -176,48 +229,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(g.signInCalls, 1);
     expect(find.text('Continue with Google'), findsOneWidget);
-    expect(find.text('Choose your vault PIN'), findsNothing);
-  });
-
-  testWidgets('signing into an account that already holds a vault goes '
-      'straight to its PIN', (tester) async {
-    final g = TestGraph(hasVault: false)
-      ..signInAs = _me
-      // Nothing is visible until the account is signed in.
-      ..backupAfterSignIn = CloudBackup(
-        account: 'me@example.com',
-        createdAt: DateTime.utc(2026, 3, 5),
-        epochs: 1,
-      );
-    await tester.pumpWidget(app(g));
-    await tester.pumpAndSettle();
-    expect(find.text('Backup found'), findsNothing);
-    await tester.tap(find.text('Continue with Google'));
-    await tester.pumpAndSettle();
-    expect(find.text('Enter your vault PIN'), findsOneWidget);
-  });
-
-  testWidgets('a fresh install that finds its backup in Drive leads with '
-      'Restore', (tester) async {
-    final g = TestGraph(hasVault: false)
-      ..cloudBackup = CloudBackup(
-        account: 'me@example.com',
-        createdAt: DateTime.utc(2026, 3, 5),
-        epochs: 2,
-      );
-    await tester.pumpWidget(app(g));
-    await tester.pumpAndSettle();
-    expect(find.text('Backup found'), findsOneWidget);
-    expect(find.textContaining('me@example.com'), findsOneWidget);
-    expect(find.textContaining('2026-03-05'), findsOneWidget);
-    expect(find.text('Restore my vault'), findsOneWidget);
-    expect(find.text('Continue with Google'), findsNothing);
-    // The primary action goes straight to the PIN: the keyring is sealed
-    // under it, so a found backup is not yet an open vault.
-    await tester.tap(find.text('Restore my vault'));
-    await tester.pumpAndSettle();
-    expect(find.text('Enter your vault PIN'), findsOneWidget);
-    expect(g.restoreCalls, 0);
+    expect(find.text('Try again'), findsNothing);
+    expect(g.keys.hasVault, isFalse);
   });
 
   testWidgets('with nothing in Drive the welcome offers only Google', (
@@ -226,7 +239,7 @@ void main() {
     final g = TestGraph(hasVault: false);
     await tester.pumpWidget(app(g));
     await tester.pumpAndSettle();
-    expect(find.text('Backup found'), findsNothing);
+    expect(find.text('Welcome back'), findsNothing);
     expect(find.text('Looking for a backup in Google Drive…'), findsNothing);
     expect(find.text('Continue with Google'), findsOneWidget);
     expect(find.byType(TextButton), findsWidgets); // the language button
@@ -240,7 +253,7 @@ void main() {
     await tester.pumpWidget(app(g));
     await tester.pumpAndSettle();
     expect(g.keys.unlockCalls, 1);
-    expect(find.text('Your vault is empty'), findsOneWidget);
+    expect(find.byType(HomeTab), findsOneWidget);
     // The prompt speaks the app's language.
     expect(g.promptTitle, 'Unlock dokki');
   });
@@ -258,19 +271,61 @@ void main() {
     g.keys.promptAnswer = true;
     await tester.tap(find.text('Unlock'));
     await tester.pumpAndSettle();
-    expect(find.text('Your vault is empty'), findsOneWidget);
+    expect(find.byType(HomeTab), findsOneWidget);
   });
 
-  testWidgets('a changed screen lock asks for the vault PIN', (tester) async {
+  testWidgets('a changed screen lock: the Google account opens the vault', (
+    tester,
+  ) async {
     final g = TestGraph();
     g.keys.invalidated = true;
     await tester.pumpWidget(app(g));
     await tester.pumpAndSettle();
     expect(find.textContaining('screen lock changed'), findsOneWidget);
+    expect(find.text('7'), findsNothing); // no PIN pad
+    await tester.tap(find.text('Continue with Google'));
+    await tester.pumpAndSettle();
+    expect(g.recoverCalls, 1);
+    expect(find.byType(HomeTab), findsOneWidget);
+  });
+
+  testWidgets('…the account without the backup: another one is asked for', (
+    tester,
+  ) async {
+    final g = TestGraph()
+      ..signInAs = _me
+      ..recoverFailure = const RemoteObjectMissing('keyring');
+    g.keys.invalidated = true;
+    await tester.pumpWidget(app(g));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue with Google'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('There is no dokki backup in that account'),
+      findsOneWidget,
+    );
+    g.recoverFailure = null;
+    await tester.tap(find.text('Use another Google account'));
+    await tester.pumpAndSettle();
+    expect(g.anotherAccountAsked, isTrue);
+    expect(g.recoverCalls, 2);
+    expect(find.byType(HomeTab), findsOneWidget);
+  });
+
+  testWidgets('…a backup from before 2026-12-22: its PIN, once more', (
+    tester,
+  ) async {
+    final g = TestGraph()..recoverFailure = const AuthenticationFailed(-1);
+    g.keys.invalidated = true;
+    await tester.pumpWidget(app(g));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue with Google'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter your vault PIN'), findsOneWidget);
     await enterPin(tester, '111111');
     expect(find.textContaining('didn’t open this vault'), findsOneWidget);
     await enterPin(tester, '482915');
-    expect(find.text('Your vault is empty'), findsOneWidget);
+    expect(find.byType(HomeTab), findsOneWidget);
   });
 
   testWidgets('backgrounding keeps the vault open; the phone locking locks '
@@ -278,12 +333,12 @@ void main() {
     final g = TestGraph(unlocked: true);
     await tester.pumpWidget(app(g));
     await tester.pumpAndSettle();
-    expect(find.text('Your vault is empty'), findsOneWidget);
+    expect(find.byType(HomeTab), findsOneWidget);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     await tester.pump(const Duration(minutes: 10));
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
-    expect(find.text('Your vault is empty'), findsOneWidget);
+    expect(find.byType(HomeTab), findsOneWidget);
     expect(g.closeCount, 0);
 
     // The phone locked: so does the vault, at once, and the database
@@ -320,7 +375,7 @@ void main() {
     expect(find.text('dokki is locked'), findsNothing);
     // Settings, not the home screen: nothing was reopened from scratch.
     expect(find.text('Settings'), findsWidgets);
-    expect(find.text('Your vault is empty'), findsNothing);
+    expect(find.byType(HomeTab), findsNothing);
     expect(g.closeCount, 1);
   });
 
@@ -345,7 +400,8 @@ void main() {
     );
     await tester.pumpWidget(app(g));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Passport photo'));
+    // In front of the form kit, and once more under Recent.
+    await tester.tap(find.widgetWithText(EntryCard, 'Passport photo'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();
@@ -409,7 +465,7 @@ void main() {
     await tester.pumpAndSettle();
     // Still in Settings: the Back press did not pop it behind the lock.
     expect(find.text('Settings'), findsWidgets);
-    expect(find.text('Your vault is empty'), findsNothing);
+    expect(find.byType(HomeTab), findsNothing);
   });
 
   testWidgets('locking from the vault returns to the gate and waits', (
@@ -418,7 +474,7 @@ void main() {
     final g = TestGraph(unlocked: true);
     await tester.pumpWidget(app(g));
     await tester.pumpAndSettle();
-    expect(find.text('Your vault is empty'), findsOneWidget);
+    expect(find.byType(HomeTab), findsOneWidget);
     final before = g.keys.unlockCalls;
     await tester.tap(find.byTooltip('Lock now'));
     // Frame by frame: the router must never route through /opening on the

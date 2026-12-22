@@ -1,26 +1,43 @@
-/// Search, on its own page (opened from the home screen's search bar):
-/// titles anywhere in the vault, and people by name — a matching person
-/// comes with everything filed under them. Before anything is typed, the
-/// people are there as one-tap shortcuts.
+/// Search (2026-12-22): by name, by what it is ("signature", "10th"), or
+/// by whose it is — a matching person comes with everything filed under
+/// them. Before anything is typed, the kit and the people are one tap
+/// away, which is what most searches are for.
 library;
+
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:vault_app_core/vault_app_core.dart';
 import 'package:vault_domain/vault_domain.dart';
 
 import '../../bootstrap/providers.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
+import '../../core_ui/widgets/surfaces.dart';
 import '../../l10n/l10n.dart';
 import '../../routing/routes.dart';
-import '../folders/people_strip.dart';
+import '../capture_import/capture_flow.dart';
 import '../folders/person_avatar.dart';
+import '../folders/person_card.dart';
+import '../kit/kit_copy.dart';
+import '../kit/kit_providers.dart';
 import 'entry_card.dart';
 
-/// The hero the home screen's search bar flies under into this page.
-const searchHeroTag = 'vault-search';
+/// Whether [entry] is what [query] (lower case, trimmed) asks for: its
+/// name, its kind, its place in the kit or one of its tags.
+bool entryMatches(AppLocalizations l, VaultEntrySummary entry, String query) {
+  final kind = EntryTypeStyle.of(entry.type);
+  return [
+    entry.title ?? '',
+    kind.label(l),
+    kind.pluralLabel(l),
+    ?KitSlot.of(entry)?.label(l),
+    ...entry.tags,
+  ].any((words) => words.toLowerCase().contains(query));
+}
 
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key});
@@ -38,10 +55,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     super.dispose();
   }
 
+  void _clear() => setState(_controller.clear);
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final scheme = Theme.of(context).colorScheme;
     final query = _controller.text.trim();
     final search = query.toLowerCase();
     final everything =
@@ -49,155 +67,203 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         const <VaultEntrySummary>[];
     final folders = ref.watch(foldersProvider).valueOrNull ?? const <Folder>[];
     final byId = {for (final f in folders) f.id: f};
-    final counts = <FolderId, int>{};
-    for (final e in everything) {
-      if (e.folderId case final id?) {
-        counts[id] = (counts[id] ?? 0) + 1;
-      }
-    }
     final faces = facesFor(everything);
     final people = [
       for (final f in folders)
-        if (f.matches(query)) f,
+        if (search.isNotEmpty && f.matches(query)) f,
     ];
     final items = [
       for (final e in everything)
         if (search.isNotEmpty &&
-            ((e.title ?? '').toLowerCase().contains(search) ||
+            (entryMatches(l, e, search) ||
                 (byId[e.folderId]?.matches(query) ?? false)))
           e,
     ];
 
     return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: Hero(
-          tag: searchHeroTag,
-          child: Material(
-            color: scheme.surfaceContainerHigh,
-            shape: const StadiumBorder(),
-            child: TextField(
-              controller: _controller,
-              autofocus: true,
-              textInputAction: TextInputAction.search,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                hintText: l.homeSearchHint,
-                prefixIcon: const Icon(Icons.search_rounded),
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(vertical: 14),
-                suffixIcon: _controller.text.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: l.commonClear,
-                        onPressed: () => setState(_controller.clear),
-                        icon: const Icon(Icons.cancel_rounded, size: 20),
+      body: DokkiGround(
+        child: Column(
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                DokkiSpace.md,
+                MediaQuery.paddingOf(context).top + DokkiSpace.sm,
+                DokkiSpace.gutter,
+                DokkiSpace.sm,
+              ),
+              child: Row(
+                children: [
+                  KeyButton(
+                    icon: Icons.arrow_back_rounded,
+                    tooltip: l.commonBack,
+                    size: const Size(48, 48),
+                    onPressed: () => context.canPop()
+                        ? context.pop()
+                        : context.go(Routes.vault),
+                  ),
+                  const SizedBox(width: DokkiSpace.sm),
+                  Expanded(
+                    child: _Field(
+                      controller: _controller,
+                      onChanged: () => setState(() {}),
+                      onClear: _clear,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: DokkiDuration.normal,
+                child: query.isEmpty
+                    ? _Start(
+                        key: const ValueKey('start'),
+                        folders: folders,
+                        faces: faces,
+                      )
+                    : people.isEmpty && items.isEmpty
+                    ? EmptyState(
+                        key: const ValueKey('none'),
+                        icon: Icons.search_off_rounded,
+                        title: l.homeNoMatches,
+                        message: l.homeNoMatchesMessage,
+                        // Not a dead end: add it now, or start over with
+                        // the shortcuts.
+                        action: Column(
+                          children: [
+                            FilledButton.icon(
+                              onPressed: () => unawaited(addAnything(context)),
+                              icon: const Icon(Icons.photo_camera_rounded),
+                              label: Text(l.kitScan),
+                            ),
+                            const SizedBox(height: DokkiSpace.sm),
+                            TextButton(
+                              onPressed: _clear,
+                              child: Text(l.searchClear),
+                            ),
+                          ],
+                        ),
+                      )
+                    : CustomScrollView(
+                        key: const ValueKey('results'),
+                        slivers: [
+                          if (people.isNotEmpty) ...[
+                            SliverToBoxAdapter(
+                              child: SectionTitle(
+                                l.peopleTitle,
+                                note: '${people.length}',
+                              ),
+                            ),
+                            PeopleGrid(
+                              folders: people,
+                              faces: faces,
+                              showAdd: false,
+                            ),
+                          ],
+                          if (items.isNotEmpty) ...[
+                            SliverToBoxAdapter(
+                              child: SectionTitle(
+                                l.searchItems,
+                                note: '${items.length}',
+                              ),
+                            ),
+                            EntryGrid(entries: items, people: byId),
+                          ],
+                          SliverToBoxAdapter(
+                            child: SizedBox(
+                              height:
+                                  DokkiSpace.xxl +
+                                  MediaQuery.paddingOf(context).bottom,
+                            ),
+                          ),
+                        ],
                       ),
               ),
             ),
-          ),
+          ],
         ),
-        actions: const [SizedBox(width: DokkiSpace.md)],
-      ),
-      body: AnimatedSwitcher(
-        duration: DokkiDuration.normal,
-        child: query.isEmpty
-            ? _Start(
-                key: const ValueKey('start'),
-                folders: folders,
-                faces: faces,
-              )
-            : people.isEmpty && items.isEmpty
-            ? EmptyState(
-                key: const ValueKey('none'),
-                icon: Icons.search_off_rounded,
-                title: l.homeNoMatches,
-                message: l.homeNoMatchesMessage,
-                // Not a dead end: back to the start, with people as
-                // shortcuts.
-                action: FilledButton.tonal(
-                  onPressed: () => setState(_controller.clear),
-                  child: Text(l.searchClear),
-                ),
-              )
-            : CustomScrollView(
-                key: const ValueKey('results'),
-                slivers: [
-                  if (people.isNotEmpty)
-                    SliverToBoxAdapter(
-                      child: PeopleStrip(
-                        folders: people,
-                        counts: counts,
-                        faces: faces,
-                        showAdd: false,
-                      ),
-                    ),
-                  if (items.isNotEmpty) ...[
-                    SliverToBoxAdapter(
-                      child: SectionTitle(
-                        l.searchItems,
-                        note: '${items.length}',
-                      ),
-                    ),
-                    SliverPadding(
-                      padding: EdgeInsets.fromLTRB(
-                        DokkiSpace.lg,
-                        0,
-                        DokkiSpace.lg,
-                        DokkiSpace.xxl + MediaQuery.paddingOf(context).bottom,
-                      ),
-                      sliver: SliverGrid(
-                        gridDelegate:
-                            const SliverGridDelegateWithMaxCrossAxisExtent(
-                              maxCrossAxisExtent: 220,
-                              mainAxisSpacing: DokkiSpace.xl,
-                              crossAxisSpacing: DokkiSpace.md,
-                              childAspectRatio: 0.72,
-                            ),
-                        delegate: SliverChildBuilderDelegate(
-                          (context, i) => EntryCard(
-                            key: ValueKey(items[i].id),
-                            summary: items[i],
-                            index: i,
-                            person: byId[items[i].folderId],
-                            onTap: () =>
-                                context.push(Routes.entry(items[i].id)),
-                          ),
-                          childCount: items.length,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
       ),
     );
   }
 }
 
-/// Before anything is typed: what can be searched, and the people as
-/// shortcuts to their folders.
-class _Start extends StatelessWidget {
+/// The cream field; the keyboard is up before a finger moves.
+class _Field extends StatelessWidget {
+  const _Field({
+    required this.controller,
+    required this.onChanged,
+    required this.onClear,
+  });
+
+  final TextEditingController controller;
+  final VoidCallback onChanged;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) => CreamZone(
+    borderRadius: BorderRadius.circular(DokkiRadius.button),
+    child: Builder(
+      builder: (context) => TextField(
+        controller: controller,
+        autofocus: true,
+        textInputAction: TextInputAction.search,
+        onChanged: (_) => onChanged(),
+        decoration: InputDecoration(
+          hintText: context.l10n.homeSearchHint,
+          prefixIcon: const Icon(Icons.search_rounded),
+          filled: false,
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(vertical: 13),
+          suffixIcon: controller.text.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: context.l10n.commonClear,
+                  onPressed: onClear,
+                  icon: const Icon(Icons.cancel_rounded, size: 20),
+                ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Before anything is typed: what is ready in the kit, and the people, as
+/// shortcuts.
+class _Start extends ConsumerWidget {
   const _Start({required this.folders, required this.faces, super.key});
 
   final List<Folder> folders;
   final Map<FolderId, VersionId> faces;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
+    final kit = ref.watch(ownKitProvider);
+    final ready = [
+      for (final slot in KitSlot.values)
+        if (kit[slot] case final entry?) (slot, entry),
+    ];
+    Widget chips(List<Widget> children) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.gutter),
+      child: Wrap(
+        spacing: DokkiSpace.sm,
+        children: [
+          for (final (i, child) in children.indexed)
+            FadeSlideIn.staggered(i, child: child),
+        ],
+      ),
+    );
     return ListView(
       padding: const EdgeInsets.only(bottom: DokkiSpace.xxl),
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(
             DokkiSpace.gutter,
-            DokkiSpace.lg,
+            DokkiSpace.md,
             DokkiSpace.gutter,
             0,
           ),
@@ -206,30 +272,33 @@ class _Start extends StatelessWidget {
             style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
           ),
         ),
+        if (ready.isNotEmpty) ...[
+          SectionTitle(l.kitTitle),
+          chips([
+            for (final (slot, entry) in ready)
+              ActionChip(
+                avatar: Icon(EntryTypeStyle.of(slot.type).icon, size: 18),
+                label: Text(slot.label(l)),
+                onPressed: () =>
+                    unawaited(context.push(Routes.entry(entry.id))),
+              ),
+          ]),
+        ],
         if (folders.isNotEmpty) ...[
           SectionTitle(l.peopleTitle),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.lg),
-            child: Wrap(
-              spacing: DokkiSpace.sm,
-              runSpacing: DokkiSpace.sm,
-              children: [
-                for (final (i, folder) in folders.indexed)
-                  FadeSlideIn.staggered(
-                    i,
-                    child: ActionChip(
-                      avatar: PersonAvatar(
-                        folder: folder,
-                        size: 24,
-                        fallback: faces[folder.id],
-                      ),
-                      label: Text(folder.name),
-                      onPressed: () => context.push(Routes.folder(folder.id)),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+          chips([
+            for (final folder in folders)
+              ActionChip(
+                avatar: PersonAvatar(
+                  folder: folder,
+                  size: 24,
+                  fallback: faces[folder.id],
+                ),
+                label: Text(folder.name),
+                onPressed: () =>
+                    unawaited(context.push(Routes.folder(folder.id))),
+              ),
+          ]),
         ],
       ],
     );

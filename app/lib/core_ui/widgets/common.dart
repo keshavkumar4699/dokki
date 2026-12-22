@@ -282,7 +282,7 @@ class ListGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final visible = children;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.lg),
+      padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.gutter),
       child: Card(
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -360,9 +360,9 @@ class PageDots extends StatelessWidget {
   }
 }
 
-/// The brass "this is about your keys" chip.
-class SecurityChip extends StatelessWidget {
-  const SecurityChip(this.label, {this.icon = Icons.lock_outline, super.key});
+/// A short fact beside a heading: "Current", "Kept until 3 August".
+class FactChip extends StatelessWidget {
+  const FactChip(this.label, {this.icon = Icons.lock_outline, super.key});
 
   final String label;
   final IconData icon;

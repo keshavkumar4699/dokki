@@ -20,29 +20,28 @@ void main() {
     return g;
   }
 
-  Future<void> tapAccount(WidgetTester tester) async {
-    final row = find.text('me@example.com');
-    await tester.scrollUntilVisible(row, 200);
-    await tester.pumpAndSettle();
-    await tester.tap(row);
+  Future<void> tapChange(WidgetTester tester) async {
+    await tester.tap(find.text('Change'));
     await tester.pumpAndSettle();
   }
 
   testWidgets('auto-lock, Lock now and the licences are gone; the lock '
       'rule is said', (tester) async {
     await openSettings(tester);
-    for (final gone in ['Auto-lock', 'Lock now', 'Open-source licenses']) {
-      expect(find.text(gone), findsNothing, reason: gone);
-    }
+    // Whose Drive, first thing on the page.
+    expect(find.text('me@example.com'), findsOneWidget);
+    // Rotating keys stays, right under the rule.
+    await tester.scrollUntilVisible(find.text('Rotate encryption keys'), 200);
     expect(find.text('Locks when your phone locks'), findsOneWidget);
-    // Rotating keys stays.
-    expect(find.text('Rotate encryption keys'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('dokki'), 200);
+    for (final gone in ['Auto-lock', 'Lock now', 'Open-source licenses']) {
+      expect(find.text(gone, skipOffstage: false), findsNothing, reason: gone);
+    }
   });
 
   testWidgets('the account row asks, then moves the backup', (tester) async {
     final g = await openSettings(tester);
-    expect(find.text('Change'), findsOneWidget);
-    await tapAccount(tester);
+    await tapChange(tester);
     expect(find.text('Back up to another account?'), findsOneWidget);
     expect(find.textContaining('me@example.com is left as it is'), findsOne);
 
@@ -51,7 +50,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(g.syncLink.switches, 0);
 
-    await tapAccount(tester);
+    await tapChange(tester);
     await tester.tap(find.text('Choose account'));
     await tester.pumpAndSettle();
     expect(g.syncLink.switches, 1);
@@ -63,7 +62,7 @@ void main() {
     g.syncLink.switchResult = const Err(
       AccountSwitchRefused(AccountSwitchBlock.otherVault),
     );
-    await tapAccount(tester);
+    await tapChange(tester);
     await tester.tap(find.text('Choose account'));
     await tester.pumpAndSettle();
     expect(find.textContaining('another vault'), findsOneWidget);

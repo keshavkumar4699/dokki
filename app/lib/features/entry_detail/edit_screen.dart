@@ -34,10 +34,10 @@ import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
 import '../../l10n/l10n.dart';
+import '../capture_import/name_sheet.dart';
 import '../capture_import/scanner_screen.dart';
 import 'corner_editor.dart';
 import 'crop_editor.dart';
-import 'untitled.dart';
 
 /// What the editor opens on.
 sealed class EditorTarget {
@@ -53,13 +53,16 @@ final class EditExisting extends EditorTarget {
 }
 
 /// A new entry of [type] from fresh images; it exists only in the editor
-/// until Save. [folderId] is the person it is saved under, if any.
+/// until Save, which asks what it is called. [folderId] is the person it
+/// is saved under and [slot] the place in the form kit it was shot for,
+/// if any.
 final class EditNew extends EditorTarget {
-  const EditNew(this.type, this.outcome, {this.folderId});
+  const EditNew(this.type, this.outcome, {this.folderId, this.slot});
 
   final EntryType type;
   final ScanOutcome outcome;
   final FolderId? folderId;
+  final KitSlot? slot;
 }
 
 /// What Save did: the entry, and what to tell the user about it.
@@ -224,7 +227,7 @@ const _backdrops = [
 
 /// The canvas behind the image: dark whatever the app theme, the way
 /// photo editors are, so the picture and not the chrome owns the eye.
-const _canvas = Color(0xFF101114);
+const _canvas = DokkiColors.bar;
 
 class _EditScreenState extends ConsumerState<EditScreen> {
   final List<_Page> _pages = [];
@@ -416,8 +419,19 @@ class _EditScreenState extends ConsumerState<EditScreen> {
         await _autoStraighten(page, animate: false);
       }
     } else {
+      await _cutToFrame(_pages.first, outcome.frame);
       await _show(0);
     }
+  }
+
+  /// A shot taken inside the camera's frame is cut to it — an edit like
+  /// any other, so Undo brings the whole picture back.
+  Future<void> _cutToFrame(_Page page, RectN? frame) async {
+    if (frame == null || await _open(page) == null || !mounted) {
+      return;
+    }
+    _addOps(page, context.l10n.editChipCropped, [CropOp(frame)]);
+    page.aspect = page.page.session!.aspectRatio;
   }
 
   /// The page at [i] is in view: open it if it never was, and catch its
@@ -918,6 +932,7 @@ class _EditScreenState extends ConsumerState<EditScreen> {
         await _autoStraighten(page, animate: false);
       }
     } else {
+      await _cutToFrame(added.first, outcome.frame);
       await _show(target);
     }
   }
@@ -957,8 +972,33 @@ class _EditScreenState extends ConsumerState<EditScreen> {
 
   // ── Saving and leaving ─────────────────────────────────────────────────
 
+  /// What a new entry is called: always asked, since it is also the
+  /// file's name when shared or downloaded. `null`: back to the editor.
+  Future<NamedItem?> _askName(EditNew target) async {
+    final folders = ref.read(foldersProvider).valueOrNull ?? const <Folder>[];
+    return askItemName(
+      context,
+      type: _type,
+      slot: target.slot,
+      folder: folders.where((f) => f.id == target.folderId).firstOrNull,
+      fileName: target.outcome.sources.firstOrNull?.displayName,
+      preview: _pages.firstOrNull?.preview,
+    );
+  }
+
   Future<void> _save() async {
     final l = context.l10n;
+    setState(() => _panel = _Panel.none);
+    NamedItem? named;
+    if (widget.target case final EditNew target) {
+      named = await _askName(target);
+      if (named == null || !mounted) {
+        return;
+      }
+      if (named.type != _type) {
+        _kind = named.type;
+      }
+    }
     setState(() {
       _saving = true;
       _panel = _Panel.none;
@@ -975,12 +1015,11 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     final Result<EditorSaved, VaultFailure> saved;
     switch (widget.target) {
       case EditNew(:final folderId):
-        final type = _type;
-        final title = await untitledTitleFor(ref, l, type);
         saved = await graph.saveEditor.createEntry(
-          type: type,
+          type: named!.type,
           pages: pages,
-          title: title,
+          title: named.title,
+          tags: named.tags,
           folderId: folderId,
           progress: progress,
         );
@@ -1144,11 +1183,8 @@ class _EditScreenState extends ConsumerState<EditScreen> {
                             : l.editTitle,
                         label: _label(_index),
                         canUndo: _ready && edits.isNotEmpty,
-                        canSave: _canSave,
-                        saving: _saving,
                         onClose: _saving ? null : _close,
                         onUndo: _undo,
-                        onSave: _save,
                       ),
                       Expanded(
                         child: Stack(
@@ -1249,6 +1285,8 @@ class _EditScreenState extends ConsumerState<EditScreen> {
                     : null,
                 hint: hint,
                 scheme: scheme,
+                saving: _saving,
+                onSave: _canSave ? _save : null,
               ),
             ],
           ),
@@ -1263,21 +1301,15 @@ class _TopBar extends StatelessWidget {
     required this.title,
     required this.label,
     required this.canUndo,
-    required this.canSave,
-    required this.saving,
     required this.onClose,
     required this.onUndo,
-    required this.onSave,
   });
 
   final String title;
   final String label;
   final bool canUndo;
-  final bool canSave;
-  final bool saving;
   final VoidCallback? onClose;
   final VoidCallback onUndo;
-  final VoidCallback onSave;
 
   @override
   Widget build(BuildContext context) {
@@ -1331,28 +1363,6 @@ class _TopBar extends StatelessWidget {
             icon: const Icon(Icons.undo),
             color: Colors.white,
             disabledColor: Colors.white24,
-          ),
-          const SizedBox(width: DokkiSpace.xs),
-          // Sized here on purpose: the app's FilledButton theme is
-          // full-width (`Size.fromHeight`), which in a row means "as wide
-          // as the row" — this stays a pill.
-          FilledButton(
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 40),
-              padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.lg),
-              shape: const StadiumBorder(),
-              backgroundColor: Colors.white,
-              foregroundColor: _canvas,
-              disabledBackgroundColor: Colors.white12,
-              disabledForegroundColor: Colors.white38,
-            ),
-            onPressed: canSave ? onSave : null,
-            child: saving
-                ? const SizedBox.square(
-                    dimension: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text(context.l10n.commonSave),
           ),
         ],
       ),
@@ -1632,6 +1642,8 @@ class _BottomPanel extends StatelessWidget {
     required this.onRemovePage,
     required this.hint,
     required this.scheme,
+    required this.saving,
+    required this.onSave,
   });
 
   final List<_Edit> edits;
@@ -1663,6 +1675,10 @@ class _BottomPanel extends StatelessWidget {
   final VoidCallback? onRemovePage;
   final String hint;
   final ColorScheme scheme;
+  final bool saving;
+
+  /// `null` while there is nothing to save yet, or work is under way.
+  final VoidCallback? onSave;
 
   @override
   Widget build(BuildContext context) {
@@ -1736,7 +1752,7 @@ class _BottomPanel extends StatelessWidget {
                           height: 32,
                           child: ListView.separated(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: DokkiSpace.lg,
+                              horizontal: DokkiSpace.gutter,
                             ),
                             scrollDirection: Axis.horizontal,
                             itemCount: edits.length,
@@ -1746,10 +1762,10 @@ class _BottomPanel extends StatelessWidget {
                               label: Text(edits[i].label),
                               visualDensity: VisualDensity.compact,
                               padding: EdgeInsets.zero,
-                              avatar: Icon(
+                              avatar: const Icon(
                                 Icons.check,
                                 size: 16,
-                                color: scheme.primary,
+                                color: DokkiColors.ink,
                               ),
                             ),
                           ),
@@ -1757,7 +1773,9 @@ class _BottomPanel extends StatelessWidget {
                       ),
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.lg),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: DokkiSpace.gutter,
+                ),
                 child: AnimatedSwitcher(
                   duration: DokkiDuration.fast,
                   child: Text(
@@ -1783,7 +1801,7 @@ class _BottomPanel extends StatelessWidget {
                 alignment: Alignment.topCenter,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: DokkiSpace.lg,
+                    horizontal: DokkiSpace.gutter,
                   ),
                   child: switch (panel) {
                     _Panel.none => const SizedBox(width: double.infinity),
@@ -1803,7 +1821,13 @@ class _BottomPanel extends StatelessWidget {
                             itemBuilder: (context, i) {
                               final t = AdjustTool.values[i];
                               return ChoiceChip(
-                                avatar: Icon(t.icon, size: 18),
+                                avatar: Icon(
+                                  t.icon,
+                                  size: 18,
+                                  color: t == tool
+                                      ? DokkiColors.cream
+                                      : DokkiColors.ink,
+                                ),
                                 showCheckmark: false,
                                 label: Text(l.adjustTool(t.name)),
                                 selected: t == tool,
@@ -1832,7 +1856,6 @@ class _BottomPanel extends StatelessWidget {
                         children: [
                           Wrap(
                             spacing: DokkiSpace.sm,
-                            runSpacing: DokkiSpace.xs,
                             children: [
                               for (final f in filters)
                                 ActionChip(
@@ -1856,7 +1879,6 @@ class _BottomPanel extends StatelessWidget {
                       subtitle: context.l10n.editBackdropSubtitle,
                       control: Wrap(
                         spacing: DokkiSpace.sm,
-                        runSpacing: DokkiSpace.xs,
                         children: [
                           for (final b in _backdrops)
                             ChoiceChip(
@@ -1874,6 +1896,23 @@ class _BottomPanel extends StatelessWidget {
                       onApply: ready ? onApplyBackdrop : null,
                     ),
                   },
+                ),
+              ),
+              const SizedBox(height: DokkiSpace.md),
+              // Where the thumb is, the size of the app's other main
+              // buttons.
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: DokkiSpace.gutter,
+                ),
+                child: FilledButton(
+                  onPressed: onSave,
+                  child: saving
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(l.commonSave),
                 ),
               ),
             ],

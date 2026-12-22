@@ -452,12 +452,49 @@ void main() {
       unwrap(await useCases.forForm(signature.id, formSignature));
       final request = engine.requests.single;
       expect(request.format, OutputFormat.jpeg);
-      expect(request.raster!.width, 140);
-      expect(request.raster!.height, 60);
+      expect(request.raster!.width, 413);
+      expect(request.raster!.height, 177);
+      // A signature of another shape gets white paper round it: forms
+      // reject one with its ends cut off.
+      expect(request.raster!.fit, FitMode.pad);
       expect(request.quality.minBytes, 10 * 1024);
       expect(request.quality.maxBytes, 20 * 1024);
       expect(request.quality.allowDownscale, isFalse);
       expect(request.extensions[exportPadToMinimumBytes], isTrue);
+    });
+
+    test('a kit item leaves in its size: picture, PDF, or one JPG a '
+        'side', () async {
+      final photoEntry = await photo();
+      unwrap(
+        await useCases.forKit(
+          photoEntry.id,
+          const KitSize.image(formPhotoBank),
+        ),
+      );
+      final picture = engine.requests.last;
+      expect(picture.raster!.width, 200);
+      expect(picture.raster!.height, 230);
+      expect(picture.raster!.fit, FitMode.cover);
+      expect(picture.quality.maxBytes, 50 * 1024);
+
+      final card = unwrap(
+        await create.execute(
+          CreateEntryCommand(type: EntryType.id, source: sourceOf(400, 250)),
+        ),
+      );
+      unwrap(await useCases.forKit(card.id, const KitSize.pdf(300)));
+      expect(engine.requests.last.format, OutputFormat.pdf);
+      expect(engine.requests.last.quality.maxBytes, 300 * 1024);
+
+      final before = engine.requests.length;
+      final sides = unwrap(
+        await useCases.forKit(card.id, const KitSize.images(100)),
+      );
+      expect(sides, hasLength(1));
+      expect(engine.requests, hasLength(before + 1));
+      expect(engine.requests.last.format, OutputFormat.jpeg);
+      expect(engine.requests.last.quality.maxBytes, 100 * 1024);
     });
 
     test('an unknown preset is rejected', () async {

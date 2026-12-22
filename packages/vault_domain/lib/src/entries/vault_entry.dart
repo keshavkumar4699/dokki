@@ -122,11 +122,16 @@ final class VaultEntrySummary {
     required this.hasOpenConflict,
     required this.coverVersionId,
     this.folderId,
+    this.tags = const [],
   });
 
   final EntryId id;
   final EntryType type;
   final String? title;
+
+  /// Which of a form's documents this is, among other things: "10th",
+  /// "certificate" (`KitSlot`).
+  final List<String> tags;
   final DateTime createdAt;
   final DateTime updatedAt;
   final int assetCount;

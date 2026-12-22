@@ -78,13 +78,13 @@ class _VersionHistorySheetState extends ConsumerState<_VersionHistorySheet> {
       builder: (context, controller) => ListView(
         controller: controller,
         padding: EdgeInsets.fromLTRB(
-          DokkiSpace.lg,
+          DokkiSpace.gutter,
           0,
-          DokkiSpace.lg,
+          DokkiSpace.gutter,
           DokkiSpace.xl + sheetBottomInset(context),
         ),
         children: [
-          Text(context.l10n.detailActionHistory, style: text.titleLarge),
+          Text(context.l10n.detailActionHistory, style: text.headlineSmall),
           const SizedBox(height: DokkiSpace.xs),
           Text(
             context.l10n.historyExplain,
@@ -229,7 +229,7 @@ class _VersionTile extends StatelessWidget {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   else if (isCurrent)
-                    SecurityChip(context.l10n.historyCurrent, icon: Icons.check)
+                    FactChip(context.l10n.historyCurrent, icon: Icons.check)
                   else if (version.isEvicted && !version.canRematerialize)
                     Icon(Icons.block, color: scheme.outline)
                   else

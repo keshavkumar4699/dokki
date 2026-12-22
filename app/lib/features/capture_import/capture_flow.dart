@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:vault_app_core/vault_app_core.dart';
 import 'package:vault_domain/vault_domain.dart';
 
 import '../../routing/routes.dart';
@@ -22,17 +23,19 @@ final lastAddKindProvider = StateProvider<EntryType>((_) => EntryType.document);
 /// under [folderId] if given.
 ///
 /// With no [kind], the camera opens on the kind added last, with Photo,
-/// ID and Document one tap apart on its strip (a signature or a thumb
-/// impression is a Photo there: its size is picked when cropping or
-/// exporting). A [kind] the context already settled — a welcome tile, a
-/// person's Signatures tab — opens on that kind alone.
+/// ID and Document one tap apart on its strip (a signature and a thumb
+/// impression are two more frames under Photo). A [kind] the context
+/// already settled — a place in the form kit ([slot]), a person's
+/// Signatures tab — opens on that kind alone.
 Future<void> addAnything(
   BuildContext context, {
   FolderId? folderId,
   EntryType? kind,
+  KitSlot? slot,
 }) async {
   final container = ProviderScope.containerOf(context, listen: false);
-  final navigator = Navigator.of(context);
+  // Full screen, over the tabs' bar, wherever it is called from.
+  final navigator = Navigator.of(context, rootNavigator: true);
   final router = GoRouter.of(context);
   final start = kind ?? container.read<EntryType>(lastAddKindProvider);
   final outcome = await showScanner(
@@ -51,6 +54,7 @@ Future<void> addAnything(
     type: chosen,
     outcome: outcome,
     folderId: folderId,
+    slot: slot,
   );
 }
 
@@ -63,13 +67,14 @@ Future<void> editAndOpen({
   required EntryType type,
   required ScanOutcome? outcome,
   FolderId? folderId,
+  KitSlot? slot,
 }) async {
   if (outcome == null || outcome.sources.isEmpty) {
     return;
   }
   final saved = await showEntryEditor(
     navigator,
-    EditNew(type, outcome, folderId: folderId),
+    EditNew(type, outcome, folderId: folderId, slot: slot),
   );
   if (saved == null) {
     return;

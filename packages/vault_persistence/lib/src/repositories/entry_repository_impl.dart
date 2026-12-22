@@ -777,6 +777,7 @@ final class EntryRepositoryImpl implements EntryRepository {
           id: row.id,
           type: EntryType.fromDbValue(row.type) ?? _badType(row.type),
           title: await _openText(row.titleEnc),
+          tags: await _openTags(row.tagsEnc),
           createdAt: row.createdAt,
           updatedAt: row.updatedAt,
           assetCount: row.assetCount,

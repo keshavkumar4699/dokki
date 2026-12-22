@@ -1,21 +1,24 @@
-/// Home (2026-12-22): what you were looking at, and what came in last —
-/// the two things a document vault is opened for. On top, a greeting with
-/// the vault's state and the search bar; Lock and Settings in the corner.
+/// Home (2026-12-22): everything a form asks for, one tap away.
 ///
-/// 1. **Recently opened** — a row of what this phone opened lately (its
-///    own visit log, never synced), newest first. One tap reopens it.
-/// 2. **Recently added** — the newest items, a "See all" away from Files.
+/// People open dokki in the middle of filling a form, so the first thing
+/// on it is the form kit — photo, signature, thumb impression, ID,
+/// marksheets, certificate — each already in the size forms want, with
+/// Download and Share right on the card. Below it: the people whose
+/// papers are here, whether everything is backed up, how complete the kit
+/// is, and what was used last.
 ///
-/// A new vault shows a welcome instead, with one tap to the camera for
-/// each kind (the paved path: nothing to learn first).
+/// The kit is the welcome as well: in a new vault its cards are empty
+/// places, each one tap from the camera.
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:vault_app_core/vault_app_core.dart';
 import 'package:vault_domain/vault_domain.dart';
 
 import '../../bootstrap/providers.dart';
@@ -24,45 +27,47 @@ import '../../core_ui/failure_messages.dart';
 import '../../core_ui/feedback.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
-import '../../core_ui/widgets/common.dart';
+import '../../core_ui/widgets/surfaces.dart';
 import '../../core_ui/widgets/thumbnail_image.dart';
 import '../../l10n/l10n.dart';
 import '../../routing/routes.dart';
-import '../capture_import/capture_flow.dart';
+import '../folders/person_avatar.dart';
+import '../folders/person_sheet.dart';
+import '../kit/kit_carousel.dart';
+import '../kit/kit_progress_card.dart';
+import '../kit/kit_providers.dart';
+import '../settings/backup_actions.dart';
 import '../shell/app_shell.dart' show TabTop;
 import '../vault_list/entry_card.dart';
-import '../vault_list/files_tab.dart' show newestFirst;
-import '../vault_list/search_screen.dart' show searchHeroTag;
+import '../vault_list/files_tab.dart' show filesFilterProvider, newestFirst;
 
-/// How many of the newest items Home shows before "See all".
-const homeAddedShown = 8;
+/// How many items Home shows before "All files".
+const homeRecentShown = 6;
 
-/// Home's "Recently opened" row (for tests to look inside).
-const homeOpenedRowKey = ValueKey('home-recently-opened');
-
-/// What this phone opened lately, newest first, without repeats or gone
-/// items: the entries behind [visits] (a person's folder visit is not an
-/// item, and is skipped).
-List<VaultEntrySummary> recentlyOpened(
+/// What was used last: the items this phone opened lately, then the
+/// newest ones, without repeats.
+List<VaultEntrySummary> recentFiles(
   List<RecentVisit> visits,
   List<VaultEntrySummary> entries, {
-  int limit = 10,
+  int limit = homeRecentShown,
 }) {
   final byId = {for (final e in entries) e.id: e};
-  final seen = <String>{};
-  final out = <VaultEntrySummary>[];
+  final out = <EntryId, VaultEntrySummary>{};
   for (final visit in visits) {
-    if (visit.kind != RecentKind.entry || !seen.add(visit.id)) {
-      continue;
-    }
-    if (byId[visit.id] case final entry?) {
-      out.add(entry);
-      if (out.length == limit) {
-        break;
+    // A visit to a person's page is not an item.
+    if (visit.kind == RecentKind.entry && out.length < limit) {
+      if (byId[visit.id] case final entry?) {
+        out[entry.id] = entry;
       }
     }
   }
-  return out;
+  for (final entry in newestFirst(entries)) {
+    if (out.length >= limit) {
+      break;
+    }
+    out[entry.id] = entry;
+  }
+  return out.values.toList();
 }
 
 class HomeTab extends ConsumerStatefulWidget {
@@ -75,24 +80,28 @@ class HomeTab extends ConsumerStatefulWidget {
 class _HomeTabState extends ConsumerState<HomeTab> {
   final _scroll = ScrollController();
 
-  /// The app bar's title, once the greeting has scrolled under it.
-  bool _titled = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _scroll.addListener(() {
-      final titled = _scroll.hasClients && _scroll.offset > 90;
-      if (titled != _titled) {
-        setState(() => _titled = titled);
-      }
-    });
-  }
-
   @override
   void dispose() {
     _scroll.dispose();
     super.dispose();
+  }
+
+  /// Brings the card for [slot] to the front, back at the top.
+  void _showSlot(KitSlot slot) {
+    ref.read(kitFrontProvider.notifier).state = slot;
+    if (_scroll.hasClients && _scroll.offset > 0) {
+      if (reduceMotion(context)) {
+        _scroll.jumpTo(0);
+      } else {
+        unawaited(
+          _scroll.animateTo(
+            0,
+            duration: DokkiDuration.page,
+            curve: DokkiCurves.enter,
+          ),
+        );
+      }
+    }
   }
 
   @override
@@ -101,211 +110,95 @@ class _HomeTabState extends ConsumerState<HomeTab> {
     final everything = ref.watch(entriesProvider(null));
     final entries = everything.valueOrNull ?? const <VaultEntrySummary>[];
     final folders = ref.watch(foldersProvider).valueOrNull ?? const <Folder>[];
-    final people = {for (final f in folders) f.id: f};
     final visits =
         ref.watch(recentsProvider).valueOrNull ?? const <RecentVisit>[];
-    final opened = recentlyOpened(visits, entries);
-    final added = newestFirst(entries);
-    final latest = added.take(homeAddedShown).toList();
-    final noItems = everything.hasValue && entries.isEmpty;
+    final kit = ref.watch(ownKitProvider);
+    final recent = recentFiles(visits, entries);
     // A list that could not be read is said so, never shown as an empty
     // vault (which would invite adding everything again).
     final failed = everything is AsyncError && !everything.hasValue;
+
+    Widget row(int i, Widget child, {double top = DokkiSpace.lg}) =>
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              DokkiSpace.gutter,
+              top,
+              DokkiSpace.gutter,
+              0,
+            ),
+            child: FadeSlideIn.staggered(i, child: child),
+          ),
+        );
 
     return TabTop(
       index: 0,
       controller: _scroll,
       child: Scaffold(
-        body: CustomScrollView(
-          controller: _scroll,
-          slivers: [
-            SliverAppBar(
-              pinned: true,
-              title: AnimatedOpacity(
-                duration: DokkiDuration.fast,
-                opacity: _titled ? 1 : 0,
-                child: Text(l.appTitle),
+        backgroundColor: Colors.transparent,
+        body: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle.light,
+          child: CustomScrollView(
+            controller: _scroll,
+            slivers: [
+              row(
+                0,
+                _Greeting(kit: kit),
+                top: DokkiSpace.lg + MediaQuery.paddingOf(context).top,
               ),
-              actions: [
-                IconButton(
-                  onPressed: () => ref.read(sessionProvider).lock(),
-                  icon: const Icon(Icons.lock_outline_rounded),
-                  tooltip: l.homeLockNow,
-                ),
-                IconButton(
-                  onPressed: () => context.push(Routes.settings),
-                  icon: const Icon(Icons.settings_outlined),
-                  tooltip: l.homeSettings,
-                ),
-                const SizedBox(width: DokkiSpace.sm),
-              ],
-            ),
-            SliverToBoxAdapter(
-              child: _Greeting(
-                items: entries.length,
-                people: folders.length,
-                showSearch: !noItems || folders.isNotEmpty,
-              ),
-            ),
-            if (failed)
-              SliverToBoxAdapter(
-                child: FailureState(
-                  copy: describeError(l, everything.error!),
-                  onRetry: () => ref.invalidate(entriesStreamProvider),
-                ),
-              )
-            else if (noItems)
-              const SliverToBoxAdapter(child: _Welcome())
-            else ...[
-              if (opened.isNotEmpty) ...[
-                SliverToBoxAdapter(child: SectionTitle(l.homeRecentlyOpened)),
+              row(1, const _Shortcuts(), top: DokkiSpace.xl),
+              if (failed)
                 SliverToBoxAdapter(
-                  child: _OpenedRow(entries: opened, people: people),
-                ),
-              ],
-              SliverToBoxAdapter(
-                child: SectionTitle(
-                  l.homeRecentlyAdded,
-                  action: added.length > latest.length ? l.peopleSeeAll : null,
-                  onAction: () => context.go(Routes.files),
-                ),
-              ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(
-                  DokkiSpace.lg,
-                  DokkiSpace.sm,
-                  DokkiSpace.lg,
-                  0,
-                ),
-                sliver: SliverGrid(
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 200,
-                    mainAxisSpacing: DokkiSpace.xl,
-                    crossAxisSpacing: DokkiSpace.md,
-                    childAspectRatio: 0.72,
+                  child: FailureState(
+                    copy: describeError(l, everything.error!),
+                    onRetry: () => ref.invalidate(entriesStreamProvider),
                   ),
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) => EntryCard(
-                      key: ValueKey(latest[index].id),
-                      summary: latest[index],
-                      index: index,
-                      person: people[latest[index].folderId],
-                      onTap: () => context.push(Routes.entry(latest[index].id)),
+                )
+              else ...[
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: DokkiSpace.lg),
+                    child: FadeSlideIn.staggered(
+                      2,
+                      child: KitCarousel(kit: kit),
                     ),
-                    childCount: latest.length,
                   ),
+                ),
+                row(3, _PeopleRow(folders: folders, entries: entries)),
+                row(4, _BackupCard(items: entries.length)),
+                row(5, KitProgressCard(kit: kit, onReady: _showSlot)),
+                if (recent.isNotEmpty) ...[
+                  row(
+                    6,
+                    _Heading(
+                      title: l.homeRecent,
+                      action: l.homeAllFiles,
+                      onAction: () {
+                        ref.read(filesFilterProvider.notifier).state = null;
+                        context.go(Routes.files);
+                      },
+                    ),
+                    top: DokkiSpace.xl,
+                  ),
+                  const SliverToBoxAdapter(
+                    child: SizedBox(height: DokkiSpace.lg),
+                  ),
+                  EntryGrid(
+                    entries: recent,
+                    people: {for (final f in folders) f.id: f},
+                    // The card in front of the kit flies; the same item
+                    // must not fly from here too.
+                    flying: false,
+                  ),
+                ],
+              ],
+              // Clear of the bar (the shell's padding counts it).
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: DokkiSpace.xxl + MediaQuery.paddingOf(context).bottom,
                 ),
               ),
             ],
-            // Clear of the floating tab bar (the shell's padding counts it).
-            SliverToBoxAdapter(
-              child: SizedBox(
-                height: DokkiSpace.xl + MediaQuery.paddingOf(context).bottom,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// "Recently opened": a row of covers, newest first; one tap reopens.
-class _OpenedRow extends StatelessWidget {
-  const _OpenedRow({required this.entries, required this.people});
-
-  final List<VaultEntrySummary> entries;
-  final Map<FolderId, Folder> people;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    key: homeOpenedRowKey,
-    height: 188,
-    child: ListView.separated(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.lg),
-      itemCount: entries.length,
-      separatorBuilder: (_, _) => const SizedBox(width: DokkiSpace.md),
-      itemBuilder: (context, i) => FadeSlideIn.staggered(
-        i,
-        child: _OpenedCard(
-          summary: entries[i],
-          person: people[entries[i].folderId],
-        ),
-      ),
-    ),
-  );
-}
-
-class _OpenedCard extends StatelessWidget {
-  const _OpenedCard({required this.summary, this.person});
-
-  final VaultEntrySummary summary;
-  final Folder? person;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    final style = EntryTypeStyle.of(summary.type);
-    final cover = summary.coverVersionId;
-    final title = summary.title?.isNotEmpty ?? false
-        ? summary.title!
-        : l.entryUntitled(summary.type.name);
-    final radius = BorderRadius.circular(DokkiRadius.tile);
-    return Semantics(
-      button: true,
-      label: title,
-      excludeSemantics: true,
-      child: PressScale(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => context.push(Routes.entry(summary.id)),
-          child: SizedBox(
-            width: 124,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Material(
-                    color: style.tintOn(scheme),
-                    borderRadius: radius,
-                    clipBehavior: Clip.antiAlias,
-                    child: cover == null
-                        ? Center(
-                            child: Icon(
-                              style.icon,
-                              size: 32,
-                              color: style.foregroundOn(scheme),
-                            ),
-                          )
-                        // No hero here: the same item may sit in the grid
-                        // below, and that one flies.
-                        : ThumbnailImage(
-                            versionId: cover,
-                            size: ThumbnailSizeClass.s,
-                            type: summary.type,
-                          ),
-                  ),
-                ),
-                const SizedBox(height: DokkiSpace.sm),
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: text.labelLarge,
-                ),
-                Text(
-                  person?.name ?? l.entryTypeName(summary.type.name),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: text.labelSmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
           ),
         ),
       ),
@@ -313,18 +206,12 @@ class _OpenedCard extends StatelessWidget {
   }
 }
 
-/// The top of the page: a greeting, "Your vault", the search bar, and one
-/// line of state — how much is here and whether it is backed up.
+/// Who it is, the question dokki answers, and in the corner Lock and
+/// Settings.
 class _Greeting extends ConsumerWidget {
-  const _Greeting({
-    required this.items,
-    required this.people,
-    required this.showSearch,
-  });
+  const _Greeting({required this.kit});
 
-  final int items;
-  final int people;
-  final bool showSearch;
+  final FormKit kit;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -333,275 +220,114 @@ class _Greeting extends ConsumerWidget {
     final text = Theme.of(context).textTheme;
     // The graph this page was built with — kept, unchanged, while the
     // page waits under the lock (LockGate).
-    final now = ref.watch(appGraphProvider).context.now();
-    final hour = now.toLocal().hour;
+    final hour = ref.watch(appGraphProvider).context.now().toLocal().hour;
     final part = hour < 12
         ? 'morning'
         : hour < 17
         ? 'afternoon'
         : 'evening';
-    // The same words Settings uses for the backup, numbers included.
-    final backup = describeBackup(
-      l,
-      ref.watch(syncStatusProvider).valueOrNull,
-      now,
-    );
-    final stuck = backup.tone == BackupTone.blocked;
-    final status = [
-      l.peopleItemCount(items),
-      if (people > 0) l.homeStatusPeople(people),
-    ].join(' · ');
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        DokkiSpace.gutter,
-        0,
-        DokkiSpace.gutter,
-        0,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          FadeSlideIn(
-            child: Text(
-              l.homeGreeting(part),
-              style: text.titleMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-          FadeSlideIn.staggered(
-            1,
-            child: Text(
-              l.homeVaultTitle,
-              style: text.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
-            ),
-          ),
-          if (showSearch) ...[
-            const SizedBox(height: DokkiSpace.lg),
-            FadeSlideIn.staggered(2, child: const _SearchBar()),
-          ],
-          const SizedBox(height: DokkiSpace.md),
-          FadeSlideIn.staggered(
-            3,
-            child: Padding(
-              padding: const EdgeInsets.only(top: DokkiSpace.xs),
-              child: Text(
-                status,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: text.labelMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
-          // The backup, on a line of its own: what is waiting, when it
-          // last went up, or — tinted — what is stopping it. Opens
-          // Settings, where the fix is.
-          FadeSlideIn.staggered(
-            4,
-            child: Padding(
-              padding: const EdgeInsets.only(top: DokkiSpace.xs),
-              child: Material(
-                color: stuck ? scheme.errorContainer : Colors.transparent,
-                borderRadius: BorderRadius.circular(DokkiRadius.chip),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(DokkiRadius.chip),
-                  onTap: () => context.push(Routes.settings),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: stuck ? DokkiSpace.sm : 0,
-                      vertical: DokkiSpace.xs,
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          backup.icon,
-                          size: 16,
-                          color: stuck
-                              ? scheme.onErrorContainer
-                              : backup.colorOn(scheme),
-                        ),
-                        const SizedBox(width: DokkiSpace.sm),
-                        Expanded(
-                          child: Text(
-                            backup.label,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: text.labelMedium?.copyWith(
-                              color: stuck
-                                  ? scheme.onErrorContainer
-                                  : scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                        if (stuck)
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            size: 18,
-                            color: scheme.onErrorContainer,
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The search bar: tap to open Search (it flies there).
-class _SearchBar extends StatelessWidget {
-  const _SearchBar();
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    return Hero(
-      tag: searchHeroTag,
-      child: Material(
-        color: scheme.surfaceContainerHigh,
-        shape: const StadiumBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => context.push(Routes.search),
-          child: SizedBox(
-            height: 56,
-            child: Row(
-              children: [
-                const SizedBox(width: DokkiSpace.lg),
-                Icon(Icons.search_rounded, color: scheme.onSurfaceVariant),
-                const SizedBox(width: DokkiSpace.md),
-                Expanded(
-                  child: Text(
-                    context.l10n.homeSearchHint,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.bodyLarge?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A brand-new vault: what this place is, and one tap to the camera for
-/// each kind of thing it holds.
-class _Welcome extends StatelessWidget {
-  const _Welcome();
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        DokkiSpace.lg,
-        DokkiSpace.xl,
-        DokkiSpace.lg,
-        0,
-      ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(DokkiRadius.card),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(DokkiSpace.xl),
+    final me = ref.watch(ownFolderProvider);
+    final name = me?.name.trim().split(RegExp(r'\s+')).first;
+    return Row(
+      children: [
+        _Me(folder: me, face: kit[KitSlot.photo]?.coverVersionId),
+        const SizedBox(width: DokkiSpace.md),
+        Expanded(
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const _EmptyVaultArt(),
-              const SizedBox(height: DokkiSpace.lg),
-              Text(
-                l.homeEmptyTitle,
-                textAlign: TextAlign.center,
-                style: text.titleLarge,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  name == null ? l.homeGreeting(part) : l.homeHello(name),
+                  maxLines: 1,
+                  style: text.headlineSmall,
+                ),
               ),
-              const SizedBox(height: DokkiSpace.sm),
               Text(
-                l.homeWelcomeMessage,
-                textAlign: TextAlign.center,
+                l.homeQuestion,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
                 style: text.bodyMedium?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
               ),
-              const SizedBox(height: DokkiSpace.xl),
-              Row(
-                children: [
-                  for (final (i, kind) in const [
-                    EntryType.photo,
-                    EntryType.id,
-                    EntryType.document,
-                  ].indexed) ...[
-                    if (i > 0) const SizedBox(width: DokkiSpace.sm),
-                    Expanded(
-                      child: FadeSlideIn.staggered(
-                        i + 2,
-                        child: _StartTile(kind: kind),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
             ],
           ),
         ),
-      ),
+        RoundButton(
+          icon: Icons.lock_rounded,
+          tooltip: l.homeLockNow,
+          size: 38,
+          fill: Colors.transparent,
+          color: DokkiColors.cream,
+          outlined: true,
+          onPressed: () => unawaited(ref.read(sessionProvider).lock()),
+        ),
+        RoundButton(
+          icon: Icons.settings_rounded,
+          tooltip: l.homeSettings,
+          size: 38,
+          onPressed: () => context.push(Routes.settings),
+        ),
+      ],
     );
   }
 }
 
-/// One way in for a new vault: the kind's mark and name; one tap opens
-/// the camera on it.
-class _StartTile extends StatelessWidget {
-  const _StartTile({required this.kind});
+/// The user's own face — their photo in the kit — and the way to their
+/// own page.
+class _Me extends StatelessWidget {
+  const _Me({required this.folder, required this.face});
 
-  final EntryType kind;
+  final Folder? folder;
+  final VersionId? face;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    final style = EntryTypeStyle.of(kind);
-    final radius = BorderRadius.circular(DokkiRadius.tile);
-    final label = context.l10n.addKindName(kind.name);
+    final folder = this.folder;
+    final photo = folder?.photo;
+    void open() => folder == null
+        ? unawaited(showPersonSheet(context, self: true))
+        : unawaited(context.push(Routes.folder(folder.id)));
     return Semantics(
       button: true,
-      label: label,
+      label: context.l10n.homeMe,
       excludeSemantics: true,
+      onTap: open,
       child: PressScale(
-        scale: 0.94,
-        child: Material(
-          color: style.tintOn(scheme),
-          borderRadius: radius,
-          child: InkWell(
-            borderRadius: radius,
-            onTap: () {
-              unawaited(HapticFeedback.selectionClick());
-              unawaited(addAnything(context, kind: kind));
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: DokkiSpace.lg),
-              child: Column(
-                children: [
-                  Icon(style.icon, size: 28, color: style.foregroundOn(scheme)),
-                  const SizedBox(height: DokkiSpace.sm),
-                  Text(label, style: text.labelLarge),
-                ],
-              ),
+        scale: 0.92,
+        child: GestureDetector(
+          onTap: open,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(DokkiRadius.tile),
+            child: SizedBox.square(
+              dimension: 62,
+              child: photo != null
+                  ? Image.memory(photo, fit: BoxFit.cover)
+                  : face != null
+                  ? ThumbnailImage(
+                      versionId: face!,
+                      size: ThumbnailSizeClass.s,
+                      type: EntryType.photo,
+                    )
+                  : ColoredBox(
+                      color: DokkiColors.sky,
+                      child: folder == null
+                          ? const Icon(
+                              Icons.person_add_alt_1_rounded,
+                              color: DokkiColors.ink,
+                              size: 28,
+                            )
+                          : Center(
+                              child: Text(
+                                PersonAvatar.initials(folder.name),
+                                style: Theme.of(context).textTheme.titleLarge
+                                    ?.copyWith(color: scheme.onSecondary),
+                              ),
+                            ),
+                    ),
             ),
           ),
         ),
@@ -610,89 +336,240 @@ class _StartTile extends StatelessWidget {
   }
 }
 
-/// Three blank cards fanning out of a stack — photo, ID, document — for
-/// the empty vault. Plays once; nothing loops while the screen is idle.
-class _EmptyVaultArt extends StatelessWidget {
-  const _EmptyVaultArt();
+/// Photos, IDs, Documents: straight to that kind in Files.
+class _Shortcuts extends ConsumerWidget {
+  const _Shortcuts();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    const kinds = [EntryType.photo, EntryType.id, EntryType.document];
+    // On a narrow phone or with large text, the words matter more.
+    final each =
+        (MediaQuery.sizeOf(context).width -
+            2 * DokkiSpace.gutter -
+            2 * DokkiSpace.sm) /
+        kinds.length;
+    final roomy = each / MediaQuery.textScalerOf(context).scale(1) >= 96;
+    return Row(
+      children: [
+        for (final (i, kind) in kinds.indexed) ...[
+          if (i > 0) const SizedBox(width: DokkiSpace.sm),
+          Expanded(
+            child: CreamPill(
+              label: EntryTypeStyle.of(kind).pluralLabel(l),
+              icon: EntryTypeStyle.of(kind).icon,
+              showIcon: roomy,
+              onPressed: () {
+                ref.read(filesFilterProvider.notifier).state = kind;
+                context.go(Routes.files);
+              },
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// "3 people", and their faces; a face opens that person.
+class _PeopleRow extends StatelessWidget {
+  const _PeopleRow({required this.folders, required this.entries});
+
+  final List<Folder> folders;
+  final List<VaultEntrySummary> entries;
+
+  static const _shown = 4;
+  static const _face = 42.0;
+  static const _step = 28.0;
 
   @override
   Widget build(BuildContext context) {
-    const cards = [
-      (EntryType.photo, -0.16, Offset(-46, 8)),
-      (EntryType.document, 0.16, Offset(46, 8)),
-      (EntryType.id, 0.0, Offset.zero),
-    ];
-    final still = reduceMotion(context);
-    return SizedBox(
-      width: 220,
-      height: 132,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          for (final (i, (type, angle, offset)) in cards.indexed)
-            TweenAnimationBuilder<double>(
-              tween: Tween(begin: still ? 1 : 0, end: 1),
-              duration: DokkiDuration.slow + DokkiStagger.step * (i * 3),
-              curve: DokkiCurves.spring,
-              builder: (context, t, child) => Opacity(
-                opacity: t.clamp(0, 1),
-                child: Transform.translate(
-                  offset: offset * t,
-                  child: Transform.rotate(angle: angle * t, child: child),
+    final l = context.l10n;
+    final text = Theme.of(context).textTheme;
+    final faces = facesFor(entries);
+    final shown = folders.take(_shown).toList();
+    void open() => folders.isEmpty
+        ? unawaited(showPersonSheet(context))
+        : context.go(Routes.people);
+    return DokkiPanel(
+      tone: PanelTone.mist,
+      radius: DokkiRadius.bar,
+      padding: const EdgeInsets.fromLTRB(DokkiSpace.xl, 9, DokkiSpace.md, 9),
+      onTap: open,
+      child: SizedBox(
+        height: 46,
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                folders.isEmpty
+                    ? l.homeAddFamily
+                    : l.homeStatusPeople(folders.length),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: text.titleSmall?.copyWith(
+                  fontSize: 16,
+                  color: PanelTone.mist.on,
                 ),
               ),
-              child: _ArtCard(type: type),
             ),
-        ],
+            if (folders.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(right: DokkiSpace.sm),
+                child: Icon(Icons.group_add_rounded),
+              )
+            else
+              SizedBox(
+                width: _face + _step * (shown.length - 1),
+                child: Stack(
+                  children: [
+                    for (final (i, folder) in shown.indexed)
+                      Positioned(
+                        left: _step * i,
+                        top: (46 - _face) / 2,
+                        child: Semantics(
+                          button: true,
+                          label: folder.name,
+                          excludeSemantics: true,
+                          child: PressScale(
+                            scale: 0.86,
+                            child: GestureDetector(
+                              onTap: () =>
+                                  context.push(Routes.folder(folder.id)),
+                              child: PersonAvatar(
+                                folder: folder,
+                                size: _face,
+                                fallback: faces[folder.id],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _ArtCard extends StatelessWidget {
-  const _ArtCard({required this.type});
+/// Whether everything is safe in the user's Google Drive: full and blue
+/// when it is, and otherwise what is missing and the one tap that gets it
+/// going.
+class _BackupCard extends ConsumerWidget {
+  const _BackupCard({required this.items});
 
-  final EntryType type;
+  final int items;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final dark = scheme.brightness == Brightness.dark;
-    return Container(
-      width: 92,
-      height: 116,
-      padding: const EdgeInsets.all(DokkiSpace.md),
-      decoration: BoxDecoration(
-        color: dark
-            ? scheme.surfaceContainerHigh
-            : scheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(DokkiRadius.tile),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? 0.4 : 0.08),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
-          ),
-        ],
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final text = Theme.of(context).textTheme;
+    final now = ref.watch(appGraphProvider).context.now();
+    final status = ref.watch(syncStatusProvider).valueOrNull;
+    final backup = describeBackup(l, status, now);
+    final safe = backup.tone == BackupTone.ok;
+    final off = backup.tone == BackupTone.off;
+    final value = switch (backup.tone) {
+      BackupTone.ok => 1.0,
+      // On its way: the words need this much of the blue under them.
+      BackupTone.busy || BackupTone.waiting => math.max<double>(
+        0.74,
+        items / math.max(1, items + (status?.pendingOps ?? 0)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          EntryTypeMark(type, size: 30),
-          const Spacer(),
-          for (final width in const [56.0, 38.0]) ...[
-            Container(
-              width: width,
-              height: 6,
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(3),
+      BackupTone.off || BackupTone.blocked => 0.0,
+    };
+    final on = value > 0 ? DokkiColors.ink : DokkiColors.cream;
+    final fix = backup.fix;
+    void act() => off
+        ? unawaited(connectBackup(context, ref))
+        : fix != null
+        ? unawaited(fixBackup(context, ref, fix))
+        : unawaited(context.push(Routes.settings));
+    return FillCard(
+      value: value,
+      height: 84,
+      onTap: act,
+      semanticLabel: '${l.homeBackupTitle}. ${backup.label}',
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+        child: Row(
+          children: [
+            AnimatedSwitcher(
+              duration: DokkiDuration.normal,
+              transitionBuilder: (child, animation) =>
+                  ScaleTransition(scale: animation, child: child),
+              child: Icon(
+                safe ? Icons.verified_rounded : backup.icon,
+                key: ValueKey(backup.tone),
+                size: 30,
+                color: value > 0 ? Colors.white : on,
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(width: DokkiSpace.lg),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l.homeBackupTitle,
+                    style: text.titleSmall?.copyWith(color: on, fontSize: 16),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    off ? l.homeBackupTurnOn : backup.label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.bodySmall?.copyWith(
+                      color: on.withValues(alpha: 0.78),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: DokkiSpace.sm),
+            if (safe)
+              Text(
+                '$items/$items',
+                style: text.titleMedium?.copyWith(color: on),
+              )
+            else if (off || fix != null)
+              const Icon(Icons.chevron_right_rounded, color: DokkiColors.cream),
           ],
-        ],
+        ),
       ),
     );
   }
+}
+
+/// "Recent files" and the way to all of them.
+class _Heading extends StatelessWidget {
+  const _Heading({
+    required this.title,
+    required this.action,
+    required this.onAction,
+  });
+
+  final String title;
+  final String action;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
+      ),
+      const SizedBox(width: DokkiSpace.sm),
+      OutlinePill(label: action, onPressed: onAction),
+    ],
+  );
 }
