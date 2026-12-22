@@ -1,0 +1,7 @@
+• New look with three tabs: Home, People and Files
+• Add opens the camera: Photo, ID or Document
+• Crop, straighten and rotate in one tool
+• Exports are JPG or PDF and save to Downloads by themselves
+• One-tap Share
+• dokki stays open while your phone is unlocked and returns to the same screen
+• Undo for deletes, steadier scanning, better background removal

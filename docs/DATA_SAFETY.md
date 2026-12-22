@@ -35,5 +35,6 @@ PRIVACY.md). Every answer below is verifiable in code._
 - The camera permission is used only by dokki's own scanner screen, while it
   is open; pictures go straight into the encrypted vault and never into the
   phone's gallery. Nothing captured is collected or sent anywhere.
-- Exported files leave the app only through the system share sheet, at the
-  user's explicit action, with a warning in the UI (A8).
+- Exported files leave the vault only at the user's explicit action: Export
+  saves an unencrypted copy to the phone's Downloads folder, and Share hands
+  one to the app the user picks. The UI says the copy is not encrypted (A8).

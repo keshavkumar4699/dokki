@@ -48,6 +48,10 @@ keytool -list -v -keystore ~/keys/dokki-upload.jks -alias upload
 rejects a bundle whose `versionCode` it has seen, so bump the `+N` on
 every upload, including a re-upload of the same code.
 
+The "What's new" text for a version lives in
+`fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`, at most
+500 characters per language.
+
 ### 1.3 Build the bundle
 
 ```bash
@@ -206,7 +210,8 @@ app's own code.
 
 ## 4. Release checklist
 
-- [ ] `versionCode` bumped in `app/pubspec.yaml`
+- [ ] `versionCode` bumped in `app/pubspec.yaml`, with a matching
+      `changelogs/<versionCode>.txt` in every listing language
 - [ ] `dart format --output=none --set-exit-if-changed .`
 - [ ] `flutter analyze --fatal-infos` and `dart run tool/check_boundaries.dart`
 - [ ] every package's tests green (CI's matrix, or the loop in `ci.yml`)

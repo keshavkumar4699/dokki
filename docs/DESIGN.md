@@ -287,7 +287,7 @@ English, Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Punjabi, Tamil a
 
 ## Production checklist
 
-dokki 1.0.2, version code 7, is ready for a closed test; production needs the open rows below. Google Play's rules are linked where they apply.
+dokki 1.1.0, version code 8, is ready for a closed test; production needs the open rows below. Google Play's rules are linked where they apply.
 
 | Item | Status | Owner | Notes |
 | --- | --- | --- | --- |
@@ -300,7 +300,7 @@ dokki 1.0.2, version code 7, is ready for a closed test; production needs the op
 | Data safety form and a privacy policy link | To do | Developer | Required even with no data collected ([source](https://support.google.com/googleplay/android-developer/answer/10787469)); drafts in docs/DATA_SAFETY.md and docs/PRIVACY.md |
 | Store listing that leads with the value proposition, with screenshots of Home, Add and the export sizes | To do | Developer | |
 | Target Android 16, API level 36 | Done | Claude Code | Required for new apps and updates from 31 August 2026 ([source](https://developer.android.com/google/play/requirements/target-sdk)) |
-| Version 1.0.2, version code 7 | Done | Developer | Play asked for 6 or higher at the last upload |
+| Version 1.1.0, version code 8 | Done | Developer | The last bundle built was 1.0.2, version code 7 |
 | Automated checks: 149 app tests, 553 package tests, 88 Kotlin tests, analysis, format, boundaries, translations | Done | Claude Code | All passing on 2026-12-22 |
 
 ### Risks to decide on

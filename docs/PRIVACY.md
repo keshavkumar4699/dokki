@@ -1,6 +1,6 @@
 # Privacy Policy — dokki
 
-_Last updated: 2026-09-16 · Applies to the dokki Android application._
+_Last updated: 2026-12-22 · Applies to the dokki Android application._
 
 ## The short version
 
@@ -33,10 +33,12 @@ in your own Google Drive, in the hidden `appDataFolder`:
 Residual information Google necessarily sees as the storage provider:
 file counts, sizes, and timestamps — never contents or metadata.
 
-**If you export a document and share it**, the exported file (optionally
-PDF/JPEG/PNG) leaves the app unencrypted through Android's share sheet, to
-the app you choose. This is the only flow in which document content
-leaves the device in the clear, and it happens only when you ask for it.
+**If you export or share a document**, an unencrypted copy (JPEG or PDF)
+leaves the vault. Export saves that copy to your phone's Downloads folder,
+where it stays until you delete it and where other apps you allow to read
+your files can see it. Share hands the copy to the app you choose through
+Android's share sheet. These are the only ways document content leaves the
+vault in the clear, and they happen only when you ask for them.
 
 ## What dokki never collects
 
@@ -51,6 +53,9 @@ leaves the device in the clear, and it happens only when you ask for it.
 - **Camera / Photos** — to capture and import documents you choose. dokki
   has its own camera screen: pictures go straight into the encrypted vault
   and are never saved to the phone's gallery.
+- **Storage (Android 8 and 9 only)** — to save your exports to Downloads.
+- **Keep the phone awake** — for a few seconds after the screen turns off,
+  so dokki can lock when the phone does.
 - **Google account (drive.appdata scope)** — only if you enable sync;
   grants access solely to the hidden app folder in your Drive.
 
