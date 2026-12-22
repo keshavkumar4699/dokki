@@ -755,9 +755,11 @@ final class FakeEntryRow {
     this.deletedAt,
     required this.hlc,
     required this.originDevice,
+    this.folderId,
   });
 
   final String type;
+  String? folderId;
   List<int>? sealedTitle;
   List<int>? sealedNote;
   List<int>? sealedTags;
@@ -856,10 +858,12 @@ final class InMemoryApplyPort implements SyncApplyPort {
     required DateTime? deletedAt,
     required Hlc updatedHlc,
     required DeviceId originDevice,
+    String? folderId,
   }) async {
     final existing = entries[id];
     if (existing == null) {
       entries[id] = FakeEntryRow(
+        folderId: folderId == null || folderId.isEmpty ? null : folderId,
         type: type,
         sealedTitle: sealedTitle,
         sealedNote: sealedNote,
@@ -878,8 +882,39 @@ final class InMemoryApplyPort implements SyncApplyPort {
       ..sealedTitle = sealedTitle ?? existing.sealedTitle
       ..sealedNote = sealedNote ?? existing.sealedNote
       ..sealedTags = sealedTags ?? existing.sealedTags
+      ..folderId = folderId == null
+          ? existing.folderId
+          : (folderId.isEmpty ? null : folderId)
       ..deletedAt = deletedAt
       ..hlc = updatedHlc;
+    return const Ok(true);
+  }
+
+  /// People's folders by id: the sealed name and the HLC that wrote it.
+  final Map<String, ({List<int>? name, Hlc hlc, DateTime? deletedAt})> folders =
+      {};
+
+  @override
+  Future<Result<bool, VaultFailure>> upsertFolderRemote({
+    required FolderId id,
+    required List<int>? sealedName,
+    required List<int>? sealedRelation,
+    required List<int>? sealedBirthDate,
+    required List<int>? sealedPhoto,
+    required DateTime createdAt,
+    required DateTime? deletedAt,
+    required Hlc updatedHlc,
+    required DeviceId originDevice,
+  }) async {
+    final existing = folders[id];
+    if (existing != null && !updatedHlc.isAfter(existing.hlc)) {
+      return const Ok(false);
+    }
+    folders[id] = (
+      name: sealedName ?? existing?.name,
+      hlc: updatedHlc,
+      deletedAt: deletedAt ?? existing?.deletedAt,
+    );
     return const Ok(true);
   }
 

@@ -1,13 +1,15 @@
 /// First launch: sign in (Google on Android — the account whose Drive
-/// holds the encrypted backup; mandatory) → write down the six recovery
-/// words → the vault is created behind the phone's own authentication.
-/// There is no app PIN: the phone's fingerprint, face or screen lock opens
-/// the vault from then on.
+/// holds the encrypted backup; mandatory) → choose a 6-digit vault PIN,
+/// type it again, and acknowledge that nobody can reset it → the vault is
+/// created behind the phone's own authentication. Day to day the phone's
+/// fingerprint, face or screen lock opens the vault; the PIN is the
+/// recovery secret (2026-10-16, replacing the six recovery words).
 ///
 /// The other way in (§9.9 bootstrap on a new device or a reinstall): sign
-/// in, and when that account's Drive already holds a vault, type the six
-/// recovery words; the keyring is fetched, opened with them and re-wrapped
-/// for this phone — then the first sync replays the log.
+/// in, and when that account's Drive already holds a vault, enter the vault
+/// PIN — or, for a vault made before PINs, its six recovery words; the
+/// keyring is fetched, opened with it and re-wrapped for this phone — then
+/// the first sync replays the log.
 ///
 /// Debug/profile builds started with `DOKKI_DEV_LOCAL=true` also offer a
 /// local vault without an account (emulators have none).
@@ -26,11 +28,39 @@ import '../../core_ui/motion.dart';
 import '../../core_ui/passphrase.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
+import '../../core_ui/widgets/pin_pad.dart';
+import '../../core_ui/widgets/recovery_input.dart';
 import '../../l10n/l10n.dart';
 import '../settings/language_sheet.dart' show LanguageButton;
-import 'passphrase_words.dart';
 
-enum _Step { welcome, signingIn, passphrase, creating, restoreWords, restoring }
+enum _Step {
+  welcome,
+  signingIn,
+  choosePin,
+  confirmPin,
+  pinWarning,
+  creating,
+  restorePin,
+  restoring,
+}
+
+/// PINs anyone would try first: one digit six times, or a run up or down.
+bool isGuessablePin(String pin) {
+  if (pin.split('').toSet().length == 1) {
+    return true;
+  }
+  final digits = pin.codeUnits;
+  bool run(int step) {
+    for (var i = 1; i < digits.length; i++) {
+      if (digits[i] - digits[i - 1] != step) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  return run(1) || run(-1);
+}
 
 class OnboardingFlow extends ConsumerStatefulWidget {
   const OnboardingFlow({super.key});
@@ -41,15 +71,17 @@ class OnboardingFlow extends ConsumerStatefulWidget {
 
 class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
   _Step _step = _Step.welcome;
-  late final List<String> _words = generatePassphrase(
-    ref.read(appBootProvider).random,
-  );
-  bool _writtenDown = false;
+
+  /// The PIN chosen on the first pad, until the second one agrees.
+  String? _pin;
+
+  /// Why the choose step is shown again (a mismatch, a guessable PIN).
+  String? _pinMessage;
+  bool _understood = false;
   String? _createError;
 
-  /// Restore path: the six words the user typed, and the failure to show
-  /// on the words step when the round trip does not work out.
-  String _restoreWords = '';
+  /// Restore path: the failure to show on the PIN step when the round
+  /// trip does not work out.
   String? _restoreError;
 
   /// What Drive held for the account on this device, once the look-up
@@ -114,20 +146,20 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
     }
     setState(() {
       _backup = found.getOrElse((_) => null);
-      _step = _backup == null ? _Step.passphrase : _Step.restoreWords;
+      _step = _backup == null ? _Step.choosePin : _Step.restorePin;
     });
   }
 
   /// §9.9 steps 1–4, then the normal unlock: the router takes it from
   /// there (opening → first sync → replay).
-  Future<void> _restore() async {
+  Future<void> _restore(String secret) async {
     setState(() {
       _step = _Step.restoring;
       _restoreError = null;
     });
     final boot = ref.read(appBootProvider);
     final restored = await boot.restoreFromDrive(
-      recoveryPassphrase: normalisePassphrase(_restoreWords),
+      recoveryPassphrase: normalisePassphrase(secret),
     );
     if (!mounted) {
       return;
@@ -135,12 +167,12 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
     if (restored.isErr) {
       final failure = restored.errOrNull!;
       setState(() {
-        _step = _Step.restoreWords;
+        _step = _Step.restorePin;
         _restoreError = switch (failure) {
           OperationCancelled() => null,
           RemoteObjectMissing() => context.l10n.restoreNoVault,
           AuthenticationFailed() ||
-          DecryptionFailed() => context.l10n.restoreWrongWords,
+          DecryptionFailed() => context.l10n.restoreWrongPin,
           _ => describeFailure(context.l10n, failure).detail,
         };
       });
@@ -158,7 +190,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
     });
     final result = await ref
         .read(sessionProvider)
-        .createVault(recoveryPassphrase: _words.join(' '));
+        .createVault(recoveryPassphrase: _pin!);
     if (!mounted) {
       return;
     }
@@ -172,7 +204,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
       },
       (failure) {
         setState(() {
-          _step = _Step.passphrase;
+          _step = _Step.pinWarning;
           _createError = describeFailure(context.l10n, failure).detail;
         });
       },
@@ -216,27 +248,66 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
       accountKinds: ref.read(appBootProvider).accountKinds,
       onSignIn: _signIn,
       onLocalOnly: ref.read(appBootProvider).devLocalOnly
-          ? () => setState(() => _step = _Step.passphrase)
+          ? () => setState(() => _step = _Step.choosePin)
           : null,
-      onRestore: () => setState(() => _step = _Step.restoreWords),
+      onRestore: () => setState(() => _step = _Step.restorePin),
     ),
-    _Step.restoreWords || _Step.restoring => _RestoreWordsStep(
-      words: _restoreWords,
+    _Step.restorePin || _Step.restoring => _RestorePinStep(
       error: _restoreError,
       busy: _step == _Step.restoring,
-      onChanged: (v) => setState(() => _restoreWords = v),
-      onContinue: _restore,
+      onSubmit: _restore,
       onBack: () => setState(() => _step = _Step.welcome),
     ),
-    _Step.passphrase || _Step.creating => _PassphraseStep(
-      words: _words,
-      writtenDown: _writtenDown,
+    _Step.choosePin => _ChoosePinStep(
+      key: const ValueKey('choose'),
+      title: context.l10n.pinChooseTitle,
+      body: context.l10n.pinChooseBody,
+      message: _pinMessage,
+      onCompleted: (pin) async {
+        setState(() {
+          if (isGuessablePin(pin)) {
+            _pinMessage = context.l10n.pinTooEasy;
+          } else {
+            _pin = pin;
+            _pinMessage = null;
+            _step = _Step.confirmPin;
+          }
+        });
+      },
+      onBack: () => setState(() => _step = _Step.welcome),
+    ),
+    _Step.confirmPin => _ChoosePinStep(
+      key: const ValueKey('confirm'),
+      title: context.l10n.pinConfirmTitle,
+      body: context.l10n.pinConfirmBody,
+      message: null,
+      onCompleted: (pin) async {
+        setState(() {
+          if (pin == _pin) {
+            _understood = false;
+            _step = _Step.pinWarning;
+          } else {
+            _pin = null;
+            _pinMessage = context.l10n.pinMismatch;
+            _step = _Step.choosePin;
+          }
+        });
+      },
+      onBack: () => setState(() {
+        _pin = null;
+        _step = _Step.choosePin;
+      }),
+    ),
+    _Step.pinWarning || _Step.creating => _PinWarningStep(
+      understood: _understood,
       busy: _step == _Step.creating,
       error: _createError,
-      onWrittenDown: (v) => setState(() => _writtenDown = v),
-      onCopy: ref.read(appBootProvider).clipboard.copy,
+      onUnderstood: (v) => setState(() => _understood = v),
       onContinue: _create,
-      onBack: () => setState(() => _step = _Step.welcome),
+      onBack: () => setState(() {
+        _pin = null;
+        _step = _Step.choosePin;
+      }),
     ),
   };
 }
@@ -522,30 +593,21 @@ class _BackupFound extends StatelessWidget {
   }
 }
 
-/// §9.9 step 3: the six recovery words. Typed, not picked — the list is
-/// long and the words were written down, so a text field is the honest
-/// input.
-class _RestoreWordsStep extends StatelessWidget {
-  const _RestoreWordsStep({
-    required this.words,
+/// §9.9 step 3: the vault PIN (or, for an older vault, its six words).
+class _RestorePinStep extends StatelessWidget {
+  const _RestorePinStep({
     required this.error,
     required this.busy,
-    required this.onChanged,
-    required this.onContinue,
+    required this.onSubmit,
     required this.onBack,
   });
 
-  final String words;
   final String? error;
 
   /// Fetching the keyring and re-wrapping it (the phone's prompt shows).
   final bool busy;
-  final ValueChanged<String> onChanged;
-  final VoidCallback onContinue;
+  final Future<void> Function(String secret) onSubmit;
   final VoidCallback onBack;
-
-  bool get _complete =>
-      words.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length == 6;
 
   @override
   Widget build(BuildContext context) {
@@ -574,51 +636,23 @@ class _RestoreWordsStep extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: DokkiSpace.lg),
-              Text(context.l10n.restoreWordsTitle, style: text.headlineSmall),
+              Text(context.l10n.restorePinTitle, style: text.headlineSmall),
               const SizedBox(height: DokkiSpace.sm),
               Text(
-                context.l10n.restoreWordsBody,
+                context.l10n.restorePinBody,
                 style: text.bodyMedium?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
               ),
-              const SizedBox(height: DokkiSpace.lg),
-              TextField(
-                autofocus: true,
-                enabled: !busy,
-                autocorrect: false,
-                enableSuggestions: false,
-                keyboardType: TextInputType.visiblePassword,
-                textInputAction: TextInputAction.done,
-                minLines: 2,
-                maxLines: 3,
-                onChanged: onChanged,
-                onSubmitted: (_) => _complete ? onContinue() : null,
-                decoration: InputDecoration(
-                  labelText: context.l10n.restoreWordsLabel,
-                  // Example words stay English: the recovery words always are.
-                  hintText: 'apple river stone …',
-                  helperText: context.l10n.restoreWordsAlwaysEnglish,
-                  helperMaxLines: 2,
-                  errorText: error,
-                  border: const OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: DokkiSpace.lg),
+              const SizedBox(height: DokkiSpace.xl),
+              RecoverySecretInput(error: error, busy: busy, onSubmit: onSubmit),
+              const SizedBox(height: DokkiSpace.md),
               Text(
                 context.l10n.restoreWordsNext,
+                textAlign: TextAlign.center,
                 style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: DokkiSpace.xl),
-              FilledButton(
-                onPressed: _complete && !busy ? onContinue : null,
-                child: busy
-                    ? const SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text(context.l10n.commonContinue),
-              ),
             ],
           ),
         ),
@@ -651,27 +685,23 @@ class _Point extends StatelessWidget {
   }
 }
 
-class _PassphraseStep extends StatelessWidget {
-  const _PassphraseStep({
-    required this.words,
-    required this.writtenDown,
-    required this.busy,
-    required this.error,
-    required this.onWrittenDown,
-    required this.onCopy,
-    required this.onContinue,
+/// One pad of the PIN choice: first the new PIN, then the same again.
+class _ChoosePinStep extends StatelessWidget {
+  const _ChoosePinStep({
+    required this.title,
+    required this.body,
+    required this.message,
+    required this.onCompleted,
     required this.onBack,
+    super.key,
   });
 
-  final List<String> words;
-  final bool writtenDown;
-  final bool busy;
-  final String? error;
-  final ValueChanged<bool> onWrittenDown;
+  final String title;
+  final String body;
 
-  /// The §8.5 clipboard fuse (sensitive flag, 30 s clear).
-  final Future<void> Function(String) onCopy;
-  final VoidCallback onContinue;
+  /// Why the user is choosing again; a new one shakes the pad.
+  final String? message;
+  final Future<void> Function(String pin) onCompleted;
   final VoidCallback onBack;
 
   @override
@@ -683,7 +713,7 @@ class _PassphraseStep extends StatelessWidget {
         Align(
           alignment: Alignment.centerLeft,
           child: IconButton(
-            onPressed: busy ? null : onBack,
+            onPressed: onBack,
             icon: const Icon(Icons.arrow_back),
             tooltip: context.l10n.commonBack,
           ),
@@ -692,101 +722,40 @@ class _PassphraseStep extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.xl),
             children: [
-              // A list stretches its children; the chip keeps its own width.
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: SecurityChip(
                   context.l10n.passphraseChip,
-                  icon: Icons.key_outlined,
+                  icon: Icons.pin_outlined,
                 ),
               ),
               const SizedBox(height: DokkiSpace.lg),
-              Text(context.l10n.passphraseTitle, style: text.headlineSmall),
+              Text(title, style: text.headlineSmall),
               const SizedBox(height: DokkiSpace.sm),
               Text(
-                context.l10n.passphraseBody,
+                body,
                 style: text.bodyMedium?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
               ),
               const SizedBox(height: DokkiSpace.xl),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerLowest,
-                  borderRadius: BorderRadius.circular(DokkiRadius.card),
-                  border: Border.all(
-                    color: scheme.tertiary.withValues(alpha: 0.5),
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(DokkiSpace.lg),
-                  child: Wrap(
-                    spacing: DokkiSpace.sm,
-                    runSpacing: DokkiSpace.sm,
-                    children: [
-                      for (var i = 0; i < words.length; i++)
-                        FadeSlideIn.staggered(
-                          i + 2,
-                          offset: const Offset(0, 0.3),
-                          child: _WordChip(index: i + 1, word: words[i]),
+              PinPad(
+                length: vaultPinLength,
+                error: message != null,
+                onCompleted: onCompleted,
+              ),
+              AnimatedSize(
+                duration: DokkiDuration.normal,
+                child: message == null
+                    ? const SizedBox(width: double.infinity)
+                    : Padding(
+                        padding: const EdgeInsets.only(top: DokkiSpace.md),
+                        child: Text(
+                          message!,
+                          textAlign: TextAlign.center,
+                          style: text.bodyMedium?.copyWith(color: scheme.error),
                         ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: DokkiSpace.sm),
-              Text(
-                context.l10n.passphraseAlwaysEnglish,
-                style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: () async {
-                    // §8.5: flagged sensitive, cleared after 30 s — only
-                    // if it is still ours by then.
-                    await onCopy(words.join(' '));
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(context.l10n.passphraseCopied)),
-                      );
-                    }
-                  },
-                  icon: const Icon(Icons.copy_outlined, size: 18),
-                  label: Text(context.l10n.commonCopy),
-                ),
-              ),
-              const SizedBox(height: DokkiSpace.md),
-              CheckboxListTile(
-                value: writtenDown,
-                onChanged: busy ? null : (v) => onWrittenDown(v ?? false),
-                controlAffinity: ListTileControlAffinity.leading,
-                contentPadding: EdgeInsets.zero,
-                title: Text(context.l10n.passphraseWrittenDown),
-              ),
-              if (error != null) ...[
-                const SizedBox(height: DokkiSpace.sm),
-                Text(
-                  error!,
-                  style: text.bodyMedium?.copyWith(color: scheme.error),
-                ),
-              ],
-              const SizedBox(height: DokkiSpace.xl),
-              FilledButton(
-                onPressed: writtenDown && !busy ? onContinue : null,
-                child: AnimatedSwitcher(
-                  duration: DokkiDuration.fast,
-                  child: busy
-                      ? const SizedBox.square(
-                          key: ValueKey('busy'),
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(
-                          context.l10n.passphraseCreateVault,
-                          key: const ValueKey('label'),
-                        ),
-                ),
+                      ),
               ),
               const SizedBox(height: DokkiSpace.xl),
             ],
@@ -797,43 +766,144 @@ class _PassphraseStep extends StatelessWidget {
   }
 }
 
-class _WordChip extends StatelessWidget {
-  const _WordChip({required this.index, required this.word});
+/// The last word before the vault is made: the PIN cannot be reset by
+/// anyone, so forgetting it loses the backup. The user says so, in so
+/// many words, before Create.
+class _PinWarningStep extends StatelessWidget {
+  const _PinWarningStep({
+    required this.understood,
+    required this.busy,
+    required this.error,
+    required this.onUnderstood,
+    required this.onContinue,
+    required this.onBack,
+  });
 
-  final int index;
-  final String word;
+  final bool understood;
+  final bool busy;
+  final String? error;
+  final ValueChanged<bool> onUnderstood;
+  final VoidCallback onContinue;
+  final VoidCallback onBack;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(DokkiRadius.chip),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: DokkiSpace.md,
-          vertical: DokkiSpace.sm,
+    final l = context.l10n;
+    return Column(
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: IconButton(
+            onPressed: busy ? null : onBack,
+            icon: const Icon(Icons.arrow_back),
+            tooltip: l.commonBack,
+          ),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              '$index',
-              style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-            const SizedBox(width: DokkiSpace.sm),
-            Text(
-              word,
-              style: text.titleMedium?.copyWith(
-                fontFeatures: const [FontFeature.tabularFigures()],
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.xl),
+            children: [
+              const SizedBox(height: DokkiSpace.lg),
+              PopIn(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: scheme.errorContainer,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(DokkiSpace.lg),
+                      child: Icon(
+                        Icons.warning_amber_rounded,
+                        size: 32,
+                        color: scheme.onErrorContainer,
+                      ),
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: DokkiSpace.lg),
+              FadeSlideIn.staggered(
+                1,
+                child: Text(l.pinWarningTitle, style: text.headlineSmall),
+              ),
+              const SizedBox(height: DokkiSpace.sm),
+              FadeSlideIn.staggered(
+                2,
+                child: Text(l.pinWarningBody, style: text.bodyLarge),
+              ),
+              const SizedBox(height: DokkiSpace.md),
+              FadeSlideIn.staggered(
+                3,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(DokkiRadius.card),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(DokkiSpace.md),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.lightbulb_outline,
+                          size: 20,
+                          color: scheme.tertiary,
+                        ),
+                        const SizedBox(width: DokkiSpace.md),
+                        Expanded(
+                          child: Text(
+                            l.pinWarningTip,
+                            style: text.bodyMedium?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: DokkiSpace.lg),
+              CheckboxListTile(
+                value: understood,
+                onChanged: busy ? null : (v) => onUnderstood(v ?? false),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                title: Text(l.pinRemember),
+              ),
+              if (error != null) ...[
+                const SizedBox(height: DokkiSpace.sm),
+                Text(
+                  error!,
+                  style: text.bodyMedium?.copyWith(color: scheme.error),
+                ),
+              ],
+              const SizedBox(height: DokkiSpace.xl),
+              FilledButton(
+                onPressed: understood && !busy ? onContinue : null,
+                child: AnimatedSwitcher(
+                  duration: DokkiDuration.fast,
+                  child: busy
+                      ? const SizedBox.square(
+                          key: ValueKey('busy'),
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(
+                          l.passphraseCreateVault,
+                          key: const ValueKey('label'),
+                        ),
+                ),
+              ),
+              const SizedBox(height: DokkiSpace.xl),
+            ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }

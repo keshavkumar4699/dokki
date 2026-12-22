@@ -76,6 +76,76 @@ object PixelOps {
         return dst
     }
 
+    /** The editor's sliders (`AdjustOp`); every field 0 = untouched. */
+    class Adjust(
+        val brightness: Double = 0.0,
+        val contrast: Double = 0.0,
+        val exposure: Double = 0.0,
+        val highlights: Double = 0.0,
+        val shadows: Double = 0.0,
+        val saturation: Double = 0.0,
+        val warmth: Double = 0.0,
+        val sharpness: Double = 0.0,
+    )
+
+    /**
+     * `AdjustOp`, the same formulas as the Dart reference (`adjustImage`
+     * in `dart_cv.dart`), per pixel in normalised doubles:
+     *
+     *  1. exposure:   `· 2^e`
+     *  2. brightness: gamma `v^(2^(−0.75·b))` — black and white stay put
+     *  3. contrast:   `0.5 + (v − 0.5)·(1 + 0.8·c)`
+     *  4. highlights / shadows: `+ 0.25·h·smooth(0.5, 1, L)` and
+     *     `+ 0.25·s·(1 − smooth(0, 0.5, L))`, L the Rec.601 luminance
+     *  5. saturation: `L + (v − L)·(1 + s)`
+     *  6. warmth:     red `+ 0.1·w`, blue `− 0.1·w`
+     *
+     * clamped and rounded once, then [sharpen] by `sharpness`.
+     */
+    fun adjust(src: IntArray, width: Int, height: Int, a: Adjust): IntArray {
+        val gain = 2.0.pow(a.exposure.coerceIn(-1.0, 1.0))
+        val gamma = 2.0.pow(-0.75 * a.brightness.coerceIn(-1.0, 1.0))
+        val contrast = 1.0 + 0.8 * a.contrast.coerceIn(-1.0, 1.0)
+        val highlights = 0.25 * a.highlights.coerceIn(-1.0, 1.0)
+        val shadows = 0.25 * a.shadows.coerceIn(-1.0, 1.0)
+        val saturation = 1.0 + a.saturation.coerceIn(-1.0, 1.0)
+        val warmth = 0.1 * a.warmth.coerceIn(-1.0, 1.0)
+        val toned = map(src) { r0, g0, b0 ->
+            var r = tone(r0, gain, gamma, contrast)
+            var g = tone(g0, gain, gamma, contrast)
+            var b = tone(b0, gain, gamma, contrast)
+            if (highlights != 0.0 || shadows != 0.0) {
+                val l = luminance(r, g, b)
+                val d = highlights * smooth(0.5, 1.0, l) + shadows * (1.0 - smooth(0.0, 0.5, l))
+                r += d
+                g += d
+                b += d
+            }
+            if (saturation != 1.0) {
+                val l = luminance(r, g, b)
+                r = l + (r - l) * saturation
+                g = l + (g - l) * saturation
+                b = l + (b - l) * saturation
+            }
+            Triple(r + warmth, g, b - warmth)
+        }
+        val amount = a.sharpness.coerceIn(0.0, 1.0)
+        return if (amount > 0) sharpen(toned, width, height, amount) else toned
+    }
+
+    /** Steps 1–3 of [adjust] for one channel. */
+    private fun tone(v: Double, gain: Double, gamma: Double, contrast: Double): Double {
+        var x = (v * gain).coerceIn(0.0, 1.0)
+        if (gamma != 1.0 && x > 0.0) x = x.pow(gamma)
+        return 0.5 + (x - 0.5) * contrast
+    }
+
+    /** Hermite smoothstep of [x] between [e0] and [e1]. */
+    private fun smooth(e0: Double, e1: Double, x: Double): Double {
+        val t = ((x - e0) / (e1 - e0)).coerceIn(0.0, 1.0)
+        return t * t * (3 - 2 * t)
+    }
+
     /** Composites over an opaque [background] (ARGB) — for JPEG, which has no alpha. */
     fun flatten(pixels: IntArray, background: Int): IntArray {
         val br = red(background)

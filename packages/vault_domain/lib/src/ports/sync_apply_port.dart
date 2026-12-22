@@ -58,6 +58,23 @@ abstract interface class SyncApplyPort {
     required DateTime? deletedAt,
     required Hlc updatedHlc,
     required DeviceId originDevice,
+    String? folderId,
+  });
+
+  /// Insert or LWW-update a person's folder from a remote
+  /// `UpsertFolderOp`; `null` fields are unchanged. A folder deleted by
+  /// the op takes its entries out of it here too. Returns true if the
+  /// local row changed.
+  Future<Result<bool, VaultFailure>> upsertFolderRemote({
+    required FolderId id,
+    required List<int>? sealedName,
+    required List<int>? sealedRelation,
+    required List<int>? sealedBirthDate,
+    required List<int>? sealedPhoto,
+    required DateTime createdAt,
+    required DateTime? deletedAt,
+    required Hlc updatedHlc,
+    required DeviceId originDevice,
   });
 
   /// Insert (or no-op update) an asset row from a remote `UpsertAssetOp`.

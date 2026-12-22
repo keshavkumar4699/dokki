@@ -74,7 +74,7 @@ flowchart TD
 | # | Threat | Protected? | Mechanism / limitation |
 |---|---|---|---|
 | T1 | **Stolen phone, locked** | **Yes** | Blobs + DB encrypted; MK needs the auth-bound Keystore key, which opens only after the phone's own lock screen (hardware, rate-limited). No separate app PIN since 2026-10-12. Android FBE adds a second layer |
-| T2 | **Stolen phone, unlocked and app open** | **No** | Nothing can protect an unlocked vault on an unlocked device. Mitigated by lock on screen-off (the vault stays open while the phone stays unlocked — a product decision of 2026-10-12), `FLAG_SECURE` |
+| T2 | **Stolen phone, unlocked and app open** | **No** | Nothing can protect an unlocked vault on an unlocked device. Mitigated by locking when the phone locks (since 2026-12-22; before, at screen-off), Lock now on Home, and `FLAG_SECURE` |
 | T3 | **Malicious app, no root** | **Yes** | Android sandbox isolates `/data/data/<pkg>`. No exported components, no content provider, no external storage, `allowBackup=false`. Share intents use a scoped `FileProvider` with per-URI grants |
 | T4 | **Malicious app with root / compromised OS** | **No** | Out of scope. Root can read our memory while unlocked. We do add root/emulator/debugger *detection* as a warning signal in Phase 9, not as a defence |
 | T5 | **Stolen Google Drive files** | **Yes** | Every blob is AES-256-GCM sealed under a key never sent to Google. Filenames opaque, `appProperties` carry no semantics. Residual leak: object count, sizes, timestamps, activity pattern |
@@ -94,11 +94,19 @@ flowchart TD
 
 The following limitations are explicitly accepted in this design (from §8.7):
 
-- **T2 — unlocked device:** an unlocked vault on an unlocked device cannot be protected; mitigated only by lock on screen-off and `FLAG_SECURE`. There is no background timer: someone handed an unlocked phone can open dokki if it was left open.
+- **T2 — unlocked device:** an unlocked vault on an unlocked device cannot be protected; mitigated only by locking with the phone and `FLAG_SECURE`. There is no background timer: someone handed an unlocked phone can open dokki if it was left open.
+- **Locking with the phone, not with the screen or the app (2026-12-22, product decision).** The vault stays open across app switches, Back, and Android stopping the process, and locks when the phone's own lock comes on (`PhoneLockWatcher`). What that accepts:
+  - **The screen going dark is not a lock.** With a lock delay ("lock after 30 seconds") or Smart Lock, the phone is still open after the screen turns off, and so is dokki. Whoever picks it up inside the delay passed the phone's own lock policy.
+  - **A stopped process comes back open (`WarmSession`).** The master keys are written to `noBackupFilesDir`, sealed by the Keystore key `vault.warm`. The secure hardware opens that key only within 12 hours of the phone's last strong unlock, and on Android 15 and later never while the phone is locked (`setUnlockedDeviceRequired`; Google calls that flag unreliable on Android 12–14, so earlier versions rely on dokki's own checks). The file is used only in the same boot, with the phone unlocked now and no deep sleep since it was written; anything else deletes it, and every lock deletes it.
+  - **A lock missed while dokki was stopped.** If the phone is locked and unlocked while dokki's process is dead and the phone never deep-sleeps (on a charger, say), the warm file is still used. Whoever unlocked the phone passed its lock.
+  - **Frozen processes.** Android 14 and later can freeze a cached process with its broadcasts queued; dokki checks the phone's lock state again whenever it comes to the front.
+  - **Plaintext metadata in memory while locked.** To return to the same screen, the widget tree stays alive under the lock screen, so titles, people's names and list order remain in the process's memory while locked. Decrypted pixels (thumbnails, previews) are dropped at lock. An attacker who can read process memory is T4, already out of scope.
+  - **A wake lock.** For 16 seconds after the screen turns off, a partial wake lock keeps the first lock checks on time (new `WAKE_LOCK` permission). Later checks run whenever the CPU next wakes; `USER_PRESENT` and the next foreground check catch anything they miss.
 - **Phone lock = vault lock:** anyone who knows the phone's screen-lock PIN / pattern can open dokki on that phone. There is no app-specific secret.
 - **T4 — root / compromised OS:** out of scope. Phase 9 adds root/emulator/debugger detection as a warning signal, not a defence.
 - **T13 — freshness limitation:** replay of older valid segments is rejected, but pure withholding of newer segments by a hostile cloud is undetectable without a server-side signed monotonic head, which this design does not have (no server component, A7).
 - **T16 — coercion:** out of scope; no duress PIN or hidden volume in v1.
+- **T5/T6 — vault PIN as the recovery secret (2026-10-16, product decision):** the Drive keyring is wrapped by Argon2id(m = 256 MiB, t = 4, p = 2) of a 6-digit PIN. Someone holding the account's Drive app folder (a compromised Google account, or Google) can try all 10⁶ PINs offline; at that cost it takes hours on a large server, not years. The phone itself is unaffected (the device key is in the Keystore). A longer PIN or a passphrase would restore the margin; guessable PINs (111111, 123456) are refused at sign-up.
 
 ## 5. Cryptographic stance
 

@@ -22,6 +22,7 @@ final class EntrySummaryRow {
     required this.assetCount,
     required this.hasOpenConflict,
     required this.coverVersionId,
+    this.folderId,
   });
 
   final String id;
@@ -32,6 +33,9 @@ final class EntrySummaryRow {
   final int assetCount;
   final bool hasOpenConflict;
   final String? coverVersionId;
+
+  /// The entry's folder, only when that folder is live.
+  final String? folderId;
 }
 
 @DriftAccessor(tables: [VaultEntries, Assets])
@@ -60,7 +64,12 @@ class EntriesDao extends DatabaseAccessor<AppDatabase> with _$EntriesDaoMixin {
         vaultEntries.createdAt,
         vaultEntries.updatedAt,
       ])
-      ..addColumns([_liveAssetCount(), _hasOpenConflict(), _coverVersion()])
+      ..addColumns([
+        _liveAssetCount(),
+        _hasOpenConflict(),
+        _coverVersion(),
+        liveFolder(),
+      ])
       ..orderBy([OrderingTerm.desc(vaultEntries.updatedAt)]);
     if (type != null) {
       query.where(vaultEntries.type.equals(type));
@@ -79,9 +88,28 @@ class EntriesDao extends DatabaseAccessor<AppDatabase> with _$EntriesDaoMixin {
             assetCount: row.read(_liveAssetCount())!,
             hasOpenConflict: row.read(_hasOpenConflict())!,
             coverVersionId: row.read(_coverVersion()),
+            folderId: row.read(liveFolder()),
           ),
         )
         .get();
+  }
+
+  /// `folder_id`, but only when it names a live folder: a deleted
+  /// person's entries read as being in no folder at all.
+  static Expression<String> liveFolder() => const CustomExpression(
+    '(SELECT f.id FROM folders f '
+    'WHERE f.id = vault_entries.folder_id AND f.deleted_at IS NULL)',
+  );
+
+  /// The same rule for one entry.
+  Future<String?> liveFolderOf(String entryId) async {
+    final row = await customSelect(
+      'SELECT f.id AS id FROM vault_entries e '
+      'JOIN folders f ON f.id = e.folder_id AND f.deleted_at IS NULL '
+      'WHERE e.id = ?',
+      variables: [Variable.withString(entryId)],
+    ).getSingleOrNull();
+    return row?.read<String>('id');
   }
 
   /// Re-runs [entrySummaries] on every change to the tables it reads.
@@ -96,6 +124,7 @@ class EntriesDao extends DatabaseAccessor<AppDatabase> with _$EntriesDaoMixin {
             db.vaultEntries,
             db.assets,
             db.conflicts,
+            db.folders,
           ]),
         ),
       ).asyncMap((_) => entrySummaries(type: type, includeDeleted: false));

@@ -1,13 +1,14 @@
-/// The lock gate. Every route redirects here while the vault is locked.
+/// The lock, drawn over whatever screen was open (see `LockGate`).
 ///
 /// There is no app PIN: one button asks for the phone's own
 /// authentication (fingerprint, face, or the screen-lock PIN / pattern /
-/// password). When dokki comes back to the front after the screen turned
-/// off — or starts cold — the system prompt opens by itself; a vault the
+/// password). When dokki comes back to the front after the phone locked
+/// — or starts cold — the system prompt opens by itself; a vault the
 /// user locked on purpose waits for the button.
 ///
 /// If the phone threw its key for dokki away (the screen lock was removed
-/// or changed), the six recovery words set it up again on this phone.
+/// or changed), the vault PIN — or an older vault's six recovery words —
+/// sets it up again on this phone.
 library;
 
 import 'dart:async';
@@ -23,6 +24,7 @@ import '../../core_ui/motion.dart';
 import '../../core_ui/passphrase.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
+import '../../core_ui/widgets/recovery_input.dart';
 import '../../l10n/l10n.dart';
 
 class UnlockScreen extends ConsumerStatefulWidget {
@@ -37,10 +39,12 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen>
   bool _busy = false;
   bool _unlocked = false;
 
-  /// The phone's key for dokki is gone: only the recovery words help.
+  /// The phone's key for dokki is gone: only the vault PIN helps.
   bool _invalidated = false;
-  String _words = '';
   String? _message;
+
+  /// Why the PIN (or words) did not open the vault.
+  String? _recoverError;
 
   /// The automatic prompt runs once per visit, and only once dokki is
   /// actually in front (never behind the phone's lock screen).
@@ -109,14 +113,14 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen>
     });
   }
 
-  Future<void> _recover() async {
+  Future<void> _recover(String secret) async {
     setState(() {
       _busy = true;
-      _message = null;
+      _recoverError = null;
     });
     final result = await ref
         .read(sessionProvider)
-        .recover(normalisePassphrase(_words));
+        .recover(normalisePassphrase(secret));
     if (!mounted) {
       return;
     }
@@ -124,19 +128,15 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen>
       _busy = false;
       result.fold(
         (_) => _unlocked = true,
-        (failure) => _message = switch (failure) {
+        (failure) => _recoverError = switch (failure) {
           OperationCancelled() => null,
           AuthenticationFailed() ||
-          DecryptionFailed() => context.l10n.restoreWrongWords,
+          DecryptionFailed() => context.l10n.restoreWrongPin,
           _ => describeFailure(context.l10n, failure).detail,
         },
       );
     });
   }
-
-  bool get _wordsComplete =>
-      _words.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length ==
-      6;
 
   @override
   Widget build(BuildContext context) {
@@ -145,11 +145,9 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen>
     final session = ref.watch(sessionProvider);
     ref.watch(lockStateProvider);
     final l = context.l10n;
-    final subtitle =
-        _message ??
-        (_invalidated
-            ? l.unlockKeyInvalidated
-            : _subtitleFor(l, session.lastLockReason));
+    final subtitle = _invalidated
+        ? l.unlockKeyInvalidated
+        : _message ?? _subtitleFor(l, session.lastLockReason);
 
     return Scaffold(
       body: SafeArea(
@@ -183,7 +181,7 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen>
                         key: ValueKey(subtitle),
                         textAlign: TextAlign.center,
                         style: text.bodyMedium?.copyWith(
-                          color: _message != null
+                          color: _message != null && !_invalidated
                               ? scheme.error
                               : scheme.onSurfaceVariant,
                         ),
@@ -196,31 +194,11 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen>
                     curve: DokkiCurves.standard,
                     alignment: Alignment.topCenter,
                     child: _invalidated
-                        ? Column(
+                        ? RecoverySecretInput(
                             key: const ValueKey('recover'),
-                            children: [
-                              TextField(
-                                enabled: !_busy,
-                                autocorrect: false,
-                                enableSuggestions: false,
-                                keyboardType: TextInputType.visiblePassword,
-                                minLines: 2,
-                                maxLines: 3,
-                                onChanged: (v) => setState(() => _words = v),
-                                decoration: InputDecoration(
-                                  labelText: l.restoreWordsLabel,
-                                  helperText: l.restoreWordsAlwaysEnglish,
-                                  helperMaxLines: 2,
-                                ),
-                              ),
-                              const SizedBox(height: DokkiSpace.lg),
-                              FilledButton(
-                                onPressed: _wordsComplete && !_busy
-                                    ? _recover
-                                    : null,
-                                child: Text(l.failureActionRecover),
-                              ),
-                            ],
+                            busy: _busy,
+                            error: _recoverError,
+                            onSubmit: _recover,
                           )
                         : FadeSlideIn.staggered(
                             3,
@@ -253,7 +231,7 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen>
   static String _subtitleFor(AppLocalizations l, LockReason reason) =>
       switch (reason) {
         LockReason.initial || LockReason.user => l.unlockReasonUser,
-        LockReason.screenOff => l.unlockReasonPlatform,
+        LockReason.phoneLocked => l.unlockReasonPlatform,
       };
 }
 

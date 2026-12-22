@@ -10,6 +10,7 @@ import 'package:platform_android/platform_android.dart'
 import 'package:vault_domain/vault_domain.dart';
 
 import 'boot_failure.dart';
+import 'scanner.dart' show ScannerProblem;
 
 /// Reads a small settings file, or null if it is missing or unreadable.
 /// For preferences whose absence is a valid answer (the language choice):
@@ -55,6 +56,32 @@ Future<({T? value, BootFailure? failure})> guardBoot<T>(
     // Deliberately broad: this is the last line before `runApp`, and any
     // throwable here — Exception or Error — must become a screen.
     return (value: null, failure: BootFailure(BootFailureReason.unexpected, e));
+  }
+}
+
+/// Runs a scanner call: the camera's refusals become [ScannerProblem]s.
+Future<Result<T, ScannerProblem>> guardScanner<T>(
+  Future<T> Function() body,
+) async {
+  try {
+    return Ok(await body());
+  } on NativeFailure catch (e) {
+    return Err(switch (e.code) {
+      'PERMISSION_DENIED' => ScannerProblem.permissionDenied,
+      'NO_CAMERA' || 'MISSING_PLUGIN' => ScannerProblem.noCamera,
+      _ => ScannerProblem.failed,
+    });
+  }
+}
+
+/// Deletes a file the app wrote and no longer needs; already gone is fine.
+Future<void> deleteQuietly(File file) async {
+  try {
+    if (file.existsSync()) {
+      await file.delete();
+    }
+  } on FileSystemException {
+    // A shot the scanner sweeps on its next start anyway.
   }
 }
 

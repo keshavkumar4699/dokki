@@ -18,9 +18,13 @@ final class CreateEntryCommand {
     this.tags = const [],
     this.role,
     this.extraPages = const [],
+    this.folderId,
   });
 
   final EntryType type;
+
+  /// The person's folder the entry is created in, if any.
+  final FolderId? folderId;
   final ImportSource source;
 
   /// Further `PAGE`s after [source], in order (§17 Phase 6 "multi-page
@@ -97,6 +101,7 @@ final class CreateEntryUseCase {
         hlc: context.nextHlc(),
         originDevice: context.deviceId,
         createdAt: context.now(),
+        folderId: command.folderId,
         asset: importer.describe(
           imported,
           entryId: entryId,

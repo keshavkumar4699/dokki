@@ -39,6 +39,8 @@ const List<String> vaultIndexDdl = [
   'CREATE INDEX ix_entries_updated ON vault_entries(updated_at DESC) '
       'WHERE deleted_at IS NULL',
   'CREATE INDEX ix_entries_hlc ON vault_entries(updated_hlc)',
+  'CREATE INDEX ix_entries_folder ON vault_entries(folder_id) '
+      'WHERE deleted_at IS NULL',
   'CREATE INDEX ix_assets_entry ON assets(entry_id, ordinal) '
       'WHERE deleted_at IS NULL',
   'CREATE INDEX ix_versions_asset ON asset_versions(asset_id, created_at DESC)',
@@ -122,6 +124,7 @@ END''',
     AppMeta,
     KeyEpochs,
     VaultEntries,
+    Folders,
     Blobs,
     Assets,
     AssetVersions,
@@ -146,8 +149,9 @@ class AppDatabase extends _$AppDatabase {
   /// back to `winsqlite3.dll` when `sqlite3.dll` is not on the path.
   factory AppDatabase.inMemory() => AppDatabase(NativeDatabase.memory());
 
+  /// v2 (2026-10-15): `folders`, `vault_entries.folder_id`.
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -159,6 +163,8 @@ class AppDatabase extends _$AppDatabase {
         "WHERE type = 'table' AND name = 'vault_entries'",
       ).getSingle();
       if (present.read<int>('n') > 0) {
+        // Whatever version it was, it ends up at this one.
+        await _ensureFolders(m);
         return;
       }
       await m.createAll();
@@ -170,11 +176,38 @@ class AppDatabase extends _$AppDatabase {
       }
     },
     onUpgrade: (m, from, to) async {
-      throw StateError('No migration path from v$from to v$to yet (§6.6).');
+      if (from < 2) {
+        await _ensureFolders(m);
+      }
+      if (to > 2) {
+        throw StateError('No migration path from v$from to v$to yet (§6.6).');
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
       await customStatement('PRAGMA journal_mode = WAL');
     },
   );
+
+  /// v1 → v2, idempotent: the `folders` table, the entries' `folder_id`
+  /// column and its index, each only when missing.
+  Future<void> _ensureFolders(Migrator m) async {
+    final table = await customSelect(
+      'SELECT count(*) AS n FROM sqlite_master '
+      "WHERE type = 'table' AND name = 'folders'",
+    ).getSingle();
+    if (table.read<int>('n') == 0) {
+      await m.createTable(folders);
+    }
+    final columns = await customSelect(
+      'PRAGMA table_info(vault_entries)',
+    ).get();
+    if (!columns.any((c) => c.read<String>('name') == 'folder_id')) {
+      await m.addColumn(vaultEntries, vaultEntries.folderId);
+    }
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS ix_entries_folder '
+      'ON vault_entries(folder_id) WHERE deleted_at IS NULL',
+    );
+  }
 }

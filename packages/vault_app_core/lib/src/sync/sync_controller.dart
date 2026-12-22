@@ -82,6 +82,18 @@ final class SyncController implements SyncQueuePort {
     unawaited(_emit());
   }
 
+  /// Turns cycles off and waits for one already running to finish — the
+  /// moment before the remote changes underneath (an account switch), so
+  /// no upload lands on the old account after its pointers are forgotten.
+  Future<void> stopAndSettle() async {
+    enabled = false;
+    _kickDuringRun = false;
+    final running = _inFlight;
+    if (running != null) {
+      await running;
+    }
+  }
+
   // ── Status ─────────────────────────────────────────────────────────────
 
   Stream<SyncStatus> watchStatus() async* {

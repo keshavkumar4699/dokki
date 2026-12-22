@@ -89,6 +89,12 @@ sealed class SyncOp {
         opSchemaVersion,
         json,
       ),
+      'upsertFolder' => UpsertFolderOp.fromJson(
+        hlc,
+        origin,
+        opSchemaVersion,
+        json,
+      ),
       _ => throw FormatException('Unknown SyncOp type: ${json['op']}'),
     };
   }
@@ -126,7 +132,12 @@ final class UpsertEntryOp extends SyncOp {
     required this.sealedTagsBase64,
     required this.createdAtMillis,
     required this.deletedAtMillis,
+    this.folderId,
   });
+
+  /// [folderId]'s value for "taken out of every folder" — `null` already
+  /// means "unchanged", as for the sealed fields.
+  static const noFolder = '';
 
   @override
   String get opType => 'upsertEntry';
@@ -143,6 +154,10 @@ final class UpsertEntryOp extends SyncOp {
   final int createdAtMillis;
   final int? deletedAtMillis;
 
+  /// The person's folder: `null` unchanged, [noFolder] none, else its id.
+  /// Ops written before folders existed simply lack the key.
+  final String? folderId;
+
   @override
   Map<String, Object?> toJson() => {
     ...super.toJson(),
@@ -153,6 +168,7 @@ final class UpsertEntryOp extends SyncOp {
     'sealedTagsBase64': sealedTagsBase64,
     'createdAtMillis': createdAtMillis,
     'deletedAtMillis': deletedAtMillis,
+    'folderId': ?folderId,
   };
 
   static UpsertEntryOp fromJson(
@@ -169,6 +185,67 @@ final class UpsertEntryOp extends SyncOp {
     sealedTitleBase64: json['sealedTitleBase64'] as String?,
     sealedNoteBase64: json['sealedNoteBase64'] as String?,
     sealedTagsBase64: json['sealedTagsBase64'] as String?,
+    createdAtMillis: (json['createdAtMillis'] as num).toInt(),
+    deletedAtMillis: (json['deletedAtMillis'] as num?)?.toInt(),
+    folderId: json['folderId'] as String?,
+  );
+}
+
+/// Create/update a person's folder. Every field travels sealed; `null`
+/// means unchanged, a sealed empty value means cleared. Deleting is the
+/// same op with [deletedAtMillis] set — folders are last-writer-wins by
+/// HLC, with no tombstone stage: their entries stay where they are.
+final class UpsertFolderOp extends SyncOp {
+  const UpsertFolderOp({
+    required super.hlc,
+    required super.origin,
+    super.opSchemaVersion,
+    required this.id,
+    required this.sealedNameBase64,
+    required this.sealedRelationBase64,
+    required this.sealedBirthDateBase64,
+    required this.sealedPhotoBase64,
+    required this.createdAtMillis,
+    required this.deletedAtMillis,
+  });
+
+  @override
+  String get opType => 'upsertFolder';
+
+  final FolderId id;
+  final String? sealedNameBase64;
+  final String? sealedRelationBase64;
+  final String? sealedBirthDateBase64;
+  final String? sealedPhotoBase64;
+  final int createdAtMillis;
+  final int? deletedAtMillis;
+
+  @override
+  Map<String, Object?> toJson() => {
+    ...super.toJson(),
+    'id': id,
+    'sealedNameBase64': sealedNameBase64,
+    'sealedRelationBase64': sealedRelationBase64,
+    'sealedBirthDateBase64': sealedBirthDateBase64,
+    'sealedPhotoBase64': sealedPhotoBase64,
+    'createdAtMillis': createdAtMillis,
+    'deletedAtMillis': deletedAtMillis,
+  };
+
+  static UpsertFolderOp fromJson(
+    Hlc hlc,
+    DeviceId origin,
+    int opSchemaVersion,
+    Map<String, Object?> json,
+  ) => UpsertFolderOp(
+    hlc: hlc,
+    origin: origin,
+    opSchemaVersion: opSchemaVersion,
+    id: json['id'] as String,
+    sealedNameBase64: json['sealedNameBase64'] as String?,
+    sealedRelationBase64: json['sealedRelationBase64'] as String?,
+    sealedBirthDateBase64: json['sealedBirthDateBase64'] as String?,
+    sealedPhotoBase64: json['sealedPhotoBase64'] as String?,
     createdAtMillis: (json['createdAtMillis'] as num).toInt(),
     deletedAtMillis: (json['deletedAtMillis'] as num?)?.toInt(),
   );

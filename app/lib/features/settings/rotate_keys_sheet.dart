@@ -8,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../bootstrap/providers.dart';
 import '../../core_ui/failure_messages.dart';
+import '../../core_ui/feedback.dart';
+import '../../core_ui/insets.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/passphrase.dart';
 import '../../core_ui/tokens.dart';
@@ -54,9 +56,11 @@ class _RotateKeysSheetState extends ConsumerState<_RotateKeysSheet> {
     result.fold(
       (_) {
         Navigator.of(context).pop();
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(context.l10n.rotateKeysDone)));
+        showDone(
+          ScaffoldMessenger.of(context),
+          context.l10n.rotateKeysDone,
+          icon: Icons.key_outlined,
+        );
       },
       (failure) => setState(
         () => _error = describeFailure(context.l10n, failure).detail,
@@ -76,7 +80,7 @@ class _RotateKeysSheetState extends ConsumerState<_RotateKeysSheet> {
         DokkiSpace.lg,
         0,
         DokkiSpace.lg,
-        MediaQuery.of(context).viewInsets.bottom + DokkiSpace.xl,
+        sheetBottomInset(context) + DokkiSpace.xl,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,

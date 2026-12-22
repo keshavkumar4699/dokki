@@ -52,7 +52,15 @@ final class CurveRaster implements PreparedRaster {
   @override
   Future<EncodedRaster> encode(OutputFormat format, int quality) async =>
       EncodedRaster(
-        bytes: List<int>.filled(bytesAt(format, quality), 0x42),
+        // A JPEG starts with its start-of-image marker; the rest is filler
+        // of the measured size.
+        bytes: [
+          if (format == OutputFormat.jpeg) ...[0xFF, 0xD8],
+          ...List<int>.filled(
+            bytesAt(format, quality) - (format == OutputFormat.jpeg ? 2 : 0),
+            0x42,
+          ),
+        ],
         width: width,
         height: height,
         format: format,

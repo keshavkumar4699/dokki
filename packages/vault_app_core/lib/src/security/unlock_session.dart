@@ -3,9 +3,10 @@
 /// route.
 ///
 /// The vault opens with the phone's own authentication (no app PIN) and
-/// stays open — through backgrounding, other apps, the share sheet — until
-/// the phone itself locks (the screen turns off: [platformLockSignal]), the
-/// process dies, or the user taps Lock. There is no timer.
+/// stays open — through backgrounding, other apps, the share sheet, even
+/// Android stopping the app's process — until the phone itself locks
+/// ([platformLockSignal]) or the user taps Lock. A screen that only went
+/// dark is not a locked phone. There is no timer (2026-12-22).
 ///
 /// Key material never lives here — the [KeyManager] holds only a native
 /// session token. This class holds *state about* the session.
@@ -23,8 +24,9 @@ enum LockReason {
   /// The user tapped "Lock".
   user,
 
-  /// The phone's screen turned off (power button, screen timeout).
-  screenOff,
+  /// The phone itself locked (power button, screen timeout plus the
+  /// phone's lock delay).
+  phoneLocked,
 }
 
 final class UnlockSession {
@@ -102,8 +104,8 @@ final class UnlockSession {
   /// cloud): tell the listeners so the router moves on.
   void refresh() => _emit();
 
-  /// The phone's screen turned off: lock now (§8.4).
-  void platformLockSignal() => unawaited(lock(reason: LockReason.screenOff));
+  /// The phone locked: lock now (§8.4).
+  void platformLockSignal() => unawaited(lock(reason: LockReason.phoneLocked));
 
   void _emit() {
     if (!_states.isClosed) {

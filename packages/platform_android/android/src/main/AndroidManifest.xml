@@ -1,5 +1,22 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
   package="dev.dokki.platform_android">
+  <!-- dokki's own scanner camera (2026-10-15): shots go straight into the
+       vault instead of through another app. Not required: without a
+       camera the gallery still works. -->
+  <uses-permission android:name="android.permission.CAMERA" />
+  <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+  <!-- Exports land in Downloads by themselves (2026-12-22). Android 10+
+       does that through MediaStore with no permission; Android 8–9 have
+       no Downloads collection, so writing the public Download folder
+       there needs this — and only there. -->
+  <uses-permission
+    android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+    android:maxSdkVersion="28" />
+  <!-- The vault locks when the phone does, not when the screen dims
+       (2026-12-22). After the screen goes dark the phone may lock only
+       seconds later ("lock after 5 seconds"); this keeps the CPU awake
+       for at most 16 seconds so dokki notices on time. -->
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
   <application>
     <!-- §7.1 export output: serves cache/export_tmp to the app the user
          picks in the share sheet, and nothing else. Not exported; access

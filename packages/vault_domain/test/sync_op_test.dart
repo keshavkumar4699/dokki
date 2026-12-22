@@ -81,6 +81,17 @@ final List<SyncOp> _allOps = [
     deviceId: 'dev-b',
     label: 'Pixel 7a',
   ),
+  const UpsertFolderOp(
+    hlc: _hlc,
+    origin: _origin,
+    id: 'f1',
+    sealedNameBase64: 'TkFNRQ==',
+    sealedRelationBase64: null,
+    sealedBirthDateBase64: 'REFURQ==',
+    sealedPhotoBase64: null,
+    createdAtMillis: 1700000000000,
+    deletedAtMillis: null,
+  ),
 ];
 
 void main() {
@@ -103,6 +114,7 @@ void main() {
       'tombstone',
       'resolveConflict',
       'deviceJoined',
+      'upsertFolder',
     ]);
   });
 
@@ -131,6 +143,44 @@ void main() {
     final text = encodeSyncOp(_allOps.first);
     expect(text, startsWith('{'));
     expect(text, contains('"op":"upsertEntry"'));
+  });
+
+  test('UpsertEntryOp carries a folder only when one is set', () {
+    const moved = UpsertEntryOp(
+      hlc: _hlc,
+      origin: _origin,
+      id: 'e1',
+      type: 'PHOTO',
+      sealedTitleBase64: null,
+      sealedNoteBase64: null,
+      sealedTagsBase64: null,
+      createdAtMillis: 1,
+      deletedAtMillis: null,
+      folderId: 'f1',
+    );
+    expect((decodeSyncOp(encodeSyncOp(moved)) as UpsertEntryOp).folderId, 'f1');
+    const out = UpsertEntryOp(
+      hlc: _hlc,
+      origin: _origin,
+      id: 'e1',
+      type: 'PHOTO',
+      sealedTitleBase64: null,
+      sealedNoteBase64: null,
+      sealedTagsBase64: null,
+      createdAtMillis: 1,
+      deletedAtMillis: null,
+      folderId: UpsertEntryOp.noFolder,
+    );
+    expect(
+      (decodeSyncOp(encodeSyncOp(out)) as UpsertEntryOp).folderId,
+      UpsertEntryOp.noFolder,
+    );
+    // An op from before folders: no key, folder left as it is.
+    expect(_allOps.first.toJson().containsKey('folderId'), isFalse);
+    expect(
+      (decodeSyncOp(encodeSyncOp(_allOps.first)) as UpsertEntryOp).folderId,
+      isNull,
+    );
   });
 
   test('AddVersionOp preserves eviction state', () {

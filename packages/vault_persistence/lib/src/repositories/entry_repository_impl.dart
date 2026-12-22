@@ -69,6 +69,7 @@ final class EntryRepositoryImpl implements EntryRepository {
               updatedAt: entry.createdAt,
               updatedHlc: entry.hlc.toSortableString(),
               originDevice: entry.originDevice,
+              folderId: Value(entry.folderId),
             ),
           );
           await _insertNewAsset(entry.asset);
@@ -83,6 +84,7 @@ final class EntryRepositoryImpl implements EntryRepository {
               sealedTagsBase64: _b64OrNull(tagsEnc),
               createdAtMillis: entry.createdAt.millisecondsSinceEpoch,
               deletedAtMillis: null,
+              folderId: entry.folderId,
             ),
           );
         });
@@ -780,6 +782,7 @@ final class EntryRepositoryImpl implements EntryRepository {
           assetCount: row.assetCount,
           hasOpenConflict: row.hasOpenConflict,
           coverVersionId: row.coverVersionId,
+          folderId: row.folderId,
         ),
       );
     }
@@ -1021,6 +1024,9 @@ final class EntryRepositoryImpl implements EntryRepository {
       originDevice: entryRow.originDevice,
       deletedAt: entryRow.deletedAt,
       hasOpenConflict: await _sync.hasOpenConflict(id),
+      folderId: entryRow.folderId == null
+          ? null
+          : await _entries.liveFolderOf(id),
       assets: assets,
     );
   }

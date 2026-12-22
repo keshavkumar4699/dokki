@@ -12,3 +12,6 @@
 
 # Play Services' sign-in result parcelables are read reflectively.
 -keep class com.google.android.gms.auth.api.signin.** { *; }
+
+# OpenCV's Java classes are bound to libopencv_java4.so by name (JNI).
+-keep class org.opencv.** { *; }

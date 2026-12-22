@@ -6,6 +6,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
@@ -500,19 +501,6 @@ class CvOpsTest {
     }
 
     @Test
-    fun `the segmenter input is RGB divided by 255`() {
-        // The model's metadata says mean 0, std 255: pixel / 255, in R G B
-        // order, alpha dropped.
-        val px = intArrayOf(0xFF000000.toInt(), 0x80FF8000.toInt())
-        val rgb = CvOps.toUnitRgb(px)
-        assertEquals(6, rgb.size)
-        assertEquals(listOf(0f, 0f, 0f), rgb.slice(0..2))
-        assertEquals(1f, rgb[3])
-        assertEquals(128f / 255f, rgb[4])
-        assertEquals(0f, rgb[5])
-    }
-
-    @Test
     fun `feathering a matte gives a ramp at the edge`() {
         val w = 20
         val h = 20
@@ -597,6 +585,30 @@ class CvOpsTest {
     }
 
     @Test
+    fun `blue ink on warm paper stays blue and the paper turns white`() {
+        val w = 300
+        val h = 300
+        // Warm paper (a yellowish lamp), blue ballpoint-ink ridges.
+        val photo = IntArray(w * h) { i ->
+            val x = i % w
+            val y = i / w
+            val d = sqrt(((x - 150) * (x - 150) + (y - 150) * (y - 150)).toDouble())
+            val ridge = d < 60 && (d.roundToInt() / 4) % 2 == 0
+            if (ridge) rgb(40, 50, 120) else rgb(235, 225, 190)
+        }
+        val out = CvOps.thumbImpression(photo, w, h)
+        val s = out.width
+        val corner = out.pixels[0]
+        assertEquals(rgb(255, 255, 255), corner, "paper white, tint gone")
+        // Somewhere near the middle is a ridge, and it is blue.
+        val ridge = (s / 2 - 12 until s / 2 + 12).flatMap { y -> (s / 2 - 12 until s / 2 + 12).map { x -> out.pixels[y * s + x] } }
+            .minBy { (it shr 16 and 0xFF) + (it shr 8 and 0xFF) + (it and 0xFF) }
+        val r = ridge shr 16 and 0xFF
+        val b = ridge and 0xFF
+        assertTrue(b > r + 30, "ink keeps its blue: r=$r b=$b")
+    }
+
+    @Test
     fun `shadowed paper with no ink stays its size and turns white`() {
         val w = 200
         val h = 120
@@ -615,5 +627,115 @@ class CvOpsTest {
         assertEquals(out.width, out.height)
         // The square reaches past the photo's left edge: that part is white.
         assertEquals(255, out.pixels[(out.height / 2) * out.width] and 0xFF)
+    }
+
+    private fun rgb(r: Int, g: Int, b: Int): Int = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+
+    // ── rembg's portrait matte: pre/post-processing and edge refinement ────
+
+    @Test
+    fun `u2net input is rembg's normalisation, NHWC`() {
+        val red = CvOps.u2netInput(intArrayOf(rgb(255, 0, 0)))
+        assertEquals((1f - 0.485f) / 0.229f, red[0], 1e-5f)
+        assertEquals((0f - 0.456f) / 0.224f, red[1], 1e-5f)
+        assertEquals((0f - 0.406f) / 0.225f, red[2], 1e-5f)
+        // rembg divides by the image's brightest channel, not by 255.
+        val dim = CvOps.u2netInput(intArrayOf(rgb(128, 64, 0)))
+        assertEquals((1f - 0.485f) / 0.229f, dim[0], 1e-5f)
+        assertEquals((0.5f - 0.456f) / 0.224f, dim[1], 1e-5f)
+    }
+
+    @Test
+    fun `the prediction is stretched to fill 0 to 1`() {
+        val values = floatArrayOf(2f, 4f, 6f)
+        CvOps.minMaxNormalize(values)
+        assertContentEquals(floatArrayOf(0f, 0.5f, 1f), values)
+        val flat = floatArrayOf(3f, 3f)
+        CvOps.minMaxNormalize(flat)
+        assertContentEquals(floatArrayOf(0f, 0f), flat)
+    }
+
+    @Test
+    fun `refinement pulls a soft matte edge onto the photo's own edge`() {
+        val w = 640
+        val h = 64
+        // A dark subject on the left, a bright wall on the right, the edge
+        // at x = 330 — not where the coarse matte puts it (x = 320).
+        val src = IntArray(w * h) { i -> if (i % w < 330) grey(40) else grey(220) }
+        // The model's view: 64 cells across, a ramp over two cells.
+        val mw = 64
+        val matte = FloatArray(mw * 4) { i ->
+            when (val cx = i % mw) {
+                in 0..30 -> 1f
+                31 -> 0.66f
+                32 -> 0.33f
+                else -> if (cx > 32) 0f else 1f
+            }
+        }
+        val naive = CvOps.matteToBackgroundAlpha(matte, mw, 4, w, h, 0)
+        val refined = CvOps.refinedBackgroundAlpha(src, w, h, matte, mw, 4, 0)
+        fun soft(mask: ByteArray) = (0 until w).count {
+            val a = mask[(h / 2) * w + it].toInt() and 0xFF
+            a in 26..229
+        }
+        assertTrue(soft(refined) < soft(naive), "soft px: refined ${soft(refined)} vs naive ${soft(naive)}")
+        // The subject stays, the wall goes.
+        assertTrue((refined[(h / 2) * w + 10].toInt() and 0xFF) < 20)
+        assertTrue((refined[(h / 2) * w + w - 10].toInt() and 0xFF) > 235)
+    }
+
+    @Test
+    fun `the matte loses a stray blob and a pinhole, keeps the person`() {
+        val w = 40
+        val h = 40
+        val m = FloatArray(w * h)
+        // The person: a 20 × 30 block with a one-cell hole in it.
+        for (y in 10 until 40) for (x in 10 until 30) m[y * w + x] = 0.95f
+        m[20 * w + 20] = 0.1f
+        // A blob on the shelf, far from them and much smaller.
+        for (y in 2 until 5) for (x in 33 until 36) m[y * w + x] = 0.8f
+        val clean = CvOps.cleanMatte(m, w, h)
+        assertEquals(0f, clean[3 * w + 34], "blob dropped")
+        assertTrue(clean[20 * w + 20] >= 0.5f, "pinhole filled")
+        assertTrue(clean[25 * w + 15] > 0.9f, "person kept")
+    }
+
+    @Test
+    fun `a busy background far from the person leaves no ghost`() {
+        val w = 400
+        val h = 300
+        // A person on the left; on the right a bookshelf of hard,
+        // high-contrast stripes — what the guided filter used to copy
+        // into the matte as faint shapes.
+        val src = IntArray(w * h) { i ->
+            val x = i % w
+            when {
+                x < 150 -> rgb(200, 150, 120)
+                (x / 12) % 2 == 0 -> rgb(20, 20, 140)
+                else -> rgb(240, 230, 60)
+            }
+        }
+        val mw = 40
+        val mh = 30
+        // The model is confident, but its edge is coarse.
+        val matte = FloatArray(mw * mh) { i -> if (i % mw < 15) 1f else 0f }
+        val alpha = CvOps.refinedBackgroundAlpha(src, w, h, matte, mw, mh, 0)
+        // Well past the edge band every pixel is painted over completely.
+        val residue = (0 until h).sumOf { y ->
+            (200 until w).count { x -> (alpha[y * w + x].toInt() and 0xFF) < 250 }
+        }
+        assertEquals(0, residue)
+        assertTrue((alpha[150 * w + 60].toInt() and 0xFF) < 5, "person stays")
+    }
+
+    @Test
+    fun `a refined composite paints only the background`() {
+        val w = 64
+        val h = 64
+        val src = IntArray(w * h) { i -> if (i % w < 32) grey(30) else grey(230) }
+        val matte = FloatArray(16 * 16) { i -> if (i % 16 < 8) 1f else 0f }
+        val out = CvOps.compositeRefined(src, w, h, matte, 16, 16, rgb(0, 0, 255), 0)
+        assertEquals(grey(30), out[32 * w + 2])
+        assertEquals(rgb(0, 0, 255), out[32 * w + w - 3])
     }
 }

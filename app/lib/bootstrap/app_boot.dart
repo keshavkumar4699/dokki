@@ -9,6 +9,7 @@ import 'package:vault_domain/vault_domain.dart';
 
 import '../core_ui/clipboard.dart';
 import 'app_graph.dart';
+import 'scanner.dart';
 
 final class AppBoot {
   AppBoot({
@@ -26,10 +27,16 @@ final class AppBoot {
     required this.signIn,
     required this.clipboard,
     required this.log,
-    required this.screenOff,
+    required this.phoneLocked,
     required this.setAuthPromptText,
+    required this.scanner,
     this.devLocalOnly = false,
+    this.openSystemSettings = _noSystemSettings,
   });
+
+  /// dokki's own camera: preview, live page corners, stills straight into
+  /// the vault.
+  final DocumentScanner scanner;
 
   final UnlockSession session;
   final KeyManager keyManager;
@@ -96,10 +103,11 @@ final class AppBoot {
   /// still goes through [restoreFromDrive] with the six words.
   final Future<Result<CloudBackup?, VaultFailure>> Function() findCloudBackup;
 
-  /// Fires when the phone's screen turns off — the moment the vault locks
-  /// (the native side has already dropped the keys). Never fires on hosts
-  /// without the platform plugin.
-  final Stream<void> screenOff;
+  /// Fires when the phone's own lock comes on — the one moment the vault
+  /// locks by itself (the native side has already dropped the keys). A
+  /// dark screen on a phone that is still unlocked is not that moment.
+  /// Never fires on hosts without the platform plugin.
+  final Stream<void> phoneLocked;
 
   /// Sets what the phone's authentication prompt says, in the app's
   /// language. Called whenever the language changes.
@@ -110,12 +118,32 @@ final class AppBoot {
   /// sensitive where the platform can, cleared after 30 s.
   final ClipboardFuse clipboard;
 
+  /// Opens one of the phone's own settings pages, so a failure's fix is
+  /// one tap away ("Open settings" when there is no screen lock, "Free up
+  /// space" when the phone is full, camera access refused). False when
+  /// nothing could open (no platform plugin).
+  final Future<bool> Function(SystemSettingsPage page) openSystemSettings;
+
   /// Set by onboarding when the user signed in before the vault
   /// existed: the opening screen connects sync (publish the keyring,
   /// announce the device) the moment the graph exists, then clears it.
   /// Mutable because it is a hand-off between two screens that never
   /// share a widget tree.
   bool connectSyncOnOpen = false;
+}
+
+Future<bool> _noSystemSettings(SystemSettingsPage page) async => false;
+
+/// The phone settings pages a failure can send the user to.
+enum SystemSettingsPage {
+  /// Screen lock (PIN, pattern, password, fingerprint).
+  security,
+
+  /// Storage: what is filling the phone.
+  storage,
+
+  /// This app's own page: permissions such as the camera.
+  app,
 }
 
 /// What [AppBoot.findCloudBackup] found: whose Drive, and how old the

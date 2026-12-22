@@ -9,6 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../bootstrap/providers.dart';
 import '../../core_ui/failure_messages.dart';
+import '../../core_ui/feedback.dart';
+import '../../core_ui/insets.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/passphrase.dart';
 import '../../core_ui/tokens.dart';
@@ -57,17 +59,13 @@ class _MergeKeysSheetState extends ConsumerState<_MergeKeysSheet> {
     result.fold(
       (added) {
         Navigator.of(context).pop();
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text(
-                added == 0
-                    ? context.l10n.mergeKeysUpToDate
-                    : context.l10n.mergeKeysUpdated,
-              ),
-            ),
-          );
+        showDone(
+          ScaffoldMessenger.of(context),
+          added == 0
+              ? context.l10n.mergeKeysUpToDate
+              : context.l10n.mergeKeysUpdated,
+          icon: Icons.key_outlined,
+        );
       },
       (failure) => setState(() {
         _busy = false;
@@ -85,7 +83,7 @@ class _MergeKeysSheetState extends ConsumerState<_MergeKeysSheet> {
         DokkiSpace.lg,
         DokkiSpace.md,
         DokkiSpace.lg,
-        DokkiSpace.lg + MediaQuery.viewInsetsOf(context).bottom,
+        DokkiSpace.lg + sheetBottomInset(context),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,

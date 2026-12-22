@@ -391,23 +391,30 @@ const thumbInk = 160;
 /// The paper-estimate block: about 1/48 of the shorter side, ≥ 8 px.
 int thumbBlockFor(int w, int h) => math.max(8, math.min(w, h) ~/ 48);
 
-/// `FilterOp('thumb')`: a photo of an inked thumb pressed on paper becomes
-/// dark ridges on pure white, cropped to a square around the print. The
-/// same integer arithmetic as Kotlin `CvOps.thumbImpression`, line for
-/// line: luminance → per-block paper maximum, smoothed twice and read back
-/// bilinearly → divide (flattens shadows) → stretch the darkest 2 % to
-/// black and paper to white → a square 1.3× the inked rows/columns'
-/// extent, white beyond the photo. No ink found → no crop.
+/// `FilterOp('thumb')`, the "Sharpen" filter for a thumb impression: a
+/// photo of an inked thumb pressed on paper becomes crisp ridges on pure
+/// white, in the ink's own colour, cropped to a square around the print.
+/// The same integer arithmetic as Kotlin `CvOps.thumbImpression`, line
+/// for line: luminance → per-block paper maximum, smoothed twice and read
+/// back bilinearly → divide (flattens shadows) → per-channel gains that
+/// make the paper neutral → stretch every channel with one curve (the
+/// darkest 2 % of the luminance to 0, paper to 255) → a square 1.3× the
+/// inked rows/columns' extent, white beyond the photo. No ink found → no
+/// crop.
 img.Image thumbImpression(img.Image image) {
   final w = image.width;
   final h = image.height;
   final n = w * h;
   final lum = Int32List(n);
+  final px = Int32List(n);
   for (var y = 0; y < h; y++) {
     for (var x = 0; x < w; x++) {
       final p = image.getPixel(x, y);
-      lum[y * w + x] =
-          (299 * p.r.toInt() + 587 * p.g.toInt() + 114 * p.b.toInt()) ~/ 1000;
+      final r = p.r.toInt();
+      final g = p.g.toInt();
+      final bl = p.b.toInt();
+      px[y * w + x] = (r << 16) | (g << 8) | bl;
+      lum[y * w + x] = (299 * r + 587 * g + 114 * bl) ~/ 1000;
     }
   }
   final b = thumbBlockFor(w, h);
@@ -429,6 +436,10 @@ img.Image thumbImpression(img.Image image) {
   }
   final norm = Int32List(n);
   final hist = Int32List(256);
+  var sumR = 0;
+  var sumG = 0;
+  var sumB = 0;
+  var sumL = 0;
   for (var y = 0; y < h; y++) {
     var fy = ((y * 2 - b + 1) * 128) ~/ b;
     if (fy < 0) {
@@ -455,9 +466,19 @@ img.Image thumbImpression(img.Image image) {
       final bottom =
           grid[iy1 * gw + ix] * (256 - tx) + grid[iy1 * gw + ix1] * tx;
       final paper = math.max(1, (top * (256 - ty) + bottom * ty) >> 16);
-      final v = math.min(255, lum[y * w + x] * 255 ~/ paper);
-      norm[y * w + x] = v;
+      final i = y * w + x;
+      final v = math.min(255, lum[i] * 255 ~/ paper);
+      norm[i] = v;
       hist[v]++;
+      if (v >= thumbPaper) {
+        final c = px[i];
+        sumR += (c >> 16) & 0xFF;
+        sumG += (c >> 8) & 0xFF;
+        sumB += c & 0xFF;
+        sumL += lum[i];
+      }
+      // The luminance is spent; keep the paper level for the stretch.
+      lum[i] = paper;
     }
   }
   final cut = n * 2 ~/ 100;
@@ -470,18 +491,29 @@ img.Image thumbImpression(img.Image image) {
   if (lo > thumbPaper - 20) {
     lo = thumbPaper - 20;
   }
-  final out = Uint8List(n);
+  final gainR = _paperGain(sumL, sumR);
+  final gainG = _paperGain(sumL, sumG);
+  final gainB = _paperGain(sumL, sumB);
+  final out = Int32List(n);
   final inkRows = Int32List(h);
   final inkCols = Int32List(w);
   for (var i = 0; i < n; i++) {
-    final v = norm[i];
-    final g = v >= thumbPaper
-        ? 255
-        : v <= lo
-        ? 0
-        : (v - lo) * 255 ~/ (thumbPaper - lo);
-    out[i] = g;
-    if (g < thumbInk) {
+    final c = px[i];
+    final paper = lum[i];
+    final r = _stretch(
+      math.min(255, ((((c >> 16) & 0xFF) * gainR) >> 10) * 255 ~/ paper),
+      lo,
+    );
+    final g = _stretch(
+      math.min(255, ((((c >> 8) & 0xFF) * gainG) >> 10) * 255 ~/ paper),
+      lo,
+    );
+    final bl = _stretch(
+      math.min(255, (((c & 0xFF) * gainB) >> 10) * 255 ~/ paper),
+      lo,
+    );
+    out[i] = (r << 16) | (g << 8) | bl;
+    if (_stretch(norm[i], lo) < thumbInk) {
       inkRows[i ~/ w]++;
       inkCols[i % w]++;
     }
@@ -491,7 +523,7 @@ img.Image thumbImpression(img.Image image) {
   final top = inkRows.indexWhere((c) => c >= rowNeed);
   final left = inkCols.indexWhere((c) => c >= colNeed);
   if (top < 0 || left < 0) {
-    return _grey(out, w, h);
+    return _rgbImage(out, w, h);
   }
   final bottom = inkRows.lastIndexWhere((c) => c >= rowNeed);
   final right = inkCols.lastIndexWhere((c) => c >= colNeed);
@@ -503,7 +535,7 @@ img.Image thumbImpression(img.Image image) {
   final cy = (top + bottom) ~/ 2;
   final x0 = cx - side ~/ 2;
   final y0 = cy - side ~/ 2;
-  final square = Uint8List(side * side)..fillRange(0, side * side, 255);
+  final square = Int32List(side * side)..fillRange(0, side * side, 0xFFFFFF);
   for (var y = 0; y < side; y++) {
     final sy = y0 + y;
     if (sy < 0 || sy >= h) {
@@ -517,15 +549,34 @@ img.Image thumbImpression(img.Image image) {
       square[y * side + x] = out[sy * w + sx];
     }
   }
-  return _grey(square, side, side);
+  return _rgbImage(square, side, side);
 }
 
-img.Image _grey(Uint8List values, int w, int h) {
+/// `lo` → 0, ≥ [thumbPaper] → 255, linear between (`CvOps.stretch`).
+int _stretch(int v, int lo) => v >= thumbPaper
+    ? 255
+    : v <= lo
+    ? 0
+    : (v - lo) * 255 ~/ (thumbPaper - lo);
+
+/// The gain (1/1024ths) that levels a channel's paper with its
+/// luminance; 1× with no paper seen, never past 0.5–2× (`CvOps.paperGain`).
+int _paperGain(int lum, int channel) =>
+    channel <= 0 || lum <= 0 ? 1024 : (lum * 1024 ~/ channel).clamp(512, 2048);
+
+img.Image _rgbImage(Int32List values, int w, int h) {
   final result = img.Image(width: w, height: h, numChannels: 4);
   for (var y = 0; y < h; y++) {
     for (var x = 0; x < w; x++) {
       final v = values[y * w + x];
-      result.setPixelRgba(x, y, v, v, v, 255);
+      result.setPixelRgba(
+        x,
+        y,
+        (v >> 16) & 0xFF,
+        (v >> 8) & 0xFF,
+        v & 0xFF,
+        255,
+      );
     }
   }
   return result;
@@ -548,4 +599,81 @@ Int32List _boxBlurGrid(Int32List g, int gw, int gh) {
     }
   }
   return out;
+}
+
+// ── Editor sliders ─────────────────────────────────────────────────────
+
+/// `AdjustOp`, the reference for Kotlin `PixelOps.adjust`: per pixel in
+/// normalised doubles — exposure `· 2^e`, brightness as the gamma
+/// `v^(2^(−0.75·b))`, contrast `0.5 + (v − 0.5)·(1 + 0.8·c)`, highlights
+/// and shadows `+ 0.25·h·smooth(0.5, 1, L)` / `+ 0.25·s·(1 − smooth(0,
+/// 0.5, L))`, saturation `L + (v − L)·(1 + s)`, warmth ±0.1 on red/blue —
+/// clamped and rounded once, then the [SharpenOp] kernel by `sharpness`.
+img.Image adjustImage(img.Image image, AdjustOp op) {
+  final gain = math.pow(2, op.exposure.clamp(-1.0, 1.0)).toDouble();
+  final gamma = math.pow(2, -0.75 * op.brightness.clamp(-1.0, 1.0)).toDouble();
+  final contrast = 1.0 + 0.8 * op.contrast.clamp(-1.0, 1.0);
+  final highlights = 0.25 * op.highlights.clamp(-1.0, 1.0);
+  final shadows = 0.25 * op.shadows.clamp(-1.0, 1.0);
+  final saturation = 1.0 + op.saturation.clamp(-1.0, 1.0);
+  final warmth = 0.1 * op.warmth.clamp(-1.0, 1.0);
+  double tone(double v) {
+    var x = (v * gain).clamp(0.0, 1.0);
+    if (gamma != 1.0 && x > 0.0) {
+      x = math.pow(x, gamma).toDouble();
+    }
+    return 0.5 + (x - 0.5) * contrast;
+  }
+
+  int to255(double v) => (v.clamp(0.0, 1.0) * 255.0).round();
+  final out = img.Image(
+    width: image.width,
+    height: image.height,
+    numChannels: 4,
+  );
+  for (var y = 0; y < image.height; y++) {
+    for (var x = 0; x < image.width; x++) {
+      final p = image.getPixel(x, y);
+      var r = tone(p.r / 255.0);
+      var g = tone(p.g / 255.0);
+      var b = tone(p.b / 255.0);
+      if (highlights != 0.0 || shadows != 0.0) {
+        final l = 0.299 * r + 0.587 * g + 0.114 * b;
+        final d =
+            highlights * _smooth(0.5, 1, l) +
+            shadows * (1.0 - _smooth(0, 0.5, l));
+        r += d;
+        g += d;
+        b += d;
+      }
+      if (saturation != 1.0) {
+        final l = 0.299 * r + 0.587 * g + 0.114 * b;
+        r = l + (r - l) * saturation;
+        g = l + (g - l) * saturation;
+        b = l + (b - l) * saturation;
+      }
+      out.setPixelRgba(
+        x,
+        y,
+        to255(r + warmth),
+        to255(g),
+        to255(b - warmth),
+        p.a.toInt(),
+      );
+    }
+  }
+  final amount = op.sharpness.clamp(0.0, 1.0);
+  if (amount <= 0) {
+    return out;
+  }
+  return img.convolution(
+    out,
+    filter: [0, -amount, 0, -amount, 1 + 4 * amount, -amount, 0, -amount, 0],
+  );
+}
+
+/// Hermite smoothstep of [x] between [e0] and [e1].
+double _smooth(double e0, double e1, double x) {
+  final t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
+  return t * t * (3 - 2 * t);
 }

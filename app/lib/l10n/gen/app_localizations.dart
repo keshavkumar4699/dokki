@@ -141,7 +141,7 @@ abstract class AppLocalizations {
   /// Startup error explanation for bootFailureDevVaultTitle.
   ///
   /// In en, this message translates to:
-  /// **'The vault on this phone was made by a development version of dokki, which does not use the secure hardware. The released app will not open it. Clear dokki’s storage in Android settings to start fresh, or restore from your Google Drive backup with your six recovery words.'**
+  /// **'The vault on this phone was made by a development version of dokki, which does not use the secure hardware. The released app will not open it. Clear dokki’s storage in Android settings to start fresh, or restore from your Google Drive backup with your vault PIN.'**
   String get bootFailureDevVaultBody;
 
   /// Startup error title for any other failure.
@@ -243,7 +243,7 @@ abstract class AppLocalizations {
   /// Small note under the buttons when a backup was found.
   ///
   /// In en, this message translates to:
-  /// **'Your six recovery words open it; nothing else can.'**
+  /// **'Your vault PIN opens it; nothing else can.'**
   String get onboardingRestoreNote;
 
   /// Small note under the sign-in buttons. 'Ciphertext' = encrypted, unreadable data.
@@ -261,7 +261,7 @@ abstract class AppLocalizations {
   /// Card text: which Google account and when the vault was created.
   ///
   /// In en, this message translates to:
-  /// **'{account} · vault created {date}. Your six recovery words open it.'**
+  /// **'{account} · vault created {date}. Your vault PIN opens it.'**
   String onboardingBackupFoundBody(String account, String date);
 
   /// Small label at the top of the restore screen.
@@ -269,18 +269,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Restore from Google Drive'**
   String get restoreChip;
-
-  /// Restore screen heading.
-  ///
-  /// In en, this message translates to:
-  /// **'Your six recovery words'**
-  String get restoreWordsTitle;
-
-  /// Restore screen explanation.
-  ///
-  /// In en, this message translates to:
-  /// **'The words you wrote down when the vault was created. They are the only thing that can open the sealed keyring in your Drive — dokki cannot, and neither can Google.'**
-  String get restoreWordsBody;
 
   /// Label of the text field where the recovery words are typed.
   ///
@@ -306,12 +294,6 @@ abstract class AppLocalizations {
   /// **'No dokki vault was found in this Google account’s Drive.'**
   String get restoreNoVault;
 
-  /// Restore error: the recovery words were wrong.
-  ///
-  /// In en, this message translates to:
-  /// **'Those words did not open the vault. Check the six words and their order.'**
-  String get restoreWrongWords;
-
   /// Progress title while restoring a vault from Google Drive.
   ///
   /// In en, this message translates to:
@@ -327,38 +309,8 @@ abstract class AppLocalizations {
   /// Small label above the recovery words.
   ///
   /// In en, this message translates to:
-  /// **'Recovery passphrase'**
+  /// **'Vault PIN'**
   String get passphraseChip;
-
-  /// Heading of the recovery words screen.
-  ///
-  /// In en, this message translates to:
-  /// **'Write these six words down'**
-  String get passphraseTitle;
-
-  /// Why the recovery words matter.
-  ///
-  /// In en, this message translates to:
-  /// **'If this phone is lost or reset, or its screen lock changes, this passphrase is the only way back into your vault. dokki cannot recover it for you.'**
-  String get passphraseBody;
-
-  /// Note under the recovery words: they are English words by design and are never translated.
-  ///
-  /// In en, this message translates to:
-  /// **'The words are always English, whatever language dokki is in — write them exactly as shown.'**
-  String get passphraseAlwaysEnglish;
-
-  /// Confirmation after copying the recovery words. 30 s = thirty seconds.
-  ///
-  /// In en, this message translates to:
-  /// **'Copied. The clipboard clears in 30 s.'**
-  String get passphraseCopied;
-
-  /// Checkbox the user must tick before creating the vault.
-  ///
-  /// In en, this message translates to:
-  /// **'I’ve written these words down somewhere safe.'**
-  String get passphraseWrittenDown;
 
   /// Button that creates the encrypted vault.
   ///
@@ -507,7 +459,7 @@ abstract class AppLocalizations {
   /// Error explanation shown under the title (KeystoreInvalidated).
   ///
   /// In en, this message translates to:
-  /// **'Use your recovery passphrase to restore access.'**
+  /// **'Enter your vault PIN to restore access.'**
   String get failureKeystoreInvalidatedDetail;
 
   /// Error title shown to the user (BiometricChanged).
@@ -519,7 +471,7 @@ abstract class AppLocalizations {
   /// Error explanation shown under the title (BiometricChanged).
   ///
   /// In en, this message translates to:
-  /// **'This phone’s security settings changed, which removed its key for dokki. Use your recovery passphrase.'**
+  /// **'This phone’s security settings changed, which removed its key for dokki. Enter your vault PIN.'**
   String get failureBiometricChangedDetail;
 
   /// Error title shown to the user (NoDeviceLock).
@@ -567,7 +519,7 @@ abstract class AppLocalizations {
   /// Error explanation shown under the title (KeyEpochUnknown).
   ///
   /// In en, this message translates to:
-  /// **'Enter your PIN and recovery passphrase in Settings → Sync to bring this phone’s keys up to date.'**
+  /// **'Enter your vault PIN in Settings → Sync to bring this phone’s keys up to date.'**
   String get failureKeyEpochUnknownDetail;
 
   /// Error title shown to the user (InsufficientStorage).
@@ -677,6 +629,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Google Drive access expired.'**
   String get failureSyncAuthRequiredDetail;
+
+  /// Account switch refused: some files exist only in Drive.
+  ///
+  /// In en, this message translates to:
+  /// **'Some files are only in Drive'**
+  String get failureSwitchFilesTitle;
+
+  /// No description provided for @failureSwitchFilesDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap Sync now and let them download to this phone, then switch accounts.'**
+  String get failureSwitchFilesDetail;
+
+  /// Account switch refused: that account backs up a different vault.
+  ///
+  /// In en, this message translates to:
+  /// **'That account holds another vault'**
+  String get failureSwitchOtherVaultTitle;
+
+  /// No description provided for @failureSwitchOtherVaultDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'It already backs up a different dokki vault. Pick another account so the two never mix.'**
+  String get failureSwitchOtherVaultDetail;
 
   /// Error title shown to the user (SyncTransport).
   ///
@@ -801,7 +777,7 @@ abstract class AppLocalizations {
   /// A recovery passphrase that did not open the vault.
   ///
   /// In en, this message translates to:
-  /// **'Wrong recovery words'**
+  /// **'Wrong PIN'**
   String get failureWrongPassphraseTitle;
 
   /// Short button label on an error message.
@@ -852,12 +828,6 @@ abstract class AppLocalizations {
   /// **'Review'**
   String get failureActionReview;
 
-  /// An error in a one-line snackbar: title, dash, explanation.
-  ///
-  /// In en, this message translates to:
-  /// **'{title} — {detail}'**
-  String failureSnack(String title, String detail);
-
   /// Name of one kind of item in the vault. ID = identity card. Keep each short: it appears on small badges.
   ///
   /// In en, this message translates to:
@@ -873,8 +843,14 @@ abstract class AppLocalizations {
   /// One line explaining each kind of item, shown when adding one.
   ///
   /// In en, this message translates to:
-  /// **'{type, select, photo{A passport photo, a headshot, anything single-image.} id{Front and back of a card, edited together.} signature{Your signature on white, ready to place on forms.} thumbprint{Ink your thumb, press it on plain white paper, then photograph it from straight above in good light. dokki cleans it up into a crisp impression.} document{Multi-page: add pages, reorder, export as one PDF later.} other{}}'**
+  /// **'{type, select, photo{A passport photo, a headshot, anything single-image.} id{Front and back of a card, edited together.} signature{Your signature on white, ready to place on forms.} thumbprint{Ink your thumb, press it on plain white paper, then photograph it from straight above in good light. Edit → Filter → Sharpen makes it crisp.} document{Multi-page: add pages, reorder, export as one PDF later.} other{}}'**
   String entryTypeHint(String type);
+
+  /// Name of a new entry before the user names it; numbered with " 2", " 3"… when taken.
+  ///
+  /// In en, this message translates to:
+  /// **'{type, select, photo{Untitled photo} id{Untitled ID} signature{Untitled signature} thumbprint{Untitled thumbprint} document{Untitled document} other{Untitled}}'**
+  String untitledEntry(String type);
 
   /// Shown in place of a title the user has not given.
   ///
@@ -912,10 +888,10 @@ abstract class AppLocalizations {
   /// **'Your vault is empty'**
   String get homeEmptyTitle;
 
-  /// Home screen when nothing has been added yet.
+  /// Files with nothing in the vault yet.
   ///
   /// In en, this message translates to:
-  /// **'Add a photo, an ID, a signature, a thumbprint or a document. Everything is encrypted the moment it arrives.'**
+  /// **'Tap + to add a photo, an ID or a document. Everything is encrypted the moment it arrives.'**
   String get homeEmptyMessage;
 
   /// Home screen filtered to one kind with nothing in it.
@@ -945,7 +921,7 @@ abstract class AppLocalizations {
   /// Placeholder in the search box.
   ///
   /// In en, this message translates to:
-  /// **'Search titles'**
+  /// **'Search titles and people'**
   String get homeSearchHint;
 
   /// Filter chip that shows every kind of item.
@@ -965,18 +941,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Retry'**
   String get commonRetry;
-
-  /// Title of the sheet for adding a new item.
-  ///
-  /// In en, this message translates to:
-  /// **'Add to vault'**
-  String get addSheetTitle;
-
-  /// Progress while a picked image is encrypted and stored.
-  ///
-  /// In en, this message translates to:
-  /// **'Encrypting and saving…'**
-  String get addSheetSaving;
 
   /// Take a new picture with the camera.
   ///
@@ -1023,7 +987,7 @@ abstract class AppLocalizations {
   /// The phone removed dokki's hardware key (screen lock changed); asks for the recovery words.
   ///
   /// In en, this message translates to:
-  /// **'This phone’s screen lock changed, so its key for dokki was removed. Enter your six recovery words to set it up again.'**
+  /// **'This phone’s screen lock changed, so its key for dokki was removed. Enter your vault PIN to set it up again.'**
   String get unlockKeyInvalidated;
 
   /// Lock screen subtitle after the user locked the vault ("until you do" = until you enter your PIN).
@@ -1032,10 +996,10 @@ abstract class AppLocalizations {
   /// **'Your documents stay sealed until you unlock with your fingerprint, face or screen lock.'**
   String get unlockReasonUser;
 
-  /// Lock screen subtitle after the phone's screen turned off.
+  /// Unlock screen subtitle after the phone itself locked (dokki locks with it, not when the screen merely turns off).
   ///
   /// In en, this message translates to:
-  /// **'Locked when the screen turned off.'**
+  /// **'Locked when your phone locked.'**
   String get unlockReasonPlatform;
 
   /// Progress after a correct PIN, while the encrypted database opens.
@@ -1110,59 +1074,11 @@ abstract class AppLocalizations {
   /// **'Save to Downloads'**
   String get commonSaveToDownloads;
 
-  /// Title of the sheet asking camera or gallery for new document pages.
-  ///
-  /// In en, this message translates to:
-  /// **'Add pages'**
-  String get detailAddPages;
-
-  /// Title of the sheet asking camera or gallery for the back of an ID card.
-  ///
-  /// In en, this message translates to:
-  /// **'Add the back'**
-  String get detailAddTheBack;
-
-  /// Confirmation after adding document pages.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =1{Page added.} other{{count} pages added.}}'**
-  String detailPagesAdded(int count);
-
-  /// Confirmation after adding the back of an ID card.
-  ///
-  /// In en, this message translates to:
-  /// **'Back added.'**
-  String get detailBackAdded;
-
-  /// Confirmation dialog title.
-  ///
-  /// In en, this message translates to:
-  /// **'Remove this page?'**
-  String get detailRemovePageTitle;
-
-  /// Confirmation dialog text.
-  ///
-  /// In en, this message translates to:
-  /// **'It goes to the vault’s trash and is purged after 180 days.'**
-  String get detailRemovePageBody;
-
   /// Button/action that removes a page or the ID back.
   ///
   /// In en, this message translates to:
   /// **'Remove'**
   String get detailRemove;
-
-  /// Confirmation dialog title before deleting a whole item.
-  ///
-  /// In en, this message translates to:
-  /// **'{type, select, photo{Delete this photo?} id{Delete this ID?} signature{Delete this signature?} thumbprint{Delete this thumbprint?} document{Delete this document?} other{Delete this item?}}'**
-  String detailDeleteTitle(String type);
-
-  /// Confirmation dialog text before deleting a whole item.
-  ///
-  /// In en, this message translates to:
-  /// **'It disappears from the vault now and is purged for good after 180 days, so an offline device can still catch up.'**
-  String get detailDeleteBody;
 
   /// Shown when opening an item that was deleted.
   ///
@@ -1199,18 +1115,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Export'**
   String get detailActionExport;
-
-  /// Action button on a document.
-  ///
-  /// In en, this message translates to:
-  /// **'Add page'**
-  String get detailActionAddPage;
-
-  /// Action button on an ID card: add the back side.
-  ///
-  /// In en, this message translates to:
-  /// **'Add back'**
-  String get detailActionAddBack;
 
   /// Section heading.
   ///
@@ -1313,12 +1217,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Full quality'**
   String get presetFullQuality;
-
-  /// Export setting: a PDF on A4 paper, ready to print.
-  ///
-  /// In en, this message translates to:
-  /// **'A4 PDF (print-ready)'**
-  String get presetA4Pdf;
 
   /// Note after an export.
   ///
@@ -1440,12 +1338,6 @@ abstract class AppLocalizations {
   /// **'Rotate'**
   String get editToolRotate;
 
-  /// Editor tool: smooth out camera grain.
-  ///
-  /// In en, this message translates to:
-  /// **'Reduce noise'**
-  String get editToolReduceNoise;
-
   /// Editor tool: scanner-style looks for documents.
   ///
   /// In en, this message translates to:
@@ -1458,41 +1350,23 @@ abstract class AppLocalizations {
   /// **'Backdrop'**
   String get editToolBackdrop;
 
-  /// Explanation in the reduce-noise panel.
+  /// Editor slider names.
   ///
   /// In en, this message translates to:
-  /// **'Smooths sensor grain while keeping edges and text sharp.'**
-  String get editDenoiseSubtitle;
-
-  /// How strongly to reduce noise.
-  ///
-  /// In en, this message translates to:
-  /// **'{strength, select, light{Light} medium{Medium} strong{Strong} other{}}'**
-  String denoiseStrength(String strength);
+  /// **'{tool, select, brightness{Brightness} contrast{Contrast} exposure{Exposure} highlights{Highlights} shadows{Shadows} color{Color} warmth{Warmth} sharpness{Sharpness} other{Adjust}}'**
+  String adjustTool(String tool);
 
   /// Explanation in the filter panel before a filter is picked.
   ///
   /// In en, this message translates to:
-  /// **'The looks document scanners use.'**
+  /// **'Tap a look to apply it.'**
   String get editFilterSubtitle;
-
-  /// Button in the filter panel.
-  ///
-  /// In en, this message translates to:
-  /// **'Apply filter'**
-  String get editApplyFilter;
 
   /// Scanner-style filter names.
   ///
   /// In en, this message translates to:
-  /// **'{filter, select, magicColor{Magic color} lighten{Lighten} grayscale{Grayscale} blackAndWhite{Black & white} thumbImpression{Thumb impression} other{}}'**
+  /// **'{filter, select, magicColor{Magic color} lighten{Lighten} grayscale{Grayscale} blackAndWhite{Black & white} sharpen{Sharpen} other{}}'**
   String filterName(String filter);
-
-  /// One line describing each filter.
-  ///
-  /// In en, this message translates to:
-  /// **'{filter, select, magicColor{Brighter, punchier colours and sharper text.} lighten{Lifts a dim photo of a page.} grayscale{Drops the colour, keeps the shading.} blackAndWhite{Crisp black on white, like a fax.} thumbImpression{Dark ridges on pure white, cropped square around the print.} other{}}'**
-  String filterHint(String filter);
 
   /// Explanation in the backdrop panel.
   ///
@@ -1530,17 +1404,23 @@ abstract class AppLocalizations {
   /// **'Straightened'**
   String get editChipStraightened;
 
-  /// Label of a pending noise-reduction edit.
-  ///
-  /// In en, this message translates to:
-  /// **'{strength, select, light{Denoised (light)} medium{Denoised (medium)} strong{Denoised (strong)} other{Denoised}}'**
-  String editChipDenoised(String strength);
-
   /// Label of a pending backdrop edit; {color} is a colour name like 'Light blue'.
   ///
   /// In en, this message translates to:
   /// **'Backdrop: {color}'**
   String editChipBackdrop(String color);
+
+  /// Edit chip for a filter applied to every page of a document.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · all pages'**
+  String editChipAllPages(String name);
+
+  /// Edit chip for a filter applied to both sides of an ID.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · both sides'**
+  String editChipBothSides(String name);
 
   /// Progress while saving an edit.
   ///
@@ -1554,58 +1434,28 @@ abstract class AppLocalizations {
   /// **'Saving {done} of {total}…'**
   String editSavingOf(int done, int total);
 
-  /// Confirmation after saving an edit.
-  ///
-  /// In en, this message translates to:
-  /// **'Saved. The previous version is kept in history.'**
-  String get editSavedOne;
-
-  /// Confirmation after applying an edit to every page.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, other{Saved to all {count} pages. The previous versions are kept in history.}}'**
-  String editSavedAllPages(int count);
-
-  /// Confirmation after applying an edit to both sides of an ID.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, other{Saved to all {count} sides. The previous versions are kept in history.}}'**
-  String editSavedAllSides(int count);
-
-  /// Partial success applying an edit to pages; {reason} is a short error title.
-  ///
-  /// In en, this message translates to:
-  /// **'Saved to {done} of {total} pages; {failed} could not take it ({reason}).'**
-  String editSavedSomePages(int done, int total, int failed, String reason);
-
-  /// Partial success applying an edit to ID sides; {reason} is a short error title.
-  ///
-  /// In en, this message translates to:
-  /// **'Saved to {done} of {total} sides; {failed} could not take it ({reason}).'**
-  String editSavedSomeSides(int done, int total, int failed, String reason);
-
   /// Dialog after editing one page of a document.
   ///
   /// In en, this message translates to:
-  /// **'Apply to all pages?'**
+  /// **'Use this filter on every page?'**
   String get editApplyAllPagesTitle;
 
   /// Dialog text.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, other{The same edits become a new version of each of the {count} pages.}}'**
+  /// **'{count, plural, other{It is added to all {count} pages when you save. Crops, turns and slider changes stay on this page.}}'**
   String editApplyAllPagesBody(int count);
 
   /// Dialog after editing one side of an ID card.
   ///
   /// In en, this message translates to:
-  /// **'Apply to both sides?'**
+  /// **'Use this filter on both sides?'**
   String get editApplyBothSidesTitle;
 
   /// Dialog text.
   ///
   /// In en, this message translates to:
-  /// **'The same edits become a new version of the other side too.'**
+  /// **'It is added to the other side too when you save. Crops, turns and slider changes stay on this side.'**
   String get editApplyBothSidesBody;
 
   /// Dialog button.
@@ -1755,7 +1605,7 @@ abstract class AppLocalizations {
   /// Name of one step in an edit, listed in the version history.
   ///
   /// In en, this message translates to:
-  /// **'{op, select, crop{Crop} perspective{Straighten} rotate{Rotate} brightness{Brightness} contrast{Contrast} exposure{Exposure} sharpen{Sharpen} denoise{Reduce noise} resize{Resize} filter{Filter} background{Backdrop} other{Edit}}'**
+  /// **'{op, select, crop{Crop} perspective{Straighten} rotate{Rotate} brightness{Brightness} contrast{Contrast} exposure{Exposure} sharpen{Sharpen} denoise{Reduce noise} resize{Resize} filter{Filter} background{Backdrop} adjust{Adjustments} other{Edit}}'**
   String opName(String op);
 
   /// Text field label: the item's name.
@@ -1800,6 +1650,12 @@ abstract class AppLocalizations {
   /// **'Saved to Downloads: {name}'**
   String downloadsSaved(String name);
 
+  /// Snack after several files were saved to Downloads.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, other{{count} files saved to Downloads}}'**
+  String downloadsSavedMany(int count);
+
   /// Ways to set an exported image's size.
   ///
   /// In en, this message translates to:
@@ -1818,11 +1674,35 @@ abstract class AppLocalizations {
   /// **'Export'**
   String get exportTitle;
 
-  /// Reminder under the export title: an exported file is not encrypted.
+  /// Export choice: every side/page as its own JPEG.
   ///
   /// In en, this message translates to:
-  /// **'The file leaves the vault when you share it.'**
-  String get exportSubtitle;
+  /// **'Separate images'**
+  String get exportImagesTitle;
+
+  /// Under the separate-images choice, for an ID.
+  ///
+  /// In en, this message translates to:
+  /// **'Front and back as two JPEG files, compressed, at their original size.'**
+  String get exportImagesHintSides;
+
+  /// Under the separate-images choice, for a document.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, other{{count} pages as {count} JPEG files, compressed, at their original size.}}'**
+  String exportImagesHintPages(int count);
+
+  /// Summary fact after a separate-images export.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 image} other{{count} images}}'**
+  String exportImagesCount(int count);
+
+  /// Progress while separate images are made.
+  ///
+  /// In en, this message translates to:
+  /// **'Image {index} of {total}'**
+  String exportImageOf(int index, int total);
 
   /// Switch: keep an encrypted copy of the export to share again later.
   ///
@@ -2190,18 +2070,6 @@ abstract class AppLocalizations {
   /// **'Your master key is bound to this device’s secure hardware and your PIN.'**
   String get settingsHardwareKeysBody;
 
-  /// Settings row title.
-  ///
-  /// In en, this message translates to:
-  /// **'Auto-lock'**
-  String get settingsAutoLock;
-
-  /// When the vault locks itself.
-  ///
-  /// In en, this message translates to:
-  /// **'Locks when your phone’s screen turns off'**
-  String get settingsAutoLockScreenOff;
-
   /// Settings row title and sheet title.
   ///
   /// In en, this message translates to:
@@ -2220,12 +2088,6 @@ abstract class AppLocalizations {
   /// **'{count, plural, other{Re-wrapping files to the new key: {count} left. The vault stays usable meanwhile.}}'**
   String settingsRotateKeysRunning(int count);
 
-  /// Settings row: lock the vault.
-  ///
-  /// In en, this message translates to:
-  /// **'Lock now'**
-  String get settingsLockNow;
-
   /// Settings section heading and row title.
   ///
   /// In en, this message translates to:
@@ -2243,12 +2105,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Device {id}'**
   String settingsDevice(String id);
-
-  /// Settings row that opens the list of third-party licenses.
-  ///
-  /// In en, this message translates to:
-  /// **'Open-source licenses'**
-  String get settingsLicenses;
 
   /// Short privacy statement in the About section.
   ///
@@ -2321,41 +2177,47 @@ abstract class AppLocalizations {
   /// **'Google Drive connected'**
   String get syncConnected;
 
-  /// Status while a sync runs.
+  /// Trailing label on the account row: tap to use another Google account.
   ///
   /// In en, this message translates to:
-  /// **'Syncing…'**
-  String get syncSyncing;
+  /// **'Change'**
+  String get syncSwitchAccount;
 
-  /// Sync status: changes waiting to upload, and edits made on two devices.
+  /// Dialog title before choosing another backup account.
   ///
   /// In en, this message translates to:
-  /// **'{pending} pending · {conflicts} conflicts'**
-  String syncPendingConflicts(int pending, int conflicts);
+  /// **'Back up to another account?'**
+  String get syncSwitchTitle;
 
-  /// Sync status: changes waiting to upload.
+  /// Dialog body; email is the current backup account.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, other{{count} pending}}'**
-  String syncPending(int count);
+  /// **'Pick the Google account to back up to. The whole vault uploads there from the start; the backup in {email} is left as it is.'**
+  String syncSwitchBody(String email);
+
+  /// Dialog body when the current account is not known.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick the Google account to back up to. The whole vault uploads there from the start; the old backup is left as it is.'**
+  String get syncSwitchBodyUnknown;
+
+  /// Dialog button that opens the account chooser.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose account'**
+  String get syncSwitchChoose;
+
+  /// Snack after switching the backup account.
+  ///
+  /// In en, this message translates to:
+  /// **'Backing up to {email}'**
+  String syncSwitchedTo(String email);
 
   /// Sync status: items edited on two devices.
   ///
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 conflict to review} other{{count} conflicts to review}}'**
   String syncConflicts(int count);
-
-  /// Sync status before anything has synced.
-  ///
-  /// In en, this message translates to:
-  /// **'Waiting for the first sync'**
-  String get syncWaitingFirst;
-
-  /// Sync status; {when} is a relative time like '3 min ago'.
-  ///
-  /// In en, this message translates to:
-  /// **'Up to date · last synced {when}'**
-  String syncUpToDate(String when);
 
   /// Settings row when another phone changed the vault's keys.
   ///
@@ -2366,7 +2228,7 @@ abstract class AppLocalizations {
   /// Explanation under syncKeysRotatedTitle.
   ///
   /// In en, this message translates to:
-  /// **'Enter your PIN and recovery passphrase to update this phone’s keys. Sync waits until then.'**
+  /// **'Enter your vault PIN to update this phone’s keys. Sync waits until then.'**
   String get syncKeysRotatedBody;
 
   /// Settings row: upload changes immediately.
@@ -2396,7 +2258,7 @@ abstract class AppLocalizations {
   /// Field label for the six recovery words.
   ///
   /// In en, this message translates to:
-  /// **'Recovery passphrase'**
+  /// **'Vault PIN (or recovery words)'**
   String get keysFieldPassphrase;
 
   /// Sheet title.
@@ -2408,7 +2270,7 @@ abstract class AppLocalizations {
   /// Sheet explanation.
   ///
   /// In en, this message translates to:
-  /// **'Another device rotated the vault’s keys. Your recovery passphrase opens the new keys from Drive, and your phone’s lock seals them to this phone. Nothing is downloaded or changed until then.'**
+  /// **'Another device rotated the vault’s keys. Your vault PIN opens the new keys from Drive, and your phone’s lock seals them to this phone. Nothing is downloaded or changed until then.'**
   String get mergeKeysBody;
 
   /// Result message.
@@ -2444,7 +2306,7 @@ abstract class AppLocalizations {
   /// Sheet explanation. 'Both factors' = the PIN and the recovery passphrase.
   ///
   /// In en, this message translates to:
-  /// **'A new master key is created and the vault follows it at once. Your files are then re-wrapped to it in the background (their contents are not re-encrypted); the old key stays readable until that finishes. Your recovery passphrase is checked first.'**
+  /// **'A new master key is created and the vault follows it at once. Your files are then re-wrapped to it in the background (their contents are not re-encrypted); the old key stays readable until that finishes. Your vault PIN is checked first.'**
   String get rotateKeysBody;
 
   /// Result message.
@@ -2464,6 +2326,786 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Rotate keys'**
   String get rotateKeysRotate;
+
+  /// Title at the top of dokki's own camera; {type} is the kind of item being added.
+  ///
+  /// In en, this message translates to:
+  /// **'{type, select, photo{Take a photo} id{Scan an ID} signature{Scan a signature} thumbprint{Scan a thumbprint} document{Scan a document} other{Scan}}'**
+  String scanTitle(String type);
+
+  /// Camera hint while a document page's edges are being looked for.
+  ///
+  /// In en, this message translates to:
+  /// **'Point the camera at the page'**
+  String get scanFindPage;
+
+  /// Camera hint once a document page's edges are traced.
+  ///
+  /// In en, this message translates to:
+  /// **'Page found. Hold steady and tap the shutter.'**
+  String get scanHoldSteady;
+
+  /// Camera hint for each kind of item.
+  ///
+  /// In en, this message translates to:
+  /// **'{type, select, photo{Frame the photo, then tap the shutter.} id{Fill the frame with the card. You can add the back next.} signature{Fill the frame with the signature on plain paper.} thumbprint{Hold the inked thumbprint close and in focus.} document{Point the camera at the page} other{Tap the shutter when ready.}}'**
+  String scanHintFor(String type);
+
+  /// Accessibility label of the camera's shutter button.
+  ///
+  /// In en, this message translates to:
+  /// **'Take picture'**
+  String get scanShutter;
+
+  /// Button that turns the camera light on or off.
+  ///
+  /// In en, this message translates to:
+  /// **'Flash'**
+  String get scanTorch;
+
+  /// Shown when the camera fails to take a picture.
+  ///
+  /// In en, this message translates to:
+  /// **'The picture couldn’t be taken. Try again.'**
+  String get scanFailed;
+
+  /// Title when camera permission was refused.
+  ///
+  /// In en, this message translates to:
+  /// **'dokki needs the camera'**
+  String get scanNoPermissionTitle;
+
+  /// Text when camera permission was refused.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow camera access to scan here. Pictures go straight into your vault, never into the phone’s gallery. You can also pick an image from the gallery.'**
+  String get scanNoPermissionBody;
+
+  /// Title when the phone's camera cannot be opened.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera isn’t available'**
+  String get scanNoCameraTitle;
+
+  /// Text when the phone's camera cannot be opened.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone’s camera couldn’t be opened. Pick the image from the gallery instead.'**
+  String get scanNoCameraBody;
+
+  /// Editor title for an item that is not saved yet.
+  ///
+  /// In en, this message translates to:
+  /// **'{type, select, photo{New photo} id{New ID} signature{New signature} thumbprint{New thumbprint} document{New document} other{New item}}'**
+  String editorNewTitle(String type);
+
+  /// Progress while new pictures are encrypted for the editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing {done} of {total}…'**
+  String editorPreparing(int done, int total);
+
+  /// Progress while a new page or side is brought into the editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Adding the page…'**
+  String get editorAddingPage;
+
+  /// Shown while a new document page is traced and straightened.
+  ///
+  /// In en, this message translates to:
+  /// **'Finding the page’s edges…'**
+  String get editorTracing;
+
+  /// Editor hint for an item that is not saved yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is saved until you tap Save.'**
+  String get editorHintNew;
+
+  /// Button in the editor that adds the front side of an ID card.
+  ///
+  /// In en, this message translates to:
+  /// **'Add the front'**
+  String get editorAddFront;
+
+  /// Button in the editor that adds the back side of an ID card.
+  ///
+  /// In en, this message translates to:
+  /// **'Add the back'**
+  String get editorAddBack;
+
+  /// Button in the editor that adds a document page before this one.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a page before'**
+  String get editorAddBefore;
+
+  /// Button in the editor that adds a document page after this one.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a page after'**
+  String get editorAddAfter;
+
+  /// Editor tool that removes a page or side that is not saved yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get editorRemovePage;
+
+  /// Confirmation after saving edits to an item.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved. Earlier versions are kept in history.'**
+  String get editorSaved;
+
+  /// Confirmation after saving a new item.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved in your vault.'**
+  String get editorSavedNew;
+
+  /// Saving worked for all but some pages or sides; {reason} is a short error title.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Saved, except one image ({reason}).} other{Saved, except {count} images ({reason}).}}'**
+  String editorSavedPartly(int count, String reason);
+
+  /// Dialog when closing the editor of an item that is not saved yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave without saving?'**
+  String get editorDiscardNewTitle;
+
+  /// Dialog text.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has been saved yet. The pictures will be deleted.'**
+  String get editorDiscardNewBody;
+
+  /// Heading of the row of people's folders on the home screen.
+  ///
+  /// In en, this message translates to:
+  /// **'People'**
+  String get peopleTitle;
+
+  /// How many items a person's folder holds.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Nothing yet} =1{1 item} other{{count} items}}'**
+  String peopleItemCount(int count);
+
+  /// Card or row that creates a new person's folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Add person'**
+  String get peopleAdd;
+
+  /// Title of the sheet that creates a person's folder.
+  ///
+  /// In en, this message translates to:
+  /// **'New person'**
+  String get personNewTitle;
+
+  /// Title of the sheet that edits a person's folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit person'**
+  String get personEditTitle;
+
+  /// Hint under the person's photo picker.
+  ///
+  /// In en, this message translates to:
+  /// **'A photo helps you find them at a glance'**
+  String get personPhotoHint;
+
+  /// Text field: the person's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get personName;
+
+  /// Text field: how the person is related to the user.
+  ///
+  /// In en, this message translates to:
+  /// **'Relation (optional)'**
+  String get personRelation;
+
+  /// Quick choices for a person's relation to the user; 'Me' is the user themselves.
+  ///
+  /// In en, this message translates to:
+  /// **'{relation, select, self{Me} spouse{Spouse} mother{Mother} father{Father} son{Son} daughter{Daughter} brother{Brother} sister{Sister} other{Other}}'**
+  String personRelationName(String relation);
+
+  /// Button that opens a date picker for the person's date of birth.
+  ///
+  /// In en, this message translates to:
+  /// **'Add date of birth'**
+  String get personBirthDateAdd;
+
+  /// Label under the chosen date of birth.
+  ///
+  /// In en, this message translates to:
+  /// **'Date of birth'**
+  String get personBirthDate;
+
+  /// Button that creates the person's folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Add person'**
+  String get personCreate;
+
+  /// Removes the person's photo.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove photo'**
+  String get personRemovePhoto;
+
+  /// Part of a person's details; {date} is their date of birth.
+  ///
+  /// In en, this message translates to:
+  /// **'born {date}'**
+  String folderBorn(String date);
+
+  /// Menu item in a person's folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit person'**
+  String get folderEdit;
+
+  /// Menu item in a person's folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete person'**
+  String get folderDelete;
+
+  /// Confirmation after deleting a person's folder.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} was removed. Their items are still in your vault.'**
+  String folderDeleted(String name);
+
+  /// Empty state of a person's folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing for {name} yet'**
+  String folderEmptyTitle(String name);
+
+  /// Empty state of a person's folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Add their IDs, documents and photos here. Anything added from this folder is kept in it.'**
+  String get folderEmptyMessage;
+
+  /// Shown when opening a person's folder that was deleted.
+  ///
+  /// In en, this message translates to:
+  /// **'This person was removed'**
+  String get folderGoneTitle;
+
+  /// Shown when opening a person's folder that was deleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Their folder was deleted, perhaps on another device. Their items are still in your vault.'**
+  String get folderGoneMessage;
+
+  /// Title of the sheet that files an item under a person.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to a folder'**
+  String get moveTitle;
+
+  /// Text of the sheet that files an item under a person.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose whose folder this belongs in.'**
+  String get moveBody;
+
+  /// Confirmation after filing an item under a person.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved to {name}’s folder.'**
+  String moveDone(String name);
+
+  /// Confirmation after taking an item out of a person's folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Taken out of the folder.'**
+  String get moveTakenOut;
+
+  /// Row that takes an item out of its person's folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Take out of the folder'**
+  String get moveOut;
+
+  /// Menu item on an item: file it under a person.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to folder'**
+  String get detailMoveToFolder;
+
+  /// Onboarding: title of the pad where the user picks the 6-digit vault PIN.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose your vault PIN'**
+  String get pinChooseTitle;
+
+  /// Onboarding: what the vault PIN is for.
+  ///
+  /// In en, this message translates to:
+  /// **'Six digits you will remember. You need this PIN to restore your vault on a new phone or after reinstalling dokki. Day to day, your fingerprint, face or screen lock opens it.'**
+  String get pinChooseBody;
+
+  /// Onboarding: second pad, to confirm the PIN.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the same PIN again'**
+  String get pinConfirmTitle;
+
+  /// Onboarding: text under the confirm title.
+  ///
+  /// In en, this message translates to:
+  /// **'To make sure it is the PIN you meant.'**
+  String get pinConfirmBody;
+
+  /// The two PINs typed differed.
+  ///
+  /// In en, this message translates to:
+  /// **'Those PINs didn’t match. Choose your PIN again.'**
+  String get pinMismatch;
+
+  /// A PIN like 111111 or 123456 was refused.
+  ///
+  /// In en, this message translates to:
+  /// **'That PIN is too easy to guess. Choose another.'**
+  String get pinTooEasy;
+
+  /// Warning before the vault is created.
+  ///
+  /// In en, this message translates to:
+  /// **'Don’t forget your PIN'**
+  String get pinWarningTitle;
+
+  /// Warning text: the PIN cannot be recovered.
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody can reset it — not dokki, not Google. Without it, your backup can’t be opened on a new phone or after a reinstall, and everything in it is lost for good.'**
+  String get pinWarningBody;
+
+  /// Tip under the PIN warning.
+  ///
+  /// In en, this message translates to:
+  /// **'Avoid birthdays and phone numbers. If you need to, write it down and keep it somewhere safe.'**
+  String get pinWarningTip;
+
+  /// Checkbox the user must tick before creating the vault.
+  ///
+  /// In en, this message translates to:
+  /// **'I’ll remember my PIN. I understand it can’t be reset.'**
+  String get pinRemember;
+
+  /// Restore / set-up-again: title above the PIN pad.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your vault PIN'**
+  String get restorePinTitle;
+
+  /// Restore: which PIN is meant.
+  ///
+  /// In en, this message translates to:
+  /// **'The 6-digit PIN you chose when you created this vault.'**
+  String get restorePinBody;
+
+  /// Restore: the PIN (or words) did not open the backup.
+  ///
+  /// In en, this message translates to:
+  /// **'That didn’t open this vault. Check your PIN and try again.'**
+  String get restoreWrongPin;
+
+  /// Switches to typing the six recovery words of a vault made before PINs.
+  ///
+  /// In en, this message translates to:
+  /// **'I have recovery words instead'**
+  String get pinUseWords;
+
+  /// Switches back to the PIN pad.
+  ///
+  /// In en, this message translates to:
+  /// **'Use my vault PIN instead'**
+  String get pinUsePin;
+
+  /// PIN pad backspace button (accessibility label).
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get pinDelete;
+
+  /// Camera: toggle that takes the shot by itself once the page holds still (tooltip).
+  ///
+  /// In en, this message translates to:
+  /// **'Auto capture'**
+  String get scanAutoCapture;
+
+  /// Camera: the page is steady and the automatic shot is about to be taken.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold still, taking the photo…'**
+  String get scanCapturingSoon;
+
+  /// Camera: a page is found but still moving; auto capture waits for it to settle.
+  ///
+  /// In en, this message translates to:
+  /// **'Page found. Hold steady.'**
+  String get scanKeepSteady;
+
+  /// Home: greeting by time of day.
+  ///
+  /// In en, this message translates to:
+  /// **'{part, select, morning{Good morning} afternoon{Good afternoon} evening{Good evening} other{Hello}}'**
+  String homeGreeting(String part);
+
+  /// Home: big title under the greeting.
+  ///
+  /// In en, this message translates to:
+  /// **'Your vault'**
+  String get homeVaultTitle;
+
+  /// Home status line: how many people have folders.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 person} other{{count} people}}'**
+  String homeStatusPeople(int count);
+
+  /// Home status line: encrypted backup is not on.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup off'**
+  String get homeBackupOff;
+
+  /// Home status line: last successful backup; {when} is like '2 h ago' or 'just now'.
+  ///
+  /// In en, this message translates to:
+  /// **'Backed up {when}'**
+  String homeBackedUp(String when);
+
+  /// Home People row: opens the page with everyone.
+  ///
+  /// In en, this message translates to:
+  /// **'See all'**
+  String get peopleSeeAll;
+
+  /// Search: heading over the matching items.
+  ///
+  /// In en, this message translates to:
+  /// **'Items'**
+  String get searchItems;
+
+  /// Search page before anything is typed.
+  ///
+  /// In en, this message translates to:
+  /// **'Type a title or a person’s name.'**
+  String get searchStartHint;
+
+  /// Welcome card on a new vault, above the three add tiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick what to add below. The camera opens straight away, and everything is encrypted the moment it’s saved.'**
+  String get homeWelcomeMessage;
+
+  /// Failure reassurance: the failed action changed nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing in your vault was changed.'**
+  String get failureSafeNothingChanged;
+
+  /// Failure reassurance (export, image processing): the stored original is untouched.
+  ///
+  /// In en, this message translates to:
+  /// **'Your original is untouched.'**
+  String get failureSafeOriginal;
+
+  /// Failure reassurance (backup): the vault on this phone is intact.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything is still safe on this phone.'**
+  String get failureSafeOnPhone;
+
+  /// Failure reassurance (keys, lock): the documents stay encrypted.
+  ///
+  /// In en, this message translates to:
+  /// **'Your documents are still encrypted and safe.'**
+  String get failureSafeEncrypted;
+
+  /// Snackbar action that takes the last action back.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get commonUndo;
+
+  /// Button on a dead-end screen (item or person gone): back to the home screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to your vault'**
+  String get commonBackToVault;
+
+  /// Snackbar after removing a page (with Undo).
+  ///
+  /// In en, this message translates to:
+  /// **'Page removed'**
+  String get undoPageRemoved;
+
+  /// Snackbar after deleting an item (with Undo).
+  ///
+  /// In en, this message translates to:
+  /// **'{type, select, photo{Photo deleted} id{ID deleted} signature{Signature deleted} thumbprint{Thumbprint deleted} document{Document deleted} other{Item deleted}}'**
+  String undoEntryDeleted(String type);
+
+  /// Snackbar action when saving to Downloads is unavailable: share the file instead.
+  ///
+  /// In en, this message translates to:
+  /// **'Share instead'**
+  String get exportShareInstead;
+
+  /// Snackbar action right after a new item is saved: file it under a person.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to a person'**
+  String get savedNextAddPerson;
+
+  /// Snackbar action right after a new item (already in a person's folder) is saved: export it.
+  ///
+  /// In en, this message translates to:
+  /// **'Export'**
+  String get savedNextExport;
+
+  /// Editor hint when the page's edges were not found; Crop opens the corners.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t find the page’s edges. Tap Crop to set the corners.'**
+  String get editorNoEdges;
+
+  /// Search: button on the no-matches screen that clears the query.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get searchClear;
+
+  /// Backup status: a backup is running, with the number of changes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Backing up…} =1{Backing up 1 change…} other{Backing up {count} changes…}}'**
+  String backupRunning(int count);
+
+  /// Backup status: stopped until the user signs in to Google again.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup paused: sign in to Google again'**
+  String get backupNeedsSignIn;
+
+  /// Backup status: no connection; changes wait.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Offline. The backup resumes when you’re back online.} =1{Offline. 1 change backs up when you’re back online.} other{Offline. {count} changes back up when you’re back online.}}'**
+  String backupOffline(int count);
+
+  /// Backup status: Google Drive has no space left.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup paused: your Google Drive is full'**
+  String get backupDriveFull;
+
+  /// Backup status: keys were rotated on another phone; this one must update them.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup paused: update this phone’s keys'**
+  String get backupKeysChanged;
+
+  /// Backup status: the last attempt failed for another reason; it retries by itself.
+  ///
+  /// In en, this message translates to:
+  /// **'The last backup didn’t finish. It will try again.'**
+  String get backupFailed;
+
+  /// Backup status: changes waiting, never backed up before.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 change waiting to back up} other{{count} changes waiting to back up}}'**
+  String backupWaitingFirst(int count);
+
+  /// Backup status: changes waiting, and when the last backup was ({when} like '2 h ago').
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 change waiting · last backup {when}} other{{count} changes waiting · last backup {when}}}'**
+  String backupWaiting(int count, String when);
+
+  /// Backup status: on, but nothing has been backed up yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not backed up yet'**
+  String get backupNotYet;
+
+  /// Backup status: the last backup finished less than a minute ago.
+  ///
+  /// In en, this message translates to:
+  /// **'Backed up just now'**
+  String get backupJustNow;
+
+  /// Export sheet subtitle: tapping a choice exports and saves the file into the phone's Downloads at once.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap one and the file is saved straight to Downloads.'**
+  String get exportSavesToDownloads;
+
+  /// Name of a size that online application forms ask for (exact pixels and a KB range). id is formPhoto, formSignature, formThumb or formDeclaration.
+  ///
+  /// In en, this message translates to:
+  /// **'{id, select, formPhoto{Photo for online forms} formSignature{Signature for online forms} formThumb{Thumb impression for online forms} formDeclaration{Declaration for online forms} other{Form size}}'**
+  String formSizeName(String id);
+
+  /// Export choice: the image at its own pixel size, as a JPG.
+  ///
+  /// In en, this message translates to:
+  /// **'Original size'**
+  String get exportQuickOriginal;
+
+  /// Hint under 'Original size' in the export sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'JPG at full quality'**
+  String get exportQuickOriginalHint;
+
+  /// Export choice: an A4 PDF.
+  ///
+  /// In en, this message translates to:
+  /// **'A4 PDF'**
+  String get exportQuickPdf;
+
+  /// Hint under 'A4 PDF' for a photo, signature or thumbprint: printed at its real size.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to print at its real size'**
+  String get exportQuickPrintHint;
+
+  /// Hint under 'A4 PDF' for an ID card with both sides.
+  ///
+  /// In en, this message translates to:
+  /// **'Front and back on one page, like a photocopy'**
+  String get exportQuickIdPdfHint;
+
+  /// Hint under 'A4 PDF' for a document of count pages.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{One A4 page} other{All {count} pages in one file}}'**
+  String exportQuickDocPdfHint(int count);
+
+  /// Export sheet: unfolds the full set of options (pages, sizes, paper).
+  ///
+  /// In en, this message translates to:
+  /// **'More options'**
+  String get exportMoreOptions;
+
+  /// Export sheet: folds the full set of options away again.
+  ///
+  /// In en, this message translates to:
+  /// **'Fewer options'**
+  String get exportFewerOptions;
+
+  /// Export summary title once the file is in the phone's Downloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to Downloads'**
+  String get exportSavedTitle;
+
+  /// Export summary title while the file is being copied into Downloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving to Downloads…'**
+  String get exportSavingToDownloads;
+
+  /// Export summary title when the file was made but Downloads refused it.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t save to Downloads'**
+  String get exportSaveFailed;
+
+  /// Button: try copying the finished export into Downloads again.
+  ///
+  /// In en, this message translates to:
+  /// **'Try saving again'**
+  String get exportSaveAgain;
+
+  /// Chip on the export summary: the copy in Downloads is a normal, unencrypted file.
+  ///
+  /// In en, this message translates to:
+  /// **'The copy in Downloads is not encrypted'**
+  String get exportInDownloadsUnencrypted;
+
+  /// Export note: the JPEG is exactly the pixel size asked for, and empty bytes were added so it meets the form's minimum file size.
+  ///
+  /// In en, this message translates to:
+  /// **'Exactly the pixel size asked for. A few empty bytes were added so the file meets the form’s minimum size.'**
+  String get warnPaddedToMinimumSize;
+
+  /// Bottom tab: Home (recently opened and added).
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get tabHome;
+
+  /// Bottom tab: People.
+  ///
+  /// In en, this message translates to:
+  /// **'People'**
+  String get tabPeople;
+
+  /// Bottom tab and page title: every item in the vault.
+  ///
+  /// In en, this message translates to:
+  /// **'Files'**
+  String get tabFiles;
+
+  /// Home section: items this phone opened lately.
+  ///
+  /// In en, this message translates to:
+  /// **'Recently opened'**
+  String get homeRecentlyOpened;
+
+  /// Home section: the newest items.
+  ///
+  /// In en, this message translates to:
+  /// **'Recently added'**
+  String get homeRecentlyAdded;
+
+  /// Files: button that sorts the items A to Z.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort by name'**
+  String get filesSortByName;
+
+  /// Files: button that sorts the newest items first.
+  ///
+  /// In en, this message translates to:
+  /// **'Newest first'**
+  String get filesSortNewest;
+
+  /// The three kinds offered when adding: photo (also signatures and thumb impressions), id, document.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, photo{Photo} id{ID} document{Document} other{Item}}'**
+  String addKindName(String kind);
+
+  /// Settings, Security: a read-only row saying when the vault locks by itself.
+  ///
+  /// In en, this message translates to:
+  /// **'Locks when your phone locks'**
+  String get settingsLockRuleTitle;
+
+  /// Settings, Security: under 'Locks when your phone locks'. 'Lock now' and 'Home' are the labels of the lock button and the first tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Switching apps or closing dokki keeps it open. To lock it sooner, tap Lock now on Home.'**
+  String get settingsLockRuleBody;
 }
 
 class _AppLocalizationsDelegate

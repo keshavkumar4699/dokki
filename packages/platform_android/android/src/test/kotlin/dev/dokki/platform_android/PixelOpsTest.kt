@@ -137,4 +137,56 @@ class PixelOpsTest {
         // Never below 4 MP, so a momentarily starved device still edits.
         assertEquals(4L * 1024 * 1024, NativeImaging.memoryCeilingFor(1024))
     }
+
+    // ── AdjustOp ───────────────────────────────────────────────────────────
+
+    private fun adjust1(c: Int, a: PixelOps.Adjust) = PixelOps.adjust(intArrayOf(c), 1, 1, a)[0]
+
+    @Test
+    fun `untouched sliders leave every pixel as it was`() {
+        val src = intArrayOf(px(0, 0, 0), px(12, 200, 99), px(255, 255, 255), px(128, 128, 128, 40))
+        assertContentEquals(src, PixelOps.adjust(src, 2, 2, PixelOps.Adjust()))
+    }
+
+    @Test
+    fun `exposure is stops and brightness keeps black and white`() {
+        // +1 stop doubles a quarter grey.
+        assertEquals(px(128, 128, 128), adjust1(px(64, 64, 64), PixelOps.Adjust(exposure = 1.0)))
+        val bright = PixelOps.Adjust(brightness = 1.0)
+        assertEquals(px(0, 0, 0), adjust1(px(0, 0, 0), bright))
+        assertEquals(px(255, 255, 255), adjust1(px(255, 255, 255), bright))
+        assertTrue(PixelOps.red(adjust1(px(100, 100, 100), bright)) > 140)
+    }
+
+    @Test
+    fun `shadows lift the dark end, highlights the bright end`() {
+        val lift = PixelOps.Adjust(shadows = 1.0)
+        assertTrue(PixelOps.red(adjust1(px(30, 30, 30), lift)) - 30 > 40)
+        assertEquals(230, PixelOps.red(adjust1(px(230, 230, 230), lift)))
+        val pull = PixelOps.Adjust(highlights = -1.0)
+        assertTrue(230 - PixelOps.red(adjust1(px(230, 230, 230), pull)) > 30)
+        assertEquals(30, PixelOps.red(adjust1(px(30, 30, 30), pull)))
+    }
+
+    @Test
+    fun `saturation down to grey, warmth moves red against blue`() {
+        val grey = adjust1(px(200, 60, 40), PixelOps.Adjust(saturation = -1.0))
+        assertEquals(PixelOps.red(grey), PixelOps.green(grey))
+        assertEquals(PixelOps.green(grey), PixelOps.blue(grey))
+        val warm = adjust1(px(128, 128, 128), PixelOps.Adjust(warmth = 1.0))
+        assertEquals(ref(128 / 255.0 + 0.1), PixelOps.red(warm))
+        assertEquals(128, PixelOps.green(warm))
+        assertEquals(ref(128 / 255.0 - 0.1), PixelOps.blue(warm))
+    }
+
+    @Test
+    fun `sharpness runs the sharpen kernel after the tone`() {
+        val w = 5
+        val h = 5
+        val src = IntArray(w * h) { if (it == 12) px(200, 200, 200) else px(100, 100, 100) }
+        assertContentEquals(
+            PixelOps.sharpen(src, w, h, 0.5),
+            PixelOps.adjust(src, w, h, PixelOps.Adjust(sharpness = 0.5)),
+        )
+    }
 }

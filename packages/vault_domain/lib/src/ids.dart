@@ -12,5 +12,6 @@ typedef VersionId = String;
 typedef BlobId = String;
 typedef DeviceId = String;
 typedef ExportId = String;
+typedef FolderId = String;
 typedef ConflictId = String;
 typedef SyncOpId = int;

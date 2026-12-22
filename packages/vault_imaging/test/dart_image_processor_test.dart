@@ -520,7 +520,7 @@ void main() {
     expect(result.errOrNull, isA<OperationCancelled>());
   });
 
-  group('thumb impression cleanup (FilterOp thumb)', () {
+  group('thumb impression Sharpen (FilterOp thumb)', () {
     /// The Kotlin test's fixture: unevenly lit paper (bright left, a shadow
     /// to the right) with concentric ink ridges around ([cx], [cy]).
     img.Image inkedPhoto(int w, int h, int cx, int cy, int r) {
@@ -558,6 +558,37 @@ void main() {
       expect(dark, greaterThan(60));
     });
 
+    test('blue ink on warm paper stays blue; the paper turns white', () {
+      // The Kotlin fixture: a yellowish lamp, blue ballpoint ridges.
+      final photo = img.Image(width: 300, height: 300, numChannels: 4);
+      for (var y = 0; y < 300; y++) {
+        for (var x = 0; x < 300; x++) {
+          final d = math.sqrt((x - 150) * (x - 150) + (y - 150) * (y - 150));
+          final ridge = d < 60 && (d.round() ~/ 4).isEven;
+          if (ridge) {
+            photo.setPixelRgba(x, y, 40, 50, 120, 255);
+          } else {
+            photo.setPixelRgba(x, y, 235, 225, 190, 255);
+          }
+        }
+      }
+      final out = cv.thumbImpression(photo);
+      final corner = out.getPixel(0, 0);
+      expect((corner.r, corner.g, corner.b), (255, 255, 255));
+      final s = out.width;
+      var darkest = (r: 255, b: 255, sum: 765);
+      for (var y = s ~/ 2 - 12; y < s ~/ 2 + 12; y++) {
+        for (var x = s ~/ 2 - 12; x < s ~/ 2 + 12; x++) {
+          final p = out.getPixel(x, y);
+          final sum = (p.r + p.g + p.b).toInt();
+          if (sum < darkest.sum) {
+            darkest = (r: p.r.toInt(), b: p.b.toInt(), sum: sum);
+          }
+        }
+      }
+      expect(darkest.b, greaterThan(darkest.r + 30));
+    });
+
     test('shadowed paper with no ink stays its size and turns white', () {
       final blank = img.Image(width: 200, height: 120, numChannels: 4);
       for (var y = 0; y < 120; y++) {
@@ -571,6 +602,68 @@ void main() {
       for (var x = 0; x < 200; x += 7) {
         expect(lum(out, x, 60), greaterThanOrEqualTo(250));
       }
+    });
+  });
+
+  group('editor sliders (AdjustOp), as the Kotlin kernel', () {
+    img.Image one(int r, int g, int b) =>
+        img.Image(width: 1, height: 1, numChannels: 4)
+          ..setPixelRgba(0, 0, r, g, b, 255);
+    (int, int, int) rgb(img.Image image) {
+      final p = image.getPixel(0, 0);
+      return (p.r.toInt(), p.g.toInt(), p.b.toInt());
+    }
+
+    test('untouched sliders change nothing', () {
+      expect(rgb(cv.adjustImage(one(12, 200, 99), const AdjustOp())), (
+        12,
+        200,
+        99,
+      ));
+    });
+
+    test('exposure is stops; brightness keeps black and white', () {
+      expect(
+        rgb(cv.adjustImage(one(64, 64, 64), const AdjustOp(exposure: 1))),
+        (128, 128, 128),
+      );
+      const bright = AdjustOp(brightness: 1);
+      expect(rgb(cv.adjustImage(one(0, 0, 0), bright)), (0, 0, 0));
+      expect(rgb(cv.adjustImage(one(255, 255, 255), bright)), (255, 255, 255));
+    });
+
+    test('shadows lift dark only; saturation −1 is grey; warmth', () {
+      final lifted = rgb(
+        cv.adjustImage(one(30, 30, 30), const AdjustOp(shadows: 1)),
+      );
+      expect(lifted.$1 - 30, greaterThan(40));
+      expect(
+        rgb(cv.adjustImage(one(230, 230, 230), const AdjustOp(shadows: 1))),
+        (230, 230, 230),
+      );
+      final grey = rgb(
+        cv.adjustImage(one(200, 60, 40), const AdjustOp(saturation: -1)),
+      );
+      expect(grey.$1, grey.$2);
+      expect(grey.$2, grey.$3);
+      final warm = rgb(
+        cv.adjustImage(one(128, 128, 128), const AdjustOp(warmth: 1)),
+      );
+      expect(warm.$1, ((128 / 255 + 0.1) * 255).round());
+      expect(warm.$2, 128);
+      expect(warm.$3, ((128 / 255 - 0.1) * 255).round());
+    });
+
+    test('the processor runs it from a recipe', () async {
+      final id = store.put(_testImage(40, 20));
+      final out = (await processor.apply(
+        _Handle(id),
+        ops: const [AdjustOp(saturation: -1)],
+      )).okOrNull!;
+      final image = _decode(store, out.blobRef);
+      final p = image.getPixel(5, 5); // the red quadrant, now grey
+      expect(p.r, p.g);
+      expect(p.g, p.b);
     });
   });
 }

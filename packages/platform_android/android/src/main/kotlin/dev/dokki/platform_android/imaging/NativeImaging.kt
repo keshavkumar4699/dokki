@@ -247,7 +247,8 @@ class NativeImaging(session: KeySession, private val memoryCeilingPixels: () -> 
     /**
      * Finds the document quad in a sealed image. Decodes small on purpose
      * (≤ 1 MP: detection does not need pixels the user will never see),
-     * runs the hand-written detector, and returns corners normalised to
+     * runs the OpenCV detector ([DocDetector]; the hand-written one only
+     * if OpenCV failed to load), and returns corners normalised to
      * 0..1 — or null when no confident quad exists (the caller falls back
      * to manual corners).
      */
@@ -260,7 +261,7 @@ class NativeImaging(session: KeySession, private val memoryCeilingPixels: () -> 
         try {
             val src = IntArray(bitmap.width * bitmap.height)
             bitmap.getPixels(src, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-            val quad = CvOps.detectDocumentQuad(src, bitmap.width, bitmap.height) ?: return null
+            val quad = DocDetector.findQuad(src, bitmap.width, bitmap.height) ?: return null
             // Pixels → normalised 0..1.
             return FloatArray(8) { i ->
                 if (i % 2 == 0) (quad.corners[i] / bitmap.width).coerceIn(0f, 1f)

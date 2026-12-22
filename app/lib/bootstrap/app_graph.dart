@@ -15,39 +15,49 @@ enum CryptoBackend {
   softwareDev,
 }
 
-/// A plaintext copy of an export artifact in the share cache (§7.1
-/// "export output"). [present] opens the system share sheet on it and
-/// says whether an app took it; [discard] deletes it. A delivered file
-/// is left for the lifecycle sweep (the receiver may still be reading
-/// it when the sheet closes); a dismissed one goes at once.
+/// Plaintext copies of one or more export artifacts in the share cache
+/// (§7.1 "export output") — one file, or an ID's sides / a document's
+/// pages as separate images. [present] opens the system share sheet on
+/// all of them at once and says whether an app took them; [discard]
+/// deletes them. Delivered files are left for the lifecycle sweep (the
+/// receiver may still be reading them when the sheet closes); dismissed
+/// ones go at once.
 final class ShareHandle {
   const ShareHandle({
-    required this.path,
+    required this.paths,
     required this.mimeType,
-    required this.fileName,
+    required this.fileNames,
     required this.present,
     required this.discard,
     this.saveToDownloads,
   });
 
-  final String path;
+  final List<String> paths;
+
+  /// Common to every file, or `*/*` when they differ.
   final String mimeType;
-  final String fileName;
+  final List<String> fileNames;
 
   /// Shows the share sheet; `true` when the user picked a receiver.
   final Future<Result<bool, VaultFailure>> Function() present;
 
-  /// Copies the file into the phone's Downloads and answers with the
-  /// name it landed under. The copy is plaintext and outside the vault
-  /// from then on — the UI says so before offering it. `null` where the
+  /// Copies the files into the phone's Downloads and answers with the
+  /// names they landed under. The copies are plaintext and outside the
+  /// vault from then on — the export sheet says so. `null` where the
   /// platform has no such folder (tests, desktop hosts).
-  final Future<Result<String, VaultFailure>> Function()? saveToDownloads;
+  final Future<Result<List<String>, VaultFailure>> Function()? saveToDownloads;
   final Future<void> Function() discard;
 }
 
-/// Decrypts an export's artifact for the system share sheet.
+/// Decrypts export artifacts for the system share sheet, in order.
+/// [title] names the copies saved into Downloads ("Anita passport.jpg"),
+/// so the user can find them in an upload dialog; the share sheet's
+/// copies keep a neutral name either way.
 typedef PrepareShare =
-    Future<Result<ShareHandle, VaultFailure>> Function(ExportId exportId);
+    Future<Result<ShareHandle, VaultFailure>> Function(
+      List<ExportId> exportIds, {
+      String? title,
+    });
 
 /// The UI-facing Google Drive link: connect, disconnect, and the current
 /// auth state. Sync engine internals stay behind [SyncController].
@@ -60,6 +70,17 @@ abstract interface class SyncLink {
 
   /// Interactive sign-in (user tapped Connect); then uploads the keyring.
   Future<Result<void, VaultFailure>> connect({required DeviceId deviceId});
+
+  /// Moves the backup to another Google account: the chooser opens, and
+  /// the account picked gets this whole vault uploaded from the start
+  /// (the old account's copy stays where it is). Answers with the new
+  /// account's email. Refused — [AccountSwitchRefused] — while some file
+  /// exists only in the current Drive, or when the account picked already
+  /// backs up a different vault; backing out of the chooser is
+  /// [OperationCancelled] and leaves no account signed in.
+  Future<Result<String, VaultFailure>> switchAccount({
+    required DeviceId deviceId,
+  });
 
   Future<Result<void, VaultFailure>> disconnect();
 }
@@ -89,9 +110,28 @@ final class AppGraph {
     required this.mergeCloudKeyring,
     required this.storage,
     required this.analytics,
+    required this.sealCapture,
+    required this.saveEditor,
+    required this.folders,
+    required this.recents,
   });
 
   final VaultContext context;
+
+  /// A shot or a picked file, sealed into the vault's storage (and made
+  /// compact) but not yet part of any entry: the editor's raw material.
+  final Future<Result<ImportedBlob, VaultFailure>> Function(ImportSource)
+  sealCapture;
+
+  /// Saves the editor: a new entry from captures, or an existing one's
+  /// edits and new pages — nothing before the user taps Save.
+  final SaveEditorUseCase saveEditor;
+
+  /// People's folders.
+  final FolderUseCases folders;
+
+  /// What this phone opened lately (never synced).
+  final RecentsUseCases recents;
   final VaultQueries queries;
   final CreateEntryUseCase createEntry;
   final AddAssetUseCase addAsset;

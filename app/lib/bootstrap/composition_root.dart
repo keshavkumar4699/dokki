@@ -43,6 +43,7 @@ import 'app_boot.dart';
 import 'app_graph.dart';
 import 'boot_failure.dart';
 import 'error_boundary.dart';
+import 'scanner.dart';
 
 export 'app_boot.dart';
 export 'app_graph.dart';
@@ -177,10 +178,10 @@ Future<AppBoot> composeBoot() async {
   final shareCache = ShareCache(
     p.join((await getTemporaryDirectory()).path, 'export_tmp'),
   );
-  // The file a share sheet is showing right now: every sweep spares it.
-  String? shareInFlight;
+  // The files a share sheet is showing right now: every sweep spares them.
+  var shareInFlight = const <String>{};
   Future<void> sweepShareCache() async {
-    await shareCache.sweep(keep: {?shareInFlight});
+    await shareCache.sweep(keep: shareInFlight);
   }
 
   await sweepShareCache();
@@ -488,67 +489,110 @@ Future<AppBoot> composeBoot() async {
       }, (_) {});
 
       Future<Result<ShareHandle, VaultFailure>> prepareShare(
-        ExportId exportId,
-      ) => exports.record(exportId).asyncFlatMap((record) async {
-        final artifact = record?.artifactBlobId;
-        if (record == null || artifact == null) {
-          return const Err(
-            StorageIoFailure('export artifact is no longer available'),
-          );
-        }
-        final format = OutputFormat.fromDbValue(record.format);
-        final extension = switch (format) {
-          OutputFormat.png => 'png',
-          OutputFormat.pdf => 'pdf',
-          OutputFormat.webp => 'webp',
-          OutputFormat.jpeg || null => 'jpg',
-        };
-        final mime = switch (format) {
-          OutputFormat.png => 'image/png',
-          OutputFormat.pdf => 'application/pdf',
-          OutputFormat.webp => 'image/webp',
-          OutputFormat.jpeg || null => 'image/jpeg',
-        };
-        // A neutral name: the receiving app sees no title or path.
-        final fileName = 'dokki-${exportId.substring(0, 8)}.$extension';
-        final path = shareCache.pathFor(fileName);
+        List<ExportId> exportIds, {
+        String? title,
+      }) async {
         // Whatever an earlier share left behind goes before this one is
-        // written: at most one plaintext file at a time.
+        // written: at most one share's plaintext at a time.
         await sweepShareCache();
-        return blobStore
-            .copyPlaintextTo(artifact, path)
-            .map(
-              (_) => ShareHandle(
-                path: path,
-                mimeType: mime,
-                fileName: fileName,
-                present: () async {
-                  shareInFlight = path;
-                  try {
-                    final outcome = await guardShare(
-                      () => const NativeShare().shareFile(
-                        path: path,
-                        mimeType: mime,
-                      ),
-                    );
-                    return outcome.map((o) => o.delivered);
-                  } finally {
-                    shareInFlight = null;
-                  }
-                },
-                saveToDownloads: nativeAvailable
-                    ? () => guardShare(
-                        () async => const NativeShare().saveToDownloads(
-                          path: path,
-                          displayName: fileName,
-                          mimeType: mime,
+        final paths = <String>[];
+        final names = <String>[];
+        final downloadNames = <String>[];
+        final mimes = <String>[];
+        final downloadStem = _downloadStem(title);
+        Future<void> discardWritten() async {
+          for (final path in paths) {
+            await shareCache.discard(path);
+          }
+        }
+
+        for (final (index, exportId) in exportIds.indexed) {
+          final copied = await exports.record(exportId).asyncFlatMap<void>((
+            record,
+          ) async {
+            final artifact = record?.artifactBlobId;
+            if (record == null || artifact == null) {
+              return const Err<void, VaultFailure>(
+                StorageIoFailure('export artifact is no longer available'),
+              );
+            }
+            final format = OutputFormat.fromDbValue(record.format);
+            final extension = switch (format) {
+              OutputFormat.png => 'png',
+              OutputFormat.pdf => 'pdf',
+              OutputFormat.webp => 'webp',
+              OutputFormat.jpeg || null => 'jpg',
+            };
+            // A neutral name: the receiving app sees no title or path.
+            // Ids are time-ordered, so exports made together share their
+            // first characters: several files are numbered instead.
+            final stem = 'dokki-${exportIds.first.substring(0, 8)}';
+            final fileName = exportIds.length == 1
+                ? '$stem.$extension'
+                : '$stem-${index + 1}.$extension';
+            final path = shareCache.pathFor(fileName);
+            return blobStore.copyPlaintextTo(artifact, path).map((_) {
+              paths.add(path);
+              names.add(fileName);
+              downloadNames.add(
+                downloadStem == null
+                    ? fileName
+                    : exportIds.length == 1
+                    ? '$downloadStem.$extension'
+                    : '$downloadStem ${index + 1}.$extension',
+              );
+              mimes.add(switch (format) {
+                OutputFormat.png => 'image/png',
+                OutputFormat.pdf => 'application/pdf',
+                OutputFormat.webp => 'image/webp',
+                OutputFormat.jpeg || null => 'image/jpeg',
+              });
+            });
+          });
+          if (copied case Err(:final error)) {
+            await discardWritten();
+            return Err(error);
+          }
+        }
+        final mime = mimes.toSet().length == 1 ? mimes.first : '*/*';
+        return Ok(
+          ShareHandle(
+            paths: List.unmodifiable(paths),
+            mimeType: mime,
+            fileNames: List.unmodifiable(names),
+            present: () async {
+              shareInFlight = paths.toSet();
+              try {
+                final outcome = await guardShare(
+                  () => const NativeShare().shareFiles(
+                    paths: paths,
+                    mimeType: mime,
+                  ),
+                );
+                return outcome.map((o) => o.delivered);
+              } finally {
+                shareInFlight = const {};
+              }
+            },
+            saveToDownloads: nativeAvailable
+                ? () => guardShare(() async {
+                    final saved = <String>[];
+                    for (var i = 0; i < paths.length; i++) {
+                      saved.add(
+                        await const NativeShare().saveToDownloads(
+                          path: paths[i],
+                          displayName: downloadNames[i],
+                          mimeType: mimes[i],
                         ),
-                      )
-                    : null,
-                discard: () async => shareCache.discard(path),
-              ),
-            );
-      });
+                      );
+                    }
+                    return saved;
+                  })
+                : null,
+            discard: discardWritten,
+          ),
+        );
+      }
 
       // §8.6 step 4 runs in the background and resumes across opens: the
       // epoch-scoped query is the checkpoint. A lock mid-way just stops
@@ -700,6 +744,7 @@ Future<AppBoot> composeBoot() async {
             syncSetup,
             controller,
             context,
+            syncState,
             deviceLabel: Platform.localHostname,
           ),
           rotateKeys: rotateKeys,
@@ -707,6 +752,30 @@ Future<AppBoot> composeBoot() async {
           mergeCloudKeyring: mergeCloudKeyring,
           storage: budget,
           analytics: analytics,
+          sealCapture: importer.seal,
+          saveEditor: SaveEditorUseCase(
+            context: context,
+            entries: entries,
+            importer: importer,
+            blobStore: blobStore,
+            images: images,
+          ),
+          recents: RecentsUseCases(
+            context: context,
+            recents: RecentsRepositoryImpl(database),
+          ),
+          folders: FolderUseCases(
+            context: context,
+            folders: FolderRepositoryImpl(
+              database,
+              activeKeyEpoch: activeEpoch,
+              crypto: crypto,
+              queuePort: controller,
+            ),
+            importer: importer,
+            blobStore: blobStore,
+            images: images,
+          ),
         ),
       );
     });
@@ -715,6 +784,9 @@ Future<AppBoot> composeBoot() async {
   return AppBoot(
     session: session,
     keyManager: keyManager,
+    scanner: nativeAvailable
+        ? const _NativeDocumentScanner()
+        : const _NoScanner(),
     clipboard: ClipboardFuse(
       nativeAvailable
           ? const _NativeClipboard(NativeSecurity())
@@ -723,6 +795,9 @@ Future<AppBoot> composeBoot() async {
     random: random,
     cryptoBackend: backend,
     log: log,
+    openSystemSettings: (page) => nativeAvailable
+        ? const NativeSecurity().openSystemSettings(page.name)
+        : Future.value(false),
     securitySignals: const NativeSecurity().rootSignals().catchError(
       (_) => const <String>[],
     ),
@@ -778,8 +853,8 @@ Future<AppBoot> composeBoot() async {
       ),
     },
     devLocalOnly: _devLocalOnly,
-    screenOff: nativeAvailable
-        ? const NativeSecurity().screenOffEvents
+    phoneLocked: nativeAvailable
+        ? const NativeSecurity().phoneLockedEvents
         : const Stream<void>.empty(),
     setAuthPromptText: ({required title, subtitle}) =>
         NativeKeyManagerBridge.authPrompt = (title: title, subtitle: subtitle),
@@ -835,7 +910,8 @@ final class _DriveSyncLink implements SyncLink {
     this._auth,
     this._setup,
     this._controller,
-    this._context, {
+    this._context,
+    this._syncState, {
     required this.deviceLabel,
   });
 
@@ -843,6 +919,7 @@ final class _DriveSyncLink implements SyncLink {
   final SyncSetup _setup;
   final SyncController _controller;
   final VaultContext _context;
+  final SyncStateRepositoryImpl _syncState;
   final String deviceLabel;
 
   @override
@@ -896,12 +973,74 @@ final class _DriveSyncLink implements SyncLink {
     _controller.enabled = false;
     return _auth.signOut();
   }
+
+  @override
+  Future<Result<String, VaultFailure>> switchAccount({
+    required DeviceId deviceId,
+  }) async {
+    // Everything must be on this phone first: a file only the old
+    // account holds could never reach the new one.
+    final remoteOnly = await _syncState.remoteOnlyBlobCount();
+    if (remoteOnly case Err(:final error)) {
+      return Err(error);
+    }
+    if (remoteOnly.okOrNull! > 0) {
+      return const Err(
+        AccountSwitchRefused(AccountSwitchBlock.filesOnlyInCloud),
+      );
+    }
+    final previous = (await _auth.currentAccount()).getOrElse((_) => null);
+    // No cycle may land on the old account once its pointers go.
+    await _controller.stopAndSettle();
+    // Signed out, google_sign_in shows the chooser instead of handing
+    // back the same account.
+    await _auth.signOut();
+    final picked = await _auth.signIn();
+    if (picked case Err(:final error)) {
+      return Err(error);
+    }
+    final account = picked.okOrNull!;
+    if (previous == null || account.email != previous.email) {
+      final other = await _setup.cloudHoldsOtherVault(deviceId: deviceId);
+      if (other case Err(:final error)) {
+        return Err(error);
+      }
+      if (other.okOrNull!) {
+        // Never mix two vaults in one Drive: back out of that account.
+        await _auth.signOut();
+        return const Err(AccountSwitchRefused(AccountSwitchBlock.otherVault));
+      }
+      final rebound = await _syncState.rebindToNewRemote(now: _context.now());
+      if (rebound case Err(:final error)) {
+        return Err(error);
+      }
+    }
+    final connected = await connect(deviceId: deviceId);
+    if (connected case Err(:final error)) {
+      return Err(error);
+    }
+    return Ok(account.email);
+  }
 }
 
 /// Debug and profile builds only: `--dart-define=DOKKI_DEV_LOCAL=true`
 /// lets onboarding create a vault with no account, for emulators that
 /// have no Google account. A release build ignores it — sign-in is
 /// mandatory there.
+/// The stem of a file saved into Downloads: the item's own title, minus
+/// what a file name cannot hold, kept short. `null` (the neutral
+/// `dokki-…` name) when there is no usable title.
+String? _downloadStem(String? title) {
+  final cleaned = (title ?? '')
+      .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  if (cleaned.isEmpty || cleaned.startsWith('.')) {
+    return null;
+  }
+  return cleaned.length <= 60 ? cleaned : cleaned.substring(0, 60).trim();
+}
+
 bool get _devLocalOnly =>
     !kReleaseMode &&
     // The one build-time switch, and only for dev builds.
@@ -956,3 +1095,77 @@ Future<Result<DeviceId, VaultFailure>> _ensureDeviceId(
   );
   return created.map((_) => id);
 });
+
+/// dokki's own camera over the plugin (§17 2026-10-15).
+final class _NativeDocumentScanner implements DocumentScanner {
+  const _NativeDocumentScanner();
+
+  static const _native = NativeScanner();
+
+  @override
+  Future<Result<ScannerView, ScannerProblem>> start({
+    required bool traceDocuments,
+  }) => guardScanner(() async {
+    final feed = await _native.start(detect: traceDocuments);
+    return ScannerView(
+      textureId: feed.textureId,
+      width: feed.width,
+      height: feed.height,
+      rotationDegrees: feed.rotationDegrees,
+      handlesRotation: feed.handlesRotation,
+      hasTorch: feed.hasTorch,
+    );
+  });
+
+  @override
+  Stream<ScanFrame> corners() => _native.corners().map(
+    (quad) => ScanFrame(quad.points, steady: quad.steady),
+  );
+
+  @override
+  Future<Result<ScannedShot, ScannerProblem>> capture() =>
+      guardScanner(() async {
+        final file = File(await _native.capture());
+        return ScannedShot(
+          source: ImportSource(
+            open: file.openRead,
+            byteSize: await file.length(),
+            mimeHint: 'image/jpeg',
+          ),
+          discard: () => deleteQuietly(file),
+        );
+      });
+
+  @override
+  Future<void> torch({required bool on}) async {
+    await guardScanner(() => _native.torch(on: on));
+  }
+
+  @override
+  Future<void> stop() async {
+    await guardScanner(_native.stop);
+  }
+}
+
+/// Hosts without the plugin (desktop runs, tests): no camera at all.
+final class _NoScanner implements DocumentScanner {
+  const _NoScanner();
+
+  @override
+  Future<Result<ScannerView, ScannerProblem>> start({
+    required bool traceDocuments,
+  }) async => const Err(ScannerProblem.noCamera);
+
+  @override
+  Stream<ScanFrame> corners() => const Stream.empty();
+
+  @override
+  Future<Result<ScannedShot, ScannerProblem>> capture() async =>
+      const Err(ScannerProblem.noCamera);
+
+  @override
+  Future<void> torch({required bool on}) async {}
+
+  @override
+  Future<void> stop() async {}
+}

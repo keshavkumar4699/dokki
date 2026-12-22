@@ -671,27 +671,11 @@ object CvOps {
     }
 
     /**
-     * The segmenter's input: each ARGB pixel as three floats in [0,1], R G B,
-     * row-major. The model's own metadata records the normalisation (mean 0,
-     * std 255), so this is pixel ÷ 255 and nothing else.
-     */
-    fun toUnitRgb(px: IntArray): FloatArray {
-        val out = FloatArray(px.size * 3)
-        for (i in px.indices) {
-            val c = px[i]
-            out[i * 3] = ((c shr 16) and 0xFF) / 255f
-            out[i * 3 + 1] = ((c shr 8) and 0xFF) / 255f
-            out[i * 3 + 2] = (c and 0xFF) / 255f
-        }
-        return out
-    }
-
-    /**
      * Turns a foreground-confidence matte into the background alpha the
      * blender wants: `a = 255 - confidence`, sampled up to the image's
      * size, then feathered by [featherRadius].
      *
-     * The matte is the model's 256-square, and a phone photo is thousands of
+     * The matte is the model's 320-square, and a phone photo is thousands of
      * pixels a side: nearest-neighbour would cut the hairline into 10 px
      * stairs. Bilinear interpolation between matte cells, with pixel centres
      * aligned, gives a continuous edge; the feather that follows is the same
@@ -766,6 +750,363 @@ object CvOps {
         return out
     }
 
+    // ── rembg's portrait matte (u2net_human_seg) ────────────────────────────
+
+    private val U2NET_MEAN = floatArrayOf(0.485f, 0.456f, 0.406f)
+    private val U2NET_STD = floatArrayOf(0.229f, 0.224f, 0.225f)
+
+    /**
+     * rembg's `normalize` for U²-Net, NHWC: every channel divided by the
+     * brightest channel value in the image (not by 255 — rembg's own
+     * quirk, kept so the model sees what it was run on), then ImageNet
+     * mean/std.
+     */
+    fun u2netInput(px: IntArray): FloatArray {
+        var top = 1
+        for (c in px) {
+            top = max(top, max((c shr 16) and 0xFF, max((c shr 8) and 0xFF, c and 0xFF)))
+        }
+        val scale = 1f / top
+        val out = FloatArray(px.size * 3)
+        for (i in px.indices) {
+            val c = px[i]
+            out[i * 3] = (((c shr 16) and 0xFF) * scale - U2NET_MEAN[0]) / U2NET_STD[0]
+            out[i * 3 + 1] = (((c shr 8) and 0xFF) * scale - U2NET_MEAN[1]) / U2NET_STD[1]
+            out[i * 3 + 2] = ((c and 0xFF) * scale - U2NET_MEAN[2]) / U2NET_STD[2]
+        }
+        return out
+    }
+
+    /** rembg's post-processing: the prediction stretched to fill 0..1. */
+    fun minMaxNormalize(values: FloatArray) {
+        var lo = Float.MAX_VALUE
+        var hi = -Float.MAX_VALUE
+        for (v in values) {
+            if (v < lo) lo = v
+            if (v > hi) hi = v
+        }
+        val span = hi - lo
+        for (i in values.indices) {
+            values[i] = if (span <= 1e-6f) 0f else ((values[i] - lo) / span).coerceIn(0f, 1f)
+        }
+    }
+
+    /**
+     * The model's low-resolution matte, cleaned and refined against the
+     * photo itself — what rembg's alpha matting is for — in four steps:
+     *
+     * 1. [cleanMatte]: blobs the model half-believed in away from the
+     *    person (a chair, a poster) are dropped and pinholes filled.
+     * 2. A colour guided filter (He & Sun 2015, the RGB form) pulls the
+     *    edge onto the photo's real edge of hair, skin and shoulders. Its
+     *    coefficients are solved at a reduced size (≈ 512 px on the short
+     *    side) and applied at full resolution, so a 9 MP photo needs no
+     *    full-size float buffers. Colour, not luminance: tan skin against
+     *    a beige wall has the same brightness and only differs in hue.
+     * 3. The refinement only decides inside a band around the coarse edge
+     *    (≈ 2 % of the short side); outside it the cleaned matte decides
+     *    outright. A guided filter left to itself copies strong background
+     *    texture — a bookshelf, a flag's stripes — into the matte, and that
+     *    is the faint "left-over" ghosting a busy room used to show.
+     * 4. A soft contrast curve removes what is still faint (< 15 %).
+     *
+     * Returns the *background* alpha (255 = paint the colour), feathered by
+     * [featherRadius] like the flood fill's.
+     */
+    fun refinedBackgroundAlpha(
+        src: IntArray,
+        w: Int,
+        h: Int,
+        matte: FloatArray,
+        matteW: Int,
+        matteH: Int,
+        featherRadius: Int,
+    ): ByteArray {
+        require(matteW > 0 && matteH > 0) { "empty matte" }
+        val clean = cleanMatte(matte, matteW, matteH)
+        val s = max(1, min(w, h) / 512)
+        val lw = (w + s - 1) / s
+        val lh = (h + s - 1) / s
+        val n = lw * lh
+        // The guide (RGB 0..1, block-averaged) and the matte sampled at
+        // the reduced size.
+        val gr = FloatArray(n)
+        val gg = FloatArray(n)
+        val gb = FloatArray(n)
+        val p = FloatArray(n)
+        for (ly in 0 until lh) {
+            val y0 = ly * s
+            val y1 = min(h, y0 + s)
+            for (lx in 0 until lw) {
+                val x0 = lx * s
+                val x1 = min(w, x0 + s)
+                var sr = 0
+                var sg = 0
+                var sb = 0
+                for (y in y0 until y1) for (x in x0 until x1) {
+                    val c = src[y * w + x]
+                    sr += (c ushr 16) and 0xFF
+                    sg += (c ushr 8) and 0xFF
+                    sb += c and 0xFF
+                }
+                val k = 255f * (y1 - y0) * (x1 - x0)
+                val i = ly * lw + lx
+                gr[i] = sr / k
+                gg[i] = sg / k
+                gb[i] = sb / k
+                p[i] = sampleMatte(clean, matteW, matteH, (lx + 0.5f) / lw, (ly + 0.5f) / lh)
+            }
+        }
+        val r = max(2, min(lw, lh) / 64)
+        val eps = 1e-3f
+        val mR = boxMean(gr, lw, lh, r)
+        val mG = boxMean(gg, lw, lh, r)
+        val mB = boxMean(gb, lw, lh, r)
+        val mP = boxMean(p, lw, lh, r)
+        fun corr(a: FloatArray, b: FloatArray) = boxMean(FloatArray(n) { a[it] * b[it] }, lw, lh, r)
+        val rr = corr(gr, gr)
+        val rg = corr(gr, gg)
+        val rb = corr(gr, gb)
+        val ggc = corr(gg, gg)
+        val gbc = corr(gg, gb)
+        val bb = corr(gb, gb)
+        val rp = corr(gr, p)
+        val gp = corr(gg, p)
+        val bp = corr(gb, p)
+        val aR = FloatArray(n)
+        val aG = FloatArray(n)
+        val aB = FloatArray(n)
+        val b = FloatArray(n)
+        for (i in 0 until n) {
+            // Σ + εI, symmetric 3 × 3, inverted by cofactors.
+            val s00 = rr[i] - mR[i] * mR[i] + eps
+            val s01 = rg[i] - mR[i] * mG[i]
+            val s02 = rb[i] - mR[i] * mB[i]
+            val s11 = ggc[i] - mG[i] * mG[i] + eps
+            val s12 = gbc[i] - mG[i] * mB[i]
+            val s22 = bb[i] - mB[i] * mB[i] + eps
+            val c00 = s11 * s22 - s12 * s12
+            val c01 = s02 * s12 - s01 * s22
+            val c02 = s01 * s12 - s02 * s11
+            val c11 = s00 * s22 - s02 * s02
+            val c12 = s01 * s02 - s00 * s12
+            val c22 = s00 * s11 - s01 * s01
+            val det = s00 * c00 + s01 * c01 + s02 * c02
+            val vr = rp[i] - mR[i] * mP[i]
+            val vg = gp[i] - mG[i] * mP[i]
+            val vb = bp[i] - mB[i] * mP[i]
+            if (abs(det) < 1e-12f) {
+                aR[i] = 0f
+                aG[i] = 0f
+                aB[i] = 0f
+                b[i] = mP[i]
+                continue
+            }
+            aR[i] = (c00 * vr + c01 * vg + c02 * vb) / det
+            aG[i] = (c01 * vr + c11 * vg + c12 * vb) / det
+            aB[i] = (c02 * vr + c12 * vg + c22 * vb) / det
+            b[i] = mP[i] - aR[i] * mR[i] - aG[i] * mG[i] - aB[i] * mB[i]
+        }
+        val maR = boxMean(aR, lw, lh, r)
+        val maG = boxMean(aG, lw, lh, r)
+        val maB = boxMean(aB, lw, lh, r)
+        val mb = boxMean(b, lw, lh, r)
+
+        // The band: sure foreground (eroded) and sure background (outside
+        // the dilation), as 0/1 maps sampled smoothly at full size.
+        val sure = BooleanArray(n) { p[it] > 0.5f }
+        val band = max(1, (min(lw, lh) * 0.01f).roundToInt())
+        val sureFg = dilate(BooleanArray(n) { !sure[it] }, lw, lh, band)
+            .let { grown -> FloatArray(n) { if (grown[it]) 0f else 1f } }
+        val sureBg = dilate(sure, lw, lh, band)
+            .let { grown -> FloatArray(n) { if (grown[it]) 0f else 1f } }
+
+        val alpha = ByteArray(w * h)
+        for (y in 0 until h) {
+            val v = (y + 0.5f) / h
+            for (x in 0 until w) {
+                val u = (x + 0.5f) / w
+                val c = src[y * w + x]
+                val q0 = sampleMatte(maR, lw, lh, u, v) * (((c ushr 16) and 0xFF) / 255f) +
+                    sampleMatte(maG, lw, lh, u, v) * (((c ushr 8) and 0xFF) / 255f) +
+                    sampleMatte(maB, lw, lh, u, v) * ((c and 0xFF) / 255f) +
+                    sampleMatte(mb, lw, lh, u, v)
+                val tf = sampleMatte(sureFg, lw, lh, u, v)
+                val tb = sampleMatte(sureBg, lw, lh, u, v)
+                val q1 = (tf + (1f - tf - tb).coerceAtLeast(0f) * q0.coerceIn(0f, 1f)).coerceIn(0f, 1f)
+                val t = ((q1 - 0.15f) / 0.7f).coerceIn(0f, 1f)
+                val q = t * t * (3f - 2f * t)
+                alpha[y * w + x] = (255 - (q * 255f).roundToInt()).toByte()
+            }
+        }
+        return boxBlurMask(alpha, w, h, featherRadius)
+    }
+
+    /**
+     * Tidies the model's matte at its own resolution before anything else
+     * sees it: of the regions it calls "person" (> 0.5, 8-connected), only
+     * those at least 15 % the size of the largest stay — a stray blob on a
+     * shelf goes, a second person beside the first stays — and enclosed
+     * gaps smaller than 0.2 % of the frame (a pinhole in a shirt) are
+     * filled. Soft values fade only near what was kept.
+     */
+    internal fun cleanMatte(m: FloatArray, w: Int, h: Int): FloatArray {
+        val n = w * h
+        val person = BooleanArray(n) { m[it] > 0.5f }
+        val (labels, areas) = components(person, w, h, eight = true)
+        if (areas.isEmpty()) return m.copyOf()
+        val biggest = areas.max()
+        val keep = BooleanArray(n) { labels[it] >= 0 && areas[labels[it]] >= 0.15f * biggest }
+        // Holes: background regions (4-connected) that never reach the
+        // frame's edge and are small.
+        val (holeLabels, holeAreas) = components(BooleanArray(n) { !keep[it] }, w, h, eight = false)
+        val touches = BooleanArray(holeAreas.size)
+        for (x in 0 until w) {
+            if (holeLabels[x] >= 0) touches[holeLabels[x]] = true
+            val bottom = holeLabels[(h - 1) * w + x]
+            if (bottom >= 0) touches[bottom] = true
+        }
+        for (y in 0 until h) {
+            if (holeLabels[y * w] >= 0) touches[holeLabels[y * w]] = true
+            val right = holeLabels[y * w + w - 1]
+            if (right >= 0) touches[right] = true
+        }
+        for (i in 0 until n) {
+            val l = holeLabels[i]
+            if (l >= 0 && !touches[l] && holeAreas[l] < 0.002f * n) keep[i] = true
+        }
+        val reach = dilate(keep, w, h, 3)
+        return FloatArray(n) { i ->
+            when {
+                keep[i] -> max(m[i], 0.5f)
+                reach[i] -> m[i]
+                else -> 0f
+            }
+        }
+    }
+
+    /** Connected regions of [mask]: a label per pixel (−1 outside) and each region's area. */
+    private fun components(mask: BooleanArray, w: Int, h: Int, eight: Boolean): Pair<IntArray, IntArray> {
+        val labels = IntArray(w * h) { -1 }
+        val areas = ArrayList<Int>()
+        val queue = IntArray(w * h)
+        for (start in mask.indices) {
+            if (!mask[start] || labels[start] >= 0) continue
+            val id = areas.size
+            var head = 0
+            var tail = 0
+            queue[tail++] = start
+            labels[start] = id
+            while (head < tail) {
+                val i = queue[head++]
+                val x = i % w
+                val y = i / w
+                for (dy in -1..1) for (dx in -1..1) {
+                    if (dx == 0 && dy == 0) continue
+                    if (!eight && dx != 0 && dy != 0) continue
+                    val nx = x + dx
+                    val ny = y + dy
+                    if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue
+                    val j = ny * w + nx
+                    if (mask[j] && labels[j] < 0) {
+                        labels[j] = id
+                        queue[tail++] = j
+                    }
+                }
+            }
+            areas.add(tail)
+        }
+        return labels to areas.toIntArray()
+    }
+
+    /** [mask] grown by a (2r+1)² square — two separable passes. */
+    private fun dilate(mask: BooleanArray, w: Int, h: Int, r: Int): BooleanArray {
+        val tmp = BooleanArray(mask.size)
+        for (y in 0 until h) {
+            val row = y * w
+            for (x in 0 until w) {
+                var on = false
+                for (k in max(0, x - r)..min(w - 1, x + r)) {
+                    if (mask[row + k]) {
+                        on = true
+                        break
+                    }
+                }
+                tmp[row + x] = on
+            }
+        }
+        val out = BooleanArray(mask.size)
+        for (x in 0 until w) {
+            for (y in 0 until h) {
+                var on = false
+                for (k in max(0, y - r)..min(h - 1, y + r)) {
+                    if (tmp[k * w + x]) {
+                        on = true
+                        break
+                    }
+                }
+                out[y * w + x] = on
+            }
+        }
+        return out
+    }
+
+    /** [refinedBackgroundAlpha], then the usual blend over [color]. */
+    fun compositeRefined(
+        src: IntArray,
+        w: Int,
+        h: Int,
+        matte: FloatArray,
+        matteW: Int,
+        matteH: Int,
+        color: Int,
+        featherRadius: Int,
+    ): IntArray {
+        if (w < 1 || h < 1) return src.copyOf()
+        val mask = refinedBackgroundAlpha(src, w, h, matte, matteW, matteH, featherRadius)
+        return blendOverColor(src, mask, color)
+    }
+
+    /** Bilinear sample of a [mw] × [mh] grid at normalised (u, v), centres aligned. */
+    private fun sampleMatte(m: FloatArray, mw: Int, mh: Int, u: Float, v: Float): Float {
+        val sx = (u * mw - 0.5f).coerceIn(0f, (mw - 1).toFloat())
+        val sy = (v * mh - 0.5f).coerceIn(0f, (mh - 1).toFloat())
+        val x0 = sx.toInt()
+        val y0 = sy.toInt()
+        val x1 = min(x0 + 1, mw - 1)
+        val y1 = min(y0 + 1, mh - 1)
+        val fx = sx - x0
+        val fy = sy - y0
+        val top = m[y0 * mw + x0] * (1 - fx) + m[y0 * mw + x1] * fx
+        val bottom = m[y1 * mw + x0] * (1 - fx) + m[y1 * mw + x1] * fx
+        return top * (1 - fy) + bottom * fy
+    }
+
+    /** Mean over a (2r+1)² window, edges clamped — two running-sum passes. */
+    private fun boxMean(src: FloatArray, w: Int, h: Int, r: Int): FloatArray {
+        val tmp = FloatArray(src.size)
+        val out = FloatArray(src.size)
+        val span = 2 * r + 1
+        for (y in 0 until h) {
+            val row = y * w
+            var sum = 0f
+            for (k in -r..r) sum += src[row + min(w - 1, max(0, k))]
+            for (x in 0 until w) {
+                tmp[row + x] = sum / span
+                sum += src[row + min(w - 1, x + r + 1)] - src[row + max(0, x - r)]
+            }
+        }
+        for (x in 0 until w) {
+            var sum = 0f
+            for (k in -r..r) sum += tmp[min(h - 1, max(0, k)) * w + x]
+            for (y in 0 until h) {
+                out[y * w + x] = sum / span
+                sum += tmp[min(h - 1, y + r + 1) * w + x] - tmp[max(0, y - r) * w + x]
+            }
+        }
+        return out
+    }
+
     // ── Perspective op plumbing ─────────────────────────────────────────────
 
     /**
@@ -788,19 +1129,24 @@ object CvOps {
     class Sized(val pixels: IntArray, val width: Int, val height: Int)
 
     /**
-     * Thumb impression cleanup (`FilterOp('thumb')`): a photo of an inked
-     * thumb pressed on paper becomes dark ridges on pure white, cropped to
-     * a square around the print. Pure integer arithmetic, mirrored line
-     * for line by `thumbImpression` in the Dart reference (`dart_cv.dart`).
+     * The "Sharpen" filter for a thumb impression (`FilterOp('thumb')`): a
+     * photo of an inked thumb pressed on paper becomes crisp ridges on pure
+     * white, in the ink's own colour, cropped to a square around the print.
+     * Pure integer arithmetic, mirrored line for line by `thumbImpression`
+     * in the Dart reference (`dart_cv.dart`).
      *
      *  1. Luminance, Rec.601 in thousandths.
      *  2. The paper's own brightness, per block of [blockFor] px: the
      *     block's maximum (ink ridges are dark, the paper between them is
      *     not), smoothed twice with a 3×3 box over the block grid, read
      *     back bilinearly. Dividing by it flattens shadows and uneven light.
-     *  3. Stretch: the darkest 2 % → black, ≥ [PAPER] → white, linear in
-     *     between, so ridges keep their gradation.
-     *  4. Crop: the bounding box of rows/columns with enough ink, grown to
+     *  3. The paper's tint: per-channel gains (1/1024ths, 0.5–2×) that
+     *     make the pixels already at paper level neutral, so warm or blue
+     *     light does not tint the white.
+     *  4. Stretch, per channel with one curve: the darkest 2 % of the
+     *     luminance → 0, ≥ [PAPER] → 255, linear in between — ridges keep
+     *     their gradation and blue ink stays blue.
+     *  5. Crop: the bounding box of rows/columns with enough ink, grown to
      *     a square 1.3× its larger side, centred, white where it leaves the
      *     photo. No ink found → no crop.
      */
@@ -827,6 +1173,10 @@ object CvOps {
         repeat(2) { grid = boxBlurGrid(grid, gw, gh) }
         val norm = IntArray(n)
         val hist = IntArray(256)
+        var sumR = 0L
+        var sumG = 0L
+        var sumB = 0L
+        var sumL = 0L
         for (y in 0 until h) {
             var fy = ((y * 2 - b + 1) * 128) / b
             if (fy < 0) fy = 0
@@ -844,9 +1194,19 @@ object CvOps {
                 val top = grid[iy * gw + ix] * (256 - tx) + grid[iy * gw + ix1] * tx
                 val bottom = grid[iy1 * gw + ix] * (256 - tx) + grid[iy1 * gw + ix1] * tx
                 val paper = max(1, (top * (256 - ty) + bottom * ty) shr 16)
-                val v = min(255, lum[y * w + x] * 255 / paper)
-                norm[y * w + x] = v
+                val i = y * w + x
+                val v = min(255, lum[i] * 255 / paper)
+                norm[i] = v
                 hist[v]++
+                if (v >= PAPER) {
+                    val c = px[i]
+                    sumR += (c shr 16) and 0xFF
+                    sumG += (c shr 8) and 0xFF
+                    sumB += c and 0xFF
+                    sumL += lum[i]
+                }
+                // The luminance is spent; keep the paper level for step 4.
+                lum[i] = paper
             }
         }
         // 3. stretch
@@ -858,14 +1218,20 @@ object CvOps {
             lo++
         }
         if (lo > PAPER - 20) lo = PAPER - 20
+        val gainR = paperGain(sumL, sumR)
+        val gainG = paperGain(sumL, sumG)
+        val gainB = paperGain(sumL, sumB)
         val out = IntArray(n)
         val inkRows = IntArray(h)
         val inkCols = IntArray(w)
         for (i in 0 until n) {
-            val v = norm[i]
-            val g = if (v >= PAPER) 255 else if (v <= lo) 0 else (v - lo) * 255 / (PAPER - lo)
-            out[i] = (0xFF shl 24) or (g shl 16) or (g shl 8) or g
-            if (g < INK) {
+            val c = px[i]
+            val paper = lum[i]
+            val r = stretch(min(255, (((c shr 16) and 0xFF) * gainR shr 10) * 255 / paper), lo)
+            val g = stretch(min(255, (((c shr 8) and 0xFF) * gainG shr 10) * 255 / paper), lo)
+            val bl = stretch(min(255, ((c and 0xFF) * gainB shr 10) * 255 / paper), lo)
+            out[i] = (0xFF shl 24) or (r shl 16) or (g shl 8) or bl
+            if (stretch(norm[i], lo) < INK) {
                 inkRows[i / w]++
                 inkCols[i % w]++
             }
@@ -895,6 +1261,18 @@ object CvOps {
         }
         return Sized(square, side, side)
     }
+
+    /** [lo] → 0, ≥ [PAPER] → 255, linear between (step 4). */
+    private fun stretch(v: Int, lo: Int): Int =
+        if (v >= PAPER) 255 else if (v <= lo) 0 else (v - lo) * 255 / (PAPER - lo)
+
+    /**
+     * The gain (1/1024ths) that brings a channel whose paper pixels sum
+     * to [channel] level with their luminance sum [lum]; 1× with no
+     * paper seen, and never past 0.5–2×.
+     */
+    private fun paperGain(lum: Long, channel: Long): Int =
+        if (channel <= 0L || lum <= 0L) 1024 else (lum * 1024 / channel).toInt().coerceIn(512, 2048)
 
     /** Paper level at or above this is pure white. */
     const val PAPER = 230

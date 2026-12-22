@@ -1,8 +1,10 @@
 /// The crop editor: a rectangle over the preview, dragged by its corners
 /// or moved whole, with the shapes these documents are actually asked
 /// for — a passport photo at 35 × 45, a signature box at 35 × 15 — so a
-/// crop matches the size it will be printed at. The rectangle that
-/// leaves here becomes a `CropOp`; the pixels never do.
+/// crop matches the size it will be printed at. Rotate and Straighten
+/// sit in the same screen (2026-12-22: one tool for the frame, like
+/// Instagram's); Cancel drops all of it. What leaves here becomes a
+/// `RotateOp` and a `CropOp`; the pixels never do.
 ///
 /// [CropEditor] is the pure widget (preview bytes in, rect out) so it can
 /// be tested without the vault graph; [showCropEditor] wraps it in a
@@ -16,29 +18,59 @@ import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:vault_domain/vault_domain.dart';
 
+import '../../core_ui/insets.dart';
 import '../../core_ui/tokens.dart';
 import '../../l10n/l10n.dart';
 
 /// A shape the crop can be locked to. `null` [aspectRatio] is "Free".
 final class CropShape {
-  const CropShape(this.label, this.aspectRatio, {this.hint});
+  const CropShape(this.label, this.aspectRatio, {this.hint, this.kind});
 
   final String label;
   final double? aspectRatio;
   final String? hint;
+
+  /// The kind of item this size is for (a signature box → a signature),
+  /// when it says.
+  final EntryType? kind;
+}
+
+/// What the crop screen hands back: quarter turns clockwise, then the
+/// crop in the turned picture's frame ([rect] covers it all when
+/// untouched). [straighten]: the user asked to set the page's corners
+/// next, after the turns.
+final class CropResult {
+  const CropResult({
+    required this.turns,
+    required this.rect,
+    this.shape,
+    this.straighten = false,
+  });
+
+  final int turns;
+  final RectN rect;
+
+  /// The shape the crop was locked to, if any.
+  final CropShape? shape;
+  final bool straighten;
+
+  /// Nothing to apply: no turn, and the whole picture.
+  bool get isNoop => turns == 0 && rect == const RectN(0, 0, 1, 1);
 }
 
 /// Opens the editor on [bytes] (the preview as the user sees it, pending
 /// edits included). [shapes] are offered as chips, [initialShape] is
-/// selected to begin with. Resolves to the crop to apply, or null when
-/// dismissed.
-Future<RectN?> showCropEditor(
+/// selected to begin with. With [offerStraighten], a Straighten button
+/// hands over to the corner editor. Resolves to what to apply, or null
+/// when dismissed.
+Future<CropResult?> showCropEditor(
   BuildContext context, {
   required Uint8List bytes,
   required double aspectRatio,
   required List<CropShape> shapes,
   CropShape? initialShape,
-}) => Navigator.of(context).push<RectN>(
+  bool offerStraighten = false,
+}) => Navigator.of(context).push<CropResult>(
   MaterialPageRoute(
     fullscreenDialog: true,
     builder: (_) => _CropEditorScreen(
@@ -46,6 +78,7 @@ Future<RectN?> showCropEditor(
       aspectRatio: aspectRatio,
       shapes: shapes,
       initialShape: initialShape,
+      offerStraighten: offerStraighten,
     ),
   ),
 );
@@ -56,12 +89,14 @@ class _CropEditorScreen extends StatefulWidget {
     required this.aspectRatio,
     required this.shapes,
     required this.initialShape,
+    required this.offerStraighten,
   });
 
   final Uint8List bytes;
   final double aspectRatio;
   final List<CropShape> shapes;
   final CropShape? initialShape;
+  final bool offerStraighten;
 
   @override
   State<_CropEditorScreen> createState() => _CropEditorScreenState();
@@ -69,6 +104,12 @@ class _CropEditorScreen extends StatefulWidget {
 
 class _CropEditorScreenState extends State<_CropEditorScreen> {
   late CropShape? _shape = widget.initialShape;
+  int _turns = 0;
+
+  /// The picture's width ÷ height as shown, after the turns.
+  double get _aspect =>
+      _turns.isOdd ? 1 / widget.aspectRatio : widget.aspectRatio;
+
   late RectN _rect = CropEditor.fit(
     widget.initialShape?.aspectRatio,
     widget.aspectRatio,
@@ -77,92 +118,142 @@ class _CropEditorScreenState extends State<_CropEditorScreen> {
   void _pick(CropShape? shape) {
     setState(() {
       _shape = shape;
-      _rect = CropEditor.fit(shape?.aspectRatio, widget.aspectRatio);
+      _rect = CropEditor.fit(shape?.aspectRatio, _aspect);
     });
   }
+
+  /// A quarter turn clockwise; the crop starts again in the new frame.
+  void _rotate() {
+    setState(() {
+      _turns = (_turns + 1) % 4;
+      _rect = CropEditor.fit(_shape?.aspectRatio, _aspect);
+    });
+  }
+
+  void _reset() {
+    setState(() {
+      _turns = 0;
+      _rect = CropEditor.fit(_shape?.aspectRatio, _aspect);
+    });
+  }
+
+  void _done({bool straighten = false}) => Navigator.of(context).pop(
+    CropResult(
+      turns: _turns,
+      rect: straighten ? const RectN(0, 0, 1, 1) : _rect,
+      shape: straighten ? null : _shape,
+      straighten: straighten,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final shape = _shape;
+    final l = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: Text(context.l10n.editToolCrop),
+        title: Text(l.editToolCrop),
         actions: [
-          TextButton(
-            onPressed: () => _pick(_shape),
-            child: Text(context.l10n.commonReset),
-          ),
+          TextButton(onPressed: _reset, child: Text(l.commonReset)),
+          const SizedBox(width: DokkiSpace.sm),
         ],
       ),
-      body: Column(
-        children: [
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(DokkiSpace.lg),
-              child: CropEditor(
-                bytes: widget.bytes,
-                aspectRatio: widget.aspectRatio,
-                rect: _rect,
-                lockedAspect: shape?.aspectRatio,
-                onChanged: (r) => setState(() => _rect = r),
+      // Off the navigation bar at the foot, and the handles clear of the
+      // back-gesture strips on the sides: a corner dragged from the edge
+      // must move the corner, not close the editor.
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: dragSurfacePadding(context),
+                child: CropEditor(
+                  bytes: widget.bytes,
+                  aspectRatio: _aspect,
+                  quarterTurns: _turns,
+                  rect: _rect,
+                  lockedAspect: shape?.aspectRatio,
+                  onChanged: (r) => setState(() => _rect = r),
+                ),
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              DokkiSpace.lg,
-              0,
-              DokkiSpace.lg,
-              DokkiSpace.lg,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  height: 40,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: widget.shapes.length + 1,
-                    separatorBuilder: (_, _) =>
-                        const SizedBox(width: DokkiSpace.xs),
-                    itemBuilder: (context, i) {
-                      if (i == 0) {
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                DokkiSpace.lg,
+                0,
+                DokkiSpace.lg,
+                DokkiSpace.lg,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // The frame's other tools, big and at the thumb.
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      FrameAction(
+                        icon: Icons.rotate_90_degrees_cw_rounded,
+                        label: l.editToolRotate,
+                        onTap: _rotate,
+                      ),
+                      if (widget.offerStraighten) ...[
+                        const SizedBox(width: DokkiSpace.xl),
+                        FrameAction(
+                          icon: Icons.document_scanner_outlined,
+                          label: l.editToolStraighten,
+                          onTap: () => _done(straighten: true),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: DokkiSpace.md),
+                  SizedBox(
+                    height: 40,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: widget.shapes.length + 1,
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(width: DokkiSpace.xs),
+                      itemBuilder: (context, i) {
+                        if (i == 0) {
+                          return ChoiceChip(
+                            label: Text(context.l10n.cropFree),
+                            selected: shape == null,
+                            onSelected: (_) => _pick(null),
+                          );
+                        }
+                        final option = widget.shapes[i - 1];
                         return ChoiceChip(
-                          label: Text(context.l10n.cropFree),
-                          selected: shape == null,
-                          onSelected: (_) => _pick(null),
+                          label: Text(option.label),
+                          selected: identical(shape, option),
+                          onSelected: (_) => _pick(option),
                         );
-                      }
-                      final option = widget.shapes[i - 1];
-                      return ChoiceChip(
-                        label: Text(option.label),
-                        selected: identical(shape, option),
-                        onSelected: (_) => _pick(option),
-                      );
-                    },
+                      },
+                    ),
                   ),
-                ),
-                const SizedBox(height: DokkiSpace.sm),
-                Text(
-                  shape?.hint ??
-                      (shape == null ? context.l10n.cropHint : shape.label),
-                  textAlign: TextAlign.center,
-                  style: text.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
+                  const SizedBox(height: DokkiSpace.sm),
+                  Text(
+                    shape?.hint ??
+                        (shape == null ? context.l10n.cropHint : shape.label),
+                    textAlign: TextAlign.center,
+                    style: text.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
-                const SizedBox(height: DokkiSpace.md),
-                FilledButton.icon(
-                  onPressed: () => Navigator.of(context).pop(_rect),
-                  icon: const Icon(Icons.crop),
-                  label: Text(context.l10n.editToolCrop),
-                ),
-              ],
+                  const SizedBox(height: DokkiSpace.md),
+                  FilledButton.icon(
+                    onPressed: _done,
+                    icon: const Icon(Icons.check_rounded),
+                    label: Text(l.commonDone),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -178,14 +269,20 @@ class CropEditor extends StatefulWidget {
     required this.rect,
     required this.onChanged,
     this.lockedAspect,
+    this.quarterTurns = 0,
     super.key,
   });
 
   final Uint8List bytes;
 
-  /// The image's own width ÷ height, so a locked crop aspect can be held
-  /// in pixels rather than in normalised space.
+  /// The picture's width ÷ height as shown (after [quarterTurns]), so a
+  /// locked crop aspect can be held in pixels rather than in normalised
+  /// space.
   final double aspectRatio;
+
+  /// Quarter turns clockwise the picture is shown at; [rect] is in that
+  /// turned frame.
+  final int quarterTurns;
   final RectN rect;
 
   /// Width ÷ height the crop must keep, in pixels; `null` = free.
@@ -353,10 +450,13 @@ class _CropEditorState extends State<CropEditor> {
               Center(
                 child: AspectRatio(
                   aspectRatio: widget.aspectRatio,
-                  child: Image.memory(
-                    widget.bytes,
-                    fit: BoxFit.contain,
-                    gaplessPlayback: true,
+                  child: RotatedBox(
+                    quarterTurns: widget.quarterTurns,
+                    child: Image.memory(
+                      widget.bytes,
+                      fit: BoxFit.fill,
+                      gaplessPlayback: true,
+                    ),
                   ),
                 ),
               ),
@@ -444,4 +544,56 @@ class _CropPainter extends CustomPainter {
   @override
   bool shouldRepaint(_CropPainter old) =>
       old.rect != rect || old.aspectRatio != aspectRatio || old.color != color;
+}
+
+/// One of the frame's tools in the crop and corner screens: a big round
+/// button with its name under it — thumb-sized, as in a photo editor.
+class FrameAction extends StatelessWidget {
+  const FrameAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    super.key,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const StadiumBorder(),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: DokkiSpace.sm,
+            vertical: DokkiSpace.xs,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest,
+                  shape: BoxShape.circle,
+                ),
+                child: SizedBox.square(
+                  dimension: 56,
+                  child: Icon(icon, size: 26, color: scheme.onSurface),
+                ),
+              ),
+              const SizedBox(height: DokkiSpace.xs),
+              Text(label, style: Theme.of(context).textTheme.labelMedium),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

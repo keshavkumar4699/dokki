@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dokki/bootstrap/app_graph.dart';
+import 'package:dokki/bootstrap/scanner.dart';
 import 'package:dokki/core_ui/clipboard.dart';
 import 'package:vault_app_core/vault_app_core.dart';
 import 'package:vault_domain/vault_domain.dart';
@@ -455,15 +456,24 @@ final class FakeSyncLink implements SyncLink {
 
   @override
   Future<Result<void, VaultFailure>> disconnect() async => const Ok(null);
+
+  /// What the next [switchAccount] answers; an account email by default.
+  Result<String, VaultFailure> switchResult = const Ok('new@example.com');
+  int switches = 0;
+
+  @override
+  Future<Result<String, VaultFailure>> switchAccount({
+    required DeviceId deviceId,
+  }) async {
+    switches++;
+    return switchResult;
+  }
 }
 
 // ── KeyManager ──────────────────────────────────────────────────────────
 
 final class FakeKeyManager implements KeyManager {
-  FakeKeyManager({
-    this.passphrase = 'apple river stone cloud maple ember',
-    this.hasVault = true,
-  });
+  FakeKeyManager({this.passphrase = '482915', this.hasVault = true});
 
   /// The recovery passphrase this vault answers to. Mutable: a restore
   /// rewraps the keyring under whatever words were typed.
@@ -651,4 +661,95 @@ final class RecordingAnalytics implements AnalyticsPort {
 
   @override
   void report(VaultEvent event) => events.add(event);
+}
+
+// ── Scanner ─────────────────────────────────────────────────────────────
+
+/// The camera for widget tests: [start] answers [startResult]; each
+/// [capture] hands out the next of [shots] (a `<w>x<h>` fake image).
+final class FakeDocumentScanner implements DocumentScanner {
+  Result<ScannerView, ScannerProblem> startResult = const Ok(
+    ScannerView(
+      textureId: 1,
+      width: 1440,
+      height: 1080,
+      rotationDegrees: 90,
+      handlesRotation: false,
+      hasTorch: true,
+    ),
+  );
+
+  /// Sizes of the shots the next captures return, in order.
+  final List<(int, int)> shots = [];
+  int starts = 0;
+  int stops = 0;
+  int discarded = 0;
+  bool? torchOn;
+
+  // Lives as long as the test graph; nothing to close in a test.
+  // ignore: close_sinks
+  final StreamController<ScanFrame> cornerEvents =
+      StreamController<ScanFrame>.broadcast();
+
+  @override
+  Future<Result<ScannerView, ScannerProblem>> start({
+    required bool traceDocuments,
+  }) async {
+    starts++;
+    return startResult;
+  }
+
+  @override
+  Stream<ScanFrame> corners() => cornerEvents.stream;
+
+  @override
+  Future<Result<ScannedShot, ScannerProblem>> capture() async {
+    if (shots.isEmpty) {
+      return const Err(ScannerProblem.failed);
+    }
+    final (w, h) = shots.removeAt(0);
+    return Ok(
+      ScannedShot(source: sourceOf(w, h), discard: () async => discarded++),
+    );
+  }
+
+  @override
+  Future<void> torch({required bool on}) async => torchOn = on;
+
+  @override
+  Future<void> stop() async => stops++;
+}
+
+// ── Recents ─────────────────────────────────────────────────────────────
+
+/// The phone's recent visits, newest first, one per item.
+final class InMemoryRecents implements RecentsRepository {
+  final List<RecentVisit> visits = [];
+
+  // Lives as long as the test graph; nothing to close in a test.
+  // ignore: close_sinks
+  final StreamController<List<RecentVisit>> _changes =
+      StreamController<List<RecentVisit>>.broadcast();
+
+  @override
+  Stream<Result<List<RecentVisit>, VaultFailure>> watchRecents() async* {
+    yield Ok(List.of(visits));
+    yield* _changes.stream.map(Ok.new);
+  }
+
+  @override
+  Future<Result<void, VaultFailure>> recordVisit(RecentVisit visit) async {
+    visits
+      ..removeWhere((v) => v.kind == visit.kind && v.id == visit.id)
+      ..insert(0, visit);
+    _changes.add(List.of(visits));
+    return const Ok(null);
+  }
+
+  @override
+  Future<Result<void, VaultFailure>> clearRecents() async {
+    visits.clear();
+    _changes.add(const []);
+    return const Ok(null);
+  }
 }

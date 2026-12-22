@@ -1342,6 +1342,17 @@ class $VaultEntriesTable extends VaultEntries
     requiredDuringInsert: false,
     defaultValue: const Constant('LOCAL_ONLY'),
   );
+  static const VerificationMeta _folderIdMeta = const VerificationMeta(
+    'folderId',
+  );
+  @override
+  late final GeneratedColumn<String> folderId = GeneratedColumn<String>(
+    'folder_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1355,6 +1366,7 @@ class $VaultEntriesTable extends VaultEntries
     originDevice,
     deletedAt,
     syncState,
+    folderId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1424,6 +1436,12 @@ class $VaultEntriesTable extends VaultEntries
         syncState.isAcceptableOrUnknown(data['sync_state']!, _syncStateMeta),
       );
     }
+    if (data.containsKey('folder_id')) {
+      context.handle(
+        _folderIdMeta,
+        folderId.isAcceptableOrUnknown(data['folder_id']!, _folderIdMeta),
+      );
+    }
     return context;
   }
 
@@ -1483,6 +1501,10 @@ class $VaultEntriesTable extends VaultEntries
         DriftSqlType.string,
         data['${effectivePrefix}sync_state'],
       )!,
+      folderId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}folder_id'],
+      ),
     );
   }
 
@@ -1513,6 +1535,11 @@ class VaultEntryData extends DataClass implements Insertable<VaultEntryData> {
   final String originDevice;
   final DateTime? deletedAt;
   final String syncState;
+
+  /// ADDED in schema v2: the person's folder this entry sits in. No
+  /// `REFERENCES`: a peer's move can replay before the folder it names,
+  /// and an id that names no live folder simply reads as "no folder".
+  final String? folderId;
   const VaultEntryData({
     required this.id,
     required this.type,
@@ -1525,6 +1552,7 @@ class VaultEntryData extends DataClass implements Insertable<VaultEntryData> {
     required this.originDevice,
     this.deletedAt,
     required this.syncState,
+    this.folderId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1558,6 +1586,9 @@ class VaultEntryData extends DataClass implements Insertable<VaultEntryData> {
       );
     }
     map['sync_state'] = Variable<String>(syncState);
+    if (!nullToAbsent || folderId != null) {
+      map['folder_id'] = Variable<String>(folderId);
+    }
     return map;
   }
 
@@ -1582,6 +1613,9 @@ class VaultEntryData extends DataClass implements Insertable<VaultEntryData> {
           ? const Value.absent()
           : Value(deletedAt),
       syncState: Value(syncState),
+      folderId: folderId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(folderId),
     );
   }
 
@@ -1602,6 +1636,7 @@ class VaultEntryData extends DataClass implements Insertable<VaultEntryData> {
       originDevice: serializer.fromJson<String>(json['originDevice']),
       deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
       syncState: serializer.fromJson<String>(json['syncState']),
+      folderId: serializer.fromJson<String?>(json['folderId']),
     );
   }
   @override
@@ -1619,6 +1654,7 @@ class VaultEntryData extends DataClass implements Insertable<VaultEntryData> {
       'originDevice': serializer.toJson<String>(originDevice),
       'deletedAt': serializer.toJson<DateTime?>(deletedAt),
       'syncState': serializer.toJson<String>(syncState),
+      'folderId': serializer.toJson<String?>(folderId),
     };
   }
 
@@ -1634,6 +1670,7 @@ class VaultEntryData extends DataClass implements Insertable<VaultEntryData> {
     String? originDevice,
     Value<DateTime?> deletedAt = const Value.absent(),
     String? syncState,
+    Value<String?> folderId = const Value.absent(),
   }) => VaultEntryData(
     id: id ?? this.id,
     type: type ?? this.type,
@@ -1646,6 +1683,7 @@ class VaultEntryData extends DataClass implements Insertable<VaultEntryData> {
     originDevice: originDevice ?? this.originDevice,
     deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
     syncState: syncState ?? this.syncState,
+    folderId: folderId.present ? folderId.value : this.folderId,
   );
   VaultEntryData copyWithCompanion(VaultEntriesCompanion data) {
     return VaultEntryData(
@@ -1664,6 +1702,7 @@ class VaultEntryData extends DataClass implements Insertable<VaultEntryData> {
           : this.originDevice,
       deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
       syncState: data.syncState.present ? data.syncState.value : this.syncState,
+      folderId: data.folderId.present ? data.folderId.value : this.folderId,
     );
   }
 
@@ -1680,7 +1719,8 @@ class VaultEntryData extends DataClass implements Insertable<VaultEntryData> {
           ..write('updatedHlc: $updatedHlc, ')
           ..write('originDevice: $originDevice, ')
           ..write('deletedAt: $deletedAt, ')
-          ..write('syncState: $syncState')
+          ..write('syncState: $syncState, ')
+          ..write('folderId: $folderId')
           ..write(')'))
         .toString();
   }
@@ -1698,6 +1738,7 @@ class VaultEntryData extends DataClass implements Insertable<VaultEntryData> {
     originDevice,
     deletedAt,
     syncState,
+    folderId,
   );
   @override
   bool operator ==(Object other) =>
@@ -1713,7 +1754,8 @@ class VaultEntryData extends DataClass implements Insertable<VaultEntryData> {
           other.updatedHlc == this.updatedHlc &&
           other.originDevice == this.originDevice &&
           other.deletedAt == this.deletedAt &&
-          other.syncState == this.syncState);
+          other.syncState == this.syncState &&
+          other.folderId == this.folderId);
 }
 
 class VaultEntriesCompanion extends UpdateCompanion<VaultEntryData> {
@@ -1728,6 +1770,7 @@ class VaultEntriesCompanion extends UpdateCompanion<VaultEntryData> {
   final Value<String> originDevice;
   final Value<DateTime?> deletedAt;
   final Value<String> syncState;
+  final Value<String?> folderId;
   final Value<int> rowid;
   const VaultEntriesCompanion({
     this.id = const Value.absent(),
@@ -1741,6 +1784,7 @@ class VaultEntriesCompanion extends UpdateCompanion<VaultEntryData> {
     this.originDevice = const Value.absent(),
     this.deletedAt = const Value.absent(),
     this.syncState = const Value.absent(),
+    this.folderId = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   VaultEntriesCompanion.insert({
@@ -1755,6 +1799,7 @@ class VaultEntriesCompanion extends UpdateCompanion<VaultEntryData> {
     required String originDevice,
     this.deletedAt = const Value.absent(),
     this.syncState = const Value.absent(),
+    this.folderId = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        type = Value(type),
@@ -1774,6 +1819,7 @@ class VaultEntriesCompanion extends UpdateCompanion<VaultEntryData> {
     Expression<String>? originDevice,
     Expression<int>? deletedAt,
     Expression<String>? syncState,
+    Expression<String>? folderId,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1788,6 +1834,7 @@ class VaultEntriesCompanion extends UpdateCompanion<VaultEntryData> {
       if (originDevice != null) 'origin_device': originDevice,
       if (deletedAt != null) 'deleted_at': deletedAt,
       if (syncState != null) 'sync_state': syncState,
+      if (folderId != null) 'folder_id': folderId,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1804,6 +1851,7 @@ class VaultEntriesCompanion extends UpdateCompanion<VaultEntryData> {
     Value<String>? originDevice,
     Value<DateTime?>? deletedAt,
     Value<String>? syncState,
+    Value<String?>? folderId,
     Value<int>? rowid,
   }) {
     return VaultEntriesCompanion(
@@ -1818,6 +1866,7 @@ class VaultEntriesCompanion extends UpdateCompanion<VaultEntryData> {
       originDevice: originDevice ?? this.originDevice,
       deletedAt: deletedAt ?? this.deletedAt,
       syncState: syncState ?? this.syncState,
+      folderId: folderId ?? this.folderId,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1864,6 +1913,9 @@ class VaultEntriesCompanion extends UpdateCompanion<VaultEntryData> {
     if (syncState.present) {
       map['sync_state'] = Variable<String>(syncState.value);
     }
+    if (folderId.present) {
+      map['folder_id'] = Variable<String>(folderId.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1884,6 +1936,641 @@ class VaultEntriesCompanion extends UpdateCompanion<VaultEntryData> {
           ..write('originDevice: $originDevice, ')
           ..write('deletedAt: $deletedAt, ')
           ..write('syncState: $syncState, ')
+          ..write('folderId: $folderId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $FoldersTable extends Folders with TableInfo<$FoldersTable, FolderData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $FoldersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameEncMeta = const VerificationMeta(
+    'nameEnc',
+  );
+  @override
+  late final GeneratedColumn<Uint8List> nameEnc = GeneratedColumn<Uint8List>(
+    'name_enc',
+    aliasedName,
+    true,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _relationEncMeta = const VerificationMeta(
+    'relationEnc',
+  );
+  @override
+  late final GeneratedColumn<Uint8List> relationEnc =
+      GeneratedColumn<Uint8List>(
+        'relation_enc',
+        aliasedName,
+        true,
+        type: DriftSqlType.blob,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _birthDateEncMeta = const VerificationMeta(
+    'birthDateEnc',
+  );
+  @override
+  late final GeneratedColumn<Uint8List> birthDateEnc =
+      GeneratedColumn<Uint8List>(
+        'birth_date_enc',
+        aliasedName,
+        true,
+        type: DriftSqlType.blob,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _photoEncMeta = const VerificationMeta(
+    'photoEnc',
+  );
+  @override
+  late final GeneratedColumn<Uint8List> photoEnc = GeneratedColumn<Uint8List>(
+    'photo_enc',
+    aliasedName,
+    true,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: false,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> createdAt =
+      GeneratedColumn<int>(
+        'created_at',
+        aliasedName,
+        false,
+        type: DriftSqlType.int,
+        requiredDuringInsert: true,
+      ).withConverter<DateTime>($FoldersTable.$convertercreatedAt);
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> updatedAt =
+      GeneratedColumn<int>(
+        'updated_at',
+        aliasedName,
+        false,
+        type: DriftSqlType.int,
+        requiredDuringInsert: true,
+      ).withConverter<DateTime>($FoldersTable.$converterupdatedAt);
+  static const VerificationMeta _updatedHlcMeta = const VerificationMeta(
+    'updatedHlc',
+  );
+  @override
+  late final GeneratedColumn<String> updatedHlc = GeneratedColumn<String>(
+    'updated_hlc',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _originDeviceMeta = const VerificationMeta(
+    'originDevice',
+  );
+  @override
+  late final GeneratedColumn<String> originDevice = GeneratedColumn<String>(
+    'origin_device',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime?, int> deletedAt =
+      GeneratedColumn<int>(
+        'deleted_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.int,
+        requiredDuringInsert: false,
+      ).withConverter<DateTime?>($FoldersTable.$converterdeletedAtn);
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    nameEnc,
+    relationEnc,
+    birthDateEnc,
+    photoEnc,
+    createdAt,
+    updatedAt,
+    updatedHlc,
+    originDevice,
+    deletedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'folders';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<FolderData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('name_enc')) {
+      context.handle(
+        _nameEncMeta,
+        nameEnc.isAcceptableOrUnknown(data['name_enc']!, _nameEncMeta),
+      );
+    }
+    if (data.containsKey('relation_enc')) {
+      context.handle(
+        _relationEncMeta,
+        relationEnc.isAcceptableOrUnknown(
+          data['relation_enc']!,
+          _relationEncMeta,
+        ),
+      );
+    }
+    if (data.containsKey('birth_date_enc')) {
+      context.handle(
+        _birthDateEncMeta,
+        birthDateEnc.isAcceptableOrUnknown(
+          data['birth_date_enc']!,
+          _birthDateEncMeta,
+        ),
+      );
+    }
+    if (data.containsKey('photo_enc')) {
+      context.handle(
+        _photoEncMeta,
+        photoEnc.isAcceptableOrUnknown(data['photo_enc']!, _photoEncMeta),
+      );
+    }
+    if (data.containsKey('updated_hlc')) {
+      context.handle(
+        _updatedHlcMeta,
+        updatedHlc.isAcceptableOrUnknown(data['updated_hlc']!, _updatedHlcMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedHlcMeta);
+    }
+    if (data.containsKey('origin_device')) {
+      context.handle(
+        _originDeviceMeta,
+        originDevice.isAcceptableOrUnknown(
+          data['origin_device']!,
+          _originDeviceMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_originDeviceMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  FolderData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return FolderData(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      nameEnc: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}name_enc'],
+      ),
+      relationEnc: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}relation_enc'],
+      ),
+      birthDateEnc: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}birth_date_enc'],
+      ),
+      photoEnc: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}photo_enc'],
+      ),
+      createdAt: $FoldersTable.$convertercreatedAt.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.int,
+          data['${effectivePrefix}created_at'],
+        )!,
+      ),
+      updatedAt: $FoldersTable.$converterupdatedAt.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.int,
+          data['${effectivePrefix}updated_at'],
+        )!,
+      ),
+      updatedHlc: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}updated_hlc'],
+      )!,
+      originDevice: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}origin_device'],
+      )!,
+      deletedAt: $FoldersTable.$converterdeletedAtn.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.int,
+          data['${effectivePrefix}deleted_at'],
+        ),
+      ),
+    );
+  }
+
+  @override
+  $FoldersTable createAlias(String alias) {
+    return $FoldersTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<DateTime, int> $convertercreatedAt =
+      const MillisConverter();
+  static TypeConverter<DateTime, int> $converterupdatedAt =
+      const MillisConverter();
+  static TypeConverter<DateTime, int> $converterdeletedAt =
+      const MillisConverter();
+  static TypeConverter<DateTime?, int?> $converterdeletedAtn =
+      NullAwareTypeConverter.wrap($converterdeletedAt);
+}
+
+class FolderData extends DataClass implements Insertable<FolderData> {
+  final String id;
+  final Uint8List? nameEnc;
+  final Uint8List? relationEnc;
+  final Uint8List? birthDateEnc;
+  final Uint8List? photoEnc;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final String updatedHlc;
+  final String originDevice;
+  final DateTime? deletedAt;
+  const FolderData({
+    required this.id,
+    this.nameEnc,
+    this.relationEnc,
+    this.birthDateEnc,
+    this.photoEnc,
+    required this.createdAt,
+    required this.updatedAt,
+    required this.updatedHlc,
+    required this.originDevice,
+    this.deletedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    if (!nullToAbsent || nameEnc != null) {
+      map['name_enc'] = Variable<Uint8List>(nameEnc);
+    }
+    if (!nullToAbsent || relationEnc != null) {
+      map['relation_enc'] = Variable<Uint8List>(relationEnc);
+    }
+    if (!nullToAbsent || birthDateEnc != null) {
+      map['birth_date_enc'] = Variable<Uint8List>(birthDateEnc);
+    }
+    if (!nullToAbsent || photoEnc != null) {
+      map['photo_enc'] = Variable<Uint8List>(photoEnc);
+    }
+    {
+      map['created_at'] = Variable<int>(
+        $FoldersTable.$convertercreatedAt.toSql(createdAt),
+      );
+    }
+    {
+      map['updated_at'] = Variable<int>(
+        $FoldersTable.$converterupdatedAt.toSql(updatedAt),
+      );
+    }
+    map['updated_hlc'] = Variable<String>(updatedHlc);
+    map['origin_device'] = Variable<String>(originDevice);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<int>(
+        $FoldersTable.$converterdeletedAtn.toSql(deletedAt),
+      );
+    }
+    return map;
+  }
+
+  FoldersCompanion toCompanion(bool nullToAbsent) {
+    return FoldersCompanion(
+      id: Value(id),
+      nameEnc: nameEnc == null && nullToAbsent
+          ? const Value.absent()
+          : Value(nameEnc),
+      relationEnc: relationEnc == null && nullToAbsent
+          ? const Value.absent()
+          : Value(relationEnc),
+      birthDateEnc: birthDateEnc == null && nullToAbsent
+          ? const Value.absent()
+          : Value(birthDateEnc),
+      photoEnc: photoEnc == null && nullToAbsent
+          ? const Value.absent()
+          : Value(photoEnc),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      updatedHlc: Value(updatedHlc),
+      originDevice: Value(originDevice),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+    );
+  }
+
+  factory FolderData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return FolderData(
+      id: serializer.fromJson<String>(json['id']),
+      nameEnc: serializer.fromJson<Uint8List?>(json['nameEnc']),
+      relationEnc: serializer.fromJson<Uint8List?>(json['relationEnc']),
+      birthDateEnc: serializer.fromJson<Uint8List?>(json['birthDateEnc']),
+      photoEnc: serializer.fromJson<Uint8List?>(json['photoEnc']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      updatedHlc: serializer.fromJson<String>(json['updatedHlc']),
+      originDevice: serializer.fromJson<String>(json['originDevice']),
+      deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'nameEnc': serializer.toJson<Uint8List?>(nameEnc),
+      'relationEnc': serializer.toJson<Uint8List?>(relationEnc),
+      'birthDateEnc': serializer.toJson<Uint8List?>(birthDateEnc),
+      'photoEnc': serializer.toJson<Uint8List?>(photoEnc),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'updatedHlc': serializer.toJson<String>(updatedHlc),
+      'originDevice': serializer.toJson<String>(originDevice),
+      'deletedAt': serializer.toJson<DateTime?>(deletedAt),
+    };
+  }
+
+  FolderData copyWith({
+    String? id,
+    Value<Uint8List?> nameEnc = const Value.absent(),
+    Value<Uint8List?> relationEnc = const Value.absent(),
+    Value<Uint8List?> birthDateEnc = const Value.absent(),
+    Value<Uint8List?> photoEnc = const Value.absent(),
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    String? updatedHlc,
+    String? originDevice,
+    Value<DateTime?> deletedAt = const Value.absent(),
+  }) => FolderData(
+    id: id ?? this.id,
+    nameEnc: nameEnc.present ? nameEnc.value : this.nameEnc,
+    relationEnc: relationEnc.present ? relationEnc.value : this.relationEnc,
+    birthDateEnc: birthDateEnc.present ? birthDateEnc.value : this.birthDateEnc,
+    photoEnc: photoEnc.present ? photoEnc.value : this.photoEnc,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    updatedHlc: updatedHlc ?? this.updatedHlc,
+    originDevice: originDevice ?? this.originDevice,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+  );
+  FolderData copyWithCompanion(FoldersCompanion data) {
+    return FolderData(
+      id: data.id.present ? data.id.value : this.id,
+      nameEnc: data.nameEnc.present ? data.nameEnc.value : this.nameEnc,
+      relationEnc: data.relationEnc.present
+          ? data.relationEnc.value
+          : this.relationEnc,
+      birthDateEnc: data.birthDateEnc.present
+          ? data.birthDateEnc.value
+          : this.birthDateEnc,
+      photoEnc: data.photoEnc.present ? data.photoEnc.value : this.photoEnc,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      updatedHlc: data.updatedHlc.present
+          ? data.updatedHlc.value
+          : this.updatedHlc,
+      originDevice: data.originDevice.present
+          ? data.originDevice.value
+          : this.originDevice,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FolderData(')
+          ..write('id: $id, ')
+          ..write('nameEnc: $nameEnc, ')
+          ..write('relationEnc: $relationEnc, ')
+          ..write('birthDateEnc: $birthDateEnc, ')
+          ..write('photoEnc: $photoEnc, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('updatedHlc: $updatedHlc, ')
+          ..write('originDevice: $originDevice, ')
+          ..write('deletedAt: $deletedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    $driftBlobEquality.hash(nameEnc),
+    $driftBlobEquality.hash(relationEnc),
+    $driftBlobEquality.hash(birthDateEnc),
+    $driftBlobEquality.hash(photoEnc),
+    createdAt,
+    updatedAt,
+    updatedHlc,
+    originDevice,
+    deletedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is FolderData &&
+          other.id == this.id &&
+          $driftBlobEquality.equals(other.nameEnc, this.nameEnc) &&
+          $driftBlobEquality.equals(other.relationEnc, this.relationEnc) &&
+          $driftBlobEquality.equals(other.birthDateEnc, this.birthDateEnc) &&
+          $driftBlobEquality.equals(other.photoEnc, this.photoEnc) &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.updatedHlc == this.updatedHlc &&
+          other.originDevice == this.originDevice &&
+          other.deletedAt == this.deletedAt);
+}
+
+class FoldersCompanion extends UpdateCompanion<FolderData> {
+  final Value<String> id;
+  final Value<Uint8List?> nameEnc;
+  final Value<Uint8List?> relationEnc;
+  final Value<Uint8List?> birthDateEnc;
+  final Value<Uint8List?> photoEnc;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<String> updatedHlc;
+  final Value<String> originDevice;
+  final Value<DateTime?> deletedAt;
+  final Value<int> rowid;
+  const FoldersCompanion({
+    this.id = const Value.absent(),
+    this.nameEnc = const Value.absent(),
+    this.relationEnc = const Value.absent(),
+    this.birthDateEnc = const Value.absent(),
+    this.photoEnc = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.updatedHlc = const Value.absent(),
+    this.originDevice = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  FoldersCompanion.insert({
+    required String id,
+    this.nameEnc = const Value.absent(),
+    this.relationEnc = const Value.absent(),
+    this.birthDateEnc = const Value.absent(),
+    this.photoEnc = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    required String updatedHlc,
+    required String originDevice,
+    this.deletedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt),
+       updatedHlc = Value(updatedHlc),
+       originDevice = Value(originDevice);
+  static Insertable<FolderData> custom({
+    Expression<String>? id,
+    Expression<Uint8List>? nameEnc,
+    Expression<Uint8List>? relationEnc,
+    Expression<Uint8List>? birthDateEnc,
+    Expression<Uint8List>? photoEnc,
+    Expression<int>? createdAt,
+    Expression<int>? updatedAt,
+    Expression<String>? updatedHlc,
+    Expression<String>? originDevice,
+    Expression<int>? deletedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (nameEnc != null) 'name_enc': nameEnc,
+      if (relationEnc != null) 'relation_enc': relationEnc,
+      if (birthDateEnc != null) 'birth_date_enc': birthDateEnc,
+      if (photoEnc != null) 'photo_enc': photoEnc,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (updatedHlc != null) 'updated_hlc': updatedHlc,
+      if (originDevice != null) 'origin_device': originDevice,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  FoldersCompanion copyWith({
+    Value<String>? id,
+    Value<Uint8List?>? nameEnc,
+    Value<Uint8List?>? relationEnc,
+    Value<Uint8List?>? birthDateEnc,
+    Value<Uint8List?>? photoEnc,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<String>? updatedHlc,
+    Value<String>? originDevice,
+    Value<DateTime?>? deletedAt,
+    Value<int>? rowid,
+  }) {
+    return FoldersCompanion(
+      id: id ?? this.id,
+      nameEnc: nameEnc ?? this.nameEnc,
+      relationEnc: relationEnc ?? this.relationEnc,
+      birthDateEnc: birthDateEnc ?? this.birthDateEnc,
+      photoEnc: photoEnc ?? this.photoEnc,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      updatedHlc: updatedHlc ?? this.updatedHlc,
+      originDevice: originDevice ?? this.originDevice,
+      deletedAt: deletedAt ?? this.deletedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (nameEnc.present) {
+      map['name_enc'] = Variable<Uint8List>(nameEnc.value);
+    }
+    if (relationEnc.present) {
+      map['relation_enc'] = Variable<Uint8List>(relationEnc.value);
+    }
+    if (birthDateEnc.present) {
+      map['birth_date_enc'] = Variable<Uint8List>(birthDateEnc.value);
+    }
+    if (photoEnc.present) {
+      map['photo_enc'] = Variable<Uint8List>(photoEnc.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(
+        $FoldersTable.$convertercreatedAt.toSql(createdAt.value),
+      );
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(
+        $FoldersTable.$converterupdatedAt.toSql(updatedAt.value),
+      );
+    }
+    if (updatedHlc.present) {
+      map['updated_hlc'] = Variable<String>(updatedHlc.value);
+    }
+    if (originDevice.present) {
+      map['origin_device'] = Variable<String>(originDevice.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<int>(
+        $FoldersTable.$converterdeletedAtn.toSql(deletedAt.value),
+      );
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FoldersCompanion(')
+          ..write('id: $id, ')
+          ..write('nameEnc: $nameEnc, ')
+          ..write('relationEnc: $relationEnc, ')
+          ..write('birthDateEnc: $birthDateEnc, ')
+          ..write('photoEnc: $photoEnc, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('updatedHlc: $updatedHlc, ')
+          ..write('originDevice: $originDevice, ')
+          ..write('deletedAt: $deletedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -10817,6 +11504,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $AppMetaTable appMeta = $AppMetaTable(this);
   late final $KeyEpochsTable keyEpochs = $KeyEpochsTable(this);
   late final $VaultEntriesTable vaultEntries = $VaultEntriesTable(this);
+  late final $FoldersTable folders = $FoldersTable(this);
   late final $BlobsTable blobs = $BlobsTable(this);
   late final $AssetsTable assets = $AssetsTable(this);
   late final $AssetVersionsTable assetVersions = $AssetVersionsTable(this);
@@ -10849,6 +11537,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     appMeta,
     keyEpochs,
     vaultEntries,
+    folders,
     blobs,
     assets,
     assetVersions,
@@ -12454,6 +13143,7 @@ typedef $$VaultEntriesTableCreateCompanionBuilder =
       required String originDevice,
       Value<DateTime?> deletedAt,
       Value<String> syncState,
+      Value<String?> folderId,
       Value<int> rowid,
     });
 typedef $$VaultEntriesTableUpdateCompanionBuilder =
@@ -12469,6 +13159,7 @@ typedef $$VaultEntriesTableUpdateCompanionBuilder =
       Value<String> originDevice,
       Value<DateTime?> deletedAt,
       Value<String> syncState,
+      Value<String?> folderId,
       Value<int> rowid,
     });
 
@@ -12595,6 +13286,11 @@ class $$VaultEntriesTableFilterComposer
 
   ColumnFilters<String> get syncState => $composableBuilder(
     column: $table.syncState,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get folderId => $composableBuilder(
+    column: $table.folderId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -12731,6 +13427,11 @@ class $$VaultEntriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get folderId => $composableBuilder(
+    column: $table.folderId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$DevicesTableOrderingComposer get originDevice {
     final $$DevicesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -12795,6 +13496,9 @@ class $$VaultEntriesTableAnnotationComposer
 
   GeneratedColumn<String> get syncState =>
       $composableBuilder(column: $table.syncState, builder: (column) => column);
+
+  GeneratedColumn<String> get folderId =>
+      $composableBuilder(column: $table.folderId, builder: (column) => column);
 
   $$DevicesTableAnnotationComposer get originDevice {
     final $$DevicesTableAnnotationComposer composer = $composerBuilder(
@@ -12913,6 +13617,7 @@ class $$VaultEntriesTableTableManager
                 Value<String> originDevice = const Value.absent(),
                 Value<DateTime?> deletedAt = const Value.absent(),
                 Value<String> syncState = const Value.absent(),
+                Value<String?> folderId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => VaultEntriesCompanion(
                 id: id,
@@ -12926,6 +13631,7 @@ class $$VaultEntriesTableTableManager
                 originDevice: originDevice,
                 deletedAt: deletedAt,
                 syncState: syncState,
+                folderId: folderId,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -12941,6 +13647,7 @@ class $$VaultEntriesTableTableManager
                 required String originDevice,
                 Value<DateTime?> deletedAt = const Value.absent(),
                 Value<String> syncState = const Value.absent(),
+                Value<String?> folderId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => VaultEntriesCompanion.insert(
                 id: id,
@@ -12954,6 +13661,7 @@ class $$VaultEntriesTableTableManager
                 originDevice: originDevice,
                 deletedAt: deletedAt,
                 syncState: syncState,
+                folderId: folderId,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -13079,6 +13787,309 @@ typedef $$VaultEntriesTableProcessedTableManager =
         bool assetsRefs,
         bool exportRecordsRefs,
       })
+    >;
+typedef $$FoldersTableCreateCompanionBuilder =
+    FoldersCompanion Function({
+      required String id,
+      Value<Uint8List?> nameEnc,
+      Value<Uint8List?> relationEnc,
+      Value<Uint8List?> birthDateEnc,
+      Value<Uint8List?> photoEnc,
+      required DateTime createdAt,
+      required DateTime updatedAt,
+      required String updatedHlc,
+      required String originDevice,
+      Value<DateTime?> deletedAt,
+      Value<int> rowid,
+    });
+typedef $$FoldersTableUpdateCompanionBuilder =
+    FoldersCompanion Function({
+      Value<String> id,
+      Value<Uint8List?> nameEnc,
+      Value<Uint8List?> relationEnc,
+      Value<Uint8List?> birthDateEnc,
+      Value<Uint8List?> photoEnc,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<String> updatedHlc,
+      Value<String> originDevice,
+      Value<DateTime?> deletedAt,
+      Value<int> rowid,
+    });
+
+class $$FoldersTableFilterComposer
+    extends Composer<_$AppDatabase, $FoldersTable> {
+  $$FoldersTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get nameEnc => $composableBuilder(
+    column: $table.nameEnc,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get relationEnc => $composableBuilder(
+    column: $table.relationEnc,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get birthDateEnc => $composableBuilder(
+    column: $table.birthDateEnc,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get photoEnc => $composableBuilder(
+    column: $table.photoEnc,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get createdAt =>
+      $composableBuilder(
+        column: $table.createdAt,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get updatedAt =>
+      $composableBuilder(
+        column: $table.updatedAt,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<String> get updatedHlc => $composableBuilder(
+    column: $table.updatedHlc,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get originDevice => $composableBuilder(
+    column: $table.originDevice,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<DateTime?, DateTime, int> get deletedAt =>
+      $composableBuilder(
+        column: $table.deletedAt,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+}
+
+class $$FoldersTableOrderingComposer
+    extends Composer<_$AppDatabase, $FoldersTable> {
+  $$FoldersTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get nameEnc => $composableBuilder(
+    column: $table.nameEnc,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get relationEnc => $composableBuilder(
+    column: $table.relationEnc,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get birthDateEnc => $composableBuilder(
+    column: $table.birthDateEnc,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get photoEnc => $composableBuilder(
+    column: $table.photoEnc,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get updatedHlc => $composableBuilder(
+    column: $table.updatedHlc,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get originDevice => $composableBuilder(
+    column: $table.originDevice,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$FoldersTableAnnotationComposer
+    extends Composer<_$AppDatabase, $FoldersTable> {
+  $$FoldersTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<Uint8List> get nameEnc =>
+      $composableBuilder(column: $table.nameEnc, builder: (column) => column);
+
+  GeneratedColumn<Uint8List> get relationEnc => $composableBuilder(
+    column: $table.relationEnc,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<Uint8List> get birthDateEnc => $composableBuilder(
+    column: $table.birthDateEnc,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<Uint8List> get photoEnc =>
+      $composableBuilder(column: $table.photoEnc, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get updatedHlc => $composableBuilder(
+    column: $table.updatedHlc,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get originDevice => $composableBuilder(
+    column: $table.originDevice,
+    builder: (column) => column,
+  );
+
+  GeneratedColumnWithTypeConverter<DateTime?, int> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+}
+
+class $$FoldersTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $FoldersTable,
+          FolderData,
+          $$FoldersTableFilterComposer,
+          $$FoldersTableOrderingComposer,
+          $$FoldersTableAnnotationComposer,
+          $$FoldersTableCreateCompanionBuilder,
+          $$FoldersTableUpdateCompanionBuilder,
+          (
+            FolderData,
+            BaseReferences<_$AppDatabase, $FoldersTable, FolderData>,
+          ),
+          FolderData,
+          PrefetchHooks Function()
+        > {
+  $$FoldersTableTableManager(_$AppDatabase db, $FoldersTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$FoldersTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$FoldersTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$FoldersTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<Uint8List?> nameEnc = const Value.absent(),
+                Value<Uint8List?> relationEnc = const Value.absent(),
+                Value<Uint8List?> birthDateEnc = const Value.absent(),
+                Value<Uint8List?> photoEnc = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<String> updatedHlc = const Value.absent(),
+                Value<String> originDevice = const Value.absent(),
+                Value<DateTime?> deletedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => FoldersCompanion(
+                id: id,
+                nameEnc: nameEnc,
+                relationEnc: relationEnc,
+                birthDateEnc: birthDateEnc,
+                photoEnc: photoEnc,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                updatedHlc: updatedHlc,
+                originDevice: originDevice,
+                deletedAt: deletedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<Uint8List?> nameEnc = const Value.absent(),
+                Value<Uint8List?> relationEnc = const Value.absent(),
+                Value<Uint8List?> birthDateEnc = const Value.absent(),
+                Value<Uint8List?> photoEnc = const Value.absent(),
+                required DateTime createdAt,
+                required DateTime updatedAt,
+                required String updatedHlc,
+                required String originDevice,
+                Value<DateTime?> deletedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => FoldersCompanion.insert(
+                id: id,
+                nameEnc: nameEnc,
+                relationEnc: relationEnc,
+                birthDateEnc: birthDateEnc,
+                photoEnc: photoEnc,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                updatedHlc: updatedHlc,
+                originDevice: originDevice,
+                deletedAt: deletedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$FoldersTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $FoldersTable,
+      FolderData,
+      $$FoldersTableFilterComposer,
+      $$FoldersTableOrderingComposer,
+      $$FoldersTableAnnotationComposer,
+      $$FoldersTableCreateCompanionBuilder,
+      $$FoldersTableUpdateCompanionBuilder,
+      (FolderData, BaseReferences<_$AppDatabase, $FoldersTable, FolderData>),
+      FolderData,
+      PrefetchHooks Function()
     >;
 typedef $$BlobsTableCreateCompanionBuilder =
     BlobsCompanion Function({
@@ -20663,6 +21674,8 @@ class $AppDatabaseManager {
       $$KeyEpochsTableTableManager(_db, _db.keyEpochs);
   $$VaultEntriesTableTableManager get vaultEntries =>
       $$VaultEntriesTableTableManager(_db, _db.vaultEntries);
+  $$FoldersTableTableManager get folders =>
+      $$FoldersTableTableManager(_db, _db.folders);
   $$BlobsTableTableManager get blobs =>
       $$BlobsTableTableManager(_db, _db.blobs);
   $$AssetsTableTableManager get assets =>

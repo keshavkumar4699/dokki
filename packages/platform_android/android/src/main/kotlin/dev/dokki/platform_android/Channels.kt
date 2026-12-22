@@ -12,7 +12,7 @@ import dev.dokki.platform_android.crypto.TagVerificationFailed
 import dev.dokki.platform_android.imaging.DecodeTooLargeException
 import dev.dokki.platform_android.imaging.JobCancelledException
 import dev.dokki.platform_android.imaging.NativeImaging
-import dev.dokki.platform_android.imaging.SelfieMatte
+import dev.dokki.platform_android.imaging.PortraitMatte
 import dev.dokki.platform_android.imaging.UndecodableImageException
 import dev.dokki.platform_android.imaging.UnsupportedOpException
 import dev.dokki.platform_android.keystore.AuthFailedException
@@ -105,8 +105,10 @@ class KeyManagerChannel(
     private val wrap = MasterKeyWrap(keystore)
 
     override fun handle(call: MethodCall): Any? = when (call.method) {
-        "isUnlocked" -> session.isUnlocked
-        "lock" -> { session.lock(); null }
+        // A process Android stopped while the phone stayed unlocked comes
+        // back open (VaultProcess.restoreWarm), without a prompt.
+        "isUnlocked" -> VaultProcess.restoreWarm()
+        "lock" -> { session.lock(fromApp = true); null }
         "createVault" -> createVault(call)
         "unlock" -> unlock(call)
         "verifyRecoveryPassphrase" -> verifyRecovery(call)
@@ -142,6 +144,7 @@ class KeyManagerChannel(
         }
         // Older epochs stay bound (readable) — the rewrap job needs them.
         session.bindMasterKey(epoch, mk, active = true)
+        VaultProcess.rememberWarm()
         return wrapped.toMap()
     }
 
@@ -151,6 +154,7 @@ class KeyManagerChannel(
         val mk = Primitives.randomBytes(32)
         val wrapped = gate.withAuth(call.prompt()) { wrap.wrapNew(epoch, mk, call.string("recoveryPassphrase")) }
         session.bindMasterKey(epoch, mk, active = true)
+        VaultProcess.rememberWarm()
         return wrapped.toMap()
     }
 
@@ -184,6 +188,7 @@ class KeyManagerChannel(
         // The highest epoch is the active one; older ones stay readable (§8.6).
         val active = unwrapped.maxOf { it.first }
         unwrapped.forEach { (epoch, mk) -> session.bindMasterKey(epoch, mk, active = epoch == active) }
+        VaultProcess.rememberWarm()
         return null
     }
 
@@ -227,6 +232,7 @@ class KeyManagerChannel(
         )
         val wrapped = gate.withAuth(call.prompt()) { wrap.wrapNew(epoch, mk, call.string("passphrase")) }
         session.bindMasterKey(epoch, mk, active = call.argument<Boolean>("active") ?: true)
+        VaultProcess.rememberWarm()
         return wrapped.toMap()
     }
 
@@ -274,8 +280,11 @@ class CryptoChannel(private val session: KeySession) : WorkerChannel() {
  * Rasters (export bitmaps) live in [rasters] between calls and are dropped
  * on lock, since they are plaintext pixels.
  */
-class ImagingChannel(session: KeySession, private val context: Context) : WorkerChannel() {
+class ImagingChannel(private val session: KeySession, private val context: Context) : WorkerChannel() {
     private val imaging = NativeImaging(session) { memoryCeiling() }
+
+    /** Rasters are plaintext pixels: they go with the keys. */
+    private val dropRasters = KeySession.LockListener { clearRasters() }
     private val rasters = HashMap<Int, NativeImaging.Raster>()
     private var nextRasterId = 1
 
@@ -285,9 +294,9 @@ class ImagingChannel(session: KeySession, private val context: Context) : Worker
     override val immediateMethods = setOf("ping", "cancelJob")
 
     init {
-        session.onLock { clearRasters() }
+        session.onLock(dropRasters)
         // The backdrop's person matte loads its model from the app's assets.
-        SelfieMatte.install(context.assets)
+        PortraitMatte.install(context.assets)
     }
 
     /**
@@ -425,6 +434,13 @@ class ImagingChannel(session: KeySession, private val context: Context) : Worker
     fun clearRasters() {
         rasters.values.forEach { it.bitmap.recycle() }
         rasters.clear()
+    }
+
+    /** The engine is going: its rasters and its place on the session's list too. */
+    fun close() {
+        session.removeOnLock(dropRasters)
+        clearRasters()
+        shutdown()
     }
 
     private fun MethodCall.long(key: String): Long = (argument<Number>(key)!!).toLong()

@@ -83,6 +83,46 @@ void main() {
   });
 
   group('entry details + deletion', () {
+    test('moving to another account re-queues every file and forgets '
+        'the old remote', () async {
+      final sync = SyncStateRepositoryImpl(db);
+      final a = unwrap(await repo.createEntry(fx.newEntry(EntryType.photo)));
+      final b = unwrap(await repo.createEntry(fx.newEntry(EntryType.id)));
+      final blobs = {
+        a.assets.single.currentVersion!.blobId,
+        b.assets.single.currentVersion!.blobId,
+      };
+      // Pretend both went up to the old account and the queue drained.
+      for (final row in await db.syncDao.pendingQueueRows()) {
+        await db.syncDao.completeQueueOp(row.id);
+      }
+      for (final id in blobs) {
+        unwrap(
+          await sync.upsertCloudObject(
+            CloudObjectRecord(
+              blobId: id!,
+              remoteName: 'b_$id.bin',
+              remoteId: 'old-$id',
+              ciphertextSha256: '',
+              keyEpoch: 1,
+              state: CloudObjectState.uploaded,
+            ),
+          ),
+        );
+      }
+      unwrap(await sync.setKeyringCloudEpoch(1));
+      expect(unwrap(await sync.remoteOnlyBlobCount()), 0);
+
+      final queued = unwrap(await sync.rebindToNewRemote(now: fx.clock.now()));
+      expect(queued, 2);
+      final pending = await db.syncDao.pendingQueueRows();
+      expect(pending.map((r) => r.targetId).toSet(), blobs);
+      for (final id in blobs) {
+        expect(await db.syncDao.cloudObjectRow(id!), isNull);
+      }
+      expect(unwrap(await sync.keyringCloudEpoch()), isNull);
+    });
+
     test('updateEntryDetails changes only the given fields', () async {
       final created = unwrap(
         await repo.createEntry(fx.newEntry(EntryType.photo, tags: ['x'])),

@@ -19,6 +19,7 @@ String describeExportWarning(AppLocalizations l, ExportWarning warning) =>
       ExportWarning.suboptimalDpi => l.warnSuboptimalDpi,
       ExportWarning.dimensionsReducedForSize => l.warnDimensionsReducedForSize,
       ExportWarning.belowMinimumSize => l.warnBelowMinimumSize,
+      ExportWarning.paddedToMinimumSize => l.warnPaddedToMinimumSize,
     };
 
 /// What a history row was for, from the denormalised columns alone:

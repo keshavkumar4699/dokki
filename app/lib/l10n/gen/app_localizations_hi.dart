@@ -24,7 +24,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get bootFailureDevVaultBody =>
-      'इस फ़ोन का वॉल्ट dokki के डेवलपमेंट वर्ज़न से बना था, जो सुरक्षित हार्डवेयर का उपयोग नहीं करता। रिलीज़ ऐप इसे नहीं खोलेगा। नए सिरे से शुरू करने के लिए Android सेटिंग में dokki का स्टोरेज साफ़ करें, या अपने छह रिकवरी शब्दों से Google Drive बैकअप से रीस्टोर करें।';
+      'इस फ़ोन का वॉल्ट dokki के डेवलपमेंट वर्ज़न से बना था, जो सुरक्षित हार्डवेयर का उपयोग नहीं करता। रिलीज़ ऐप इसे नहीं खोलेगा। नए सिरे से शुरू करने के लिए Android सेटिंग में dokki का स्टोरेज साफ़ करें, या अपने वॉल्ट पिन से Google Drive बैकअप से रीस्टोर करें।';
 
   @override
   String get bootFailureUnexpectedTitle => 'dokki शुरू नहीं हो सका';
@@ -85,7 +85,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get onboardingRestoreNote =>
-      'इसे सिर्फ़ आपके छह रिकवरी शब्द खोलते हैं; और कुछ नहीं।';
+      'इसे सिर्फ़ आपका वॉल्ट पिन खोलता है; और कुछ नहीं।';
 
   @override
   String get onboardingGoogleNote =>
@@ -96,18 +96,11 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String onboardingBackupFoundBody(String account, String date) {
-    return '$account · वॉल्ट $date को बना। इसे आपके छह रिकवरी शब्द खोलते हैं।';
+    return '$account · वॉल्ट $date को बना। इसे आपका वॉल्ट पिन खोलता है।';
   }
 
   @override
   String get restoreChip => 'Google Drive से रीस्टोर करें';
-
-  @override
-  String get restoreWordsTitle => 'आपके छह रिकवरी शब्द';
-
-  @override
-  String get restoreWordsBody =>
-      'वे शब्द जो आपने वॉल्ट बनाते समय लिखे थे। आपकी Drive में सील की गई कीरिंग को सिर्फ़ यही खोल सकते हैं — न dokki, न Google।';
 
   @override
   String get restoreWordsLabel => 'छह शब्द, क्रम से';
@@ -125,10 +118,6 @@ class AppLocalizationsHi extends AppLocalizations {
       'इस Google खाते की Drive में कोई dokki वॉल्ट नहीं मिला।';
 
   @override
-  String get restoreWrongWords =>
-      'इन शब्दों से वॉल्ट नहीं खुला। छह शब्द और उनका क्रम जाँचें।';
-
-  @override
   String get restoringTitle => 'Drive से रीस्टोर हो रहा है…';
 
   @override
@@ -136,26 +125,7 @@ class AppLocalizationsHi extends AppLocalizations {
       'साइन इन हो रहा है, सील की गई कीरिंग ला रहे हैं, आपकी कुंजी खोल रहे हैं।';
 
   @override
-  String get passphraseChip => 'रिकवरी पासफ़्रेज़';
-
-  @override
-  String get passphraseTitle => 'ये छह शब्द लिख लें';
-
-  @override
-  String get passphraseBody =>
-      'अगर यह फ़ोन खो जाए, रीसेट हो जाए, या इसका स्क्रीन लॉक बदल जाए, तो आपके वॉल्ट तक वापस पहुँचने का यही एकमात्र तरीका है। dokki इसे आपके लिए वापस नहीं ला सकता।';
-
-  @override
-  String get passphraseAlwaysEnglish =>
-      'ऐप की भाषा कुछ भी हो, ये शब्द हमेशा अंग्रेज़ी में होते हैं — इन्हें बिल्कुल वैसे ही लिखें जैसे दिखाए गए हैं।';
-
-  @override
-  String get passphraseCopied =>
-      'कॉपी हो गया। क्लिपबोर्ड 30 सेकंड में साफ़ हो जाएगा।';
-
-  @override
-  String get passphraseWrittenDown =>
-      'मैंने ये शब्द किसी सुरक्षित जगह लिख लिए हैं।';
+  String get passphraseChip => 'वॉल्ट पिन';
 
   @override
   String get passphraseCreateVault => 'वॉल्ट बनाएँ';
@@ -241,14 +211,14 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get failureKeystoreInvalidatedDetail =>
-      'पहुँच वापस पाने के लिए अपना रिकवरी पासफ़्रेज़ इस्तेमाल करें।';
+      'पहुँच वापस पाने के लिए अपना वॉल्ट पिन डालें।';
 
   @override
   String get failureBiometricChangedTitle => 'बायोमेट्रिक बदल गया';
 
   @override
   String get failureBiometricChangedDetail =>
-      'इस फ़ोन की सुरक्षा सेटिंग बदल गई, जिससे dokki की कुंजी हट गई। अपना रिकवरी पासफ़्रेज़ इस्तेमाल करें।';
+      'इस फ़ोन की सुरक्षा सेटिंग बदल गई, जिससे dokki की कुंजी हट गई। अपना वॉल्ट पिन डालें।';
 
   @override
   String get failureNoDeviceLockTitle => 'पहले स्क्रीन लॉक लगाएँ';
@@ -276,7 +246,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get failureKeyEpochUnknownDetail =>
-      'इस फ़ोन की कुंजियाँ अपडेट करने के लिए सेटिंग → सिंक में अपना PIN और रिकवरी पासफ़्रेज़ डालें।';
+      'इस फ़ोन की कुंजियाँ अपडेट करने के लिए सेटिंग → सिंक में अपना वॉल्ट पिन डालें।';
 
   @override
   String get failureInsufficientStorageTitle => 'पर्याप्त जगह नहीं';
@@ -337,6 +307,20 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String get failureSyncAuthRequiredDetail =>
       'Google Drive की पहुँच की अवधि समाप्त हो गई।';
+
+  @override
+  String get failureSwitchFilesTitle => 'कुछ फ़ाइलें सिर्फ़ Drive में हैं';
+
+  @override
+  String get failureSwitchFilesDetail =>
+      'अभी सिंक करें दबाएँ और उन्हें इस फ़ोन पर डाउनलोड होने दें, फिर अकाउंट बदलें।';
+
+  @override
+  String get failureSwitchOtherVaultTitle => 'उस अकाउंट में दूसरा वॉल्ट है';
+
+  @override
+  String get failureSwitchOtherVaultDetail =>
+      'वह पहले से किसी दूसरे dokki वॉल्ट का बैकअप रखता है। कोई और अकाउंट चुनें ताकि दोनों आपस में न मिलें।';
 
   @override
   String get failureSyncTransportTitle => 'नेटवर्क समस्या';
@@ -406,7 +390,7 @@ class AppLocalizationsHi extends AppLocalizations {
   String get failureUnknownDetail => 'कृपया फिर से कोशिश करें।';
 
   @override
-  String get failureWrongPassphraseTitle => 'गलत रिकवरी शब्द';
+  String get failureWrongPassphraseTitle => 'गलत पिन';
 
   @override
   String get failureActionChooseAnother => 'दूसरी चुनें';
@@ -431,11 +415,6 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get failureActionReview => 'देखें';
-
-  @override
-  String failureSnack(String title, String detail) {
-    return '$title — $detail';
-  }
 
   @override
   String entryTypeName(String type) {
@@ -470,10 +449,23 @@ class AppLocalizationsHi extends AppLocalizations {
       'id': 'कार्ड का आगे और पीछे का हिस्सा, एक साथ एडिट होता है।',
       'signature': 'सफ़ेद पर आपके हस्ताक्षर, फ़ॉर्म पर लगाने के लिए तैयार।',
       'thumbprint':
-          'अंगूठे पर स्याही लगाकर सादे सफ़ेद कागज़ पर दबाएँ, फिर अच्छी रोशनी में ठीक ऊपर से फ़ोटो लें। dokki इसे एक साफ़ छाप में बदल देता है।',
+          'अंगूठे पर स्याही लगाकर सादे सफ़ेद कागज़ पर दबाएँ, फिर अच्छी रोशनी में ठीक ऊपर से फ़ोटो लें। एडिट → फ़िल्टर → शार्पन से छाप साफ़ हो जाती है।',
       'document':
           'कई पेज: पेज जोड़ें, क्रम बदलें, बाद में एक PDF के रूप में एक्सपोर्ट करें।',
       'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String untitledEntry(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'photo': 'बिना नाम की फ़ोटो',
+      'id': 'बिना नाम की आईडी',
+      'signature': 'बिना नाम के हस्ताक्षर',
+      'thumbprint': 'बिना नाम का अंगूठे का निशान',
+      'document': 'बिना नाम का दस्तावेज़',
+      'other': 'बिना नाम',
     });
     return '$_temp0';
   }
@@ -524,7 +516,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get homeEmptyMessage =>
-      'फ़ोटो, आईडी, हस्ताक्षर, अंगूठे का निशान या दस्तावेज़ जोड़ें। आते ही हर चीज़ एन्क्रिप्ट हो जाती है।';
+      'फ़ोटो, आईडी या दस्तावेज़ जोड़ने के लिए + दबाएँ। आते ही हर चीज़ एन्क्रिप्ट हो जाती है।';
 
   @override
   String homeEmptyFiltered(String type) {
@@ -549,7 +541,7 @@ class AppLocalizationsHi extends AppLocalizations {
   String get homeNoMatchesMessage => 'कुछ और खोजकर देखें।';
 
   @override
-  String get homeSearchHint => 'शीर्षक खोजें';
+  String get homeSearchHint => 'शीर्षक और लोग खोजें';
 
   @override
   String get homeFilterAll => 'सभी';
@@ -559,12 +551,6 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get commonRetry => 'फिर से कोशिश करें';
-
-  @override
-  String get addSheetTitle => 'वॉल्ट में जोड़ें';
-
-  @override
-  String get addSheetSaving => 'एन्क्रिप्ट और सेव हो रहा है…';
 
   @override
   String get sourceCamera => 'कैमरा';
@@ -590,14 +576,14 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get unlockKeyInvalidated =>
-      'इस फ़ोन का स्क्रीन लॉक बदल गया, इसलिए dokki की कुंजी हटा दी गई। इसे फिर से सेट करने के लिए अपने छह रिकवरी शब्द डालें।';
+      'इस फ़ोन का स्क्रीन लॉक बदल गया, इसलिए dokki की कुंजी हटा दी गई। इसे फिर से सेट करने के लिए अपना वॉल्ट पिन डालें।';
 
   @override
   String get unlockReasonUser =>
       'जब तक आप फ़िंगरप्रिंट, चेहरे या स्क्रीन लॉक से अनलॉक नहीं करते, आपके दस्तावेज़ सील रहते हैं।';
 
   @override
-  String get unlockReasonPlatform => 'स्क्रीन बंद होने पर लॉक हो गया।';
+  String get unlockReasonPlatform => 'फ़ोन लॉक होने पर लॉक हो गया।';
 
   @override
   String get openingVault => 'आपका वॉल्ट खुल रहा है…';
@@ -660,51 +646,7 @@ class AppLocalizationsHi extends AppLocalizations {
   String get commonSaveToDownloads => 'डाउनलोड में सेव करें';
 
   @override
-  String get detailAddPages => 'पेज जोड़ें';
-
-  @override
-  String get detailAddTheBack => 'पीछे का हिस्सा जोड़ें';
-
-  @override
-  String detailPagesAdded(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count पेज जोड़े गए।',
-      one: 'पेज जोड़ा गया।',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get detailBackAdded => 'पीछे का हिस्सा जोड़ा गया।';
-
-  @override
-  String get detailRemovePageTitle => 'यह पेज हटाएँ?';
-
-  @override
-  String get detailRemovePageBody =>
-      'यह वॉल्ट के ट्रैश में जाता है और 180 दिन बाद हमेशा के लिए मिट जाता है।';
-
-  @override
   String get detailRemove => 'हटाएँ';
-
-  @override
-  String detailDeleteTitle(String type) {
-    String _temp0 = intl.Intl.selectLogic(type, {
-      'photo': 'यह फ़ोटो हटाएँ?',
-      'id': 'यह आईडी हटाएँ?',
-      'signature': 'ये हस्ताक्षर हटाएँ?',
-      'thumbprint': 'यह अंगूठे का निशान हटाएँ?',
-      'document': 'यह दस्तावेज़ हटाएँ?',
-      'other': 'यह आइटम हटाएँ?',
-    });
-    return '$_temp0';
-  }
-
-  @override
-  String get detailDeleteBody =>
-      'यह अभी वॉल्ट से गायब हो जाता है और 180 दिन बाद हमेशा के लिए मिट जाता है, ताकि ऑफ़लाइन डिवाइस भी अपडेट हो सके।';
 
   @override
   String get detailDeletedTitle => 'यह आइटम हटा दिया गया';
@@ -723,12 +665,6 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get detailActionExport => 'एक्सपोर्ट';
-
-  @override
-  String get detailActionAddPage => 'पेज जोड़ें';
-
-  @override
-  String get detailActionAddBack => 'पीछे जोड़ें';
 
   @override
   String get detailSectionDetails => 'विवरण';
@@ -821,9 +757,6 @@ class AppLocalizationsHi extends AppLocalizations {
   String get presetFullQuality => 'पूरी क्वालिटी';
 
   @override
-  String get presetA4Pdf => 'A4 PDF (प्रिंट के लिए तैयार)';
-
-  @override
   String get warnTargetSizeMissed =>
       'माँगे गए आकार के 10% के भीतर नहीं आ सका; यह सबसे करीब है।';
 
@@ -901,34 +834,29 @@ class AppLocalizationsHi extends AppLocalizations {
   String get editToolRotate => 'घुमाएँ';
 
   @override
-  String get editToolReduceNoise => 'नॉइज़ कम करें';
-
-  @override
   String get editToolFilter => 'फ़िल्टर';
 
   @override
   String get editToolBackdrop => 'बैकग्राउंड';
 
   @override
-  String get editDenoiseSubtitle =>
-      'किनारों और टेक्स्ट को साफ़ रखते हुए कैमरे का दानेदारपन कम करता है।';
-
-  @override
-  String denoiseStrength(String strength) {
-    String _temp0 = intl.Intl.selectLogic(strength, {
-      'light': 'हल्का',
-      'medium': 'मध्यम',
-      'strong': 'तेज़',
-      'other': '',
+  String adjustTool(String tool) {
+    String _temp0 = intl.Intl.selectLogic(tool, {
+      'brightness': 'चमक',
+      'contrast': 'कंट्रास्ट',
+      'exposure': 'एक्सपोज़र',
+      'highlights': 'हाइलाइट्स',
+      'shadows': 'शैडो',
+      'color': 'रंग',
+      'warmth': 'गर्माहट',
+      'sharpness': 'शार्पनेस',
+      'other': 'एडजस्ट',
     });
     return '$_temp0';
   }
 
   @override
-  String get editFilterSubtitle => 'डॉक्यूमेंट स्कैनर वाले लुक।';
-
-  @override
-  String get editApplyFilter => 'फ़िल्टर लगाएँ';
+  String get editFilterSubtitle => 'लगाने के लिए किसी लुक पर टैप करें।';
 
   @override
   String filterName(String filter) {
@@ -937,21 +865,7 @@ class AppLocalizationsHi extends AppLocalizations {
       'lighten': 'हल्का करें',
       'grayscale': 'ग्रेस्केल',
       'blackAndWhite': 'ब्लैक एंड व्हाइट',
-      'thumbImpression': 'अंगूठे की छाप',
-      'other': '',
-    });
-    return '$_temp0';
-  }
-
-  @override
-  String filterHint(String filter) {
-    String _temp0 = intl.Intl.selectLogic(filter, {
-      'magicColor': 'ज़्यादा चमकीले रंग और साफ़ टेक्स्ट।',
-      'lighten': 'पेज की धुंधली फ़ोटो को उजला करता है।',
-      'grayscale': 'रंग हटाता है, छाया रखता है।',
-      'blackAndWhite': 'सफ़ेद पर साफ़ काला, फ़ैक्स जैसा।',
-      'thumbImpression':
-          'सफ़ेद पर गहरी रेखाएँ, छाप के चारों ओर वर्गाकार क्रॉप।',
+      'sharpen': 'शार्पन',
       'other': '',
     });
     return '$_temp0';
@@ -987,19 +901,18 @@ class AppLocalizationsHi extends AppLocalizations {
   String get editChipStraightened => 'सीधा किया गया';
 
   @override
-  String editChipDenoised(String strength) {
-    String _temp0 = intl.Intl.selectLogic(strength, {
-      'light': 'नॉइज़ कम (हल्का)',
-      'medium': 'नॉइज़ कम (मध्यम)',
-      'strong': 'नॉइज़ कम (तेज़)',
-      'other': 'नॉइज़ कम',
-    });
-    return '$_temp0';
+  String editChipBackdrop(String color) {
+    return 'बैकग्राउंड: $color';
   }
 
   @override
-  String editChipBackdrop(String color) {
-    return 'बैकग्राउंड: $color';
+  String editChipAllPages(String name) {
+    return '$name · सभी पेज';
+  }
+
+  @override
+  String editChipBothSides(String name) {
+    return '$name · दोनों साइड';
   }
 
   @override
@@ -1011,59 +924,25 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
-  String get editSavedOne => 'सेव हो गया। पिछला वर्ज़न इतिहास में रखा गया है।';
-
-  @override
-  String editSavedAllPages(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other:
-          'सभी $count पेज पर सेव हो गया। पिछले वर्ज़न इतिहास में रखे गए हैं।',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String editSavedAllSides(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other:
-          'सभी $count साइड पर सेव हो गया। पिछले वर्ज़न इतिहास में रखे गए हैं।',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String editSavedSomePages(int done, int total, int failed, String reason) {
-    return '$total में से $done पेज पर सेव हुआ; $failed पर लागू नहीं हो सका ($reason)।';
-  }
-
-  @override
-  String editSavedSomeSides(int done, int total, int failed, String reason) {
-    return '$total में से $done साइड पर सेव हुआ; $failed पर लागू नहीं हो सका ($reason)।';
-  }
-
-  @override
-  String get editApplyAllPagesTitle => 'सभी पेज पर लागू करें?';
+  String get editApplyAllPagesTitle => 'यह फ़िल्टर हर पेज पर लगाएँ?';
 
   @override
   String editApplyAllPagesBody(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'यही एडिट सभी $count पेज का नया वर्ज़न बन जाएँगे।',
+      other:
+          'सेव करने पर यह सभी $count पेज पर लग जाएगा। क्रॉप, घुमाना और स्लाइडर के बदलाव सिर्फ़ इसी पेज पर रहेंगे।',
     );
     return '$_temp0';
   }
 
   @override
-  String get editApplyBothSidesTitle => 'दोनों साइड पर लागू करें?';
+  String get editApplyBothSidesTitle => 'यह फ़िल्टर दोनों साइड पर लगाएँ?';
 
   @override
   String get editApplyBothSidesBody =>
-      'यही एडिट दूसरी साइड का भी नया वर्ज़न बन जाएँगे।';
+      'सेव करने पर यह दूसरी साइड पर भी लग जाएगा। क्रॉप, घुमाना और स्लाइडर के बदलाव सिर्फ़ इसी साइड पर रहेंगे।';
 
   @override
   String get editThisPageOnly => 'सिर्फ़ यह पेज';
@@ -1180,6 +1059,7 @@ class AppLocalizationsHi extends AppLocalizations {
       'resize': 'आकार बदलें',
       'filter': 'फ़िल्टर',
       'background': 'बैकग्राउंड',
+      'adjust': 'एडजस्टमेंट',
       'other': 'एडिट',
     });
     return '$_temp0';
@@ -1206,6 +1086,16 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String downloadsSaved(String name) {
     return 'डाउनलोड में सेव हुआ: $name';
+  }
+
+  @override
+  String downloadsSavedMany(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count फ़ाइलें डाउनलोड में सेव हुईं',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1240,7 +1130,38 @@ class AppLocalizationsHi extends AppLocalizations {
   String get exportTitle => 'एक्सपोर्ट';
 
   @override
-  String get exportSubtitle => 'शेयर करते ही फ़ाइल वॉल्ट से बाहर चली जाती है।';
+  String get exportImagesTitle => 'अलग-अलग इमेज';
+
+  @override
+  String get exportImagesHintSides =>
+      'आगे और पीछे दो JPEG फ़ाइलों के रूप में, कंप्रेस्ड, असली साइज़ में।';
+
+  @override
+  String exportImagesHintPages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count पेज, $count JPEG फ़ाइलों के रूप में, कंप्रेस्ड, असली साइज़ में।',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String exportImagesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count इमेज',
+      one: '1 इमेज',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String exportImageOf(int index, int total) {
+    return 'इमेज $index / $total';
+  }
 
   @override
   String get exportKeepTitle => 'फ़ाइल 7 दिन रखें';
@@ -1460,13 +1381,6 @@ class AppLocalizationsHi extends AppLocalizations {
       'आपकी मास्टर कुंजी इस डिवाइस के सुरक्षित हार्डवेयर और आपके PIN से बंधी है।';
 
   @override
-  String get settingsAutoLock => 'ऑटो-लॉक';
-
-  @override
-  String get settingsAutoLockScreenOff =>
-      'फ़ोन की स्क्रीन बंद होते ही लॉक हो जाता है';
-
-  @override
   String get settingsRotateKeys => 'एन्क्रिप्शन कुंजियाँ बदलें';
 
   @override
@@ -1485,9 +1399,6 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
-  String get settingsLockNow => 'अभी लॉक करें';
-
-  @override
   String get settingsStorage => 'स्टोरेज';
 
   @override
@@ -1497,9 +1408,6 @@ class AppLocalizationsHi extends AppLocalizations {
   String settingsDevice(String id) {
     return 'डिवाइस $id';
   }
-
-  @override
-  String get settingsLicenses => 'ओपन-सोर्स लाइसेंस';
 
   @override
   String get settingsPrivacyNote =>
@@ -1549,21 +1457,26 @@ class AppLocalizationsHi extends AppLocalizations {
   String get syncConnected => 'Google Drive जुड़ा है';
 
   @override
-  String get syncSyncing => 'सिंक हो रहा है…';
+  String get syncSwitchAccount => 'बदलें';
 
   @override
-  String syncPendingConflicts(int pending, int conflicts) {
-    return '$pending बाकी · $conflicts टकराव';
+  String get syncSwitchTitle => 'दूसरे अकाउंट में बैकअप लें?';
+
+  @override
+  String syncSwitchBody(String email) {
+    return 'जिस Google अकाउंट में बैकअप लेना है, उसे चुनें। पूरा वॉल्ट वहाँ शुरू से अपलोड होगा; $email में मौजूद बैकअप जैसा है वैसा ही रहेगा।';
   }
 
   @override
-  String syncPending(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count बाकी',
-    );
-    return '$_temp0';
+  String get syncSwitchBodyUnknown =>
+      'जिस Google अकाउंट में बैकअप लेना है, उसे चुनें। पूरा वॉल्ट वहाँ शुरू से अपलोड होगा; पुराना बैकअप जैसा है वैसा ही रहेगा।';
+
+  @override
+  String get syncSwitchChoose => 'अकाउंट चुनें';
+
+  @override
+  String syncSwitchedTo(String email) {
+    return 'अब $email में बैकअप हो रहा है';
   }
 
   @override
@@ -1578,19 +1491,11 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
-  String get syncWaitingFirst => 'पहले सिंक का इंतज़ार';
-
-  @override
-  String syncUpToDate(String when) {
-    return 'अप टू डेट · आखिरी सिंक $when';
-  }
-
-  @override
   String get syncKeysRotatedTitle => 'दूसरे डिवाइस पर कुंजियाँ बदली गईं';
 
   @override
   String get syncKeysRotatedBody =>
-      'इस फ़ोन की कुंजियाँ अपडेट करने के लिए अपना PIN और रिकवरी पासफ़्रेज़ डालें। तब तक सिंक रुका रहेगा।';
+      'इस फ़ोन की कुंजियाँ अपडेट करने के लिए अपना वॉल्ट पिन डालें। तब तक सिंक रुका रहेगा।';
 
   @override
   String get syncNow => 'अभी सिंक करें';
@@ -1606,14 +1511,14 @@ class AppLocalizationsHi extends AppLocalizations {
       'Drive में सील किया डेटा रहता है; यह डिवाइस सिंक करना बंद कर देता है।';
 
   @override
-  String get keysFieldPassphrase => 'रिकवरी पासफ़्रेज़';
+  String get keysFieldPassphrase => 'वॉल्ट पिन (या रिकवरी शब्द)';
 
   @override
   String get mergeKeysTitle => 'एन्क्रिप्शन कुंजियाँ अपडेट करें';
 
   @override
   String get mergeKeysBody =>
-      'किसी दूसरे डिवाइस ने वॉल्ट की कुंजियाँ बदल दीं। आपका रिकवरी पासफ़्रेज़ Drive से नई कुंजियाँ खोलता है, और आपके फ़ोन का लॉक उन्हें इस फ़ोन पर सील करता है। तब तक कुछ भी डाउनलोड या बदला नहीं जाता।';
+      'किसी दूसरे डिवाइस ने वॉल्ट की कुंजियाँ बदल दीं। आपका वॉल्ट पिन Drive से नई कुंजियाँ खोलता है, और आपके फ़ोन का लॉक उन्हें इस फ़ोन पर सील करता है। तब तक कुछ भी डाउनलोड या बदला नहीं जाता।';
 
   @override
   String get mergeKeysUpToDate => 'कुंजियाँ पहले से अप टू डेट थीं।';
@@ -1632,7 +1537,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get rotateKeysBody =>
-      'एक नई मास्टर कुंजी बनती है और वॉल्ट तुरंत उस पर चला जाता है। फिर आपकी फ़ाइलें बैकग्राउंड में उसमें दोबारा रैप होती हैं (उनकी सामग्री दोबारा एन्क्रिप्ट नहीं होती); तब तक पुरानी कुंजी भी काम करती है। पहले आपका रिकवरी पासफ़्रेज़ जाँचा जाता है।';
+      'एक नई मास्टर कुंजी बनती है और वॉल्ट तुरंत उस पर चला जाता है। फिर आपकी फ़ाइलें बैकग्राउंड में उसमें दोबारा रैप होती हैं (उनकी सामग्री दोबारा एन्क्रिप्ट नहीं होती); तब तक पुरानी कुंजी भी काम करती है। पहले आपका वॉल्ट पिन जाँचा जाता है।';
 
   @override
   String get rotateKeysDone =>
@@ -1643,4 +1548,573 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get rotateKeysRotate => 'कुंजियाँ बदलें';
+
+  @override
+  String scanTitle(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'photo': 'फ़ोटो लें',
+      'id': 'आईडी स्कैन करें',
+      'signature': 'हस्ताक्षर स्कैन करें',
+      'thumbprint': 'अंगूठे का निशान स्कैन करें',
+      'document': 'दस्तावेज़ स्कैन करें',
+      'other': 'स्कैन करें',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get scanFindPage => 'कैमरा पेज की ओर करें';
+
+  @override
+  String get scanHoldSteady => 'पेज मिल गया। स्थिर रखें और शटर दबाएँ।';
+
+  @override
+  String scanHintFor(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'photo': 'फ़ोटो को फ़्रेम में लें, फिर शटर दबाएँ।',
+      'id': 'कार्ड से पूरा फ़्रेम भरें। पीछे का हिस्सा बाद में जोड़ सकते हैं।',
+      'signature': 'सादे कागज़ पर किए हस्ताक्षर से फ़्रेम भरें।',
+      'thumbprint': 'स्याही लगे अंगूठे के निशान को पास और साफ़ फ़ोकस में रखें।',
+      'document': 'कैमरा पेज की ओर करें',
+      'other': 'तैयार होने पर शटर दबाएँ।',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get scanShutter => 'फ़ोटो लें';
+
+  @override
+  String get scanTorch => 'फ़्लैश';
+
+  @override
+  String get scanFailed => 'फ़ोटो नहीं ली जा सकी। फिर कोशिश करें।';
+
+  @override
+  String get scanNoPermissionTitle => 'dokki को कैमरा चाहिए';
+
+  @override
+  String get scanNoPermissionBody =>
+      'यहाँ स्कैन करने के लिए कैमरे की अनुमति दें। तस्वीरें सीधे आपके वॉल्ट में जाती हैं, फ़ोन की गैलरी में कभी नहीं। आप गैलरी से भी इमेज चुन सकते हैं।';
+
+  @override
+  String get scanNoCameraTitle => 'कैमरा उपलब्ध नहीं है';
+
+  @override
+  String get scanNoCameraBody =>
+      'इस फ़ोन का कैमरा नहीं खुल सका। इसके बजाय गैलरी से इमेज चुनें।';
+
+  @override
+  String editorNewTitle(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'photo': 'नई फ़ोटो',
+      'id': 'नई आईडी',
+      'signature': 'नया हस्ताक्षर',
+      'thumbprint': 'नया अंगूठे का निशान',
+      'document': 'नया दस्तावेज़',
+      'other': 'नया आइटम',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String editorPreparing(int done, int total) {
+    return '$total में से $done तैयार हो रहा है…';
+  }
+
+  @override
+  String get editorAddingPage => 'पेज जोड़ा जा रहा है…';
+
+  @override
+  String get editorTracing => 'पेज के किनारे ढूँढ़ रहे हैं…';
+
+  @override
+  String get editorHintNew => 'सेव दबाने तक कुछ भी सेव नहीं होता।';
+
+  @override
+  String get editorAddFront => 'आगे का हिस्सा जोड़ें';
+
+  @override
+  String get editorAddBack => 'पीछे का हिस्सा जोड़ें';
+
+  @override
+  String get editorAddBefore => 'पहले एक पेज जोड़ें';
+
+  @override
+  String get editorAddAfter => 'बाद में एक पेज जोड़ें';
+
+  @override
+  String get editorRemovePage => 'हटाएँ';
+
+  @override
+  String get editorSaved => 'सेव हो गया। पिछले वर्ज़न इतिहास में रखे गए हैं।';
+
+  @override
+  String get editorSavedNew => 'आपके वॉल्ट में सेव हो गया।';
+
+  @override
+  String editorSavedPartly(int count, String reason) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'सेव हो गया, $count इमेज को छोड़कर ($reason)।',
+      one: 'सेव हो गया, एक इमेज को छोड़कर ($reason)।',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get editorDiscardNewTitle => 'बिना सेव किए बाहर जाएँ?';
+
+  @override
+  String get editorDiscardNewBody =>
+      'अभी तक कुछ सेव नहीं हुआ है। तस्वीरें हटा दी जाएँगी।';
+
+  @override
+  String get peopleTitle => 'लोग';
+
+  @override
+  String peopleItemCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count आइटम',
+      one: '1 आइटम',
+      zero: 'अभी कुछ नहीं',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get peopleAdd => 'व्यक्ति जोड़ें';
+
+  @override
+  String get personNewTitle => 'नया व्यक्ति';
+
+  @override
+  String get personEditTitle => 'व्यक्ति एडिट करें';
+
+  @override
+  String get personPhotoHint => 'फ़ोटो से आप उन्हें एक नज़र में पहचान लेंगे';
+
+  @override
+  String get personName => 'नाम';
+
+  @override
+  String get personRelation => 'रिश्ता (वैकल्पिक)';
+
+  @override
+  String personRelationName(String relation) {
+    String _temp0 = intl.Intl.selectLogic(relation, {
+      'self': 'मैं',
+      'spouse': 'पति/पत्नी',
+      'mother': 'माँ',
+      'father': 'पिता',
+      'son': 'बेटा',
+      'daughter': 'बेटी',
+      'brother': 'भाई',
+      'sister': 'बहन',
+      'other': 'अन्य',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get personBirthDateAdd => 'जन्म तिथि जोड़ें';
+
+  @override
+  String get personBirthDate => 'जन्म तिथि';
+
+  @override
+  String get personCreate => 'व्यक्ति जोड़ें';
+
+  @override
+  String get personRemovePhoto => 'फ़ोटो हटाएँ';
+
+  @override
+  String folderBorn(String date) {
+    return 'जन्म $date';
+  }
+
+  @override
+  String get folderEdit => 'व्यक्ति एडिट करें';
+
+  @override
+  String get folderDelete => 'व्यक्ति हटाएँ';
+
+  @override
+  String folderDeleted(String name) {
+    return '$name को हटा दिया गया। उनके आइटम आपके वॉल्ट में ही हैं।';
+  }
+
+  @override
+  String folderEmptyTitle(String name) {
+    return '$name के लिए अभी कुछ नहीं';
+  }
+
+  @override
+  String get folderEmptyMessage =>
+      'उनकी आईडी, दस्तावेज़ और फ़ोटो यहाँ जोड़ें। इस फ़ोल्डर से जोड़ी गई हर चीज़ इसी में रहती है।';
+
+  @override
+  String get folderGoneTitle => 'यह व्यक्ति हटा दिया गया';
+
+  @override
+  String get folderGoneMessage =>
+      'उनका फ़ोल्डर हटा दिया गया, शायद किसी दूसरे डिवाइस पर। उनके आइटम आपके वॉल्ट में ही हैं।';
+
+  @override
+  String get moveTitle => 'फ़ोल्डर में ले जाएँ';
+
+  @override
+  String get moveBody => 'चुनें कि यह किसके फ़ोल्डर में रहे।';
+
+  @override
+  String moveDone(String name) {
+    return '$name के फ़ोल्डर में ले जाया गया।';
+  }
+
+  @override
+  String get moveTakenOut => 'फ़ोल्डर से बाहर निकाला गया।';
+
+  @override
+  String get moveOut => 'फ़ोल्डर से बाहर निकालें';
+
+  @override
+  String get detailMoveToFolder => 'फ़ोल्डर में ले जाएँ';
+
+  @override
+  String get pinChooseTitle => 'अपना वॉल्ट पिन चुनें';
+
+  @override
+  String get pinChooseBody =>
+      'छह अंक, जो आपको याद रहें। नए फ़ोन पर या dokki दोबारा इंस्टॉल करने के बाद अपना वॉल्ट वापस पाने के लिए यही पिन चाहिए। रोज़ाना इसे आपका फ़िंगरप्रिंट, चेहरा या स्क्रीन लॉक खोलता है।';
+
+  @override
+  String get pinConfirmTitle => 'वही पिन फिर से डालें';
+
+  @override
+  String get pinConfirmBody => 'ताकि पक्का हो जाए कि यही पिन आप चाहते थे।';
+
+  @override
+  String get pinMismatch => 'दोनों पिन मेल नहीं खाए। अपना पिन फिर से चुनें।';
+
+  @override
+  String get pinTooEasy =>
+      'इस पिन का अंदाज़ा आसानी से लगाया जा सकता है। कोई दूसरा चुनें।';
+
+  @override
+  String get pinWarningTitle => 'अपना पिन मत भूलिए';
+
+  @override
+  String get pinWarningBody =>
+      'इसे कोई रीसेट नहीं कर सकता — न dokki, न Google। इसके बिना आपका बैकअप नए फ़ोन पर या दोबारा इंस्टॉल करने के बाद नहीं खुलेगा, और उसमें रखा सब कुछ हमेशा के लिए खो जाएगा।';
+
+  @override
+  String get pinWarningTip =>
+      'जन्मदिन और फ़ोन नंबर से बचें। ज़रूरत हो तो इसे लिखकर किसी सुरक्षित जगह रखें।';
+
+  @override
+  String get pinRemember =>
+      'पिन मुझे याद रहेगा। इसे रीसेट नहीं किया जा सकता, यह मुझे पता है।';
+
+  @override
+  String get restorePinTitle => 'अपना वॉल्ट पिन डालें';
+
+  @override
+  String get restorePinBody =>
+      'वह छह अंकों का पिन जो आपने यह वॉल्ट बनाते समय चुना था।';
+
+  @override
+  String get restoreWrongPin =>
+      'इससे यह वॉल्ट नहीं खुला। अपना पिन जाँचकर फिर कोशिश करें।';
+
+  @override
+  String get pinUseWords => 'मेरे पास इसके बजाय रिकवरी शब्द हैं';
+
+  @override
+  String get pinUsePin => 'इसके बजाय मेरा वॉल्ट पिन इस्तेमाल करें';
+
+  @override
+  String get pinDelete => 'मिटाएँ';
+
+  @override
+  String get scanAutoCapture => 'ऑटो कैप्चर';
+
+  @override
+  String get scanCapturingSoon => 'हिलाएँ नहीं, फ़ोटो ली जा रही है…';
+
+  @override
+  String get scanKeepSteady => 'पेज मिल गया। फ़ोन स्थिर रखें।';
+
+  @override
+  String homeGreeting(String part) {
+    String _temp0 = intl.Intl.selectLogic(part, {
+      'morning': 'सुप्रभात',
+      'afternoon': 'नमस्ते',
+      'evening': 'शुभ संध्या',
+      'other': 'नमस्ते',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get homeVaultTitle => 'आपका वॉल्ट';
+
+  @override
+  String homeStatusPeople(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count लोग',
+      one: '1 व्यक्ति',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get homeBackupOff => 'बैकअप बंद';
+
+  @override
+  String homeBackedUp(String when) {
+    return '$when बैकअप हुआ';
+  }
+
+  @override
+  String get peopleSeeAll => 'सभी देखें';
+
+  @override
+  String get searchItems => 'आइटम';
+
+  @override
+  String get searchStartHint => 'कोई टाइटल या व्यक्ति का नाम लिखें।';
+
+  @override
+  String get homeWelcomeMessage =>
+      'नीचे चुनें कि क्या जोड़ना है। कैमरा तुरंत खुलता है, और सेव होते ही सब कुछ एन्क्रिप्ट हो जाता है।';
+
+  @override
+  String get failureSafeNothingChanged => 'आपके वॉल्ट में कुछ नहीं बदला।';
+
+  @override
+  String get failureSafeOriginal => 'आपकी मूल फ़ाइल जैसी थी वैसी ही है।';
+
+  @override
+  String get failureSafeOnPhone => 'इस फ़ोन पर सब कुछ अब भी सुरक्षित है।';
+
+  @override
+  String get failureSafeEncrypted =>
+      'आपके दस्तावेज़ अब भी एन्क्रिप्टेड और सुरक्षित हैं।';
+
+  @override
+  String get commonUndo => 'पहले जैसा करें';
+
+  @override
+  String get commonBackToVault => 'अपने वॉल्ट पर वापस जाएँ';
+
+  @override
+  String get undoPageRemoved => 'पेज हटाया गया';
+
+  @override
+  String undoEntryDeleted(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'photo': 'फ़ोटो मिटाई गई',
+      'id': 'आईडी मिटाई गई',
+      'signature': 'हस्ताक्षर मिटाया गया',
+      'thumbprint': 'अंगूठे का निशान मिटाया गया',
+      'document': 'दस्तावेज़ मिटाया गया',
+      'other': 'आइटम मिटाया गया',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get exportShareInstead => 'इसके बजाय शेयर करें';
+
+  @override
+  String get savedNextAddPerson => 'किसी व्यक्ति में जोड़ें';
+
+  @override
+  String get savedNextExport => 'एक्सपोर्ट करें';
+
+  @override
+  String get editorNoEdges =>
+      'पेज के किनारे नहीं मिले। कोने सेट करने के लिए क्रॉप पर टैप करें।';
+
+  @override
+  String get searchClear => 'खोज साफ़ करें';
+
+  @override
+  String backupRunning(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count बदलावों का बैकअप हो रहा है…',
+      one: '1 बदलाव का बैकअप हो रहा है…',
+      zero: 'बैकअप हो रहा है…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get backupNeedsSignIn =>
+      'बैकअप रुका है: Google में फिर से साइन इन करें';
+
+  @override
+  String backupOffline(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'ऑफ़लाइन। ऑनलाइन होते ही $count बदलावों का बैकअप होगा।',
+      one: 'ऑफ़लाइन। ऑनलाइन होते ही 1 बदलाव का बैकअप होगा।',
+      zero: 'ऑफ़लाइन। ऑनलाइन होते ही बैकअप फिर शुरू होगा।',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get backupDriveFull => 'बैकअप रुका है: आपकी Google Drive भर गई है';
+
+  @override
+  String get backupKeysChanged =>
+      'बैकअप रुका है: इस फ़ोन की कुंजियाँ अपडेट करें';
+
+  @override
+  String get backupFailed =>
+      'पिछला बैकअप पूरा नहीं हुआ। यह फिर से कोशिश करेगा।';
+
+  @override
+  String backupWaitingFirst(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count बदलावों का बैकअप बाकी है',
+      one: '1 बदलाव का बैकअप बाकी है',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String backupWaiting(int count, String when) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count बदलाव बाकी · पिछला बैकअप $when',
+      one: '1 बदलाव बाकी · पिछला बैकअप $when',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get backupNotYet => 'अभी तक बैकअप नहीं हुआ';
+
+  @override
+  String get backupJustNow => 'अभी-अभी बैकअप हुआ';
+
+  @override
+  String get exportSavesToDownloads =>
+      'किसी एक पर टैप करें, फ़ाइल सीधे डाउनलोड में सेव हो जाएगी।';
+
+  @override
+  String formSizeName(String id) {
+    String _temp0 = intl.Intl.selectLogic(id, {
+      'formPhoto': 'ऑनलाइन फ़ॉर्म के लिए फ़ोटो',
+      'formSignature': 'ऑनलाइन फ़ॉर्म के लिए हस्ताक्षर',
+      'formThumb': 'ऑनलाइन फ़ॉर्म के लिए अंगूठे का निशान',
+      'formDeclaration': 'ऑनलाइन फ़ॉर्म के लिए घोषणा',
+      'other': 'फ़ॉर्म का साइज़',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get exportQuickOriginal => 'असली साइज़';
+
+  @override
+  String get exportQuickOriginalHint => 'पूरी क्वालिटी में JPG';
+
+  @override
+  String get exportQuickPdf => 'A4 PDF';
+
+  @override
+  String get exportQuickPrintHint => 'असली साइज़ में प्रिंट के लिए तैयार';
+
+  @override
+  String get exportQuickIdPdfHint => 'आगे और पीछे एक ही पेज पर, फ़ोटोकॉपी जैसा';
+
+  @override
+  String exportQuickDocPdfHint(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'सभी $count पेज एक ही फ़ाइल में',
+      one: 'एक A4 पेज',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get exportMoreOptions => 'और विकल्प';
+
+  @override
+  String get exportFewerOptions => 'कम विकल्प';
+
+  @override
+  String get exportSavedTitle => 'डाउनलोड में सेव हो गया';
+
+  @override
+  String get exportSavingToDownloads => 'डाउनलोड में सेव हो रहा है…';
+
+  @override
+  String get exportSaveFailed => 'डाउनलोड में सेव नहीं हो सका';
+
+  @override
+  String get exportSaveAgain => 'फिर से सेव करें';
+
+  @override
+  String get exportInDownloadsUnencrypted =>
+      'डाउनलोड वाली कॉपी एन्क्रिप्ट नहीं है';
+
+  @override
+  String get warnPaddedToMinimumSize =>
+      'पिक्सेल साइज़ बिल्कुल वैसा ही है। फ़ॉर्म के न्यूनतम साइज़ तक पहुँचाने के लिए कुछ खाली बाइट जोड़े गए हैं।';
+
+  @override
+  String get tabHome => 'होम';
+
+  @override
+  String get tabPeople => 'लोग';
+
+  @override
+  String get tabFiles => 'फ़ाइलें';
+
+  @override
+  String get homeRecentlyOpened => 'हाल ही में खोले गए';
+
+  @override
+  String get homeRecentlyAdded => 'हाल ही में जोड़े गए';
+
+  @override
+  String get filesSortByName => 'नाम से क्रमबद्ध करें';
+
+  @override
+  String get filesSortNewest => 'सबसे नए पहले';
+
+  @override
+  String addKindName(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'photo': 'फ़ोटो',
+      'id': 'आईडी',
+      'document': 'दस्तावेज़',
+      'other': 'आइटम',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsLockRuleTitle => 'फ़ोन लॉक होने पर लॉक हो जाता है';
+
+  @override
+  String get settingsLockRuleBody =>
+      'ऐप बदलने या dokki बंद करने पर यह खुला रहता है। पहले लॉक करना हो तो होम पर अभी लॉक करें पर टैप करें।';
 }

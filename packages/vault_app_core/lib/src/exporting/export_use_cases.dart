@@ -7,11 +7,13 @@ import 'package:vault_domain/vault_domain.dart';
 
 import '../context/vault_context.dart';
 import '../error_boundary.dart';
+import 'form_sizes.dart';
 
 // ── Presets ─────────────────────────────────────────────────────────────
 
-/// Full quality: JPEG at 92 for photographs, PNG for a signature (crisp
-/// edges, transparency kept).
+/// Full quality: JPEG at 92 for every image (2026-12-22: forms and
+/// upload portals ask for JPG, so a signature is a JPEG too — a
+/// transparent one is flattened onto white by the encoder).
 final class FullQualityPreset implements ExportPreset {
   const FullQualityPreset();
 
@@ -27,9 +29,7 @@ final class FullQualityPreset implements ExportPreset {
   @override
   ExportRequest build(ExportContext context) => ExportRequest(
     source: context.source,
-    format: context.entryType == EntryType.signature
-        ? OutputFormat.png
-        : OutputFormat.jpeg,
+    format: OutputFormat.jpeg,
     quality: const QualitySpec(quality: 92),
   );
 }
@@ -89,8 +89,8 @@ final class A4PdfPreset implements ExportPreset {
   }
 }
 
-/// The presets every build ships with: full quality (a signature's is
-/// PNG already) and the print-ready PDF. Size and dimensions are the
+/// The presets every build ships with: full quality (JPEG) and the
+/// print-ready PDF. Size and dimensions are the
 /// sheet's own controls on top of either, not presets of their own.
 ExportPresetRegistry builtInExportPresets() =>
     ExportPresetRegistry(const [FullQualityPreset(), A4PdfPreset()]);
@@ -139,6 +139,7 @@ final class ExportUseCases {
     RasterSpec? raster,
     QualitySpec? quality,
     CaptionSpec? caption,
+    Map<String, Object?>? extensions,
     bool retainArtifact = false,
     ProgressSink? progress,
     CancellationToken? cancel,
@@ -184,11 +185,13 @@ final class ExportUseCases {
       // A caption is printed on a page; a raster export has none.
       final overrideCaption =
           caption != null && built.format == OutputFormat.pdf;
+      final overrideExtensions = extensions != null && extensions.isNotEmpty;
       final request =
           !overridePage &&
               !overrideRaster &&
               !overrideQuality &&
-              !overrideCaption
+              !overrideCaption &&
+              !overrideExtensions
           ? built
           : ExportRequest(
               source: built.source,
@@ -198,7 +201,9 @@ final class ExportUseCases {
               page: overridePage ? page : built.page,
               color: built.color,
               caption: overrideCaption ? caption : built.caption,
-              extensions: built.extensions,
+              extensions: overrideExtensions
+                  ? {...built.extensions, ...extensions}
+                  : built.extensions,
               requestSchemaVersion: built.requestSchemaVersion,
             );
       return engine.run(
@@ -209,6 +214,28 @@ final class ExportUseCases {
       );
     });
   });
+
+  /// One image at a form's size (2026-12-22): exactly [size]'s pixels
+  /// as a JPEG inside its file-size window — [onlyVersion], or the
+  /// entry's current image.
+  Future<Result<ExportResult, VaultFailure>> forForm(
+    EntryId entryId,
+    FormSize size, {
+    VersionId? onlyVersion,
+    bool retainArtifact = false,
+    ProgressSink? progress,
+    CancellationToken? cancel,
+  }) => quick(
+    entryId,
+    presetId: 'full',
+    onlyVersion: onlyVersion,
+    raster: size.raster,
+    quality: size.quality,
+    extensions: size.extensions,
+    retainArtifact: retainArtifact,
+    progress: progress,
+    cancel: cancel,
+  );
 
   /// A caller-built request (the configured editor, or a preset with
   /// overrides).
@@ -245,7 +272,11 @@ final class ExportUseCases {
       return engine.run(
         ExportRequest(
           source: replaySource(record),
-          format: original.format,
+          // An older export made as PNG comes out as JPEG now: the same
+          // pixels in the format forms accept (2026-12-22).
+          format: original.format == OutputFormat.png
+              ? OutputFormat.jpeg
+              : original.format,
           quality: original.quality,
           raster: original.raster,
           page: original.page,

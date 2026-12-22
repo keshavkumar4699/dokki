@@ -33,6 +33,20 @@ abstract final class DokkiCurves {
   static const spring = SpringCurve();
 }
 
+/// The three springs every moving thing uses (2026-12-22, from the
+/// "animations" talk: a few named springs, used everywhere, instead of a
+/// new curve per widget). As curves, so implicit animations take them.
+abstract final class DokkiSprings {
+  /// Settles without a visible bounce: pages, sheets, large surfaces.
+  static const gentle = SpringCurve(damping: 0.95);
+
+  /// Quick, with a hint of overshoot: indicators, chips, toggles.
+  static const snappy = SpringCurve(damping: 0.78);
+
+  /// A small, happy bounce on landing: the Add button, a saved tick.
+  static const bouncy = SpringCurve(damping: 0.55);
+}
+
 /// A damped harmonic oscillator normalised to settle at `t = 1`.
 ///
 /// [damping] is the damping ratio ζ (1 = no overshoot); the natural

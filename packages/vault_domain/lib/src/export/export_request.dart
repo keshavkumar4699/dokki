@@ -344,6 +344,14 @@ final class ColorSpec {
   final int? backgroundColor;
 }
 
+/// [ExportRequest.extensions] key: when `true`, a JPEG that comes out
+/// under [QualitySpec.minBytes] even at the best quality is padded with
+/// a JPEG comment block up to that floor — the pixels and the pixel size
+/// stay exactly as asked. Online forms check the file size strictly but
+/// call the pixel size "preferred", and a 140 × 60 px signature is only a
+/// few KB at any quality (2026-12-22). Ignored by PNG and PDF.
+const exportPadToMinimumBytes = 'padToMinimumBytes';
+
 final class ExportRequest {
   const ExportRequest({
     required this.source,

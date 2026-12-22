@@ -97,6 +97,7 @@ final class MergeReducer {
     TombstoneOp() => _tombstone(op),
     ResolveConflictOp() => _resolveConflict(op),
     DeviceJoinedOp() => _deviceJoined(op),
+    UpsertFolderOp() => _upsertFolder(op),
   };
 
   Future<_Outcome> _upsertEntry(UpsertEntryOp op) async {
@@ -107,6 +108,25 @@ final class MergeReducer {
         sealedTitle: _b64(op.sealedTitleBase64),
         sealedNote: _b64(op.sealedNoteBase64),
         sealedTags: _b64(op.sealedTagsBase64),
+        createdAt: _at(op.createdAtMillis),
+        deletedAt: op.deletedAtMillis == null ? null : _at(op.deletedAtMillis!),
+        updatedHlc: op.hlc,
+        originDevice: op.origin,
+        folderId: op.folderId,
+      ),
+    );
+    return changed ? _Outcome.applied : _Outcome.skipped;
+  }
+
+  /// A person's folder: last-writer-wins like an entry's metadata.
+  Future<_Outcome> _upsertFolder(UpsertFolderOp op) async {
+    final changed = unwrapSync(
+      await apply.upsertFolderRemote(
+        id: op.id,
+        sealedName: _b64(op.sealedNameBase64),
+        sealedRelation: _b64(op.sealedRelationBase64),
+        sealedBirthDate: _b64(op.sealedBirthDateBase64),
+        sealedPhoto: _b64(op.sealedPhotoBase64),
         createdAt: _at(op.createdAtMillis),
         deletedAt: op.deletedAtMillis == null ? null : _at(op.deletedAtMillis!),
         updatedHlc: op.hlc,

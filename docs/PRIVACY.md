@@ -17,7 +17,7 @@ analytics, and show no ads.
   tags — themselves additionally encrypted inside it).
 - Encryption keys, held by the Android Keystore (hardware-backed on
   supported devices; opened only after your phone's own fingerprint, face
-  or screen lock) and by your recovery passphrase.
+  or screen lock) and by your vault PIN.
 
 ## What leaves your device, and when
 
@@ -26,7 +26,7 @@ in your own Google Drive, in the hidden `appDataFolder`:
 
 - Encrypted blobs (AES-256-GCM). Google sees ciphertext, never content.
 - Encrypted operation logs describing your edits. Also ciphertext.
-- An encrypted keyring, openable only with your recovery passphrase.
+- An encrypted keyring, openable only with your vault PIN.
 - Opaque random filenames. No titles, types, or semantics in file names,
   properties, or MIME types.
 
@@ -48,7 +48,9 @@ leaves the device in the clear, and it happens only when you ask for it.
 
 ## Permissions
 
-- **Camera / Photos** — to capture and import documents you choose.
+- **Camera / Photos** — to capture and import documents you choose. dokki
+  has its own camera screen: pictures go straight into the encrypted vault
+  and are never saved to the phone's gallery.
 - **Google account (drive.appdata scope)** — only if you enable sync;
   grants access solely to the hidden app folder in your Drive.
 
@@ -56,7 +58,7 @@ leaves the device in the clear, and it happens only when you ask for it.
 
 Deleting an entry removes it locally (after a safety delay) and from
 Drive when your other devices have caught up. Removing the app deletes
-all local data. Your recovery passphrase is the only way to restore a
+all local data. Your vault PIN is the only way to restore a
 Drive backup onto a new device; if you lose it, the backup is
 unrecoverable by anyone, including us.
 

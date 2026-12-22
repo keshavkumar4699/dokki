@@ -134,6 +134,33 @@ final class SyncSetup {
         return Ok(keyringFromJson(utf8.decode(bytes)));
       });
 
+  /// Whether the signed-in account's Drive already backs up a vault
+  /// other than this one — the check before moving the backup to another
+  /// account. A vault is known by its first epoch's creation time, which
+  /// no rotation or passphrase change touches; an account with no
+  /// keyring at all holds nothing and is `false`.
+  Future<Result<bool, VaultFailure>> cloudHoldsOtherVault({
+    required DeviceId deviceId,
+  }) => guardUseCase(() async {
+    final cloud = await fetchCloudKeyring();
+    if (cloud case Err(:final error)) {
+      return error is RemoteObjectMissing ? const Ok(false) : Err(error);
+    }
+    final local = await keyManager.exportKeyring(deviceId: deviceId);
+    if (local case Err(:final error)) {
+      return Err(error);
+    }
+    DateTime? origin(RecoveryKeyringBlob keyring) {
+      final epochs = [...keyring.epochs]
+        ..sort((a, b) => a.epoch.compareTo(b.epoch));
+      return epochs.firstOrNull?.createdAt;
+    }
+
+    final theirs = origin(cloud.okOrNull!);
+    final ours = origin(local.okOrNull!);
+    return Ok(theirs != null && ours != null && theirs != ours);
+  });
+
   /// §9.9 steps 2–4 for a wiped or new device: find the keyring, open
   /// every epoch with the recovery passphrase, rewrap under this device's
   /// Keystore (behind the phone's own authentication).

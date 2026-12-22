@@ -76,7 +76,7 @@ void main() {
         expect(strings.appTitle, 'dokki');
         expect(strings.unlockTitle, isNotEmpty);
         expect(strings.entryPageCount(3), contains('3'));
-        expect(strings.detailDeleteTitle('photo'), isNotEmpty);
+        expect(strings.undoEntryDeleted('photo'), isNotEmpty);
       });
     }
   });

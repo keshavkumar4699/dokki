@@ -48,6 +48,7 @@ object ImageOps {
         "perspective" -> perspective(input, op.getJSONObject("quad"))
         "denoise" -> denoise(input, op.getString("strength"))
         "background" -> background(input, op.getJSONObject("spec"))
+        "adjust" -> adjust(input, op)
         else -> throw UnsupportedOpException(op.getString("op"))
     }
 
@@ -162,6 +163,21 @@ object ImageOps {
 
     // ── Tone and filters (kernels in PixelOps, JVM-tested) ──────────────────
 
+    /** `AdjustOp`: the editor's sliders, one pass (PixelOps.adjust). */
+    fun adjust(input: Bitmap, op: JSONObject): Bitmap {
+        val a = PixelOps.Adjust(
+            brightness = op.optDouble("brightness", 0.0),
+            contrast = op.optDouble("contrast", 0.0),
+            exposure = op.optDouble("exposure", 0.0),
+            highlights = op.optDouble("highlights", 0.0),
+            shadows = op.optDouble("shadows", 0.0),
+            saturation = op.optDouble("saturation", 0.0),
+            warmth = op.optDouble("warmth", 0.0),
+            sharpness = op.optDouble("sharpness", 0.0),
+        )
+        return pixels(input) { PixelOps.adjust(it, input.width, input.height, a) }
+    }
+
     fun sharpen(input: Bitmap, amount: Double): Bitmap {
         if (amount <= 0) return input
         return pixels(input) { PixelOps.sharpen(it, input.width, input.height, amount) }
@@ -174,8 +190,9 @@ object ImageOps {
      *   stays near the border's mean. Arithmetic, deterministic, and fine
      *   on a plain wall — but it has no idea what a subject is, so a busy
      *   room behind the sitter either survives or eats them.
-     * - `segment` asks the bundled selfie model which pixels are the
-     *   person and paints the rest. Not arithmetic, so the version it
+     * - `segment` asks rembg's bundled people model (u2net_human_seg)
+     *   which pixels are the person, refines that edge against the photo,
+     *   and paints the rest. Not arithmetic, so the version it
      *   produces is marked non-deterministic and is never evicted.
      *
      * An unknown method is refused rather than quietly skipped, so a
@@ -199,8 +216,8 @@ object ImageOps {
             )
 
             "segment" -> {
-                val matte = SelfieMatte.mask(input)
-                CvOps.compositeOverColor(
+                val matte = PortraitMatte.mask(input)
+                CvOps.compositeRefined(
                     src,
                     w,
                     h,

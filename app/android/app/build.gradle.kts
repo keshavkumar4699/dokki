@@ -33,6 +33,14 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // The backdrop's person model (44 MB of int8 weights, from the
+    // platform_android plugin's assets) is memory-mapped straight from the
+    // APK; that needs the entry stored, not deflated. Weights barely
+    // compress anyway.
+    androidResources {
+        noCompress += "tflite"
+    }
+
     defaultConfig {
         applicationId = "com.sweatik2.dokki"
         // You can update the following values to match your application needs.

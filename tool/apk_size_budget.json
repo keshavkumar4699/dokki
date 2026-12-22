@@ -1,20 +1,20 @@
 {
   "artifact": "app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk",
-  "maxBytes": 43515904,
+  "maxBytes": 116391936,
   "measured": {
+    "date": "2026-10-16",
+    "bytes": 105887061,
+    "note": "arm64 release, debug signing, after the matte model and OpenCV. Budget is ~10% headroom over this, per R9."
+  },
+  "raised": {
+    "date": "2026-10-16",
+    "from": 43515904,
+    "to": 116391936,
+    "why": "Two deliberate additions (README, 2026-10-15/16): rembg's u2net_human_seg person matte as a LiteRT model (42.2 MiB, stored uncompressed so it is memory-mapped) for the backdrop tool, and OpenCV 4.14.0's Android library for document-corner detection (libopencv_java4.so, 23.5 MiB for arm64). Everything else is about where it was. A core+imgproc OpenCV built from source would give back ~19 MiB; a smaller matte model would give back most of the rest at a quality cost."
+  },
+  "previous": {
     "date": "2026-09-24",
     "bytes": 39731163,
     "note": "arm64 release, debug signing. Budget is 41.5 MiB: ~10% headroom over the measurement, per R9 (fail on a >10% regression)."
-  },
-  "raised": {
-    "date": "2026-09-24",
-    "from": 31457280,
-    "to": 43515904,
-    "why": "Bundling ML Kit selfie segmentation for the photo backdrop (BackgroundMethod.segment): 27.67 -> 37.89 MiB. Almost none of that is the model — the .tflite is 0.24 MiB — it is libxeno_native.so, ML Kit's 9.8 MiB on-device inference runtime. The bundled variant is what keeps the matte working with no Play Services, no first-use download and no pixel leaving the device; the unbundled subject-segmentation variant would give the size back and take those properties with it. Revisit if the APK becomes the binding constraint."
-  },
-  "previous": {
-    "date": "2026-09-21",
-    "bytes": 28439655,
-    "note": "arm64 release before ML Kit, no OpenCV (hand-written CV kernels)."
   }
 }

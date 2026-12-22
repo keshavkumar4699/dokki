@@ -6,7 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vault_domain/vault_domain.dart';
 
 import '../../bootstrap/providers.dart';
-import '../../core_ui/failure_messages.dart';
+import '../../core_ui/feedback.dart';
+import '../../core_ui/insets.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
 import '../../l10n/l10n.dart';
@@ -66,7 +67,7 @@ class _EditDetailsSheetState extends ConsumerState<_EditDetailsSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottom = MediaQuery.viewInsetsOf(context).bottom;
+    final bottom = sheetBottomInset(context);
     return Padding(
       padding: EdgeInsets.fromLTRB(
         DokkiSpace.lg,

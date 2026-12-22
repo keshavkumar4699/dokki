@@ -124,19 +124,21 @@ void main() {
       required Quad? detected,
       required Future<Quad?> Function() redetect,
       required void Function(Quad?) onResult,
+      void Function(int turns)? onTurns,
     }) => MaterialApp(
       home: Builder(
         builder: (context) => Center(
           child: FilledButton(
             onPressed: () async {
-              final quad = await showCornerEditor(
+              final result = await showCornerEditor(
                 context,
                 bytes: png,
                 aspectRatio: 4 / 3,
                 detected: detected,
                 redetect: redetect,
               );
-              onResult(quad);
+              onResult(result?.quad);
+              onTurns?.call(result?.turns ?? -1);
             },
             child: const Text('open'),
           ),
@@ -157,9 +159,35 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Adjust corners'), findsOneWidget);
       expect(find.textContaining('Drag the corners'), findsOneWidget);
-      await tester.tap(find.text('Straighten'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Done'));
       await tester.pumpAndSettle();
       expect(result, _detected);
+    });
+
+    testWidgets('Rotate turns the picture and the corners with it', (
+      tester,
+    ) async {
+      Quad? result;
+      var turns = 0;
+      await tester.pumpWidget(
+        host(
+          detected: _detected,
+          redetect: () async => null,
+          onResult: (q) => result = q,
+          onTurns: (t) => turns = t,
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rotate'));
+      await tester.pumpAndSettle();
+      final editor = tester.widget<CornerEditor>(find.byType(CornerEditor));
+      expect(editor.quarterTurns, 1);
+      expect(editor.aspectRatio, closeTo(3 / 4, 1e-9));
+      await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+      await tester.pumpAndSettle();
+      expect(turns, 1);
+      expect(result, turnQuad(_detected));
     });
 
     testWidgets('no detection starts from the full frame and says so', (
@@ -215,13 +243,33 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('must not cross'), findsOneWidget);
       final button = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'Straighten'),
+        find.widgetWithText(FilledButton, 'Done'),
       );
       expect(button.onPressed, isNull);
       // Back out: nothing is applied.
       await tester.tap(find.byType(CloseButton));
       await tester.pumpAndSettle();
       expect(result, isNull);
+    });
+  });
+
+  group('turning the corners', () {
+    test('a quarter turn moves (x, y) to (1 − y, x), the bottom-left '
+        'corner becoming the top-left', () {
+      const q = Quad(
+        PointN(0.1, 0.2),
+        PointN(0.9, 0.1),
+        PointN(0.8, 0.9),
+        PointN(0.2, 0.8),
+      );
+      final t = turnQuad(q);
+      expect(t.topLeft.x, closeTo(1 - 0.8, 1e-9));
+      expect(t.topLeft.y, closeTo(0.2, 1e-9));
+      expect(t.topRight.x, closeTo(1 - 0.2, 1e-9));
+      expect(t.topRight.y, closeTo(0.1, 1e-9));
+      expect(t.isProper(), isTrue);
+      expect(turnQuad(q, 4), q);
+      expect(isWholeFrame(turnQuad(Quad.fullFrame)), isTrue);
     });
   });
 }

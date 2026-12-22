@@ -47,10 +47,27 @@ void main() {
         ResizeOp(width: 800, fit: FitMode.contain),
         FilterOp('grayscale'),
         BackgroundOp(BackgroundSpec(color: 0xFFFFFFFF, blurRadius: 2.5)),
+        AdjustOp(
+          brightness: 0.2,
+          contrast: -0.1,
+          exposure: 0.3,
+          highlights: -0.4,
+          shadows: 0.5,
+          saturation: 0.25,
+          warmth: -0.15,
+          sharpness: 0.6,
+        ),
       ];
       const recipe = EditRecipe(ops);
       final decoded = EditRecipe.fromJson(recipe.toJson());
       expect(decoded, recipe);
+    });
+
+    test('an AdjustOp missing fields reads them as untouched', () {
+      final op = ImageOp.fromJson(const {'op': 'adjust', 'shadows': 0.3});
+      expect(op, const AdjustOp(shadows: 0.3));
+      expect((op as AdjustOp).isIdentity, isFalse);
+      expect(const AdjustOp().isIdentity, isTrue);
     });
 
     test('unknown op types throw FormatException', () {

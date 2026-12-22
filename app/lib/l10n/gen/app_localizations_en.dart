@@ -23,7 +23,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get bootFailureDevVaultBody =>
-      'The vault on this phone was made by a development version of dokki, which does not use the secure hardware. The released app will not open it. Clear dokki’s storage in Android settings to start fresh, or restore from your Google Drive backup with your six recovery words.';
+      'The vault on this phone was made by a development version of dokki, which does not use the secure hardware. The released app will not open it. Clear dokki’s storage in Android settings to start fresh, or restore from your Google Drive backup with your vault PIN.';
 
   @override
   String get bootFailureUnexpectedTitle => 'dokki couldn’t start';
@@ -84,7 +84,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingRestoreNote =>
-      'Your six recovery words open it; nothing else can.';
+      'Your vault PIN opens it; nothing else can.';
 
   @override
   String get onboardingGoogleNote =>
@@ -95,18 +95,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String onboardingBackupFoundBody(String account, String date) {
-    return '$account · vault created $date. Your six recovery words open it.';
+    return '$account · vault created $date. Your vault PIN opens it.';
   }
 
   @override
   String get restoreChip => 'Restore from Google Drive';
-
-  @override
-  String get restoreWordsTitle => 'Your six recovery words';
-
-  @override
-  String get restoreWordsBody =>
-      'The words you wrote down when the vault was created. They are the only thing that can open the sealed keyring in your Drive — dokki cannot, and neither can Google.';
 
   @override
   String get restoreWordsLabel => 'Six words, in order';
@@ -124,10 +117,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'No dokki vault was found in this Google account’s Drive.';
 
   @override
-  String get restoreWrongWords =>
-      'Those words did not open the vault. Check the six words and their order.';
-
-  @override
   String get restoringTitle => 'Restoring from Drive…';
 
   @override
@@ -135,25 +124,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Signing in, fetching the sealed keyring, unwrapping your key.';
 
   @override
-  String get passphraseChip => 'Recovery passphrase';
-
-  @override
-  String get passphraseTitle => 'Write these six words down';
-
-  @override
-  String get passphraseBody =>
-      'If this phone is lost or reset, or its screen lock changes, this passphrase is the only way back into your vault. dokki cannot recover it for you.';
-
-  @override
-  String get passphraseAlwaysEnglish =>
-      'The words are always English, whatever language dokki is in — write them exactly as shown.';
-
-  @override
-  String get passphraseCopied => 'Copied. The clipboard clears in 30 s.';
-
-  @override
-  String get passphraseWrittenDown =>
-      'I’ve written these words down somewhere safe.';
+  String get passphraseChip => 'Vault PIN';
 
   @override
   String get passphraseCreateVault => 'Create vault';
@@ -239,14 +210,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get failureKeystoreInvalidatedDetail =>
-      'Use your recovery passphrase to restore access.';
+      'Enter your vault PIN to restore access.';
 
   @override
   String get failureBiometricChangedTitle => 'Biometrics changed';
 
   @override
   String get failureBiometricChangedDetail =>
-      'This phone’s security settings changed, which removed its key for dokki. Use your recovery passphrase.';
+      'This phone’s security settings changed, which removed its key for dokki. Enter your vault PIN.';
 
   @override
   String get failureNoDeviceLockTitle => 'Set a screen lock first';
@@ -275,7 +246,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get failureKeyEpochUnknownDetail =>
-      'Enter your PIN and recovery passphrase in Settings → Sync to bring this phone’s keys up to date.';
+      'Enter your vault PIN in Settings → Sync to bring this phone’s keys up to date.';
 
   @override
   String get failureInsufficientStorageTitle => 'Not enough space';
@@ -336,6 +307,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get failureSyncAuthRequiredDetail => 'Google Drive access expired.';
+
+  @override
+  String get failureSwitchFilesTitle => 'Some files are only in Drive';
+
+  @override
+  String get failureSwitchFilesDetail =>
+      'Tap Sync now and let them download to this phone, then switch accounts.';
+
+  @override
+  String get failureSwitchOtherVaultTitle => 'That account holds another vault';
+
+  @override
+  String get failureSwitchOtherVaultDetail =>
+      'It already backs up a different dokki vault. Pick another account so the two never mix.';
 
   @override
   String get failureSyncTransportTitle => 'Network problem';
@@ -405,7 +390,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get failureUnknownDetail => 'Please try again.';
 
   @override
-  String get failureWrongPassphraseTitle => 'Wrong recovery words';
+  String get failureWrongPassphraseTitle => 'Wrong PIN';
 
   @override
   String get failureActionChooseAnother => 'Choose another';
@@ -430,11 +415,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get failureActionReview => 'Review';
-
-  @override
-  String failureSnack(String title, String detail) {
-    return '$title — $detail';
-  }
 
   @override
   String entryTypeName(String type) {
@@ -469,9 +449,22 @@ class AppLocalizationsEn extends AppLocalizations {
       'id': 'Front and back of a card, edited together.',
       'signature': 'Your signature on white, ready to place on forms.',
       'thumbprint':
-          'Ink your thumb, press it on plain white paper, then photograph it from straight above in good light. dokki cleans it up into a crisp impression.',
+          'Ink your thumb, press it on plain white paper, then photograph it from straight above in good light. Edit → Filter → Sharpen makes it crisp.',
       'document': 'Multi-page: add pages, reorder, export as one PDF later.',
       'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String untitledEntry(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'photo': 'Untitled photo',
+      'id': 'Untitled ID',
+      'signature': 'Untitled signature',
+      'thumbprint': 'Untitled thumbprint',
+      'document': 'Untitled document',
+      'other': 'Untitled',
     });
     return '$_temp0';
   }
@@ -522,7 +515,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeEmptyMessage =>
-      'Add a photo, an ID, a signature, a thumbprint or a document. Everything is encrypted the moment it arrives.';
+      'Tap + to add a photo, an ID or a document. Everything is encrypted the moment it arrives.';
 
   @override
   String homeEmptyFiltered(String type) {
@@ -547,7 +540,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeNoMatchesMessage => 'Try a different search.';
 
   @override
-  String get homeSearchHint => 'Search titles';
+  String get homeSearchHint => 'Search titles and people';
 
   @override
   String get homeFilterAll => 'All';
@@ -557,12 +550,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commonRetry => 'Retry';
-
-  @override
-  String get addSheetTitle => 'Add to vault';
-
-  @override
-  String get addSheetSaving => 'Encrypting and saving…';
 
   @override
   String get sourceCamera => 'Camera';
@@ -588,14 +575,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get unlockKeyInvalidated =>
-      'This phone’s screen lock changed, so its key for dokki was removed. Enter your six recovery words to set it up again.';
+      'This phone’s screen lock changed, so its key for dokki was removed. Enter your vault PIN to set it up again.';
 
   @override
   String get unlockReasonUser =>
       'Your documents stay sealed until you unlock with your fingerprint, face or screen lock.';
 
   @override
-  String get unlockReasonPlatform => 'Locked when the screen turned off.';
+  String get unlockReasonPlatform => 'Locked when your phone locked.';
 
   @override
   String get openingVault => 'Opening your vault…';
@@ -658,51 +645,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonSaveToDownloads => 'Save to Downloads';
 
   @override
-  String get detailAddPages => 'Add pages';
-
-  @override
-  String get detailAddTheBack => 'Add the back';
-
-  @override
-  String detailPagesAdded(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count pages added.',
-      one: 'Page added.',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get detailBackAdded => 'Back added.';
-
-  @override
-  String get detailRemovePageTitle => 'Remove this page?';
-
-  @override
-  String get detailRemovePageBody =>
-      'It goes to the vault’s trash and is purged after 180 days.';
-
-  @override
   String get detailRemove => 'Remove';
-
-  @override
-  String detailDeleteTitle(String type) {
-    String _temp0 = intl.Intl.selectLogic(type, {
-      'photo': 'Delete this photo?',
-      'id': 'Delete this ID?',
-      'signature': 'Delete this signature?',
-      'thumbprint': 'Delete this thumbprint?',
-      'document': 'Delete this document?',
-      'other': 'Delete this item?',
-    });
-    return '$_temp0';
-  }
-
-  @override
-  String get detailDeleteBody =>
-      'It disappears from the vault now and is purged for good after 180 days, so an offline device can still catch up.';
 
   @override
   String get detailDeletedTitle => 'This item was deleted';
@@ -721,12 +664,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get detailActionExport => 'Export';
-
-  @override
-  String get detailActionAddPage => 'Add page';
-
-  @override
-  String get detailActionAddBack => 'Add back';
 
   @override
   String get detailSectionDetails => 'Details';
@@ -819,9 +756,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get presetFullQuality => 'Full quality';
 
   @override
-  String get presetA4Pdf => 'A4 PDF (print-ready)';
-
-  @override
   String get warnTargetSizeMissed =>
       'Couldn’t get within 10% of the requested size; this is the closest.';
 
@@ -900,34 +834,29 @@ class AppLocalizationsEn extends AppLocalizations {
   String get editToolRotate => 'Rotate';
 
   @override
-  String get editToolReduceNoise => 'Reduce noise';
-
-  @override
   String get editToolFilter => 'Filter';
 
   @override
   String get editToolBackdrop => 'Backdrop';
 
   @override
-  String get editDenoiseSubtitle =>
-      'Smooths sensor grain while keeping edges and text sharp.';
-
-  @override
-  String denoiseStrength(String strength) {
-    String _temp0 = intl.Intl.selectLogic(strength, {
-      'light': 'Light',
-      'medium': 'Medium',
-      'strong': 'Strong',
-      'other': '',
+  String adjustTool(String tool) {
+    String _temp0 = intl.Intl.selectLogic(tool, {
+      'brightness': 'Brightness',
+      'contrast': 'Contrast',
+      'exposure': 'Exposure',
+      'highlights': 'Highlights',
+      'shadows': 'Shadows',
+      'color': 'Color',
+      'warmth': 'Warmth',
+      'sharpness': 'Sharpness',
+      'other': 'Adjust',
     });
     return '$_temp0';
   }
 
   @override
-  String get editFilterSubtitle => 'The looks document scanners use.';
-
-  @override
-  String get editApplyFilter => 'Apply filter';
+  String get editFilterSubtitle => 'Tap a look to apply it.';
 
   @override
   String filterName(String filter) {
@@ -936,21 +865,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'lighten': 'Lighten',
       'grayscale': 'Grayscale',
       'blackAndWhite': 'Black & white',
-      'thumbImpression': 'Thumb impression',
-      'other': '',
-    });
-    return '$_temp0';
-  }
-
-  @override
-  String filterHint(String filter) {
-    String _temp0 = intl.Intl.selectLogic(filter, {
-      'magicColor': 'Brighter, punchier colours and sharper text.',
-      'lighten': 'Lifts a dim photo of a page.',
-      'grayscale': 'Drops the colour, keeps the shading.',
-      'blackAndWhite': 'Crisp black on white, like a fax.',
-      'thumbImpression':
-          'Dark ridges on pure white, cropped square around the print.',
+      'sharpen': 'Sharpen',
       'other': '',
     });
     return '$_temp0';
@@ -986,19 +901,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get editChipStraightened => 'Straightened';
 
   @override
-  String editChipDenoised(String strength) {
-    String _temp0 = intl.Intl.selectLogic(strength, {
-      'light': 'Denoised (light)',
-      'medium': 'Denoised (medium)',
-      'strong': 'Denoised (strong)',
-      'other': 'Denoised',
-    });
-    return '$_temp0';
+  String editChipBackdrop(String color) {
+    return 'Backdrop: $color';
   }
 
   @override
-  String editChipBackdrop(String color) {
-    return 'Backdrop: $color';
+  String editChipAllPages(String name) {
+    return '$name · all pages';
+  }
+
+  @override
+  String editChipBothSides(String name) {
+    return '$name · both sides';
   }
 
   @override
@@ -1010,59 +924,25 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get editSavedOne => 'Saved. The previous version is kept in history.';
-
-  @override
-  String editSavedAllPages(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other:
-          'Saved to all $count pages. The previous versions are kept in history.',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String editSavedAllSides(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other:
-          'Saved to all $count sides. The previous versions are kept in history.',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String editSavedSomePages(int done, int total, int failed, String reason) {
-    return 'Saved to $done of $total pages; $failed could not take it ($reason).';
-  }
-
-  @override
-  String editSavedSomeSides(int done, int total, int failed, String reason) {
-    return 'Saved to $done of $total sides; $failed could not take it ($reason).';
-  }
-
-  @override
-  String get editApplyAllPagesTitle => 'Apply to all pages?';
+  String get editApplyAllPagesTitle => 'Use this filter on every page?';
 
   @override
   String editApplyAllPagesBody(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'The same edits become a new version of each of the $count pages.',
+      other:
+          'It is added to all $count pages when you save. Crops, turns and slider changes stay on this page.',
     );
     return '$_temp0';
   }
 
   @override
-  String get editApplyBothSidesTitle => 'Apply to both sides?';
+  String get editApplyBothSidesTitle => 'Use this filter on both sides?';
 
   @override
   String get editApplyBothSidesBody =>
-      'The same edits become a new version of the other side too.';
+      'It is added to the other side too when you save. Crops, turns and slider changes stay on this side.';
 
   @override
   String get editThisPageOnly => 'This page only';
@@ -1178,6 +1058,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'resize': 'Resize',
       'filter': 'Filter',
       'background': 'Backdrop',
+      'adjust': 'Adjustments',
       'other': 'Edit',
     });
     return '$_temp0';
@@ -1204,6 +1085,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String downloadsSaved(String name) {
     return 'Saved to Downloads: $name';
+  }
+
+  @override
+  String downloadsSavedMany(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files saved to Downloads',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1238,7 +1129,38 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exportTitle => 'Export';
 
   @override
-  String get exportSubtitle => 'The file leaves the vault when you share it.';
+  String get exportImagesTitle => 'Separate images';
+
+  @override
+  String get exportImagesHintSides =>
+      'Front and back as two JPEG files, compressed, at their original size.';
+
+  @override
+  String exportImagesHintPages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count pages as $count JPEG files, compressed, at their original size.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String exportImagesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count images',
+      one: '1 image',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String exportImageOf(int index, int total) {
+    return 'Image $index of $total';
+  }
 
   @override
   String get exportKeepTitle => 'Keep the file for 7 days';
@@ -1459,13 +1381,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your master key is bound to this device’s secure hardware and your PIN.';
 
   @override
-  String get settingsAutoLock => 'Auto-lock';
-
-  @override
-  String get settingsAutoLockScreenOff =>
-      'Locks when your phone’s screen turns off';
-
-  @override
   String get settingsRotateKeys => 'Rotate encryption keys';
 
   @override
@@ -1484,9 +1399,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get settingsLockNow => 'Lock now';
-
-  @override
   String get settingsStorage => 'Storage';
 
   @override
@@ -1496,9 +1408,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String settingsDevice(String id) {
     return 'Device $id';
   }
-
-  @override
-  String get settingsLicenses => 'Open-source licenses';
 
   @override
   String get settingsPrivacyNote =>
@@ -1548,21 +1457,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get syncConnected => 'Google Drive connected';
 
   @override
-  String get syncSyncing => 'Syncing…';
+  String get syncSwitchAccount => 'Change';
 
   @override
-  String syncPendingConflicts(int pending, int conflicts) {
-    return '$pending pending · $conflicts conflicts';
+  String get syncSwitchTitle => 'Back up to another account?';
+
+  @override
+  String syncSwitchBody(String email) {
+    return 'Pick the Google account to back up to. The whole vault uploads there from the start; the backup in $email is left as it is.';
   }
 
   @override
-  String syncPending(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count pending',
-    );
-    return '$_temp0';
+  String get syncSwitchBodyUnknown =>
+      'Pick the Google account to back up to. The whole vault uploads there from the start; the old backup is left as it is.';
+
+  @override
+  String get syncSwitchChoose => 'Choose account';
+
+  @override
+  String syncSwitchedTo(String email) {
+    return 'Backing up to $email';
   }
 
   @override
@@ -1577,19 +1491,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get syncWaitingFirst => 'Waiting for the first sync';
-
-  @override
-  String syncUpToDate(String when) {
-    return 'Up to date · last synced $when';
-  }
-
-  @override
   String get syncKeysRotatedTitle => 'Keys were rotated on another device';
 
   @override
   String get syncKeysRotatedBody =>
-      'Enter your PIN and recovery passphrase to update this phone’s keys. Sync waits until then.';
+      'Enter your vault PIN to update this phone’s keys. Sync waits until then.';
 
   @override
   String get syncNow => 'Sync now';
@@ -1605,14 +1511,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'The sealed data in Drive stays; this device stops syncing.';
 
   @override
-  String get keysFieldPassphrase => 'Recovery passphrase';
+  String get keysFieldPassphrase => 'Vault PIN (or recovery words)';
 
   @override
   String get mergeKeysTitle => 'Update encryption keys';
 
   @override
   String get mergeKeysBody =>
-      'Another device rotated the vault’s keys. Your recovery passphrase opens the new keys from Drive, and your phone’s lock seals them to this phone. Nothing is downloaded or changed until then.';
+      'Another device rotated the vault’s keys. Your vault PIN opens the new keys from Drive, and your phone’s lock seals them to this phone. Nothing is downloaded or changed until then.';
 
   @override
   String get mergeKeysUpToDate => 'Keys were already up to date.';
@@ -1631,7 +1537,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rotateKeysBody =>
-      'A new master key is created and the vault follows it at once. Your files are then re-wrapped to it in the background (their contents are not re-encrypted); the old key stays readable until that finishes. Your recovery passphrase is checked first.';
+      'A new master key is created and the vault follows it at once. Your files are then re-wrapped to it in the background (their contents are not re-encrypted); the old key stays readable until that finishes. Your vault PIN is checked first.';
 
   @override
   String get rotateKeysDone =>
@@ -1642,4 +1548,571 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rotateKeysRotate => 'Rotate keys';
+
+  @override
+  String scanTitle(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'photo': 'Take a photo',
+      'id': 'Scan an ID',
+      'signature': 'Scan a signature',
+      'thumbprint': 'Scan a thumbprint',
+      'document': 'Scan a document',
+      'other': 'Scan',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get scanFindPage => 'Point the camera at the page';
+
+  @override
+  String get scanHoldSteady => 'Page found. Hold steady and tap the shutter.';
+
+  @override
+  String scanHintFor(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'photo': 'Frame the photo, then tap the shutter.',
+      'id': 'Fill the frame with the card. You can add the back next.',
+      'signature': 'Fill the frame with the signature on plain paper.',
+      'thumbprint': 'Hold the inked thumbprint close and in focus.',
+      'document': 'Point the camera at the page',
+      'other': 'Tap the shutter when ready.',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get scanShutter => 'Take picture';
+
+  @override
+  String get scanTorch => 'Flash';
+
+  @override
+  String get scanFailed => 'The picture couldn’t be taken. Try again.';
+
+  @override
+  String get scanNoPermissionTitle => 'dokki needs the camera';
+
+  @override
+  String get scanNoPermissionBody =>
+      'Allow camera access to scan here. Pictures go straight into your vault, never into the phone’s gallery. You can also pick an image from the gallery.';
+
+  @override
+  String get scanNoCameraTitle => 'The camera isn’t available';
+
+  @override
+  String get scanNoCameraBody =>
+      'This phone’s camera couldn’t be opened. Pick the image from the gallery instead.';
+
+  @override
+  String editorNewTitle(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'photo': 'New photo',
+      'id': 'New ID',
+      'signature': 'New signature',
+      'thumbprint': 'New thumbprint',
+      'document': 'New document',
+      'other': 'New item',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String editorPreparing(int done, int total) {
+    return 'Preparing $done of $total…';
+  }
+
+  @override
+  String get editorAddingPage => 'Adding the page…';
+
+  @override
+  String get editorTracing => 'Finding the page’s edges…';
+
+  @override
+  String get editorHintNew => 'Nothing is saved until you tap Save.';
+
+  @override
+  String get editorAddFront => 'Add the front';
+
+  @override
+  String get editorAddBack => 'Add the back';
+
+  @override
+  String get editorAddBefore => 'Add a page before';
+
+  @override
+  String get editorAddAfter => 'Add a page after';
+
+  @override
+  String get editorRemovePage => 'Remove';
+
+  @override
+  String get editorSaved => 'Saved. Earlier versions are kept in history.';
+
+  @override
+  String get editorSavedNew => 'Saved in your vault.';
+
+  @override
+  String editorSavedPartly(int count, String reason) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Saved, except $count images ($reason).',
+      one: 'Saved, except one image ($reason).',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get editorDiscardNewTitle => 'Leave without saving?';
+
+  @override
+  String get editorDiscardNewBody =>
+      'Nothing has been saved yet. The pictures will be deleted.';
+
+  @override
+  String get peopleTitle => 'People';
+
+  @override
+  String peopleItemCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count items',
+      one: '1 item',
+      zero: 'Nothing yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get peopleAdd => 'Add person';
+
+  @override
+  String get personNewTitle => 'New person';
+
+  @override
+  String get personEditTitle => 'Edit person';
+
+  @override
+  String get personPhotoHint => 'A photo helps you find them at a glance';
+
+  @override
+  String get personName => 'Name';
+
+  @override
+  String get personRelation => 'Relation (optional)';
+
+  @override
+  String personRelationName(String relation) {
+    String _temp0 = intl.Intl.selectLogic(relation, {
+      'self': 'Me',
+      'spouse': 'Spouse',
+      'mother': 'Mother',
+      'father': 'Father',
+      'son': 'Son',
+      'daughter': 'Daughter',
+      'brother': 'Brother',
+      'sister': 'Sister',
+      'other': 'Other',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get personBirthDateAdd => 'Add date of birth';
+
+  @override
+  String get personBirthDate => 'Date of birth';
+
+  @override
+  String get personCreate => 'Add person';
+
+  @override
+  String get personRemovePhoto => 'Remove photo';
+
+  @override
+  String folderBorn(String date) {
+    return 'born $date';
+  }
+
+  @override
+  String get folderEdit => 'Edit person';
+
+  @override
+  String get folderDelete => 'Delete person';
+
+  @override
+  String folderDeleted(String name) {
+    return '$name was removed. Their items are still in your vault.';
+  }
+
+  @override
+  String folderEmptyTitle(String name) {
+    return 'Nothing for $name yet';
+  }
+
+  @override
+  String get folderEmptyMessage =>
+      'Add their IDs, documents and photos here. Anything added from this folder is kept in it.';
+
+  @override
+  String get folderGoneTitle => 'This person was removed';
+
+  @override
+  String get folderGoneMessage =>
+      'Their folder was deleted, perhaps on another device. Their items are still in your vault.';
+
+  @override
+  String get moveTitle => 'Move to a folder';
+
+  @override
+  String get moveBody => 'Choose whose folder this belongs in.';
+
+  @override
+  String moveDone(String name) {
+    return 'Moved to $name’s folder.';
+  }
+
+  @override
+  String get moveTakenOut => 'Taken out of the folder.';
+
+  @override
+  String get moveOut => 'Take out of the folder';
+
+  @override
+  String get detailMoveToFolder => 'Move to folder';
+
+  @override
+  String get pinChooseTitle => 'Choose your vault PIN';
+
+  @override
+  String get pinChooseBody =>
+      'Six digits you will remember. You need this PIN to restore your vault on a new phone or after reinstalling dokki. Day to day, your fingerprint, face or screen lock opens it.';
+
+  @override
+  String get pinConfirmTitle => 'Enter the same PIN again';
+
+  @override
+  String get pinConfirmBody => 'To make sure it is the PIN you meant.';
+
+  @override
+  String get pinMismatch => 'Those PINs didn’t match. Choose your PIN again.';
+
+  @override
+  String get pinTooEasy => 'That PIN is too easy to guess. Choose another.';
+
+  @override
+  String get pinWarningTitle => 'Don’t forget your PIN';
+
+  @override
+  String get pinWarningBody =>
+      'Nobody can reset it — not dokki, not Google. Without it, your backup can’t be opened on a new phone or after a reinstall, and everything in it is lost for good.';
+
+  @override
+  String get pinWarningTip =>
+      'Avoid birthdays and phone numbers. If you need to, write it down and keep it somewhere safe.';
+
+  @override
+  String get pinRemember =>
+      'I’ll remember my PIN. I understand it can’t be reset.';
+
+  @override
+  String get restorePinTitle => 'Enter your vault PIN';
+
+  @override
+  String get restorePinBody =>
+      'The 6-digit PIN you chose when you created this vault.';
+
+  @override
+  String get restoreWrongPin =>
+      'That didn’t open this vault. Check your PIN and try again.';
+
+  @override
+  String get pinUseWords => 'I have recovery words instead';
+
+  @override
+  String get pinUsePin => 'Use my vault PIN instead';
+
+  @override
+  String get pinDelete => 'Delete';
+
+  @override
+  String get scanAutoCapture => 'Auto capture';
+
+  @override
+  String get scanCapturingSoon => 'Hold still, taking the photo…';
+
+  @override
+  String get scanKeepSteady => 'Page found. Hold steady.';
+
+  @override
+  String homeGreeting(String part) {
+    String _temp0 = intl.Intl.selectLogic(part, {
+      'morning': 'Good morning',
+      'afternoon': 'Good afternoon',
+      'evening': 'Good evening',
+      'other': 'Hello',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get homeVaultTitle => 'Your vault';
+
+  @override
+  String homeStatusPeople(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count people',
+      one: '1 person',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get homeBackupOff => 'Backup off';
+
+  @override
+  String homeBackedUp(String when) {
+    return 'Backed up $when';
+  }
+
+  @override
+  String get peopleSeeAll => 'See all';
+
+  @override
+  String get searchItems => 'Items';
+
+  @override
+  String get searchStartHint => 'Type a title or a person’s name.';
+
+  @override
+  String get homeWelcomeMessage =>
+      'Pick what to add below. The camera opens straight away, and everything is encrypted the moment it’s saved.';
+
+  @override
+  String get failureSafeNothingChanged => 'Nothing in your vault was changed.';
+
+  @override
+  String get failureSafeOriginal => 'Your original is untouched.';
+
+  @override
+  String get failureSafeOnPhone => 'Everything is still safe on this phone.';
+
+  @override
+  String get failureSafeEncrypted =>
+      'Your documents are still encrypted and safe.';
+
+  @override
+  String get commonUndo => 'Undo';
+
+  @override
+  String get commonBackToVault => 'Back to your vault';
+
+  @override
+  String get undoPageRemoved => 'Page removed';
+
+  @override
+  String undoEntryDeleted(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'photo': 'Photo deleted',
+      'id': 'ID deleted',
+      'signature': 'Signature deleted',
+      'thumbprint': 'Thumbprint deleted',
+      'document': 'Document deleted',
+      'other': 'Item deleted',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get exportShareInstead => 'Share instead';
+
+  @override
+  String get savedNextAddPerson => 'Add to a person';
+
+  @override
+  String get savedNextExport => 'Export';
+
+  @override
+  String get editorNoEdges =>
+      'Couldn’t find the page’s edges. Tap Crop to set the corners.';
+
+  @override
+  String get searchClear => 'Clear search';
+
+  @override
+  String backupRunning(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Backing up $count changes…',
+      one: 'Backing up 1 change…',
+      zero: 'Backing up…',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get backupNeedsSignIn => 'Backup paused: sign in to Google again';
+
+  @override
+  String backupOffline(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Offline. $count changes back up when you’re back online.',
+      one: 'Offline. 1 change backs up when you’re back online.',
+      zero: 'Offline. The backup resumes when you’re back online.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get backupDriveFull => 'Backup paused: your Google Drive is full';
+
+  @override
+  String get backupKeysChanged => 'Backup paused: update this phone’s keys';
+
+  @override
+  String get backupFailed =>
+      'The last backup didn’t finish. It will try again.';
+
+  @override
+  String backupWaitingFirst(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count changes waiting to back up',
+      one: '1 change waiting to back up',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String backupWaiting(int count, String when) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count changes waiting · last backup $when',
+      one: '1 change waiting · last backup $when',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get backupNotYet => 'Not backed up yet';
+
+  @override
+  String get backupJustNow => 'Backed up just now';
+
+  @override
+  String get exportSavesToDownloads =>
+      'Tap one and the file is saved straight to Downloads.';
+
+  @override
+  String formSizeName(String id) {
+    String _temp0 = intl.Intl.selectLogic(id, {
+      'formPhoto': 'Photo for online forms',
+      'formSignature': 'Signature for online forms',
+      'formThumb': 'Thumb impression for online forms',
+      'formDeclaration': 'Declaration for online forms',
+      'other': 'Form size',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get exportQuickOriginal => 'Original size';
+
+  @override
+  String get exportQuickOriginalHint => 'JPG at full quality';
+
+  @override
+  String get exportQuickPdf => 'A4 PDF';
+
+  @override
+  String get exportQuickPrintHint => 'Ready to print at its real size';
+
+  @override
+  String get exportQuickIdPdfHint =>
+      'Front and back on one page, like a photocopy';
+
+  @override
+  String exportQuickDocPdfHint(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'All $count pages in one file',
+      one: 'One A4 page',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get exportMoreOptions => 'More options';
+
+  @override
+  String get exportFewerOptions => 'Fewer options';
+
+  @override
+  String get exportSavedTitle => 'Saved to Downloads';
+
+  @override
+  String get exportSavingToDownloads => 'Saving to Downloads…';
+
+  @override
+  String get exportSaveFailed => 'Couldn’t save to Downloads';
+
+  @override
+  String get exportSaveAgain => 'Try saving again';
+
+  @override
+  String get exportInDownloadsUnencrypted =>
+      'The copy in Downloads is not encrypted';
+
+  @override
+  String get warnPaddedToMinimumSize =>
+      'Exactly the pixel size asked for. A few empty bytes were added so the file meets the form’s minimum size.';
+
+  @override
+  String get tabHome => 'Home';
+
+  @override
+  String get tabPeople => 'People';
+
+  @override
+  String get tabFiles => 'Files';
+
+  @override
+  String get homeRecentlyOpened => 'Recently opened';
+
+  @override
+  String get homeRecentlyAdded => 'Recently added';
+
+  @override
+  String get filesSortByName => 'Sort by name';
+
+  @override
+  String get filesSortNewest => 'Newest first';
+
+  @override
+  String addKindName(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'photo': 'Photo',
+      'id': 'ID',
+      'document': 'Document',
+      'other': 'Item',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsLockRuleTitle => 'Locks when your phone locks';
+
+  @override
+  String get settingsLockRuleBody =>
+      'Switching apps or closing dokki keeps it open. To lock it sooner, tap Lock now on Home.';
 }

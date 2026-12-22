@@ -30,7 +30,7 @@ final class TestGraph {
     store = InMemoryBlobStore(ids: ids);
     images = FakeImageProcessor(store);
     exportEngine = FakeExportEngine();
-    final context = testContext(ids: ids);
+    final context = testContext(clock: clock, ids: ids);
     final importer = AssetImporter(
       context: context,
       blobStore: store,
@@ -62,7 +62,7 @@ final class TestGraph {
       // it (as the real import does), after the phone's prompt.
       restoreFromDrive: ({required recoveryPassphrase}) async {
         restoreCalls++;
-        if (recoveryPassphrase != 'apple river stone cloud maple ember') {
+        if (recoveryPassphrase != cloudSecret) {
           return const Err(AuthenticationFailed(-1));
         }
         keys
@@ -86,8 +86,9 @@ final class TestGraph {
       },
       clipboard: ClipboardFuse(fakeClipboard),
       log: VaultLog(sink: const _SilentSink(), debugEnabled: false),
-      screenOff: screenOff.stream,
+      phoneLocked: phoneLocked.stream,
       setAuthPromptText: ({required title, subtitle}) => promptTitle = title,
+      scanner: scanner,
     );
     graph = AppGraph(
       context: context,
@@ -122,15 +123,22 @@ final class TestGraph {
         blobStore: store,
         presets: builtInExportPresets(),
       ),
-      prepareShare: (exportId) async => Ok(
+      prepareShare: (exportIds, {title}) async => Ok(
         ShareHandle(
-          path: 'share/$exportId.bin',
+          paths: [for (final id in exportIds) 'share/$id.bin'],
           mimeType: 'application/octet-stream',
-          fileName: 'dokki-$exportId.bin',
-          present: () async => const Ok(true),
+          fileNames: [for (final id in exportIds) 'dokki-$id.bin'],
+          present: () async {
+            shared.addAll(exportIds);
+            return const Ok(true);
+          },
           saveToDownloads: () async {
-            savedToDownloads.add(exportId);
-            return Ok('dokki-$exportId.bin');
+            await downloadsGate?.future;
+            if (downloadsFailure case final failure?) {
+              return Err(failure);
+            }
+            savedToDownloads.addAll(exportIds);
+            return Ok([for (final id in exportIds) 'dokki-$id.bin']);
           },
           discard: () async {},
         ),
@@ -160,8 +168,33 @@ final class TestGraph {
       },
       storage: const FakeStorageBudget(),
       analytics: analytics,
+      sealCapture: importer.seal,
+      saveEditor: SaveEditorUseCase(
+        context: context,
+        entries: repo,
+        importer: importer,
+        blobStore: store,
+        images: images,
+      ),
+      recents: RecentsUseCases(context: context, recents: recents),
+      folders: FolderUseCases(
+        context: context,
+        folders: repo,
+        importer: importer,
+        blobStore: store,
+        images: images,
+      ),
     );
   }
+
+  /// The phone's recent visits, in memory.
+  final InMemoryRecents recents = InMemoryRecents();
+
+  /// The vault's clock: still unless a test moves it on.
+  final FixedClock clock = FixedClock();
+
+  /// dokki's camera in tests: hands out the shots tests queue up.
+  final FakeDocumentScanner scanner = FakeDocumentScanner();
 
   final FakeKeyManager keys;
   late final FakeSyncLink syncLink;
@@ -174,10 +207,14 @@ final class TestGraph {
   /// What the platform says when the phone's screen turns off. Lives as
   /// long as the graph; nothing to close in a test.
   // ignore: close_sinks
-  final StreamController<void> screenOff = StreamController<void>.broadcast();
+  final StreamController<void> phoneLocked = StreamController<void>.broadcast();
 
   /// The prompt title the app last handed to the platform.
   String? promptTitle;
+
+  /// What opens the vault in the fake Drive: its vault PIN, or the six
+  /// words of a vault made before PINs.
+  String cloudSecret = '482915';
 
   /// The backup a fresh install finds in the account's Drive (`null`:
   /// no account or no vault there).
@@ -185,6 +222,15 @@ final class TestGraph {
 
   /// Exports copied into the phone's Downloads.
   final List<ExportId> savedToDownloads = [];
+
+  /// Holds the copy into Downloads until completed (`null`: at once).
+  Completer<void>? downloadsGate;
+
+  /// What the copy into Downloads fails with (`null`: it succeeds).
+  VaultFailure? downloadsFailure;
+
+  /// What reached the share sheet.
+  final List<ExportId> shared = [];
 
   /// Who the sign-in step signs in as; `null` = the user backed out.
   CloudAccount? signInAs;

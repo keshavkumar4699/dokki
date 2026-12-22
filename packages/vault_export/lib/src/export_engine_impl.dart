@@ -14,6 +14,7 @@ import 'dart:math' as math;
 import 'package:vault_domain/vault_domain.dart';
 
 import 'error_boundary.dart';
+import 'jpeg_padding.dart';
 import 'layout_engine.dart';
 import 'size_solver.dart';
 import 'validation.dart';
@@ -223,13 +224,24 @@ final class ExportEngineImpl implements ExportEngine {
           request.format,
           solution.quality,
         );
+        var bytes = encoded.bytes;
+        final floor = request.quality.minBytes;
+        if (floor != null &&
+            bytes.length < floor &&
+            request.format == OutputFormat.jpeg &&
+            request.extensions[exportPadToMinimumBytes] == true) {
+          bytes = padJpegTo(bytes, floor);
+          warnings
+            ..remove(ExportWarning.belowMinimumSize)
+            ..add(ExportWarning.paddedToMinimumSize);
+        }
 
         stage(ExportStage.seal);
         final artifact = _unwrap(
           await blobStore.write(
-            Stream.value(encoded.bytes),
+            Stream.value(bytes),
             storageClass: StorageClass.exportArtifact,
-            expectedSize: encoded.bytes.length,
+            expectedSize: bytes.length,
             cancel: cancel,
           ),
         );

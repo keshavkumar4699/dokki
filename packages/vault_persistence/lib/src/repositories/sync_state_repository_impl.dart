@@ -444,6 +444,92 @@ final class SyncStateRepositoryImpl implements SyncStateRepository {
     ),
   );
 
+  // ── Moving to another account ───────────────────────────────────────────
+
+  /// Vault files that exist only on the current remote (never downloaded
+  /// here). Moving the backup to another account would leave them behind,
+  /// so a switch waits until this is 0.
+  Future<Result<int, VaultFailure>> remoteOnlyBlobCount() => guardDb(
+    'remoteOnlyBlobCount',
+    () async {
+      final row = await _db
+          .customSelect(
+            "SELECT COUNT(*) AS n FROM blobs WHERE local_state = 'REMOTE_ONLY'",
+          )
+          .getSingle();
+      return row.read<int>('n');
+    },
+  );
+
+  /// Forgets the current remote so the next cycles rebuild the backup on
+  /// a new one (another Google account): the queue and every
+  /// `cloud_objects` pointer go, sealed log segments — this device's and
+  /// the peers' it holds — become un-uploaded again, the keyring counts
+  /// as never published, and an upload is queued for every segment and
+  /// every vault file present here. Nothing local is touched: the
+  /// entries, versions, cursors, conflicts and tombstones stay exactly as
+  /// they are. Returns how many uploads were queued.
+  Future<Result<int, VaultFailure>> rebindToNewRemote({
+    required DateTime now,
+  }) => guardDb(
+    'rebindToNewRemote',
+    () => _db.transaction(() async {
+      await _db.customStatement('DELETE FROM sync_queue');
+      await _db.customStatement('DELETE FROM cloud_objects');
+      await _db.customStatement(
+        'UPDATE sync_log_segments SET remote_id = NULL, uploaded_at = NULL '
+        'WHERE sealed_at IS NOT NULL',
+      );
+      await _devices.appMetaDelete(keyringCloudEpochKey);
+      var queued = 0;
+      final segments = await _db
+          .customSelect(
+            'SELECT device_id, seq, blob_id FROM sync_log_segments '
+            'WHERE sealed_at IS NOT NULL AND blob_id IS NOT NULL',
+          )
+          .get();
+      for (final row in segments) {
+        await _sync.insertQueueRow(
+          SyncQueueCompanion.insert(
+            opType: SyncQueueOpType.uploadBlob.dbValue,
+            targetKind: 'BLOB',
+            targetId: row.read<String>('blob_id'),
+            idempotencyKey:
+                'segment:${row.read<String>('device_id')}:'
+                '${row.read<int>('seq')}',
+            // Segments outrank blob bodies: metadata first.
+            priority: const Value(50),
+            nextAttemptAt: now,
+            createdAt: now,
+          ),
+        );
+        queued++;
+      }
+      final blobs = await _db
+          .customSelect(
+            'SELECT DISTINCT b.id AS id FROM blobs b '
+            'JOIN asset_versions v ON v.blob_id = b.id '
+            "WHERE b.storage_class = 'ASSET' AND b.local_state = 'PRESENT'",
+          )
+          .get();
+      for (final row in blobs) {
+        final id = row.read<String>('id');
+        await _sync.insertQueueRow(
+          SyncQueueCompanion.insert(
+            opType: SyncQueueOpType.uploadBlob.dbValue,
+            targetKind: 'BLOB',
+            targetId: id,
+            idempotencyKey: 'blob:$id',
+            nextAttemptAt: now,
+            createdAt: now,
+          ),
+        );
+        queued++;
+      }
+      return queued;
+    }),
+  );
+
   // ── Conflicts ──────────────────────────────────────────────────────────
 
   @override

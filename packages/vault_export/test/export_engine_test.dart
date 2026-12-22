@@ -240,6 +240,24 @@ void main() {
     expect(entries.records.single.status, 'SUCCESS');
   });
 
+  test('with the padding flag, a JPEG under its floor is padded up to it '
+      'and says so', () async {
+    const request = ExportRequest(
+      source: CurrentOfEntrySource('entry-1'),
+      format: OutputFormat.jpeg,
+      quality: QualitySpec(minBytes: 5000000),
+      extensions: {exportPadToMinimumBytes: true},
+    );
+    final ok = (await engine().run(request)).okOrNull!;
+    expect(ok.actualBytes, greaterThanOrEqualTo(5000000));
+    expect(ok.warnings, contains(ExportWarning.paddedToMinimumSize));
+    expect(ok.warnings, isNot(contains(ExportWarning.belowMinimumSize)));
+    expect(
+      entries.records.single.request.extensions[exportPadToMinimumBytes],
+      isTrue,
+    );
+  });
+
   test('a floor together with a cap lands the export between them', () async {
     const request = ExportRequest(
       source: CurrentOfEntrySource('entry-1'),

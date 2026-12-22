@@ -36,12 +36,20 @@ class ThumbnailImage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final bytes = ref.watch(
-      thumbnailBytesProvider((versionId: versionId, size: size)),
-    );
     final scheme = Theme.of(context).colorScheme;
     final style = type == null ? null : EntryTypeStyle.of(type!);
     final tint = style?.tintOn(scheme) ?? scheme.surfaceContainer;
+    // Under the lock (LockGate) this screen stays mounted but holds no
+    // decrypted pixels: not watching the bytes lets them be disposed.
+    if (!ref.watch(vaultOpenProvider)) {
+      return ClipRRect(
+        borderRadius: borderRadius ?? BorderRadius.zero,
+        child: _Placeholder(tint: tint, child: null),
+      );
+    }
+    final bytes = ref.watch(
+      thumbnailBytesProvider((versionId: versionId, size: size)),
+    );
 
     final standInKey = standIn == null
         ? null

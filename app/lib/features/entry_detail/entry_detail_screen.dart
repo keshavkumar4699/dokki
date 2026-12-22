@@ -2,24 +2,26 @@
 /// title and details under it, and a dock of actions at the bottom.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:vault_app_core/vault_app_core.dart' show ImportSource;
 import 'package:vault_domain/vault_domain.dart';
 
 import '../../bootstrap/providers.dart';
 import '../../core_ui/export_copy.dart';
 import '../../core_ui/failure_messages.dart';
+import '../../core_ui/feedback.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
 import '../../core_ui/widgets/thumbnail_image.dart';
 import '../../l10n/l10n.dart';
-import '../capture_import/capture_source_sheet.dart';
-import '../capture_import/image_source_picker.dart' show CaptureSource;
+import '../../routing/routes.dart';
 import '../exporting/export_sheet.dart';
-import '../vault_list/add_entry_sheet.dart';
+import '../folders/move_to_folder_sheet.dart';
+import '../folders/person_avatar.dart';
 import '../vault_list/entry_card.dart' show coverHeroTag;
 import 'edit_details_sheet.dart';
 import 'edit_screen.dart';
@@ -29,9 +31,22 @@ import 'version_history_sheet.dart';
 const _wideBreakpoint = 720.0;
 
 class EntryDetailScreen extends ConsumerStatefulWidget {
-  const EntryDetailScreen({required this.entryId, super.key});
+  const EntryDetailScreen({
+    required this.entryId,
+    this.fromFolder,
+    this.justSaved,
+    super.key,
+  });
 
   final EntryId entryId;
+
+  /// The person's folder this entry was opened from: their pill then
+  /// leads back to it instead of opening it again on top.
+  final FolderId? fromFolder;
+
+  /// Set when the entry was saved a moment ago: what to say about it. The
+  /// screen says it once, with the obvious next step as the action.
+  final String? justSaved;
 
   @override
   ConsumerState<EntryDetailScreen> createState() => _EntryDetailScreenState();
@@ -41,11 +56,29 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
   final PageController _pages = PageController();
   int _index = 0;
   bool _busy = false;
+  bool _announced = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // For Recent on the home screen; a failure to note it is nobody's
+    // problem.
+    unawaited(ref.read(appGraphProvider).recents.openedEntry(widget.entryId));
+  }
 
   @override
   void dispose() {
     _pages.dispose();
     super.dispose();
+  }
+
+  /// Share in one tap: the item as it is, to the share sheet.
+  Future<void> _share(VaultEntry entry) async {
+    setState(() => _busy = true);
+    await shareNow(context, ref, entry);
+    if (mounted) {
+      setState(() => _busy = false);
+    }
   }
 
   Future<bool> _run(
@@ -61,149 +94,110 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
     return result.fold(
       (_) {
         if (success != null) {
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(SnackBar(content: Text(success)));
+          showDone(ScaffoldMessenger.of(context), success);
         }
         return true;
       },
       (failure) {
-        showFailureSnack(context, failure);
+        showFailureSnack(
+          context,
+          failure,
+          onRetry: () => _run(action, success: success),
+        );
         return false;
       },
     );
   }
 
-  /// Edits line up on the edit screen and land as one new version when
-  /// the user saves there; the previous version is kept in history. The
-  /// screen reports back only whether anything was saved.
-  Future<void> _edit(VaultEntry entry, List<Asset> assets, int index) async {
-    final asset = assets[index];
-    final saved = await showEditScreen(
-      context,
-      entry: entry,
-      asset: asset,
-      label: assets.length > 1
-          ? _slotLabel(context.l10n, asset, index, assets.length)
-          : EntryTypeStyle.of(entry.type).label(context.l10n),
+  /// The editor opens on the whole entry, at the page in view: edits
+  /// line up there, pages are added there, and nothing lands until Save
+  /// (each edited page as one new version, the old one in history).
+  Future<void> _edit(VaultEntry entry, int index) async {
+    final result = await showEntryEditor(
+      Navigator.of(context),
+      EditExisting(entry, startIndex: index),
     );
-    if (saved != null && mounted) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(saved)));
+    if (result != null && mounted) {
+      showDone(ScaffoldMessenger.of(context), result.message);
     }
   }
 
-  Future<void> _addAsset(VaultEntry entry, AssetRole role) async {
-    final picker = ref.read(imageSourcePickerProvider);
-    // Camera or gallery, asked every time. Pages come in a batch from the
-    // gallery and one at a time from the camera; an ID back is one image.
-    final source = await showCaptureSourceSheet(
-      context,
-      title: role == AssetRole.page
-          ? context.l10n.detailAddPages
-          : context.l10n.detailAddTheBack,
-    );
-    if (source == null || !mounted) {
-      return;
-    }
-    final List<ImportSource> picked;
-    if (role == AssetRole.page && source == CaptureSource.gallery) {
-      picked = await picker.pickMany();
-    } else {
-      final one = await picker.pick(source);
-      picked = one == null ? const [] : [one];
-    }
-    if (picked.isEmpty || !mounted) {
-      return;
-    }
-    final addAsset = ref.read(appGraphProvider).addAsset;
-    await _run(
-      () async {
-        Result<Asset, VaultFailure> last = const Err(
-          InvalidAsset('nothing picked'),
-        );
-        for (final source in picked) {
-          last = await addAsset.execute(entry.id, role: role, source: source);
-          if (last.isErr) {
-            break;
-          }
-        }
-        return last;
-      },
-      success: role == AssetRole.page
-          ? context.l10n.detailPagesAdded(picked.length)
-          : context.l10n.detailBackAdded,
-    );
-  }
-
-  Future<void> _deleteAsset(Asset asset) async {
-    final confirmed = await _confirm(
-      title: context.l10n.detailRemovePageTitle,
-      body: context.l10n.detailRemovePageBody,
-      action: context.l10n.detailRemove,
-    );
-    if (confirmed) {
-      await _run(
-        () => ref.read(appGraphProvider).deleteAsset.execute(asset.id),
-      );
-      if (mounted && _index > 0) {
-        setState(() => _index -= 1);
-      }
-    }
-  }
-
-  Future<void> _deleteEntry(VaultEntry entry) async {
-    final confirmed = await _confirm(
-      title: context.l10n.detailDeleteTitle(entry.type.name),
-      body: context.l10n.detailDeleteBody,
-      action: context.l10n.commonDelete,
-    );
-    if (!confirmed) {
-      return;
-    }
-    final result = await ref
-        .read(appGraphProvider)
-        .deleteEntry
-        .execute(entry.id);
+  /// "Saved", and what most people do next: file it under a person when
+  /// it is in no one's folder, otherwise send it where it is needed.
+  void _announce(String message) {
     if (!mounted) {
       return;
     }
-    result.fold(
-      (_) => context.pop(),
-      (failure) => showFailureSnack(context, failure),
+    final l = context.l10n;
+    final entry = ref.read(entryProvider(widget.entryId)).valueOrNull;
+    if (entry == null) {
+      showDone(ScaffoldMessenger.of(context), message);
+      return;
+    }
+    final filed = entry.folderId != null;
+    showDone(
+      ScaffoldMessenger.of(context),
+      message,
+      nextLabel: filed ? l.savedNextExport : l.savedNextAddPerson,
+      onNext: () {
+        if (!mounted) {
+          return;
+        }
+        final current =
+            ref.read(entryProvider(widget.entryId)).valueOrNull ?? entry;
+        unawaited(
+          filed
+              ? showExportSheet(context, current)
+              : showMoveToFolderSheet(context, current),
+        );
+      },
     );
   }
 
-  Future<bool> _confirm({
-    required String title,
-    required String body,
-    required String action,
-  }) async {
-    final scheme = Theme.of(context).colorScheme;
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: Text(body),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(context.l10n.commonCancel),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: scheme.error,
-              foregroundColor: scheme.onError,
-              minimumSize: const Size(0, 40),
-            ),
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(action),
-          ),
-        ],
-      ),
+  /// The page goes at once, with Undo; it is removed for real when the
+  /// snackbar goes (no "are you sure?" — Undo is the way back).
+  void _deleteAsset(Asset asset) {
+    final l = context.l10n;
+    final remove = ref.read(appGraphProvider).deleteAsset;
+    final shownAt = _index;
+    if (_index > 0) {
+      setState(() => _index -= 1);
+    }
+    showRemoved(
+      messenger: ScaffoldMessenger.of(context),
+      l: l,
+      removals: ref.read(pendingRemovalsProvider.notifier),
+      id: asset.id,
+      commit: () => remove.execute(asset.id),
+      message: l.undoPageRemoved,
+      openSettings: openSettingsFrom(context),
+      onUndo: () {
+        if (mounted) {
+          setState(() => _index = shownAt);
+          if (_pages.hasClients) {
+            _pages.jumpToPage(shownAt);
+          }
+        }
+      },
     );
-    return result ?? false;
+  }
+
+  /// The entry goes at once — the screen closes on the way back to where
+  /// it was opened from — with Undo; it is deleted for real when the
+  /// snackbar goes.
+  void _deleteEntry(VaultEntry entry) {
+    final l = context.l10n;
+    final delete = ref.read(appGraphProvider).deleteEntry;
+    showRemoved(
+      messenger: ScaffoldMessenger.of(context),
+      l: l,
+      removals: ref.read(pendingRemovalsProvider.notifier),
+      id: entry.id,
+      commit: () => delete.execute(entry.id),
+      message: l.undoEntryDeleted(entry.type.name),
+      openSettings: openSettingsFrom(context),
+    );
+    context.pop();
   }
 
   @override
@@ -214,10 +208,10 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
           const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (error, _) => Scaffold(
         appBar: AppBar(),
-        body: EmptyState(
-          icon: Icons.error_outline,
-          title: describeError(context.l10n, error).title,
-          message: describeError(context.l10n, error).detail,
+        body: FailureState(
+          copy: describeError(context.l10n, error),
+          onRetry: () => ref.invalidate(entryStreamProvider(widget.entryId)),
+          onBack: () => context.pop(),
         ),
       ),
       data: (entry) {
@@ -228,7 +222,17 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
               icon: Icons.delete_outline,
               title: context.l10n.detailDeletedTitle,
               message: context.l10n.detailDeletedMessage,
+              action: FilledButton.tonal(
+                onPressed: () => context.go(Routes.vault),
+                child: Text(context.l10n.commonBackToVault),
+              ),
             ),
+          );
+        }
+        if (widget.justSaved case final message? when !_announced) {
+          _announced = true;
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _announce(message),
           );
         }
         return _build(context, entry);
@@ -244,12 +248,10 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
     final title = entry.title?.isNotEmpty ?? false
         ? entry.title!
         : context.l10n.entryUntitled(entry.type.name);
-    final spec = specFor(entry.type);
-    final canAddPage = spec.ordinalIsMeaningful;
-    final canAddBack =
-        entry.type == EntryType.id &&
-        !assets.any((a) => a.role == AssetRole.idBack);
-
+    final folders = ref.watch(foldersProvider).valueOrNull;
+    final folder = entry.folderId == null
+        ? null
+        : folders?.where((f) => f.id == entry.folderId).firstOrNull;
     return Scaffold(
       appBar: AppBar(
         actions: [
@@ -257,6 +259,7 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
             icon: const Icon(Icons.more_horiz_rounded),
             onSelected: (value) => switch (value) {
               'details' => showEditDetailsSheet(context, entry),
+              'move' => showMoveToFolderSheet(context, entry),
               'remove' => _deleteAsset(current),
               'delete' => _deleteEntry(entry),
               _ => null,
@@ -267,6 +270,13 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
                 child: _MenuRow(
                   icon: Icons.edit_outlined,
                   label: context.l10n.detailEditDetails,
+                ),
+              ),
+              PopupMenuItem(
+                value: 'move',
+                child: _MenuRow(
+                  icon: Icons.drive_file_move_outline,
+                  label: context.l10n.detailMoveToFolder,
                 ),
               ),
               if (assets.length > 1)
@@ -295,7 +305,14 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
         builder: (context, constraints) {
           final wide = constraints.maxWidth >= _wideBreakpoint;
           final viewer = _viewer(entry, assets, index, current);
-          final details = _details(entry, assets, index, current, title);
+          final details = _details(
+            entry,
+            assets,
+            index,
+            current,
+            title,
+            folder,
+          );
           if (wide) {
             return Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -338,13 +355,19 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
         },
       ),
       // Everything a visit is usually for, under the thumb: export is the
-      // one filled button; editing and history sit beside it.
+      // one filled button; editing, sharing in one tap and history sit
+      // beside it.
       bottomNavigationBar: _ActionDock(
         actions: [
           _DockButton(
             icon: Icons.tune_rounded,
             label: context.l10n.detailActionEdit,
-            onTap: _busy ? null : () => _edit(entry, assets, index),
+            onTap: _busy ? null : () => _edit(entry, index),
+          ),
+          _DockButton(
+            icon: Icons.share_rounded,
+            label: context.l10n.commonShare,
+            onTap: _busy ? null : () => _share(entry),
           ),
           _DockButton(
             icon: Icons.history_rounded,
@@ -356,18 +379,6 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
                 ? null
                 : () => showVersionHistorySheet(context, current),
           ),
-          if (canAddPage)
-            _DockButton(
-              icon: Icons.add_photo_alternate_outlined,
-              label: context.l10n.detailActionAddPage,
-              onTap: _busy ? null : () => _addAsset(entry, AssetRole.page),
-            ),
-          if (canAddBack)
-            _DockButton(
-              icon: Icons.flip_rounded,
-              label: context.l10n.detailActionAddBack,
-              onTap: _busy ? null : () => _addAsset(entry, AssetRole.idBack),
-            ),
         ],
         primary: FilledButton.icon(
           onPressed: _busy
@@ -506,6 +517,7 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
     int index,
     Asset current,
     String title,
+    Folder? folder,
   ) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
@@ -538,6 +550,14 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         EntryTypeBadge(entry.type),
+                        if (folder != null)
+                          _PersonPill(
+                            key: ValueKey(folder.id),
+                            folder: folder,
+                            onTap: () => widget.fromFolder == folder.id
+                                ? context.pop()
+                                : context.push(Routes.folder(folder.id)),
+                          ),
                         AnimatedSwitcher(
                           duration: DokkiDuration.normal,
                           child: Text(
@@ -737,13 +757,16 @@ class _ExportHistory extends ConsumerWidget {
                             tooltip: context.l10n.commonShare,
                             icon: const Icon(Icons.share_outlined),
                             onPressed: () =>
-                                shareExport(context, ref, record.id),
+                                shareExport(context, ref, [record.id]),
                           ),
                           IconButton(
                             tooltip: context.l10n.commonSaveToDownloads,
                             icon: const Icon(Icons.download_outlined),
-                            onPressed: () =>
-                                saveExportToDownloads(context, ref, record.id),
+                            onPressed: () => saveExportToDownloads(
+                              context,
+                              ref,
+                              [record.id],
+                            ),
                           ),
                         ],
                         IconButton(
@@ -833,12 +856,15 @@ class _AssetViewerState extends ConsumerState<_AssetViewer> {
   @override
   Widget build(BuildContext context) {
     final current = widget.versionId;
-    final ready = ref.watch(
-      thumbnailBytesProvider((
-        versionId: current,
-        size: ThumbnailSizeClass.l,
-      )).select((state) => !state.isLoading),
-    );
+    // Nothing decrypted is watched while the vault is shut (LockGate).
+    final ready =
+        ref.watch(vaultOpenProvider) &&
+        ref.watch(
+          thumbnailBytesProvider((
+            versionId: current,
+            size: ThumbnailSizeClass.l,
+          )).select((state) => !state.isLoading),
+        );
     if (_shown == null || (ready && _shown != current)) {
       _shown = current;
       _shownAspect = widget.aspectRatio;
@@ -885,6 +911,60 @@ class _MenuRow extends StatelessWidget {
       Text(label, style: TextStyle(color: color)),
     ],
   );
+}
+
+/// The person an entry is filed under, as a pill with their face; opens
+/// their folder.
+class _PersonPill extends StatelessWidget {
+  const _PersonPill({required this.folder, required this.onTap, super.key});
+
+  final Folder folder;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return PopIn(
+      from: 0.8,
+      child: PressScale(
+        child: Material(
+          color: scheme.surfaceContainer,
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(3, 3, 6, 3),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  PersonAvatar(folder: folder, size: 22),
+                  const SizedBox(width: 6),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 160),
+                    child: Text(
+                      folder.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: scheme.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _TagPill extends StatelessWidget {

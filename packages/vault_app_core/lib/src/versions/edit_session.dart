@@ -5,6 +5,11 @@
 /// version stays in history exactly as a single commit would leave it
 /// (§2.1, §10.5).
 ///
+/// Each op is pending for this image alone, or — a filter the user chose
+/// for every page of a document or both sides of an ID — for its
+/// siblings too; the editor's sliders are one [AdjustOp] slot at the end
+/// of the recipe, changed in place rather than stacked.
+///
 /// The preview is the one bounded plaintext the Dart side may hold (§8.4,
 /// the same ≤1024 px JPEG class as thumbnails); the full-resolution pixels
 /// are only ever touched natively, on Save.
@@ -14,6 +19,7 @@ import 'dart:typed_data';
 
 import 'package:vault_domain/vault_domain.dart';
 
+import '../assets/asset_importer.dart';
 import '../error_boundary.dart';
 import 'version_use_cases.dart';
 
@@ -59,11 +65,91 @@ final class StartEditSessionUseCase {
       });
     });
   });
+
+  /// The same edit again after the vault was locked and opened since
+  /// (2026-12-22: the editor is kept under the lock). The lock closed the
+  /// graph [previous] read through, so it can no longer render; this
+  /// opens the same picture through this use case — the fresh graph's —
+  /// and carries the unsaved edits over. [previous] is closed, and its
+  /// scratch copies are purged through the fresh store (same files).
+  ///
+  /// Refused, and [previous] left as it was, when the picture moved on
+  /// meanwhile (a peer's edit arrived): its edits were made on pixels
+  /// that are no longer the current ones.
+  Future<Result<EditSession, VaultFailure>> resume(
+    EditSession previous, {
+    CancellationToken? cancel,
+  }) async {
+    if (previous.isClosed) {
+      throw StateError('edit session is closed');
+    }
+    final capture = previous.capture;
+    final reopened = capture != null
+        ? await executeOnCapture(capture, cancel: cancel)
+        : await execute(previous.assetId!, cancel: cancel);
+    switch (reopened) {
+      case Err(:final error):
+        return Err(error);
+      case Ok(value: final session):
+        if (session.baseVersionId != previous.baseVersionId) {
+          await session.discard();
+          return Err(
+            InvalidAsset(
+              'current version moved from ${previous.baseVersionId} to '
+              '${session.baseVersionId} while the vault was locked',
+            ),
+          );
+        }
+        session._ops.addAll(previous._ops);
+        session._adjust = previous._adjust;
+        previous._closed = true;
+        final stale = [previous._basePreview, ?previous._rendered];
+        previous._rendered = null;
+        for (final id in stale) {
+          await services.blobStore.purge(id);
+        }
+        return Ok(session);
+    }
+  }
+
+  /// Opens a session on a fresh capture that is not in the vault yet — a
+  /// scanned page, a picked photo. Nothing is committed from it: the
+  /// editor hands its ops to `SaveEditorUseCase`, which bakes them into
+  /// the capture when the user saves.
+  Future<Result<EditSession, VaultFailure>> executeOnCapture(
+    ImportedBlob capture, {
+    CancellationToken? cancel,
+  }) => guardUseCase(() async {
+    final opened = await services.blobStore.openRead(capture.blob.id);
+    return opened.asyncFlatMap((handle) async {
+      cancel?.throwIfCancelled();
+      final preview = await services.images.preview(handle);
+      return preview.map(
+        (scratch) => EditSession._(
+          services: services,
+          detector: detector,
+          assetId: null,
+          baseVersionId: null,
+          basePreview: scratch.blobRef.id,
+          baseMeta: scratch.meta,
+          capture: capture,
+        ),
+      );
+    });
+  });
+}
+
+/// One pending op, and whether the siblings get it too.
+final class _Pending {
+  const _Pending(this.op, {required this.shared});
+
+  final ImageOp op;
+  final bool shared;
 }
 
 /// What [EditSession.save] did: the session's asset with its new
-/// version current, and how the recipe fared on the siblings it was
-/// also asked to reach.
+/// version current, and how the shared ops fared on the siblings they
+/// were also asked to reach.
 final class EditSaved {
   const EditSaved({
     required this.asset,
@@ -84,6 +170,7 @@ final class EditSession {
     required this.baseVersionId,
     required BlobId basePreview,
     required ImageMeta baseMeta,
+    this.capture,
   }) : _services = services,
        _detector = detector,
        _basePreview = basePreview,
@@ -91,11 +178,20 @@ final class EditSession {
 
   final VersionServices _services;
   final EdgeDetector? _detector;
-  final AssetId assetId;
+
+  /// The asset being edited; `null` for a [capture].
+  final AssetId? assetId;
 
   /// The version the recipe will derive from — the current one when the
   /// session opened. Save refuses to run over a version that moved.
-  final VersionId baseVersionId;
+  /// `null` for a [capture].
+  final VersionId? baseVersionId;
+
+  /// A fresh capture the session edits instead of an asset: never saved
+  /// by [save] — its ops are baked in by `SaveEditorUseCase`.
+  final ImportedBlob? capture;
+
+  bool get isCapture => capture != null;
 
   final BlobId _basePreview;
   final ImageMeta _baseMeta;
@@ -104,13 +200,29 @@ final class EditSession {
   /// while no op is pending (the base is the preview then).
   BlobId? _rendered;
   ImageMeta? _renderedMeta;
-  final List<ImageOp> _ops = [];
+  final List<_Pending> _ops = [];
+  AdjustOp? _adjust;
   bool _closed = false;
 
-  /// The pending recipe, in order.
-  List<ImageOp> get ops => List.unmodifiable(_ops);
+  /// The pending recipe for this image, in order: the ops as added, then
+  /// the sliders.
+  List<ImageOp> get ops =>
+      List.unmodifiable([for (final pending in _ops) pending.op, ?_adjust]);
 
-  bool get isDirty => _ops.isNotEmpty;
+  /// What the siblings get on [save]: the ops added with
+  /// `alsoToSiblings`, in order. Never the sliders, a crop or a turn —
+  /// those were made for this image.
+  List<ImageOp> get sharedOps => List.unmodifiable([
+    for (final pending in _ops)
+      if (pending.shared) pending.op,
+  ]);
+
+  bool get hasSharedOps => _ops.any((pending) => pending.shared);
+
+  /// The sliders as they stand; all zero when untouched.
+  AdjustOp get adjustments => _adjust ?? const AdjustOp();
+
+  bool get isDirty => _ops.isNotEmpty || _adjust != null;
 
   bool get canDetect => _detector != null;
 
@@ -124,20 +236,29 @@ final class EditSession {
     return meta.width <= 0 || meta.height <= 0 ? 1 : meta.width / meta.height;
   }
 
-  void add(ImageOp op) {
+  /// Lines [op] up; [alsoToSiblings] makes [save] apply it to the
+  /// siblings named there as well.
+  void add(ImageOp op, {bool alsoToSiblings = false}) {
     _assertOpen();
-    _ops.add(op);
+    _ops.add(_Pending(op, shared: alsoToSiblings));
   }
 
-  void addAll(Iterable<ImageOp> ops) {
+  void addAll(Iterable<ImageOp> ops, {bool alsoToSiblings = false}) {
     _assertOpen();
-    _ops.addAll(ops);
+    _ops.addAll([for (final op in ops) _Pending(op, shared: alsoToSiblings)]);
   }
 
-  /// Drops the last op; `null` when there was none.
+  /// Drops the last added op; `null` when there was none. The sliders
+  /// are not on this stack: [setAdjustments] puts them back.
   ImageOp? undo() {
     _assertOpen();
-    return _ops.isEmpty ? null : _ops.removeLast();
+    return _ops.isEmpty ? null : _ops.removeLast().op;
+  }
+
+  /// Replaces the sliders; all zero clears them from the recipe.
+  void setAdjustments(AdjustOp adjustments) {
+    _assertOpen();
+    _adjust = adjustments.isIdentity ? null : adjustments;
   }
 
   /// The preview with every pending op applied, ≤1024 px on the long
@@ -191,9 +312,9 @@ final class EditSession {
   /// never previewed.
   ///
   /// [applyAlsoTo] — the entry's other pages, or an ID's other side —
-  /// each get the same recipe as a new version of their own current
-  /// version, after this asset's commit; [progress] counts assets done
-  /// over the total. A sibling that fails is reported in
+  /// each get [sharedOps] as a new version of their own current version,
+  /// after this asset's commit (nothing, when no op was shared);
+  /// [progress] counts assets done over the total. A sibling that fails is reported in
   /// [EditSaved.failed] and the rest still run: what was saved stays
   /// saved, and the caller can say exactly which page did not take it.
   Future<Result<EditSaved, VaultFailure>> save({
@@ -202,6 +323,10 @@ final class EditSession {
     CancellationToken? cancel,
   }) => guardUseCase(() async {
     _assertOpen();
+    final assetId = this.assetId;
+    if (assetId == null) {
+      throw StateError('a capture is saved by SaveEditorUseCase');
+    }
     final loaded = await _services.entries.findAsset(assetId);
     return loaded.asyncFlatMap((asset) async {
       if (asset.currentVersionId != baseVersionId) {
@@ -212,18 +337,25 @@ final class EditSession {
           ),
         );
       }
-      final recipe = EditRecipe(List.unmodifiable(_ops));
+      final recipe = EditRecipe(ops);
+      final shared = sharedOps;
+      final siblings = shared.isEmpty ? const <AssetId>[] : applyAlsoTo;
+      final siblingRecipe = EditRecipe(shared);
       final commit = CommitEditUseCase(_services);
-      final total = 1 + applyAlsoTo.length;
+      final total = 1 + siblings.length;
       final committed = await commit.execute(assetId, recipe, cancel: cancel);
       return committed.asyncMap((saved) async {
         await _dispose();
         progress?.call(1, total);
         final applied = <AssetId>[];
         final failed = <AssetId, VaultFailure>{};
-        for (final (i, other) in applyAlsoTo.indexed) {
+        for (final (i, other) in siblings.indexed) {
           cancel?.throwIfCancelled();
-          final result = await commit.execute(other, recipe, cancel: cancel);
+          final result = await commit.execute(
+            other,
+            siblingRecipe,
+            cancel: cancel,
+          );
           result.fold((_) => applied.add(other), (f) => failed[other] = f);
           progress?.call(i + 2, total);
         }
@@ -245,7 +377,8 @@ final class EditSession {
   Future<Result<BlobId, VaultFailure>> _render({
     CancellationToken? cancel,
   }) async {
-    if (_ops.isEmpty) {
+    final ops = this.ops;
+    if (ops.isEmpty) {
       await _purgeRendered();
       return Ok(_basePreview);
     }
@@ -254,7 +387,7 @@ final class EditSession {
       cancel?.throwIfCancelled();
       final applied = await _services.images.apply(
         handle,
-        ops: List.unmodifiable(_ops),
+        ops: ops,
         cancel: cancel,
       );
       return applied.asyncMap((image) async {

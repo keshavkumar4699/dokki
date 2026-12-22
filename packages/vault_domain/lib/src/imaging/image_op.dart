@@ -128,6 +128,7 @@ sealed class ImageOp {
       'resize' => ResizeOp.fromJson(json),
       'filter' => FilterOp.fromJson(json),
       'background' => BackgroundOp.fromJson(json),
+      'adjust' => AdjustOp.fromJson(json),
       _ => throw FormatException('Unknown ImageOp type: $op'),
     };
   }
@@ -334,6 +335,123 @@ final class SharpenOp extends ImageOp {
 
   @override
   int get hashCode => Object.hash(opType, amount);
+}
+
+/// The editor's sliders in one op: tone, colour and sharpness, each `0`
+/// when untouched. Tone and colour run per pixel in a fixed order —
+/// exposure (±1 stop), brightness (a gamma curve, so black and white
+/// stay put), contrast (around mid-grey), highlights and shadows (lifted
+/// or pulled where the luminance is bright or dark), saturation, warmth
+/// — then sharpness, the 3×3 kernel of [SharpenOp]. Deterministic; the
+/// Kotlin kernel (`PixelOps.adjust`) and the Dart reference agree.
+///
+/// Every field is in `[-1, 1]` except [sharpness], in `[0, 1]`.
+final class AdjustOp extends ImageOp {
+  const AdjustOp({
+    this.brightness = 0,
+    this.contrast = 0,
+    this.exposure = 0,
+    this.highlights = 0,
+    this.shadows = 0,
+    this.saturation = 0,
+    this.warmth = 0,
+    this.sharpness = 0,
+  });
+
+  @override
+  String get opType => 'adjust';
+
+  final double brightness;
+  final double contrast;
+  final double exposure;
+  final double highlights;
+  final double shadows;
+  final double saturation;
+  final double warmth;
+  final double sharpness;
+
+  /// Nothing moved: the op would leave every pixel as it is.
+  bool get isIdentity =>
+      brightness == 0 &&
+      contrast == 0 &&
+      exposure == 0 &&
+      highlights == 0 &&
+      shadows == 0 &&
+      saturation == 0 &&
+      warmth == 0 &&
+      sharpness == 0;
+
+  AdjustOp copyWith({
+    double? brightness,
+    double? contrast,
+    double? exposure,
+    double? highlights,
+    double? shadows,
+    double? saturation,
+    double? warmth,
+    double? sharpness,
+  }) => AdjustOp(
+    brightness: brightness ?? this.brightness,
+    contrast: contrast ?? this.contrast,
+    exposure: exposure ?? this.exposure,
+    highlights: highlights ?? this.highlights,
+    shadows: shadows ?? this.shadows,
+    saturation: saturation ?? this.saturation,
+    warmth: warmth ?? this.warmth,
+    sharpness: sharpness ?? this.sharpness,
+  );
+
+  @override
+  Map<String, Object?> toJson() => {
+    'op': opType,
+    'brightness': brightness,
+    'contrast': contrast,
+    'exposure': exposure,
+    'highlights': highlights,
+    'shadows': shadows,
+    'saturation': saturation,
+    'warmth': warmth,
+    'sharpness': sharpness,
+  };
+
+  static AdjustOp fromJson(Map<String, Object?> json) {
+    double read(String key) => (json[key] as num?)?.toDouble() ?? 0;
+    return AdjustOp(
+      brightness: read('brightness'),
+      contrast: read('contrast'),
+      exposure: read('exposure'),
+      highlights: read('highlights'),
+      shadows: read('shadows'),
+      saturation: read('saturation'),
+      warmth: read('warmth'),
+      sharpness: read('sharpness'),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is AdjustOp &&
+      other.brightness == brightness &&
+      other.contrast == contrast &&
+      other.exposure == exposure &&
+      other.highlights == highlights &&
+      other.shadows == shadows &&
+      other.saturation == saturation &&
+      other.warmth == warmth &&
+      other.sharpness == sharpness;
+
+  @override
+  int get hashCode => Object.hash(
+    opType,
+    brightness,
+    contrast,
+    exposure,
+    highlights,
+    shadows,
+    saturation,
+    warmth,
+    sharpness,
+  );
 }
 
 /// Denoises at a strength level.

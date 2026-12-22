@@ -53,29 +53,10 @@ void main() {
       await tester.pump(const Duration(seconds: 11));
       expect(clipboard.current, isNull);
     });
-
-    testWidgets('the onboarding copy goes through the fuse', (tester) async {
-      final g = TestGraph(hasVault: false)
-        ..signInAs = const CloudAccount(
-          email: 'me@example.com',
-          kind: AccountKind.google,
-        );
-      await tester.pumpWidget(app(g));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Continue with Google'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Copy'));
-      await tester.pumpAndSettle();
-      expect(g.fakeClipboard.copied, hasLength(1));
-      expect(g.fakeClipboard.copied.single.split(' '), hasLength(6));
-      expect(find.textContaining('clears in 30 s'), findsOneWidget);
-      await tester.pump(const Duration(seconds: 31));
-      expect(g.fakeClipboard.current, isNull);
-    });
   });
 
   group('keys rotated on another device', () {
-    testWidgets('the sync card offers the merge; the words, then sync', (
+    testWidgets('the sync card offers the merge; the PIN, then sync', (
       tester,
     ) async {
       final g = TestGraph(unlocked: true, signedIn: true);
@@ -97,22 +78,22 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Update encryption keys'), findsOneWidget);
 
-      // Wrong words: the sheet says so and stays.
+      // A wrong PIN: the sheet says so and stays.
       await tester.enterText(
-        find.widgetWithText(TextField, 'Recovery passphrase'),
-        'Apple River  Stone cloud maple wrong',
+        find.widgetWithText(TextField, 'Vault PIN (or recovery words)'),
+        '482916',
       );
       await tester.tap(find.text('Update keys'));
       await tester.pumpAndSettle();
       expect(find.text('Update encryption keys'), findsOneWidget);
       expect(g.mergeCalls, 1);
 
-      // The right words (any case, any spacing): merged, sync continues.
+      // The right one: merged, sync continues.
       g.runner.failWith = null;
       final cyclesBefore = g.runner.calls;
       await tester.enterText(
-        find.widgetWithText(TextField, 'Recovery passphrase'),
-        'Apple River  Stone cloud maple ember',
+        find.widgetWithText(TextField, 'Vault PIN (or recovery words)'),
+        ' 482915 ',
       );
       await tester.tap(find.text('Update keys'));
       await tester.pumpAndSettle();

@@ -1,5 +1,7 @@
-/// Settings: security status (honest about the dev backend), auto-lock,
-/// language, sync, storage and about — as grouped inset lists.
+/// Settings: security status (honest about the dev backend), when the
+/// vault locks, keys, language, sync, storage and about — as grouped
+/// inset lists. The vault locks when the phone does (not when the screen
+/// merely turns off), and Lock now sits on Home.
 library;
 
 import 'package:flutter/material.dart';
@@ -65,10 +67,12 @@ class SettingsScreen extends ConsumerWidget {
       SectionHeader(l.settingsSecurity),
       ListGroup(
         children: [
+          // Locking with the phone is rare on Android (most vaults lock on
+          // every switch), so the rule is said where people look for it.
           ListTile(
-            leading: const TileIcon(Icons.timer_outlined),
-            title: Text(l.settingsAutoLock),
-            subtitle: Text(l.settingsAutoLockScreenOff),
+            leading: const TileIcon(Icons.phonelink_lock_outlined),
+            title: Text(l.settingsLockRuleTitle),
+            subtitle: Text(l.settingsLockRuleBody),
           ),
           ListTile(
             leading: const TileIcon(Icons.vpn_key_outlined),
@@ -79,11 +83,6 @@ class SettingsScreen extends ConsumerWidget {
             }),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => showRotateKeysSheet(context),
-          ),
-          ListTile(
-            leading: const TileIcon(Icons.lock_outline_rounded),
-            title: Text(l.settingsLockNow),
-            onTap: () => ref.read(sessionProvider).lock(),
           ),
         ],
       ),
@@ -122,16 +121,10 @@ class SettingsScreen extends ConsumerWidget {
               ).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
             ),
           ),
-          ListTile(
-            leading: const TileIcon(Icons.description_outlined),
-            title: Text(l.settingsLicenses),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () =>
-                showLicensePage(context: context, applicationName: l.appTitle),
-          ),
         ],
       ),
-      const SizedBox(height: DokkiSpace.xxxl),
+      // Clear of a three-button navigation bar at the very end.
+      SizedBox(height: DokkiSpace.xxxl + MediaQuery.paddingOf(context).bottom),
     ];
 
     return Scaffold(

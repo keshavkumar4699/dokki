@@ -1,9 +1,9 @@
 /// The Material 3 theme built from the tokens. One place; no per-screen
 /// colour literals.
 ///
-/// The scheme is built by hand rather than seeded: a seeded scheme tints
-/// every surface with the seed's hue, and dokki's chrome is meant to be
-/// colourless so the documents carry the colour.
+/// The scheme is seeded from cobalt (tonal spot: calm, faintly blue
+/// surfaces) with two overrides: a more vivid primary, and brass for the
+/// tertiary role, which dokki keeps for security affordances.
 library;
 
 import 'package:flutter/cupertino.dart';
@@ -12,85 +12,29 @@ import 'package:flutter/material.dart';
 import 'tokens.dart';
 
 abstract final class DokkiTheme {
-  static ThemeData light() => _build(_light);
+  static ThemeData light() => _build(scheme(Brightness.light));
 
-  static ThemeData dark() => _build(_dark);
+  static ThemeData dark() => _build(scheme(Brightness.dark));
 
-  static const _light = ColorScheme(
-    brightness: Brightness.light,
-    primary: DokkiColors.ink,
-    onPrimary: Colors.white,
-    primaryContainer: DokkiColors.paperMid,
-    onPrimaryContainer: DokkiColors.ink,
-    secondary: Color(0xFF5B606A),
-    onSecondary: Colors.white,
-    secondaryContainer: DokkiColors.paperMid,
-    onSecondaryContainer: DokkiColors.ink,
-    tertiary: DokkiColors.brass,
-    onTertiary: Colors.white,
-    tertiaryContainer: Color(0xFFF5E8C8),
-    onTertiaryContainer: Color(0xFF3E2E0A),
-    error: Color(0xFFC0392B),
-    onError: Colors.white,
-    errorContainer: Color(0xFFFBE5E1),
-    onErrorContainer: Color(0xFF5C140F),
-    surface: DokkiColors.paper,
-    onSurface: DokkiColors.ink,
-    onSurfaceVariant: Color(0xFF6B7079),
-    surfaceDim: Color(0xFFE3E2DD),
-    surfaceBright: DokkiColors.paperHigh,
-    surfaceContainerLowest: DokkiColors.paperHigh,
-    surfaceContainerLow: DokkiColors.paperLow,
-    surfaceContainer: DokkiColors.paperMid,
-    surfaceContainerHigh: Color(0xFFE3E2DD),
-    surfaceContainerHighest: Color(0xFFDCDBD5),
-    outline: Color(0xFF9A9EA6),
-    outlineVariant: Color(0xFFE0DFD9),
-    inverseSurface: Color(0xFF1C1E22),
-    onInverseSurface: DokkiColors.chalk,
-    inversePrimary: DokkiColors.chalk,
-    shadow: Colors.black,
-    scrim: Colors.black,
-    surfaceTint: Colors.transparent,
-  );
-
-  static const _dark = ColorScheme(
-    brightness: Brightness.dark,
-    primary: DokkiColors.chalk,
-    onPrimary: DokkiColors.ink,
-    primaryContainer: DokkiColors.slateHigh,
-    onPrimaryContainer: DokkiColors.chalk,
-    secondary: Color(0xFFB3B7BF),
-    onSecondary: Color(0xFF1A1C20),
-    secondaryContainer: DokkiColors.slateHigh,
-    onSecondaryContainer: DokkiColors.chalk,
-    tertiary: Color(0xFFDDAB4E),
-    onTertiary: Color(0xFF2B1E04),
-    tertiaryContainer: Color(0xFF3A2B0C),
-    onTertiaryContainer: Color(0xFFF5E8C8),
-    error: Color(0xFFFF8A7E),
-    onError: Color(0xFF3B0906),
-    errorContainer: Color(0xFF4A1712),
-    onErrorContainer: Color(0xFFFFDAD5),
-    surface: DokkiColors.slate,
-    onSurface: Color(0xFFECEBE8),
-    onSurfaceVariant: Color(0xFF9B9FA7),
-    surfaceDim: DokkiColors.slate,
-    surfaceBright: Color(0xFF2E3136),
-    surfaceContainerLowest: Color(0xFF0A0B0C),
-    surfaceContainerLow: DokkiColors.slateLow,
-    surfaceContainer: DokkiColors.slateMid,
-    surfaceContainerHigh: DokkiColors.slateHigh,
-    surfaceContainerHighest: Color(0xFF30333A),
-    outline: Color(0xFF6F737B),
-    outlineVariant: Color(0xFF2B2E34),
-    inverseSurface: Color(0xFFECEBE8),
-    onInverseSurface: Color(0xFF1A1C20),
-    inversePrimary: DokkiColors.ink,
-    shadow: Colors.black,
-    scrim: Colors.black,
-    surfaceTint: Colors.transparent,
-  );
+  static ColorScheme scheme(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    return ColorScheme.fromSeed(
+      seedColor: DokkiColors.seed,
+      brightness: brightness,
+    ).copyWith(
+      primary: dark ? DokkiColors.primaryDark : DokkiColors.primaryLight,
+      onPrimary: dark ? const Color(0xFF0B2A86) : Colors.white,
+      tertiary: dark ? DokkiColors.brassDark : DokkiColors.brassLight,
+      onTertiary: dark ? const Color(0xFF3F2C00) : Colors.white,
+      tertiaryContainer: dark
+          ? const Color(0xFF5A4100)
+          : const Color(0xFFFFE3B3),
+      onTertiaryContainer: dark
+          ? const Color(0xFFFFDEA6)
+          : const Color(0xFF2E1F00),
+      surfaceTint: Colors.transparent,
+    );
+  }
 
   static ThemeData _build(ColorScheme scheme) {
     final isDark = scheme.brightness == Brightness.dark;
@@ -260,20 +204,20 @@ abstract final class DokkiTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          minimumSize: const Size.fromHeight(54),
+          minimumSize: const Size.fromHeight(56),
           padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.xl),
           shape: pill,
-          textStyle: text.labelLarge?.copyWith(fontSize: 15),
+          textStyle: text.labelLarge?.copyWith(fontSize: 16),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size.fromHeight(54),
+          minimumSize: const Size.fromHeight(56),
           padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.xl),
           shape: pill,
           side: BorderSide(color: scheme.outlineVariant),
           foregroundColor: scheme.onSurface,
-          textStyle: text.labelLarge?.copyWith(fontSize: 15),
+          textStyle: text.labelLarge?.copyWith(fontSize: 16),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
@@ -289,13 +233,15 @@ abstract final class DokkiTheme {
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
-        elevation: 0,
-        focusElevation: 0,
-        hoverElevation: 0,
-        highlightElevation: 0,
+        elevation: 3,
+        focusElevation: 3,
+        hoverElevation: 4,
+        highlightElevation: 1,
         extendedTextStyle: text.labelLarge?.copyWith(fontSize: 15),
         extendedPadding: const EdgeInsets.symmetric(horizontal: 26),
-        shape: pill,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(DokkiRadius.fab),
+        ),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,

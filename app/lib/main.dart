@@ -15,6 +15,7 @@ import 'bootstrap/language_preference.dart';
 import 'bootstrap/providers.dart';
 import 'core_ui/theme.dart';
 import 'features/app_lock/boot_failure_screen.dart';
+import 'features/app_lock/lock_gate.dart';
 import 'l10n/l10n.dart';
 import 'l10n/language_providers.dart';
 import 'routing/app_router.dart';
@@ -79,6 +80,9 @@ class DokkiApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => MaterialApp.router(
+    // The place comes back after Android stops dokki in the background
+    // (see routerProvider).
+    restorationScopeId: 'dokki',
     onGenerateTitle: (context) => context.l10n.appTitle,
     debugShowCheckedModeBanner: false,
     theme: DokkiTheme.light(),
@@ -89,6 +93,7 @@ class DokkiApp extends ConsumerWidget {
     localeListResolutionCallback: (device, _) =>
         resolveDeviceLocale(device ?? const []),
     routerConfig: ref.watch(routerProvider),
-    builder: (context, child) => AppLifecycle(child: child!),
+    // The lock is drawn over the screens, never routed to (LockGate).
+    builder: (context, child) => AppLifecycle(child: LockGate(child: child!)),
   );
 }

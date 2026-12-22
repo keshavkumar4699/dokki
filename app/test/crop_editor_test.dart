@@ -147,7 +147,10 @@ void main() {
   });
 
   group('the crop screen', () {
-    Widget host(void Function(RectN?) onResult) => MaterialApp(
+    Widget host(
+      void Function(CropResult?) onResult, {
+      bool offerStraighten = false,
+    }) => MaterialApp(
       home: Builder(
         builder: (context) => Center(
           child: FilledButton(
@@ -165,6 +168,7 @@ void main() {
                         hint: size.dimensions,
                       ),
                   ],
+                  offerStraighten: offerStraighten,
                 ),
               );
             },
@@ -176,7 +180,7 @@ void main() {
 
     testWidgets('opens free, offers the type\'s shapes, and a locked one '
         'fits the frame', (tester) async {
-      RectN? result;
+      CropResult? result;
       await tester.pumpWidget(host((r) => result = r));
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
@@ -190,15 +194,52 @@ void main() {
       await tester.tap(find.text('Passport 35 × 45'));
       await tester.pumpAndSettle();
       expect(find.text('35 × 45 mm'), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, 'Crop'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Done'));
       await tester.pumpAndSettle();
-      final rect = result!;
+      final rect = result!.rect;
+      expect(result!.turns, 0);
       expect(rect.width * 4 / 3 / rect.height, closeTo(35 / 45, 0.001));
+    });
+
+    testWidgets('Rotate turns the picture; a locked shape refits the turned '
+        'frame, and Done hands the turn back with the crop', (tester) async {
+      CropResult? result;
+      await tester.pumpWidget(host((r) => result = r));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Passport 35 × 45'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rotate'));
+      await tester.pumpAndSettle();
+      final editor = tester.widget<CropEditor>(find.byType(CropEditor));
+      expect(editor.quarterTurns, 1);
+      expect(editor.aspectRatio, closeTo(3 / 4, 1e-9));
+      await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+      await tester.pumpAndSettle();
+      expect(result!.turns, 1);
+      final rect = result!.rect;
+      // In the turned (portrait) frame the shape still holds.
+      expect(rect.width * 3 / 4 / rect.height, closeTo(35 / 45, 0.001));
+    });
+
+    testWidgets('Straighten hands over to the corners, with the turns', (
+      tester,
+    ) async {
+      CropResult? result;
+      await tester.pumpWidget(host((r) => result = r, offerStraighten: true));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rotate'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Straighten'));
+      await tester.pumpAndSettle();
+      expect(result!.straighten, isTrue);
+      expect(result!.turns, 1);
     });
 
     testWidgets('dismissing gives nothing back', (tester) async {
       var called = false;
-      RectN? result;
+      CropResult? result;
       await tester.pumpWidget(
         host((r) {
           called = true;

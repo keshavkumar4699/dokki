@@ -1,16 +1,18 @@
 package dev.dokki.platform_android
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.app.KeyguardManager
-import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
+import android.net.Uri
 import android.os.Debug
+import android.os.Handler
+import android.os.Looper
 import android.os.PersistableBundle
 import android.provider.Settings
 import android.os.Build
@@ -22,6 +24,7 @@ import dev.dokki.platform_android.keystore.UserAuthGate
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler
@@ -32,13 +35,15 @@ import io.flutter.plugin.common.MethodChannel.Result
  *
  * Contains no business logic. Channels:
  *  - `dokki/vault_security`  — FLAG_SECURE, device-lock probe, root signals,
- *    and the `screenOff` event (native → Dart) that locks the vault.
+ *    and the `phoneLocked` event (native → Dart) that locks the vault.
  *  - `dokki/vault_keymanager` — Keystore-bound master key wrapping (§8).
  *  - `dokki/vault_crypto`     — per-chunk AES-GCM over session-held DEKs (§7.2).
  *  - `dokki/vault_imaging`    — the native image pipeline (§17 Phase 4):
  *    sealed file in, sealed file out, bitmaps only in native memory.
  *  - `dokki/vault_share`      — the share sheet over this plugin's own
  *    FileProvider (§7.1 export output), no second plaintext copy.
+ *  - `dokki/scanner` (+ `/events`) — dokki's own camera: preview texture,
+ *    live document corners, full-resolution stills.
  */
 class PlatformAndroidPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
     private lateinit var securityChannel: MethodChannel
@@ -46,6 +51,9 @@ class PlatformAndroidPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
     private lateinit var cryptoChannel: MethodChannel
     private lateinit var imagingChannel: MethodChannel
     private lateinit var shareChannel: MethodChannel
+    private lateinit var scannerChannel: MethodChannel
+    private lateinit var scannerEvents: EventChannel
+    private var scannerHandler: ScannerChannel? = null
     private var keyManagerHandler: KeyManagerChannel? = null
     private var cryptoHandler: CryptoChannel? = null
     private var imagingHandler: ImagingChannel? = null
@@ -54,28 +62,30 @@ class PlatformAndroidPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
     private var activity: Activity? = null
     private var activityBinding: ActivityPluginBinding? = null
 
-    // One session per engine: the master key lives here and nowhere else.
-    private val session = KeySession()
+    // The master keys belong to the process (VaultProcess), not to this
+    // engine: an engine going away no longer locks the vault (2026-12-22).
+    private val session: KeySession = VaultProcess.session
+    private val main = Handler(Looper.getMainLooper())
 
     /**
      * The vault stays open while the app is in the background and locks
-     * when the phone does: the screen turning off (power button, timeout)
-     * is that moment. The keys are zeroed here first, synchronously — a
-     * backgrounded Flutter isolate may be paused and only hear the event
-     * when it resumes — and Dart is then told so it can close the database
-     * and show the unlock screen.
+     * when the phone does (PhoneLockWatcher). The keys are zeroed natively
+     * first, synchronously — a backgrounded Flutter isolate may be paused
+     * and only hear this when it resumes — and Dart is then told so it can
+     * close the database and show the lock. A lock the app asked for
+     * itself needs no event.
      */
-    private val screenOffReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action != Intent.ACTION_SCREEN_OFF) return
-            session.lock()
-            if (::securityChannel.isInitialized) securityChannel.invokeMethod("screenOff", null)
+    private val phoneLocked = KeySession.LockListener { fromApp ->
+        if (fromApp) return@LockListener
+        main.post {
+            if (::securityChannel.isInitialized) securityChannel.invokeMethod("phoneLocked", null)
         }
     }
-    private var screenOffRegistered = false
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         context = binding.applicationContext
+        VaultProcess.install(binding.applicationContext)
+        session.onLock(phoneLocked)
         securityChannel = MethodChannel(binding.binaryMessenger, "dokki/vault_security")
         securityChannel.setMethodCallHandler(this)
 
@@ -93,19 +103,12 @@ class PlatformAndroidPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
         shareHandler = ShareChannel(binding.applicationContext)
         shareChannel = MethodChannel(binding.binaryMessenger, "dokki/vault_share")
         shareChannel.setMethodCallHandler(shareHandler)
-        registerScreenOff(binding.applicationContext)
-    }
-
-    private fun registerScreenOff(context: Context) {
-        if (screenOffRegistered) return
-        val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            // System broadcasts still arrive at a not-exported receiver.
-            context.registerReceiver(screenOffReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            context.registerReceiver(screenOffReceiver, filter)
-        }
-        screenOffRegistered = true
+        val scanner = ScannerChannel(binding.applicationContext, binding.textureRegistry)
+        scannerHandler = scanner
+        scannerChannel = MethodChannel(binding.binaryMessenger, "dokki/scanner")
+        scannerChannel.setMethodCallHandler(scanner)
+        scannerEvents = EventChannel(binding.binaryMessenger, "dokki/scanner/events")
+        scannerEvents.setStreamHandler(scanner)
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -114,14 +117,18 @@ class PlatformAndroidPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
         cryptoChannel.setMethodCallHandler(null)
         imagingChannel.setMethodCallHandler(null)
         shareChannel.setMethodCallHandler(null)
+        scannerChannel.setMethodCallHandler(null)
+        scannerEvents.setStreamHandler(null)
+        scannerHandler?.shutdown()
         keyManagerHandler?.shutdown()
         cryptoHandler?.shutdown()
-        imagingHandler?.shutdown()
-        if (screenOffRegistered) {
-            runCatching { binding.applicationContext.unregisterReceiver(screenOffReceiver) }
-            screenOffRegistered = false
-        }
-        session.lock()
+        imagingHandler?.close()
+        shareHandler?.shutdown()
+        session.removeOnLock(phoneLocked)
+        // This engine's Dart side bound the DEKs and can no longer release
+        // them; the master keys stay open for the next engine (the user
+        // left with Back, or the system recreated the screen).
+        session.releaseAllDeks()
         context = null
     }
 
@@ -131,6 +138,7 @@ class PlatformAndroidPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
         activity = binding.activity
         activityBinding = binding
         shareHandler?.attach(binding)
+        scannerHandler?.attach(binding)
         // §8.5: applied ALWAYS, from the moment the activity exists, so no
         // screen can ever be captured before Dart gets a chance to ask.
         applySecureWindow()
@@ -138,6 +146,7 @@ class PlatformAndroidPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
 
     override fun onDetachedFromActivityForConfigChanges() {
         shareHandler?.detach(activityBinding)
+        scannerHandler?.detach()
         activityBinding = null
         activity = null
     }
@@ -146,11 +155,13 @@ class PlatformAndroidPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
         activity = binding.activity
         activityBinding = binding
         shareHandler?.attach(binding)
+        scannerHandler?.attach(binding)
         applySecureWindow()
     }
 
     override fun onDetachedFromActivity() {
         shareHandler?.detach(activityBinding)
+        scannerHandler?.detach()
         activityBinding = null
         activity = null
     }
@@ -172,6 +183,9 @@ class PlatformAndroidPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
             }
             "clearClipboardIfMatches" -> result.success(
                 clearClipboardIfMatches(call.argument<String>("text") ?: ""),
+            )
+            "openSystemSettings" -> result.success(
+                openSystemSettings(call.argument<String>("page") ?: ""),
             )
             else -> result.notImplemented()
         }
@@ -214,6 +228,35 @@ class PlatformAndroidPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
             Build.MODEL.contains("Emulator") || Build.MODEL.contains("Android SDK built for") ||
             Build.MODEL.startsWith("sdk_gphone") || Build.BRAND.startsWith("generic") ||
             Build.MANUFACTURER.contains("Genymotion")
+    }
+
+    /**
+     * A failure's fix, one tap away (2026-12-02): the screen-lock settings
+     * when the phone has no lock, storage when it is full, this app's own
+     * page when camera access was refused. Any page this phone does not
+     * have falls back to the main Settings screen; false when even that
+     * cannot open.
+     */
+    private fun openSystemSettings(page: String): Boolean {
+        val current = activity ?: return false
+        val intent = when (page) {
+            "security" -> Intent(Settings.ACTION_SECURITY_SETTINGS)
+            "storage" -> Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
+            "app" -> Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", current.packageName, null),
+            )
+            else -> Intent(Settings.ACTION_SETTINGS)
+        }
+        for (candidate in listOf(intent, Intent(Settings.ACTION_SETTINGS))) {
+            try {
+                current.startActivity(candidate)
+                return true
+            } catch (_: ActivityNotFoundException) {
+                // try the next, more general page
+            }
+        }
+        return false
     }
 
     /** §7.6: free bytes on the vault's filesystem, for the storage budget. */

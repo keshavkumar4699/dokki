@@ -16,20 +16,65 @@ import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:vault_domain/vault_domain.dart';
 
+import '../../core_ui/insets.dart';
 import '../../core_ui/tokens.dart';
 import '../../l10n/l10n.dart';
+import 'crop_editor.dart' show FrameAction;
+
+/// What the corner screen hands back: quarter turns clockwise, then the
+/// page's corners in the turned picture's frame.
+final class CornerResult {
+  const CornerResult({required this.turns, required this.quad});
+
+  final int turns;
+  final Quad quad;
+
+  /// The corners are the picture's own: only the turns change anything.
+  bool get isFullFrame => isWholeFrame(quad);
+}
+
+/// [quad] is the whole picture, give or take a rounding.
+bool isWholeFrame(Quad quad) {
+  const whole = Quad.fullFrame;
+  for (final (i, c) in quad.corners.indexed) {
+    final w = whole.corners[i];
+    if ((c.x - w.x).abs() > 1e-6 || (c.y - w.y).abs() > 1e-6) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// [quad] as it sits in the picture after a quarter turn clockwise: a
+/// point (x, y) lands at (1 − y, x), and the old bottom-left corner
+/// becomes the top-left.
+Quad turnQuad(Quad quad, [int turns = 1]) {
+  var q = quad;
+  for (var i = 0; i < turns % 4; i++) {
+    PointN turn(PointN p) => PointN(1 - p.y, p.x);
+    q = Quad(
+      turn(q.bottomLeft),
+      turn(q.topLeft),
+      turn(q.topRight),
+      turn(q.bottomRight),
+    );
+  }
+  return q;
+}
 
 /// Opens the editor on [bytes] (the preview as the user sees it, pending
 /// edits included). [detected] is what the detector found (null: nothing
 /// confident). [redetect] runs the detector again for the "Auto" action.
-/// Resolves to the quad to apply, or null when dismissed.
-Future<Quad?> showCornerEditor(
+/// Rotate turns the picture (and the corners with it) in quarter turns.
+/// Resolves to what to apply, or null when dismissed.
+Future<CornerResult?> showCornerEditor(
   BuildContext context, {
   required Uint8List bytes,
   required double aspectRatio,
   required Quad? detected,
   required Future<Quad?> Function() redetect,
-}) => Navigator.of(context).push<Quad>(
+  int turns = 0,
+}) => Navigator.of(context).push<CornerResult>(
   MaterialPageRoute(
     fullscreenDialog: true,
     builder: (_) => _CornerEditorScreen(
@@ -37,6 +82,7 @@ Future<Quad?> showCornerEditor(
       aspectRatio: aspectRatio,
       detected: detected,
       redetect: redetect,
+      turns: turns,
     ),
   ),
 );
@@ -47,21 +93,32 @@ class _CornerEditorScreen extends StatefulWidget {
     required this.aspectRatio,
     required this.detected,
     required this.redetect,
+    required this.turns,
   });
 
   final Uint8List bytes;
   final double aspectRatio;
+
+  /// In the picture's own (unturned) frame, as the detector sees it.
   final Quad? detected;
   final Future<Quad?> Function() redetect;
+
+  /// Quarter turns the screen opens at (from the crop screen's Rotate).
+  final int turns;
 
   @override
   State<_CornerEditorScreen> createState() => _CornerEditorScreenState();
 }
 
 class _CornerEditorScreenState extends State<_CornerEditorScreen> {
-  late Quad _quad = widget.detected ?? Quad.fullFrame;
+  late int _turns = widget.turns % 4;
+  late Quad _quad = turnQuad(widget.detected ?? Quad.fullFrame, _turns);
   late bool _nothingFound = widget.detected == null;
   bool _detecting = false;
+
+  /// The picture's width ÷ height as shown, after the turns.
+  double get _aspect =>
+      _turns.isOdd ? 1 / widget.aspectRatio : widget.aspectRatio;
 
   Future<void> _auto() async {
     setState(() => _detecting = true);
@@ -73,10 +130,16 @@ class _CornerEditorScreenState extends State<_CornerEditorScreen> {
       _detecting = false;
       _nothingFound = found == null;
       if (found != null) {
-        _quad = found;
+        _quad = turnQuad(found, _turns);
       }
     });
   }
+
+  /// A quarter turn clockwise; the corners turn with the picture.
+  void _rotate() => setState(() {
+    _turns = (_turns + 1) % 4;
+    _quad = turnQuad(_quad);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -93,57 +156,78 @@ class _CornerEditorScreenState extends State<_CornerEditorScreen> {
             label: Text(context.l10n.cornerAuto),
           ),
           TextButton(
-            onPressed: () => setState(() => _quad = Quad.fullFrame),
+            onPressed: () => setState(() {
+              _turns = 0;
+              _quad = Quad.fullFrame;
+            }),
             child: Text(context.l10n.commonReset),
           ),
+          const SizedBox(width: DokkiSpace.sm),
         ],
       ),
-      body: Column(
-        children: [
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(DokkiSpace.lg),
-              child: CornerEditor(
-                bytes: widget.bytes,
-                aspectRatio: widget.aspectRatio,
-                quad: _quad,
-                onChanged: (q) => setState(() => _quad = q),
+      // Off the navigation bar at the foot, and the handles clear of the
+      // back-gesture strips on the sides: a corner dragged from the edge
+      // must move the corner, not close the editor.
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: dragSurfacePadding(context),
+                child: CornerEditor(
+                  bytes: widget.bytes,
+                  aspectRatio: _aspect,
+                  quarterTurns: _turns,
+                  quad: _quad,
+                  onChanged: (q) => setState(() => _quad = q),
+                ),
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              DokkiSpace.lg,
-              0,
-              DokkiSpace.lg,
-              DokkiSpace.lg,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  !proper
-                      ? context.l10n.cornerNotConvex
-                      : _nothingFound
-                      ? context.l10n.cornerNothingFound
-                      : context.l10n.cornerDrag,
-                  textAlign: TextAlign.center,
-                  style: text.bodyMedium?.copyWith(
-                    color: proper ? scheme.onSurfaceVariant : scheme.error,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                DokkiSpace.lg,
+                0,
+                DokkiSpace.lg,
+                DokkiSpace.lg,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: FrameAction(
+                      icon: Icons.rotate_90_degrees_cw_rounded,
+                      label: context.l10n.editToolRotate,
+                      onTap: _rotate,
+                    ),
                   ),
-                ),
-                const SizedBox(height: DokkiSpace.md),
-                FilledButton.icon(
-                  onPressed: proper && !_detecting
-                      ? () => Navigator.of(context).pop(_quad)
-                      : null,
-                  icon: const Icon(Icons.crop_free),
-                  label: Text(context.l10n.editToolStraighten),
-                ),
-              ],
+                  const SizedBox(height: DokkiSpace.sm),
+                  Text(
+                    !proper
+                        ? context.l10n.cornerNotConvex
+                        : _nothingFound
+                        ? context.l10n.cornerNothingFound
+                        : context.l10n.cornerDrag,
+                    textAlign: TextAlign.center,
+                    style: text.bodyMedium?.copyWith(
+                      color: proper ? scheme.onSurfaceVariant : scheme.error,
+                    ),
+                  ),
+                  const SizedBox(height: DokkiSpace.md),
+                  FilledButton.icon(
+                    onPressed: proper && !_detecting
+                        ? () => Navigator.of(
+                            context,
+                          ).pop(CornerResult(turns: _turns, quad: _quad))
+                        : null,
+                    icon: const Icon(Icons.check_rounded),
+                    label: Text(context.l10n.commonDone),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -157,11 +241,18 @@ class CornerEditor extends StatefulWidget {
     required this.aspectRatio,
     required this.quad,
     required this.onChanged,
+    this.quarterTurns = 0,
     super.key,
   });
 
   final Uint8List bytes;
+
+  /// The picture's width ÷ height as shown, after [quarterTurns].
   final double aspectRatio;
+
+  /// Quarter turns clockwise the picture is shown at; [quad] is in that
+  /// turned frame.
+  final int quarterTurns;
   final Quad quad;
   final ValueChanged<Quad> onChanged;
 
@@ -271,10 +362,13 @@ class _CornerEditorState extends State<CornerEditor> {
             children: [
               Positioned.fromRect(
                 rect: rect,
-                child: Image.memory(
-                  widget.bytes,
-                  fit: BoxFit.fill,
-                  gaplessPlayback: true,
+                child: RotatedBox(
+                  quarterTurns: widget.quarterTurns,
+                  child: Image.memory(
+                    widget.bytes,
+                    fit: BoxFit.fill,
+                    gaplessPlayback: true,
+                  ),
                 ),
               ),
               CustomPaint(

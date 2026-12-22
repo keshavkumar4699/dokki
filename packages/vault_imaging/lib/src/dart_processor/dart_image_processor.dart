@@ -189,6 +189,7 @@ final class DartImageProcessor implements ImageProcessor {
               ImageProcessingFailed('perspective: degenerate quad'),
             ),
     DenoiseOp(:final strength) => cv.denoise(image, strength),
+    final AdjustOp op => cv.adjustImage(image, op),
     // The flood-fill mask is arithmetic and has a reference kernel. The
     // learned matte lives in the Android plugin and has no pure-Dart
     // counterpart by design — this processor is the *deterministic*

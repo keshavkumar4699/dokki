@@ -8,7 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vault_domain/vault_domain.dart';
 
 import '../../bootstrap/providers.dart';
-import '../../core_ui/failure_messages.dart';
+import '../../core_ui/feedback.dart';
+import '../../core_ui/insets.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
@@ -76,11 +77,11 @@ class _VersionHistorySheetState extends ConsumerState<_VersionHistorySheet> {
       maxChildSize: 0.92,
       builder: (context, controller) => ListView(
         controller: controller,
-        padding: const EdgeInsets.fromLTRB(
+        padding: EdgeInsets.fromLTRB(
           DokkiSpace.lg,
           0,
           DokkiSpace.lg,
-          DokkiSpace.xl,
+          DokkiSpace.xl + sheetBottomInset(context),
         ),
         children: [
           Text(context.l10n.detailActionHistory, style: text.titleLarge),

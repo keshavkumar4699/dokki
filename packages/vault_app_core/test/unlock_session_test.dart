@@ -80,14 +80,14 @@ void main() {
     });
   });
 
-  test('the screen turning off locks immediately', () {
+  test('the phone locking locks immediately', () {
     fakeAsync((async) {
       session.unlock();
       async.flushMicrotasks();
       session.platformLockSignal();
       async.flushMicrotasks();
       expect(session.isUnlocked, isFalse);
-      expect(session.lastLockReason, LockReason.screenOff);
+      expect(session.lastLockReason, LockReason.phoneLocked);
     });
   });
 

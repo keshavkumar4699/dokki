@@ -6,6 +6,7 @@ library;
 
 export 'src/dart_processor/dart_cv.dart'
     show
+        adjustImage,
         backgroundMask,
         boxBlurMask,
         replaceBackground,

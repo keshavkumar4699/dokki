@@ -177,8 +177,9 @@ void main() {
     expect(saved.versions, hasLength(1));
   });
 
-  test('the same recipe can land on the other pages, each as a version of '
-      'its own; a page that fails is named, the rest still take it', () async {
+  test('a shared filter lands on the other pages, each as a version of its '
+      'own, without the page-only edits; a page that fails is named, the '
+      'rest still take it', () async {
     final doc = unwrap(
       await CreateEntryUseCase(
         context: context,
@@ -199,7 +200,9 @@ void main() {
     final pages = doc.liveAssets.toList();
     final session = unwrap(await start.execute(pages[1].id))
       ..add(const RotateOp(1))
-      ..addAll(DocumentFilterOps.grayscale);
+      ..addAll(DocumentFilterOps.grayscale, alsoToSiblings: true)
+      ..setAdjustments(const AdjustOp(brightness: 0.2));
+    expect(session.sharedOps, [const FilterOp('grayscale')]);
     // Page 3's bytes are on the cloud: it cannot take the edit.
     repo.markRemoteOnly(pages[2].currentVersionId);
     final steps = <(int, int?)>[];
@@ -214,15 +217,80 @@ void main() {
     expect(saved.failed.keys, [pages[2].id]);
     expect(saved.failed[pages[2].id], isA<BlobNotDownloaded>());
     expect(steps, [(1, 3), (2, 3), (3, 3)]);
-    for (final id in [pages[0].id, pages[1].id]) {
-      final page = unwrap(await repo.findAsset(id));
-      expect(page.versions, hasLength(2), reason: id);
-      expect(page.currentVersion!.recipe!.ops, [
-        const RotateOp(1),
-        const FilterOp('grayscale'),
-      ]);
-    }
+    final edited = unwrap(await repo.findAsset(pages[1].id));
+    expect(edited.versions, hasLength(2));
+    expect(edited.currentVersion!.recipe!.ops, [
+      const RotateOp(1),
+      const FilterOp('grayscale'),
+      const AdjustOp(brightness: 0.2),
+    ]);
+    final other = unwrap(await repo.findAsset(pages[0].id));
+    expect(other.versions, hasLength(2));
+    expect(other.currentVersion!.recipe!.ops, [const FilterOp('grayscale')]);
     expect(unwrap(await repo.findAsset(pages[2].id)).versions, hasLength(1));
+  });
+
+  test('nothing shared: the other pages are left alone', () async {
+    final session = unwrap(await start.execute(asset.id))
+      ..add(const RotateOp(1));
+    final saved = unwrap(await session.save(applyAlsoTo: [asset.id]));
+    expect(saved.appliedAlsoTo, isEmpty);
+    expect(saved.failed, isEmpty);
+  });
+
+  test('sliders are one slot: set in place, cleared at zero', () async {
+    final session = unwrap(await start.execute(asset.id))
+      ..setAdjustments(const AdjustOp(contrast: 0.3))
+      ..setAdjustments(const AdjustOp(contrast: 0.3, shadows: -0.2));
+    expect(session.ops, [const AdjustOp(contrast: 0.3, shadows: -0.2)]);
+    expect(session.isDirty, isTrue);
+    session.setAdjustments(const AdjustOp());
+    expect(session.ops, isEmpty);
+    expect(session.isDirty, isFalse);
+    expect(session.undo(), isNull);
+    await session.discard();
+  });
+
+  test('resume after a lock carries the unsaved edits to a fresh session '
+      'and leaves no scratch behind', () async {
+    final before = store.blobs.length;
+    final old = unwrap(await start.execute(asset.id))
+      ..add(const RotateOp(1))
+      ..setAdjustments(const AdjustOp(brightness: 0.2));
+    unwrap(await old.preview());
+    // The vault locked and opened again: a fresh use case (a fresh graph)
+    // takes the edit up.
+    final fresh = StartEditSessionUseCase(
+      services: services,
+      detector: detector,
+    );
+    final resumed = unwrap(await fresh.resume(old));
+    expect(old.isClosed, isTrue);
+    expect(resumed.ops, old.ops);
+    expect(resumed.adjustments, const AdjustOp(brightness: 0.2));
+    expect(resumed.baseVersionId, asset.currentVersionId);
+    // Only the fresh session's own scratch: the old base and render went.
+    expect(store.blobs.length, before + 1);
+    final (_, _, log) = FakeImageProcessor.decode(
+      unwrap(await resumed.preview()),
+    );
+    expect(log, startsWith('rotate;'));
+    await resumed.discard();
+    expect(store.blobs.length, before);
+  });
+
+  test('resume refuses when the picture moved on during the lock', () async {
+    final old = unwrap(await start.execute(asset.id))..add(const RotateOp(1));
+    unwrap(
+      await CommitEditUseCase(
+        services,
+      ).execute(asset.id, const EditRecipe([RotateOp(2)])),
+    );
+    final resumed = await start.resume(old);
+    expect(resumed.errOrNull, isA<InvalidAsset>());
+    expect(old.isClosed, isFalse);
+    expect(old.ops, const [RotateOp(1)]);
+    await old.discard();
   });
 
   test('save refuses when the current version moved underneath', () async {

@@ -23,6 +23,7 @@ final class VaultEntry {
     required this.assets,
     this.deletedAt,
     this.hasOpenConflict = false,
+    this.folderId,
   });
 
   final EntryId id;
@@ -45,6 +46,9 @@ final class VaultEntry {
 
   /// True when this entry has an unresolved sync conflict (§9.5).
   final bool hasOpenConflict;
+
+  /// The person's folder this entry sits in; `null` outside any.
+  final FolderId? folderId;
 
   final List<Asset> assets;
 
@@ -75,6 +79,7 @@ final class VaultEntry {
     originDevice: originDevice,
     deletedAt: deletedAt ?? this.deletedAt,
     hasOpenConflict: hasOpenConflict ?? this.hasOpenConflict,
+    folderId: folderId,
     assets: assets ?? this.assets,
   );
 
@@ -87,6 +92,7 @@ final class VaultEntry {
       other.note == note &&
       other.updatedHlc == updatedHlc &&
       other.deletedAt == deletedAt &&
+      other.folderId == folderId &&
       other.assets.length == assets.length &&
       _sameAssets(other.assets);
 
@@ -115,6 +121,7 @@ final class VaultEntrySummary {
     required this.assetCount,
     required this.hasOpenConflict,
     required this.coverVersionId,
+    this.folderId,
   });
 
   final EntryId id;
@@ -124,6 +131,9 @@ final class VaultEntrySummary {
   final DateTime updatedAt;
   final int assetCount;
   final bool hasOpenConflict;
+
+  /// The person's folder, when the entry sits in one.
+  final FolderId? folderId;
 
   /// The current version of the first live asset (lowest ordinal), so a
   /// list can show a thumbnail without loading the aggregate. `null` only

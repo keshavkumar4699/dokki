@@ -94,6 +94,33 @@ class VaultEntries extends Table {
   TextColumn get syncState =>
       text().withDefault(const Constant('LOCAL_ONLY'))();
 
+  /// ADDED in schema v2: the person's folder this entry sits in. No
+  /// `REFERENCES`: a peer's move can replay before the folder it names,
+  /// and an id that names no live folder simply reads as "no folder".
+  TextColumn get folderId => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// ADDED in schema v2: one person's folder — name, relation, date of
+/// birth and a small photo, every one sealed under `K_meta` like an
+/// entry's title. One level only: entries point here, a folder points at
+/// nothing. Soft-deleted ([deletedAt]) and last-writer-wins by HLC.
+@DataClassName('FolderData')
+class Folders extends Table {
+  TextColumn get id => text()();
+  BlobColumn get nameEnc => blob().nullable()();
+  BlobColumn get relationEnc => blob().nullable()();
+  BlobColumn get birthDateEnc => blob().nullable()();
+  BlobColumn get photoEnc => blob().nullable()();
+  IntColumn get createdAt => integer().map(const MillisConverter())();
+  IntColumn get updatedAt => integer().map(const MillisConverter())();
+  TextColumn get updatedHlc => text()();
+  TextColumn get originDevice => text()();
+  IntColumn get deletedAt =>
+      integer().map(const MillisConverter()).nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }

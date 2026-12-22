@@ -1,6 +1,6 @@
-/// The entry screen's action row: Edit, History, Export, then what the
-/// type adds (an ID's "Add back", which asks camera or gallery). An edit
-/// picked in the sheet runs through the real use case.
+/// The entry screen's action row (Edit, History, Export) and the editor
+/// behind Edit: edits and new pages land only on Save, and pages are
+/// added with the + beside the page in view, through dokki's camera.
 library;
 
 import 'package:dokki/bootstrap/providers.dart';
@@ -18,7 +18,10 @@ void main() {
   late TestGraph g;
 
   Widget host(EntryId id) => ProviderScope(
-    overrides: [openVaultProvider.overrideWith((ref) => g.graph)],
+    overrides: [
+      appBootProvider.overrideWithValue(g.boot),
+      openVaultProvider.overrideWith((ref) => g.graph),
+    ],
     child: MaterialApp(home: EntryDetailScreen(entryId: id)),
   );
 
@@ -43,6 +46,16 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Crop → Rotate → Done: one quarter turn, one edit.
+  Future<void> turn(WidgetTester tester) async {
+    await tester.tap(find.text('Crop'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rotate'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('a photo offers Edit, History and Export, in that order', (
     tester,
   ) async {
@@ -55,29 +68,147 @@ void main() {
     }
   });
 
-  testWidgets('an ID keeps "Add back", which asks camera or gallery', (
+  testWidgets('an ID with one side: the + for the other is in the editor', (
     tester,
   ) async {
-    await show(tester, await create(EntryType.id));
-    expect(find.text('Add back'), findsOneWidget);
-    await tester.tap(find.text('Add back'));
+    final id = await create(EntryType.id);
+    await show(tester, id);
+    expect(find.text('Add back'), findsNothing);
+    await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();
-    expect(find.text('Add the back'), findsOneWidget);
-    expect(find.text('Camera'), findsOneWidget);
-    expect(find.text('Gallery'), findsOneWidget);
+    // The front is the first side: its + sits on the right, for the back.
+    expect(find.byTooltip('Add the back'), findsOneWidget);
+    expect(find.byTooltip('Add the front'), findsNothing);
+
+    g.scanner.shots.add((400, 250));
+    await tester.tap(find.byTooltip('Add the back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Scan an ID'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Take picture'));
+    await tester.pumpAndSettle();
+    expect(find.text('Back'), findsOneWidget);
+    // Both sides are here: nothing left to add.
+    expect(find.byTooltip('Add the back'), findsNothing);
+    expect(find.byTooltip('Add the front'), findsNothing);
+    // Not in the vault until Save.
+    expect(unwrap(await g.repo.findEntry(id.id)).liveAssets, hasLength(1));
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    final after = unwrap(await g.repo.findEntry(id.id)).liveAssets.toList();
+    expect(
+      [for (final a in after) a.role],
+      [AssetRole.idFront, AssetRole.idBack],
+    );
+    expect(after.last.currentVersion!.meta.width, 400);
+    expect(after.last.currentVersion!.meta.height, 250);
+    // The plaintext shot went once it was sealed.
+    expect(g.scanner.discarded, 1);
   });
 
-  testWidgets('a document keeps "Add page", which asks camera or gallery', (
+  testWidgets('a document: + after the first page, on both sides of the '
+      'others', (tester) async {
+    final doc = unwrap(
+      await g.graph.createEntry.execute(
+        CreateEntryCommand(
+          type: EntryType.document,
+          source: sourceOf(400, 300),
+          extraPages: [sourceOf(400, 300), sourceOf(400, 300)],
+        ),
+      ),
+    );
+    await show(tester, doc);
+    expect(find.text('Add page'), findsNothing);
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    for (final (page, before) in [(1, false), (2, true), (3, true)]) {
+      expect(find.text('Page $page of 3'), findsOneWidget);
+      expect(
+        find.byTooltip('Add a page before'),
+        before ? findsOneWidget : findsNothing,
+        reason: 'page $page',
+      );
+      expect(find.byTooltip('Add a page after'), findsOneWidget);
+      await tester.fling(find.byType(PageView), const Offset(-600, 0), 1500);
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('a page added after page 1 lands second, and only on Save', (
     tester,
   ) async {
-    await show(tester, await create(EntryType.document));
-    expect(find.text('Add page'), findsOneWidget);
-    expect(find.text('Edit'), findsOneWidget);
-    await tester.tap(find.text('Add page'));
+    final doc = unwrap(
+      await g.graph.createEntry.execute(
+        CreateEntryCommand(
+          type: EntryType.document,
+          source: sourceOf(400, 300),
+          extraPages: [sourceOf(400, 300)],
+        ),
+      ),
+    );
+    await show(tester, doc);
+    await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();
-    expect(find.text('Add pages'), findsOneWidget);
-    expect(find.text('Camera'), findsOneWidget);
-    expect(find.text('Gallery'), findsOneWidget);
+    g.scanner.shots.add((300, 500));
+    await tester.tap(find.byTooltip('Add a page after'));
+    await tester.pumpAndSettle();
+    expect(find.text('Scan a document'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Take picture'));
+    await tester.pumpAndSettle();
+    // The editor moves to the new page.
+    expect(find.text('Page 2 of 3'), findsOneWidget);
+    expect(unwrap(await g.repo.findEntry(doc.id)).liveAssets, hasLength(2));
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Saved. Earlier versions are kept in history.'),
+      findsOneWidget,
+    );
+    final pages = unwrap(await g.repo.findEntry(doc.id)).liveAssets.toList();
+    expect(
+      [
+        for (final p in pages)
+          (p.currentVersion!.meta.width, p.currentVersion!.meta.height),
+      ],
+      [(400, 300), (300, 500), (400, 300)],
+    );
+  });
+
+  testWidgets('a page added in the editor and closed unsaved never lands', (
+    tester,
+  ) async {
+    final doc = await create(EntryType.document);
+    await show(tester, doc);
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    g.scanner.shots.add((300, 500));
+    await tester.tap(find.byTooltip('Add a page after'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Take picture'));
+    await tester.pumpAndSettle();
+    expect(find.text('Page 2 of 2'), findsOneWidget);
+    // A page added here can go again before Save.
+    expect(find.text('Remove'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(unwrap(await g.repo.findEntry(doc.id)).liveAssets, hasLength(1));
+    // The sealed capture and every scratch preview went with it.
+    expect(g.store.blobs.length, 1);
+  });
+
+  testWidgets('Share is one tap: the item as it is, to the share sheet, '
+      'and nothing in Downloads', (tester) async {
+    final entry = await create(EntryType.photo);
+    await show(tester, entry);
+    await tester.tap(find.text('Share'));
+    await tester.pumpAndSettle();
+    expect(g.shared, hasLength(1));
+    expect(g.savedToDownloads, isEmpty);
+    final export = g.exportEngine.requests.single;
+    expect(export.format, OutputFormat.jpeg);
   });
 
   testWidgets('Edit opens the editor; edits become one version only on '
@@ -86,16 +217,24 @@ void main() {
     await show(tester, entry);
     await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();
-    expect(find.text('Rotate'), findsOneWidget);
-    expect(find.text('Reduce noise'), findsOneWidget);
-    expect(find.text('Straighten'), findsNothing); // no CV in tests
+    // Few, big tools: the frame (crop, rotate, straighten in one), the
+    // looks, the sliders, and a photo's backdrop.
+    for (final tool in ['Crop', 'Filter', 'Adjust', 'Backdrop']) {
+      expect(find.text(tool), findsOneWidget, reason: tool);
+    }
+    expect(find.text('Rotate'), findsNothing);
+    expect(find.text('Straighten'), findsNothing);
+    expect(find.text('Brightness'), findsNothing);
+    await tester.tap(find.text('Adjust'));
+    await tester.pumpAndSettle();
+    // Its sliders, one picked: the chip and the slider's own heading.
+    expect(find.widgetWithText(ChoiceChip, 'Brightness'), findsOneWidget);
+    expect(find.text('Reduce noise'), findsNothing);
     final save = find.widgetWithText(FilledButton, 'Save');
     expect(tester.widget<FilledButton>(save).onPressed, isNull);
 
-    await tester.tap(find.text('Rotate'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Rotate'));
-    await tester.pumpAndSettle();
+    await turn(tester);
+    await turn(tester);
     expect(find.textContaining('2 edits pending'), findsOneWidget);
     // Still the one version: nothing is committed while editing.
     expect(
@@ -106,7 +245,7 @@ void main() {
     await tester.tap(save);
     await tester.pumpAndSettle();
     expect(
-      find.text('Saved. The previous version is kept in history.'),
+      find.text('Saved. Earlier versions are kept in history.'),
       findsOneWidget,
     );
     final after = unwrap(await g.repo.findEntry(entry.id));
@@ -121,8 +260,7 @@ void main() {
     await show(tester, entry);
     await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Rotate'));
-    await tester.pumpAndSettle();
+    await turn(tester);
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
     expect(find.text('Discard the edits?'), findsOneWidget);
@@ -146,16 +284,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Filter'));
     await tester.pumpAndSettle();
-    final apply = find.widgetWithText(FilledButton, 'Apply filter');
-    expect(tester.widget<FilledButton>(apply).onPressed, isNull);
+    // A tap applies it: one image, so nothing to ask.
     await tester.tap(find.text('Magic color'));
     await tester.pumpAndSettle();
-    expect(
-      find.text('Brighter, punchier colours and sharper text.'),
-      findsOneWidget,
-    );
-    await tester.tap(apply);
-    await tester.pumpAndSettle();
+    expect(find.text('Use this filter on every page?'), findsNothing);
     // One chip for the whole three-op recipe, and a count of one.
     expect(find.widgetWithText(Chip, 'Magic color'), findsOneWidget);
     expect(find.textContaining('1 edit pending'), findsOneWidget);
@@ -170,9 +302,8 @@ void main() {
     expect(tester.widget<FilledButton>(save).onPressed, isNull);
   });
 
-  testWidgets('on a document, Save offers the same edits to every page', (
-    tester,
-  ) async {
+  testWidgets('on a document, picking a filter asks about every page; Save '
+      'just saves', (tester) async {
     final doc = unwrap(
       await g.graph.createEntry.execute(
         CreateEntryCommand(
@@ -186,23 +317,32 @@ void main() {
     await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();
     expect(find.text('Page 1 of 3'), findsOneWidget);
-    await tester.tap(find.text('Rotate'));
+    // A page's Crop is its corners, with Rotate beside them.
+    await turn(tester);
+    await tester.tap(find.text('Filter'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.tap(find.text('Grayscale'));
     await tester.pumpAndSettle();
-    expect(find.text('Apply to all pages?'), findsOneWidget);
+    expect(find.text('Use this filter on every page?'), findsOneWidget);
     await tester.tap(find.text('All 3 pages'));
     await tester.pumpAndSettle();
+    expect(find.widgetWithText(Chip, 'Grayscale · all pages'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Use this filter on every page?'), findsNothing);
     expect(
-      find.text(
-        'Saved to all 3 pages. The previous versions are kept in history.',
-      ),
+      find.text('Saved. Earlier versions are kept in history.'),
       findsOneWidget,
     );
-    final after = unwrap(await g.repo.findEntry(doc.id));
-    for (final page in after.liveAssets) {
+    final pages = unwrap(await g.repo.findEntry(doc.id)).liveAssets.toList();
+    // The turn was for page 1; the filter for every page.
+    expect(pages.first.currentVersion!.recipe!.ops, const [
+      RotateOp(1),
+      FilterOp('grayscale'),
+    ]);
+    for (final page in pages.skip(1)) {
       expect(page.versions, hasLength(2), reason: page.id);
-      expect(page.currentVersion!.recipe!.ops, const [RotateOp(1)]);
+      expect(page.currentVersion!.recipe!.ops, const [FilterOp('grayscale')]);
     }
   });
 
@@ -221,15 +361,17 @@ void main() {
     await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();
     expect(find.text('Front'), findsOneWidget);
-    await tester.tap(find.text('Rotate'));
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Grayscale'));
+    await tester.pumpAndSettle();
+    expect(find.text('Use this filter on both sides?'), findsOneWidget);
+    await tester.tap(find.text('This side only'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
-    expect(find.text('Apply to both sides?'), findsOneWidget);
-    await tester.tap(find.text('This side only'));
-    await tester.pumpAndSettle();
     expect(
-      find.text('Saved. The previous version is kept in history.'),
+      find.text('Saved. Earlier versions are kept in history.'),
       findsOneWidget,
     );
     final after = unwrap(await g.repo.findEntry(id.id));
@@ -241,6 +383,43 @@ void main() {
     expect(back.versions, hasLength(1));
   });
 
+  testWidgets('a slider is one edit that moving it again replaces; Undo '
+      'puts it back', (tester) async {
+    final entry = await create(EntryType.photo);
+    await show(tester, entry);
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    // The sliders sit together under Adjust; one tap picks one.
+    await tester.tap(find.text('Adjust'));
+    await tester.pumpAndSettle();
+    // Eight sliders: the row scrolls sideways to the later ones.
+    await tester.ensureVisible(find.text('Shadows'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Shadows'));
+    await tester.pumpAndSettle();
+    Slider slider() => tester.widget<Slider>(find.byType(Slider));
+    expect(slider().value, 0);
+    slider().onChangeEnd!(40);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(Chip, 'Shadows +40'), findsOneWidget);
+    slider().onChangeEnd!(-25);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(Chip, 'Shadows +40'), findsNothing);
+    expect(find.widgetWithText(Chip, 'Shadows −25'), findsOneWidget);
+    expect(find.textContaining('1 edit pending'), findsOneWidget);
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Chip), findsNothing);
+    expect(slider().value, 0);
+
+    slider().onChangeEnd!(30);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    final asset = unwrap(await g.repo.findEntry(entry.id)).liveAssets.single;
+    expect(asset.currentVersion!.recipe!.ops, const [AdjustOp(shadows: 0.3)]);
+  });
+
   testWidgets('Crop is a tool; a shape crops to it as one edit', (
     tester,
   ) async {
@@ -250,12 +429,22 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Crop'));
     await tester.pumpAndSettle();
-    // The photo's own sizes are the shapes on offer.
-    expect(find.text('Passport 35 × 45'), findsOneWidget);
-    expect(find.text('Stamp 20 × 25'), findsOneWidget);
+    // The photo's own sizes are the shapes on offer, with a signature's
+    // and a thumb impression's right after its passport size.
+    String label(Widget chip) => ((chip as ChoiceChip).label as Text).data!;
+    final shapes = tester
+        .widgetList(find.byType(ChoiceChip))
+        .map(label)
+        .toList();
+    expect(shapes.take(4), [
+      'Free',
+      'Passport 35 × 45',
+      'Signature 35 × 15 mm',
+      'Thumbprint 25 × 25 mm',
+    ]);
     await tester.tap(find.text('Passport 35 × 45'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Crop'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Done'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(Chip, 'Cropped'), findsOneWidget);
     expect(find.textContaining('1 edit pending'), findsOneWidget);
@@ -312,9 +501,15 @@ void main() {
     expect(find.text('Filter'), findsOneWidget);
   });
 
-  testWidgets('Export opens the sheet', (tester) async {
+  testWidgets('Export opens the sheet on its one-tap choices', (tester) async {
     await show(tester, await create(EntryType.photo));
     await tester.tap(find.text('Export'));
+    await tester.pumpAndSettle();
+    expect(find.text('Photo for online forms'), findsOneWidget);
+    expect(find.text('A4 PDF'), findsOneWidget);
+    // The full form waits under "More options".
+    expect(find.text('Size range'), findsNothing);
+    await tester.tap(find.text('More options'));
     await tester.pumpAndSettle();
     expect(find.text('A4 PDF (print-ready)'), findsOneWidget);
     expect(find.text('Size range'), findsOneWidget);

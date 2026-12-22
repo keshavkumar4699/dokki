@@ -21,12 +21,48 @@ class KeySession {
     private val deks = HashMap<Int, ByteArray>()
     private var nextKeyId = 1
     private var activeEpoch: Int? = null
-    private val lockListeners = ArrayList<() -> Unit>()
+    private val lockListeners = ArrayList<LockListener>()
+
+    /**
+     * Told after every [lock]. [fromApp] is true when the app itself asked
+     * (the user tapped Lock), false when the phone locked.
+     */
+    fun interface LockListener {
+        fun onLocked(fromApp: Boolean)
+    }
 
     /** Runs [listener] after every [lock], for holders of derived plaintext (rasters). */
     @Synchronized
-    fun onLock(listener: () -> Unit) {
+    fun onLock(listener: LockListener) {
         lockListeners.add(listener)
+    }
+
+    @Synchronized
+    fun removeOnLock(listener: LockListener) {
+        lockListeners.remove(listener)
+    }
+
+    /** Copies of every bound master key and the active epoch; `null` while locked. */
+    @Synchronized
+    fun snapshot(): Snapshot? {
+        val active = activeEpoch ?: return null
+        return Snapshot(masterKeys.mapValues { it.value.copyOf() }, active)
+    }
+
+    /** Master keys copied out for the warm session; [wipe] when done with them. */
+    class Snapshot(val keys: Map<Int, ByteArray>, val active: Int) {
+        fun wipe() = keys.values.forEach { it.fill(0) }
+    }
+
+    /**
+     * The Flutter engine that bound these DEKs is gone, and its Dart side
+     * with it: nobody can release them any more. The master keys stay —
+     * they belong to the process, not to one engine (2026-12-22).
+     */
+    @Synchronized
+    fun releaseAllDeks() {
+        deks.values.forEach { it.fill(0) }
+        deks.clear()
     }
 
     val isUnlocked: Boolean
@@ -50,8 +86,8 @@ class KeySession {
     }
 
     /** Zeroes and drops every key. Best effort against JVM copies (§8.4). */
-    fun lock() {
-        val listeners: List<() -> Unit>
+    fun lock(fromApp: Boolean = false) {
+        val listeners: List<LockListener>
         synchronized(this) {
             masterKeys.values.forEach { it.fill(0) }
             masterKeys.clear()
@@ -60,7 +96,7 @@ class KeySession {
             activeEpoch = null
             listeners = lockListeners.toList()
         }
-        listeners.forEach { it() }
+        listeners.forEach { it.onLocked(fromApp) }
     }
 
     // ── Purpose keys and DEKs ───────────────────────────────────────────────

@@ -1,10 +1,14 @@
-/// The export sheet's §17 additions: a size range (min/max KB) any
-/// export can carry, and a dimensions control (pixels/cm/inch/ratio) for
-/// a single raster image — both wired through `ExportUseCases.quick`'s
-/// `quality`/`raster` overrides and checked on the request the (fake)
-/// engine actually received. Plus the two presets that ship, in the
-/// order the sheet lays them out, and an ID always leaving whole.
+/// The export sheet: one-tap choices (a form's exact size, the original
+/// JPG, an A4 PDF) that save straight into Downloads (2026-12-22), and
+/// under "More options" the §17 form — a size range (min/max KB) any
+/// export can carry, a dimensions control (pixels/cm/inch/ratio) for a
+/// single raster image — wired through `ExportUseCases.quick`'s
+/// overrides and checked on the request the (fake) engine actually
+/// received. Plus the two presets that ship, in the order the form lays
+/// them out, and an ID always leaving whole.
 library;
+
+import 'dart:async';
 
 import 'package:dokki/bootstrap/providers.dart';
 import 'package:dokki/features/exporting/export_sheet.dart';
@@ -76,7 +80,9 @@ void main() {
     return unwrap(await g.repo.findEntry(created.id));
   }
 
-  Future<void> open(WidgetTester tester) async {
+  /// Opens the sheet; [more] unfolds the full form, which most of these
+  /// tests are about.
+  Future<void> open(WidgetTester tester, {bool more = true}) async {
     // Tall enough that the sheet's 0.82-of-height cap never forces the
     // size-range and dimension controls to scroll the Export button
     // out of the surface, regardless of which controls a test expands.
@@ -89,6 +95,10 @@ void main() {
     await tester.pumpWidget(host());
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
+    if (more) {
+      await tester.tap(find.text('More options'));
+      await tester.pumpAndSettle();
+    }
   }
 
   Future<void> tapExport(WidgetTester tester) async {
@@ -175,7 +185,7 @@ void main() {
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
       await open(tester);
-      await tester.tap(find.text('Original size'));
+      await tester.tap(find.text('Original size').last);
       await tester.pumpAndSettle();
       await tapExport(tester);
       expect(g.exportEngine.requests[1].raster, isNull);
@@ -352,6 +362,31 @@ void main() {
       expect(request.page!.centerContent, isFalse);
     });
 
+    testWidgets('or as separate images: one compressed JPEG per side at its '
+        'own size, shared and saved together', (tester) async {
+      target = await twoSidedId();
+      await open(tester);
+      await tester.tap(find.text('Separate images').last);
+      await tester.pumpAndSettle();
+      // Paper is a PDF idea.
+      expect(find.text('Card'), findsNothing);
+      await tapExport(tester);
+      final requests = g.exportEngine.requests;
+      expect(requests, hasLength(2));
+      final sides = [for (final a in target.liveAssets) a.currentVersionId];
+      for (final (i, request) in requests.indexed) {
+        expect(request.format, OutputFormat.jpeg);
+        expect((request.source as SingleVersionSource).versionId, sides[i]);
+        expect(request.raster, isNull, reason: 'its own pixels');
+        expect(request.quality.quality, 85);
+        expect(request.quality.allowDownscale, isFalse);
+      }
+      expect(find.textContaining('2 images'), findsOneWidget);
+      // Saved without being asked.
+      expect(g.savedToDownloads, ['x001', 'x002']);
+      expect(find.text('2 files saved to Downloads'), findsOneWidget);
+    });
+
     testWidgets('side by side is still a tap away', (tester) async {
       target = await twoSidedId();
       await open(tester);
@@ -493,16 +528,99 @@ void main() {
   });
 
   group('saving to Downloads', () {
-    testWidgets('the summary offers it, and it reaches the platform', (
+    testWidgets('every export lands there without a second tap', (
       tester,
     ) async {
       await open(tester);
       await tapExport(tester);
-      expect(find.text('Save to Downloads'), findsOneWidget);
-      await tester.tap(find.text('Save to Downloads'));
-      await tester.pumpAndSettle();
       expect(g.savedToDownloads, ['x001']);
-      expect(find.textContaining('Saved to Downloads'), findsOneWidget);
+      expect(find.text('Saved to Downloads'), findsOneWidget);
+      expect(find.text('Save to Downloads'), findsNothing);
+      expect(find.text('Share'), findsOneWidget);
+    });
+
+    testWidgets('the plain copy is named as soon as it starts; "when '
+        'shared" only when nothing reached Downloads', (tester) async {
+      g.downloadsGate = Completer<void>();
+      await open(tester);
+      final export = find.widgetWithText(FilledButton, 'Export');
+      await Scrollable.ensureVisible(tester.element(export), alignment: 1);
+      await tester.pumpAndSettle();
+      await tester.tap(export);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Saving to Downloads…'), findsOneWidget);
+      expect(find.text('The copy in Downloads is not encrypted'), findsOne);
+      g.downloadsGate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Saved to Downloads'), findsOneWidget);
+      expect(find.text('The copy in Downloads is not encrypted'), findsOne);
+    });
+
+    testWidgets('a copy that failed is not called the copy in Downloads', (
+      tester,
+    ) async {
+      g.downloadsFailure = const StorageIoFailure('downloads');
+      await open(tester);
+      await tapExport(tester);
+      expect(g.savedToDownloads, isEmpty);
+      expect(find.text('Leaves the vault unencrypted when shared'), findsOne);
+      expect(find.text('The copy in Downloads is not encrypted'), findsNothing);
+    });
+  });
+
+  group('one tap', () {
+    testWidgets('a photo offers the three form sizes, its own first, then '
+        'the original and a PDF', (tester) async {
+      await open(tester, more: false);
+      final titles = [
+        'Photo for online forms',
+        'Signature for online forms',
+        'Thumb impression for online forms',
+        'Original size',
+        'A4 PDF',
+      ];
+      final ys = [for (final t in titles) tester.getTopLeft(find.text(t)).dy];
+      expect(ys, orderedEquals([...ys]..sort()));
+      // The full form stays folded away.
+      expect(find.text('Size range'), findsNothing);
+    });
+
+    testWidgets('a form size exports exactly its pixels and KB window, and '
+        'saves', (tester) async {
+      await open(tester, more: false);
+      await tester.tap(find.text('Photo for online forms'));
+      await tester.pumpAndSettle();
+      final request = g.exportEngine.requests.single;
+      expect(request.format, OutputFormat.jpeg);
+      expect(request.raster!.width, 200);
+      expect(request.raster!.height, 230);
+      expect(request.quality.minBytes, 20 * 1024);
+      expect(request.quality.maxBytes, 50 * 1024);
+      expect(g.savedToDownloads, ['x001']);
+      expect(find.text('Saved to Downloads'), findsOneWidget);
+    });
+
+    testWidgets('"Original size" is the JPG at its own pixels', (tester) async {
+      await open(tester, more: false);
+      await tester.tap(find.text('Original size'));
+      await tester.pumpAndSettle();
+      final request = g.exportEngine.requests.single;
+      expect(request.format, OutputFormat.jpeg);
+      expect(request.raster, isNull);
+      expect(g.savedToDownloads, ['x001']);
+    });
+
+    testWidgets('an ID is one tap from a photocopy PDF', (tester) async {
+      target = await twoSidedId();
+      await open(tester, more: false);
+      expect(find.text('Photo for online forms'), findsNothing);
+      await tester.tap(find.text('A4 PDF'));
+      await tester.pumpAndSettle();
+      final request = g.exportEngine.requests.single;
+      expect(request.format, OutputFormat.pdf);
+      expect(request.page!.contentWidthMm, A4PdfPreset.idCardWidthMm);
+      expect(g.savedToDownloads, ['x001']);
     });
   });
 

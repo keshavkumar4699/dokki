@@ -33,10 +33,14 @@ final class NewEntry {
     required this.originDevice,
     required this.createdAt,
     required this.asset,
+    this.folderId,
   });
 
   final EntryId id;
   final EntryType type;
+
+  /// Created straight into a person's folder; `null` outside any.
+  final FolderId? folderId;
   final String? title;
   final String? note;
   final List<String> tags;

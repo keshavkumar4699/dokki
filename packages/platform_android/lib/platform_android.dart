@@ -14,5 +14,6 @@ export 'src/native_errors.dart';
 export 'src/native_imaging.dart';
 export 'src/native_key_manager.dart';
 export 'src/platform_android.dart';
+export 'src/scanner.dart';
 export 'src/security.dart';
 export 'src/share.dart';

@@ -31,7 +31,11 @@ void main() {
 
     await tester.pumpWidget(app(g));
     await tester.pumpAndSettle();
-    expect(find.byType(SliverGrid), findsOneWidget);
+    // Everything is on Files.
+    await tester.tap(find.byTooltip('Files'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
+    await tester.pumpAndSettle();
 
     // The grid is lazy: a thousand entries do not produce a thousand
     // cards in the tree at once.

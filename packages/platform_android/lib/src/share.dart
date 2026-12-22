@@ -41,10 +41,18 @@ final class NativeShare {
   Future<ShareOutcome> shareFile({
     required String path,
     required String mimeType,
+  }) => shareFiles(paths: [path], mimeType: mimeType);
+
+  /// [shareFile] for several files at once (`ACTION_SEND_MULTIPLE`) —
+  /// an ID's two sides, a document's pages as images. One file goes as
+  /// a plain `ACTION_SEND`, which more apps accept.
+  Future<ShareOutcome> shareFiles({
+    required List<String> paths,
+    required String mimeType,
   }) async {
     final result = await guardChannel(
       () => _channel.invokeMethod<Map<Object?, Object?>>('shareFile', {
-        'path': path,
+        'paths': paths,
         'mimeType': mimeType,
       }),
     );

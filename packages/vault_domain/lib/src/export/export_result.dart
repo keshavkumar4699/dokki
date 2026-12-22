@@ -45,6 +45,11 @@ enum ExportWarning {
   /// range, so the output was scaled down — keeping the shape asked
   /// for — until it fit (§11.4: the range wins, the dimensions bend).
   dimensionsReducedForSize,
+
+  /// The JPEG was under `minBytes` at the best quality, so a comment
+  /// block was added to reach it ([exportPadToMinimumBytes]); the image
+  /// itself is exactly what was asked for.
+  paddedToMinimumSize,
 }
 
 final class ExportResult {

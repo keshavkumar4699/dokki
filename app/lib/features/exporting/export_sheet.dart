@@ -1,7 +1,9 @@
-/// The export sheet (§11 quick export): pick a preset — and, for a
-/// document, which pages (all, or one by one) — set a size range, the
-/// paper or the dimensions, export, read the honest summary, share. Two
-/// taps from the entry to a shared file; no editor.
+/// The export sheet (§11 quick export). One tap on a choice — a form's
+/// exact size, the original JPG, an A4 PDF — exports and saves the file
+/// into Downloads (2026-12-22: no "Save to Downloads" step, JPG for every
+/// image). "More options" unfolds the full form: pages, presets, a size
+/// range, paper, print size, dimensions, a footer. Two taps from the
+/// entry to a file in Downloads; no editor.
 library;
 
 import 'dart:async';
@@ -9,12 +11,20 @@ import 'dart:async';
 import 'package:flutter/material.dart' hide Orientation;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vault_app_core/vault_app_core.dart'
-    show A4PdfPreset, PrintSize, defaultPrintSizeFor, printSizesFor;
+    show
+        A4PdfPreset,
+        FormSize,
+        PrintSize,
+        defaultPrintSizeFor,
+        formSizesFor,
+        printSizesFor;
 import 'package:vault_domain/vault_domain.dart';
 
 import '../../bootstrap/providers.dart';
 import '../../core_ui/export_copy.dart';
 import '../../core_ui/failure_messages.dart';
+import '../../core_ui/feedback.dart';
+import '../../core_ui/insets.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
@@ -34,93 +44,165 @@ Future<void> showExportSheet(
   builder: (_) => _ExportSheet(entry: entry, visible: visible),
 );
 
-/// Re-runs a past export of [entryId] and offers to share it (§11.7
-/// "Export Again").
+/// Re-runs a past export of [entryId], saves it into Downloads under
+/// [title] and offers to share it (§11.7 "Export Again").
 Future<void> showExportAgainSheet(
   BuildContext context,
   EntryId entryId,
-  ExportId exportId,
-) => showModalBottomSheet<void>(
+  ExportId exportId, {
+  String? title,
+}) => showModalBottomSheet<void>(
   context: context,
   sheetAnimationStyle: DokkiMotion.sheet,
   isScrollControlled: true,
   useSafeArea: true,
-  builder: (_) => _ExportSheet(entryId: entryId, again: exportId),
+  builder: (_) =>
+      _ExportSheet(entryId: entryId, again: exportId, againTitle: title),
 );
 
-/// Decrypts a past export's artifact into the share cache and hands it to
-/// the system share sheet — used by the sheet's Share button and by the
-/// history list. A file nobody took is discarded at once; a delivered
-/// one is left for the lifecycle sweep, since the receiver may still be
-/// reading it when the sheet closes (§7.1).
 /// Writes a past export into the phone's Downloads and says where it
 /// went. The copy is plaintext from then on — the button that calls
 /// this says so — and the share cache is swept as usual afterwards.
 Future<void> saveExportToDownloads(
   BuildContext context,
   WidgetRef ref,
-  ExportId exportId,
-) async {
-  final prepared = await ref.read(appGraphProvider).prepareShare(exportId);
+  List<ExportId> exportIds, {
+  String? title,
+}) async {
+  final prepared = await ref
+      .read(appGraphProvider)
+      .prepareShare(exportIds, title: title);
   if (!context.mounted) {
     return;
   }
-  await prepared.fold((handle) async {
-    final save = handle.saveToDownloads;
-    if (save == null) {
-      await handle.discard();
-      if (context.mounted) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(content: Text(context.l10n.downloadsUnavailable)),
+  await prepared.fold(
+    (handle) async {
+      final save = handle.saveToDownloads;
+      if (save == null) {
+        await handle.discard();
+        if (context.mounted) {
+          showDone(
+            ScaffoldMessenger.of(context),
+            context.l10n.downloadsUnavailable,
+            icon: Icons.info_outline_rounded,
+            nextLabel: context.l10n.exportShareInstead,
+            onNext: () => shareExport(context, ref, exportIds),
           );
+        }
+        return;
       }
-      return;
-    }
-    final saved = await save();
-    // The file is in Downloads now; the share-cache copy has done its
-    // job either way.
-    await handle.discard();
-    if (!context.mounted) {
-      return;
-    }
-    saved.fold(
-      (name) => ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text(context.l10n.downloadsSaved(name))),
+      final saved = await save();
+      // The file is in Downloads now; the share-cache copy has done its
+      // job either way.
+      await handle.discard();
+      if (!context.mounted) {
+        return;
+      }
+      saved.fold(
+        (names) => showDone(
+          ScaffoldMessenger.of(context),
+          names.length == 1
+              ? context.l10n.downloadsSaved(names.single)
+              : context.l10n.downloadsSavedMany(names.length),
+          icon: Icons.download_done_rounded,
         ),
-      (failure) => showFailureSnack(context, failure),
-    );
-  }, (failure) async => showFailureSnack(context, failure));
+        (failure) => showFailureSnack(
+          context,
+          failure,
+          onRetry: () =>
+              saveExportToDownloads(context, ref, exportIds, title: title),
+        ),
+      );
+    },
+    (failure) async => showFailureSnack(
+      context,
+      failure,
+      onRetry: () =>
+          saveExportToDownloads(context, ref, exportIds, title: title),
+    ),
+  );
 }
 
+/// Share in one tap (2026-12-22), from an item's page: the item as it is
+/// — a photo, a signature or a thumb impression as a full-size JPG, an
+/// ID or a document as a PDF on A4 — straight to the share sheet. Nothing
+/// lands in Downloads (Export does that); like every export it is in the
+/// item's history. Resolves once the share sheet is up (or failed).
+Future<void> shareNow(
+  BuildContext context,
+  WidgetRef ref,
+  VaultEntry entry,
+) async {
+  final made = await ref
+      .read(appGraphProvider)
+      .exports
+      .quick(
+        entry.id,
+        presetId: switch (entry.type) {
+          EntryType.id || EntryType.document => 'a4pdf',
+          EntryType.photo ||
+          EntryType.signature ||
+          EntryType.thumbprint => 'full',
+        },
+      );
+  ref.invalidate(exportHistoryProvider(entry.id));
+  if (!context.mounted) {
+    return;
+  }
+  switch (made) {
+    case Ok(:final value):
+      await shareExport(context, ref, [value.id]);
+    case Err(:final error):
+      showFailureSnack(
+        context,
+        error,
+        onRetry: () => shareNow(context, ref, entry),
+      );
+  }
+}
+
+/// Decrypts a past export's artifact into the share cache and hands it to
+/// the system share sheet — used by the sheet's Share button, by Share on
+/// an item's page and by the history list. A file nobody took is
+/// discarded at once; a delivered one is left for the lifecycle sweep,
+/// since the receiver may still be reading it when the sheet closes
+/// (§7.1).
 Future<void> shareExport(
   BuildContext context,
   WidgetRef ref,
-  ExportId exportId,
+  List<ExportId> exportIds,
 ) async {
-  final prepared = await ref.read(appGraphProvider).prepareShare(exportId);
+  final prepared = await ref.read(appGraphProvider).prepareShare(exportIds);
   if (!context.mounted) {
     return;
   }
-  await prepared.fold((handle) async {
-    final shown = await handle.present();
-    await shown.fold(
-      (delivered) async {
-        if (!delivered) {
+  await prepared.fold(
+    (handle) async {
+      final shown = await handle.present();
+      await shown.fold(
+        (delivered) async {
+          if (!delivered) {
+            await handle.discard();
+          }
+        },
+        (failure) async {
           await handle.discard();
-        }
-      },
-      (failure) async {
-        await handle.discard();
-        if (context.mounted) {
-          showFailureSnack(context, failure);
-        }
-      },
-    );
-  }, (failure) async => showFailureSnack(context, failure));
+          if (context.mounted) {
+            showFailureSnack(
+              context,
+              failure,
+              onRetry: () => shareExport(context, ref, exportIds),
+            );
+          }
+        },
+      );
+    },
+    (failure) async => showFailureSnack(
+      context,
+      failure,
+      onRetry: () => shareExport(context, ref, exportIds),
+    ),
+  );
 }
 
 /// [all] — the entry as a whole (an ID's both sides, a single image);
@@ -394,7 +476,13 @@ final class _SizeRange {
 }
 
 class _ExportSheet extends ConsumerStatefulWidget {
-  const _ExportSheet({this.entry, this.visible, this.entryId, this.again});
+  const _ExportSheet({
+    this.entry,
+    this.visible,
+    this.entryId,
+    this.again,
+    this.againTitle,
+  });
 
   final VaultEntry? entry;
   final Asset? visible;
@@ -402,6 +490,9 @@ class _ExportSheet extends ConsumerStatefulWidget {
   /// The entry whose history to refresh; [entry] when opened from it.
   final EntryId? entryId;
   final ExportId? again;
+
+  /// The entry's title, for the Downloads file name of a re-run.
+  final String? againTitle;
 
   @override
   ConsumerState<_ExportSheet> createState() => _ExportSheetState();
@@ -455,13 +546,38 @@ class _ExportSheetState extends ConsumerState<_ExportSheet> {
   /// §11.7 retention: keep the sealed file (and pin its sources) for a
   /// week so it can be shared again from the history without re-running.
   bool _keep = false;
+
+  /// An ID's sides or a document's chosen pages as separate JPEGs, at
+  /// their own pixel size, instead of the selected preset.
+  bool _asImages = false;
+
   late bool _busy = widget.again != null;
   int _stage = 0;
   int _stages = 1;
-  ExportResult? _result;
+
+  /// "Image 2 of 5" while separate images run; `null` otherwise.
+  String? _item;
+  List<ExportResult>? _results;
   VaultFailure? _failure;
   bool _sharing = false;
   CancellationToken? _cancel;
+
+  /// "More options": the full form, folded away until asked for.
+  bool _more = false;
+
+  /// The form size the last run was made at, for the file's name.
+  FormSize? _formSize;
+
+  /// What Retry runs: the last export, whichever way it was started.
+  Future<void> Function()? _retry;
+
+  /// The file going into Downloads after every export (2026-12-22).
+  bool _saving = false;
+  List<String>? _savedNames;
+  VaultFailure? _saveFailure;
+
+  /// The platform has no Downloads (tests, desktop): Share only.
+  bool _saveUnavailable = false;
 
   bool get _multi => (widget.entry?.liveAssets.length ?? 0) > 1;
 
@@ -498,10 +614,26 @@ class _ExportSheetState extends ConsumerState<_ExportSheet> {
   /// size, several to the sheet. A document's scans and an ID's sides
   /// have their own paper rules.
   bool _showPrintSize(VaultEntry entry) =>
-      _isPdfPreset(entry) &&
+      _pdfOut(entry) &&
       _imageCount <= 1 &&
       entry.type != EntryType.id &&
       printSizesFor(entry.type).isNotEmpty;
+
+  /// The run makes a PDF: a PDF preset, and not separate images.
+  bool _pdfOut(VaultEntry entry) => !_asImages && _isPdfPreset(entry);
+
+  /// Separate images are for several images of an ID or a document; one
+  /// image is already what "Full quality" makes.
+  bool _canExportImages(VaultEntry? entry) =>
+      entry != null &&
+      (entry.type == EntryType.id || entry.type == EntryType.document) &&
+      _imageCount > 1;
+
+  /// The versions separate images are made of, in strip order.
+  List<VersionId> _imageVersions(VaultEntry entry) => switch (_scope) {
+    _Scope.all => [for (final a in entry.liveAssets) a.currentVersionId],
+    _Scope.chosen => _chosenVersions(entry),
+  };
 
   List<ExportPreset> _pdfPresets(VaultEntry entry) => [
     for (final preset
@@ -588,6 +720,9 @@ class _ExportSheetState extends ConsumerState<_ExportSheet> {
     if (_imageCount > 1 && !_isPdfPreset(entry)) {
       _presetId = _pdfPresets(entry).first.id;
     }
+    if (!_canExportImages(entry)) {
+      _asImages = false;
+    }
   }
 
   /// The source the run will use under the current scope — the same one
@@ -644,7 +779,7 @@ class _ExportSheetState extends ConsumerState<_ExportSheet> {
   /// A photo or signature printed on paper can carry a line under it; a
   /// document's scan is the page, and an ID's sides are a card.
   bool _showFooter(VaultEntry entry) =>
-      _isPdfPreset(entry) &&
+      _pdfOut(entry) &&
       entry.type != EntryType.document &&
       entry.type != EntryType.id;
 
@@ -662,15 +797,95 @@ class _ExportSheetState extends ConsumerState<_ExportSheet> {
     return text.isEmpty ? null : CaptionSpec(text: text);
   }
 
+  /// The form as it stands (or the re-run of a past export).
   Future<void> _run() async {
+    _retry = _run;
+    final entry = widget.entry;
+    if (_asImages && entry != null && widget.again == null) {
+      return _runImages(entry);
+    }
+    _formSize = null;
     final exports = ref.read(appGraphProvider).exports;
+    final again = widget.again;
+    await _execute(
+      (progress, cancel) => again != null
+          ? exports.again(again, progress: progress, cancel: cancel)
+          : exports.quick(
+              entry!.id,
+              presetId: _presetId,
+              pages: _multi && _scope == _Scope.chosen
+                  ? _chosenVersions(entry)
+                  : null,
+              page: _pageOverride(entry),
+              raster: _showDimensionControls(entry)
+                  ? _dimensionChoice.toSpec()
+                  : null,
+              caption: _captionSpec(entry),
+              quality: _sizeRange.override(_presetQuality(entry)),
+              retainArtifact: _keep,
+              progress: progress,
+              cancel: cancel,
+            ),
+    );
+  }
+
+  /// A quick choice: [presetId] at its defaults — the original pixels for
+  /// a JPG, the type's print layout for the PDF.
+  Future<void> _runPreset(VaultEntry entry, String presetId) {
+    setState(() {
+      _presetId = presetId;
+      _asImages = false;
+      _dimensionChoice = const _DimensionChoice();
+    });
+    return _run();
+  }
+
+  /// A quick choice: every side or page as its own JPG.
+  Future<void> _runSeparateImages(VaultEntry entry) {
+    setState(() => _asImages = true);
+    return _run();
+  }
+
+  /// A quick choice: exactly [size]'s pixels inside its KB window. A
+  /// document's declaration is the page on screen.
+  Future<void> _runForm(VaultEntry entry, FormSize size) {
+    _retry = () => _runForm(entry, size);
+    _formSize = size;
+    final exports = ref.read(appGraphProvider).exports;
+    final only = entry.liveAssets.length > 1
+        ? (widget.visible ?? entry.liveAssets.first).currentVersionId
+        : null;
+    return _execute(
+      (progress, cancel) => exports.forForm(
+        entry.id,
+        size,
+        onlyVersion: only,
+        retainArtifact: _keep,
+        progress: progress,
+        cancel: cancel,
+      ),
+    );
+  }
+
+  /// Runs one export with progress, then saves it into Downloads.
+  Future<void> _execute(
+    Future<Result<ExportResult, VaultFailure>> Function(
+      ProgressSink progress,
+      CancellationToken cancel,
+    )
+    job,
+  ) async {
     final cancel = CancellationToken();
     setState(() {
       _busy = true;
       _failure = null;
-      _result = null;
+      _results = null;
+      _item = null;
       _stage = 0;
       _cancel = cancel;
+      _savedNames = null;
+      _saveFailure = null;
+      _saveUnavailable = false;
     });
     void progress(int done, int? total) {
       if (mounted) {
@@ -681,40 +896,102 @@ class _ExportSheetState extends ConsumerState<_ExportSheet> {
       }
     }
 
-    final again = widget.again;
-    final entry = widget.entry;
-    final result = again != null
-        ? await exports.again(again, progress: progress, cancel: cancel)
-        : await exports.quick(
-            entry!.id,
-            presetId: _presetId,
-            pages: _multi && _scope == _Scope.chosen
-                ? _chosenVersions(entry)
-                : null,
-            page: _pageOverride(entry),
-            raster: _showDimensionControls(entry)
-                ? _dimensionChoice.toSpec()
-                : null,
-            caption: _captionSpec(entry),
-            quality: _sizeRange.override(_presetQuality(entry)),
-            retainArtifact: _keep,
-            progress: progress,
-            cancel: cancel,
-          );
+    final result = await job(progress, cancel);
     if (!mounted) {
       return;
     }
     setState(() {
       _busy = false;
       _cancel = null;
-      result.fold((r) => _result = r, (f) => _failure = f);
+      result.fold((r) => _results = [r], (f) => _failure = f);
     });
-    if (result.isOk) {
-      ref.read(appGraphProvider).analytics.report(VaultEvent.exportCompleted);
-    }
     final entryId = widget.entry?.id ?? widget.entryId;
     if (entryId != null) {
       ref.invalidate(exportHistoryProvider(entryId));
+    }
+    if (result.isOk) {
+      ref.read(appGraphProvider).analytics.report(VaultEvent.exportCompleted);
+      await _saveToDownloads();
+    }
+  }
+
+  /// One "Full quality" JPEG per side or page, at the image's own pixel
+  /// size: compressed (JPEG 85, or whatever fits the size range), never
+  /// scaled down. Each is its own export in the history; the summary
+  /// shares them together. A failure stops the run and says why — what
+  /// was already made stays in the history.
+  Future<void> _runImages(VaultEntry entry) async {
+    _formSize = null;
+    final exports = ref.read(appGraphProvider).exports;
+    final versions = _imageVersions(entry);
+    final cancel = CancellationToken();
+    final range = _sizeRange;
+    final quality = range.isEmpty || !range.isValid
+        ? const QualitySpec(quality: 85, allowDownscale: false)
+        : QualitySpec(
+            maxBytes: range.maxKB == null ? null : range.maxKB! * 1024,
+            minBytes: range.minKB == null ? null : range.minKB! * 1024,
+            allowDownscale: false,
+          );
+    setState(() {
+      _busy = true;
+      _failure = null;
+      _results = null;
+      _stage = 0;
+      _cancel = cancel;
+      _savedNames = null;
+      _saveFailure = null;
+      _saveUnavailable = false;
+    });
+    final made = <ExportResult>[];
+    VaultFailure? failed;
+    for (final (i, version) in versions.indexed) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _stage = 0;
+        _item = context.l10n.exportImageOf(i + 1, versions.length);
+      });
+      final result = await exports.quick(
+        entry.id,
+        presetId: 'full',
+        pages: [version],
+        quality: quality,
+        retainArtifact: _keep,
+        progress: (done, total) {
+          if (mounted) {
+            setState(() {
+              _stage = done;
+              _stages = total ?? 1;
+            });
+          }
+        },
+        cancel: cancel,
+      );
+      if (result case Err(:final error)) {
+        failed = error;
+        break;
+      }
+      made.add(result.okOrNull!);
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _cancel = null;
+      _item = null;
+      if (failed != null) {
+        _failure = failed;
+      } else {
+        _results = made;
+      }
+    });
+    ref.invalidate(exportHistoryProvider(entry.id));
+    if (failed == null) {
+      ref.read(appGraphProvider).analytics.report(VaultEvent.exportCompleted);
+      await _saveToDownloads();
     }
   }
 
@@ -736,39 +1013,181 @@ class _ExportSheetState extends ConsumerState<_ExportSheet> {
   }
 
   Future<void> _share() async {
-    final result = _result;
-    if (result == null || _sharing) {
+    final results = _results;
+    if (results == null || _sharing) {
       return;
     }
     setState(() => _sharing = true);
-    await shareExport(context, ref, result.id);
+    await shareExport(context, ref, [for (final r in results) r.id]);
     if (mounted) {
       setState(() => _sharing = false);
     }
   }
 
+  /// Every export lands in Downloads by itself (2026-12-22); the summary
+  /// says under which name, and Share stays one tap away.
   Future<void> _saveToDownloads() async {
-    final result = _result;
-    if (result == null || _sharing) {
+    final results = _results;
+    if (results == null || !mounted) {
       return;
     }
-    setState(() => _sharing = true);
-    await saveExportToDownloads(context, ref, result.id);
-    if (mounted) {
-      setState(() => _sharing = false);
+    setState(() {
+      _saving = true;
+      _savedNames = null;
+      _saveFailure = null;
+      _saveUnavailable = false;
+    });
+    final prepared = await ref.read(appGraphProvider).prepareShare([
+      for (final r in results) r.id,
+    ], title: _fileTitle());
+    List<String>? names;
+    VaultFailure? failure;
+    var unavailable = false;
+    switch (prepared) {
+      case Ok(value: final handle):
+        final save = handle.saveToDownloads;
+        if (save == null) {
+          unavailable = true;
+        } else {
+          final saved = await save();
+          saved.fold((n) => names = n, (f) => failure = f);
+        }
+        // In Downloads now (or not at all): the share-cache copy is done.
+        await handle.discard();
+      case Err(:final error):
+        failure = error;
     }
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _saving = false;
+      _savedNames = names;
+      _saveFailure = failure;
+      _saveUnavailable = unavailable;
+    });
   }
+
+  /// "Anita", or "Anita 200x230" for a form size: the Downloads name.
+  String? _fileTitle() {
+    final entry = widget.entry;
+    if (entry == null) {
+      return widget.againTitle;
+    }
+    final title = entry.title?.trim() ?? '';
+    final base = title.isNotEmpty
+        ? title
+        : EntryTypeStyle.of(entry.type).label(context.l10n);
+    final size = _formSize;
+    return size == null ? base : '$base ${size.widthPx}x${size.heightPx}';
+  }
+
+  /// The one-tap choices, best first, for what [entry] is.
+  List<Widget> _quickChoices(VaultEntry entry) {
+    final l = context.l10n;
+    final pages = entry.liveAssets.length;
+    final choices = switch (entry.type) {
+      EntryType.photo ||
+      EntryType.signature ||
+      EntryType.thumbprint => <_QuickChoice>[
+        for (final size in formSizesFor(entry.type))
+          _QuickChoice(
+            icon: _formIcon(size),
+            title: l.formSizeName(size.id),
+            hint: '${size.pixelLabel} · ${size.sizeLabel} · JPG',
+            onTap: () => _runForm(entry, size),
+          ),
+        _QuickChoice(
+          icon: Icons.photo_size_select_actual_outlined,
+          title: l.exportQuickOriginal,
+          hint: l.exportQuickOriginalHint,
+          onTap: () => _runPreset(entry, 'full'),
+        ),
+        _QuickChoice(
+          icon: Icons.print_outlined,
+          title: l.exportQuickPdf,
+          hint: l.exportQuickPrintHint,
+          onTap: () => _runPreset(entry, 'a4pdf'),
+        ),
+      ],
+      EntryType.id => <_QuickChoice>[
+        _QuickChoice(
+          icon: Icons.picture_as_pdf_outlined,
+          title: l.exportQuickPdf,
+          hint: pages > 1 ? l.exportQuickIdPdfHint : l.exportQuickPrintHint,
+          onTap: () => _runPreset(entry, 'a4pdf'),
+        ),
+        if (pages > 1)
+          _QuickChoice(
+            icon: Icons.collections_outlined,
+            title: l.exportImagesTitle,
+            hint: l.exportImagesHintSides,
+            onTap: () => _runSeparateImages(entry),
+          )
+        else
+          _QuickChoice(
+            icon: Icons.photo_size_select_actual_outlined,
+            title: l.exportQuickOriginal,
+            hint: l.exportQuickOriginalHint,
+            onTap: () => _runPreset(entry, 'full'),
+          ),
+      ],
+      EntryType.document => <_QuickChoice>[
+        _QuickChoice(
+          icon: Icons.picture_as_pdf_outlined,
+          title: l.exportQuickPdf,
+          hint: l.exportQuickDocPdfHint(pages),
+          onTap: () => _runPreset(entry, 'a4pdf'),
+        ),
+        if (pages > 1)
+          _QuickChoice(
+            icon: Icons.collections_outlined,
+            title: l.exportImagesTitle,
+            hint: l.exportImagesHintPages(pages),
+            onTap: () => _runSeparateImages(entry),
+          )
+        else
+          _QuickChoice(
+            icon: Icons.photo_size_select_actual_outlined,
+            title: l.exportQuickOriginal,
+            hint: l.exportQuickOriginalHint,
+            onTap: () => _runPreset(entry, 'full'),
+          ),
+        for (final size in formSizesFor(entry.type))
+          _QuickChoice(
+            icon: _formIcon(size),
+            title: l.formSizeName(size.id),
+            hint: '${size.pixelLabel} · ${size.sizeLabel} · JPG',
+            onTap: () => _runForm(entry, size),
+          ),
+      ],
+    };
+    return [
+      for (final (i, choice) in choices.indexed)
+        FadeSlideIn.staggered(
+          i,
+          child: _QuickTile(choice: choice, primary: i == 0),
+        ),
+    ];
+  }
+
+  static IconData _formIcon(FormSize size) => switch (size.id) {
+    'formSignature' => Icons.draw_outlined,
+    'formThumb' => Icons.fingerprint,
+    'formDeclaration' => Icons.edit_note_outlined,
+    _ => Icons.account_box_outlined,
+  };
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final entry = widget.entry;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         DokkiSpace.lg,
         0,
         DokkiSpace.lg,
-        DokkiSpace.xl,
+        DokkiSpace.xl + sheetBottomInset(context),
       ),
       child: AnimatedSize(
         duration: DokkiDuration.normal,
@@ -782,26 +1201,31 @@ class _ExportSheetState extends ConsumerState<_ExportSheet> {
             alignment: Alignment.topCenter,
             children: [...previous, ?current],
           ),
-          child: switch ((_busy, _result, _failure)) {
+          child: switch ((_busy, _results, _failure)) {
             (true, _, _) => _Progress(
               key: const ValueKey('busy'),
               stage: _stage,
               stages: _stages,
+              item: _item,
               onCancel: () => _cancel?.cancel(),
             ),
-            (_, final ExportResult result, _) => _Summary(
+            (_, final List<ExportResult> results, _) => _Summary(
               key: const ValueKey('done'),
-              result: result,
+              results: results,
               kept: _keep,
               sharing: _sharing,
+              saving: _saving,
+              savedNames: _savedNames,
+              saveFailure: _saveFailure,
+              saveUnavailable: _saveUnavailable,
               onShare: _share,
-              onSave: _saveToDownloads,
+              onRetrySave: _saveToDownloads,
               onDone: () => Navigator.of(context).pop(),
             ),
             (_, _, final VaultFailure failure) => _Failed(
               key: const ValueKey('failed'),
               failure: failure,
-              onRetry: _run,
+              onRetry: _retry ?? _run,
               onClose: () => Navigator.of(context).pop(),
             ),
             // A long document's page chips can outgrow the screen: the
@@ -819,12 +1243,22 @@ class _ExportSheetState extends ConsumerState<_ExportSheet> {
                     Text(context.l10n.exportTitle, style: text.titleLarge),
                     const SizedBox(height: DokkiSpace.xs),
                     Text(
-                      context.l10n.exportSubtitle,
+                      context.l10n.exportSavesToDownloads,
                       style: text.bodySmall?.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
-                    if (entry != null && entry.type == EntryType.document) ...[
+                    if (entry != null) ...[
+                      const SizedBox(height: DokkiSpace.lg),
+                      ..._quickChoices(entry),
+                    ],
+                    _MoreOptions(
+                      open: _more,
+                      onTap: () => setState(() => _more = !_more),
+                    ),
+                    if (_more &&
+                        entry != null &&
+                        entry.type == EntryType.document) ...[
                       const SizedBox(height: DokkiSpace.lg),
                       _PagePicker(
                         entry: entry,
@@ -833,88 +1267,102 @@ class _ExportSheetState extends ConsumerState<_ExportSheet> {
                         onToggleAll: (all) => _toggleAllPages(entry, all: all),
                       ),
                     ],
-                    const SizedBox(height: DokkiSpace.lg),
-                    for (final preset in _visiblePresets(entry))
-                      _PresetTile(
-                        preset: preset,
-                        selected: preset.id == _presetId,
-                        onTap: () => setState(() => _presetId = preset.id),
+                    if (_more) ...[
+                      const SizedBox(height: DokkiSpace.lg),
+                      for (final preset in _visiblePresets(entry))
+                        _PresetTile(
+                          preset: preset,
+                          selected: preset.id == _presetId && !_asImages,
+                          onTap: () => setState(() {
+                            _presetId = preset.id;
+                            _asImages = false;
+                          }),
+                        ),
+                      if (entry != null && _canExportImages(entry))
+                        _ImagesTile(
+                          selected: _asImages,
+                          hint: entry.type == EntryType.id
+                              ? context.l10n.exportImagesHintSides
+                              : context.l10n.exportImagesHintPages(_imageCount),
+                          onTap: () => setState(() => _asImages = true),
+                        ),
+                      // Size first, then the shape of the output: paper for
+                      // a PDF, pixels/cm/ratio for a single image.
+                      if (entry != null)
+                        _SizeRangeControls(
+                          range: _sizeRange,
+                          onChanged: (r) => setState(() => _sizeRange = r),
+                        ),
+                      if (entry != null && _showPrintSize(entry))
+                        _PrintSizeControls(
+                          entry: entry,
+                          size: _printSize,
+                          copies: _copies,
+                          sourceAspect: _sourceAspect(entry),
+                          onSize: (s) => setState(() {
+                            _printSize = s;
+                            if (s == null) {
+                              _copies = 1;
+                            }
+                          }),
+                          onCopies: (n) => setState(() => _copies = n),
+                        ),
+                      if (entry != null && _pdfOut(entry))
+                        _PaperControls(
+                          entryType: entry.type,
+                          choice:
+                              _pageChoice ??
+                              _PageChoice.fromSpec(
+                                _presetPage(entry) ??
+                                    const PageLayoutSpec(paper: PaperSize.a4),
+                              ),
+                          // A print size lays the sheet out itself; the
+                          // per-page row would be saying nothing.
+                          showPerPage:
+                              !_showPrintSize(entry) || _printSize == null,
+                          onChanged: (c) => setState(() => _pageChoice = c),
+                        ),
+                      if (entry != null && _showFooter(entry))
+                        _FooterControls(
+                          on: _footer,
+                          name: _footerName,
+                          withDate: _footerDate,
+                          onToggle: (v) => setState(() => _footer = v),
+                          onDate: (v) => setState(() => _footerDate = v),
+                          onNameChanged: () => setState(() {}),
+                        ),
+                      if (entry != null && _showDimensionControls(entry))
+                        _DimensionControls(
+                          entry: entry,
+                          choice: _dimensionChoice,
+                          onChanged: (c) =>
+                              setState(() => _dimensionChoice = c),
+                        ),
+                      SwitchListTile.adaptive(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(context.l10n.exportKeepTitle),
+                        subtitle: Text(context.l10n.exportKeepSubtitle),
+                        value: _keep,
+                        onChanged: (v) => setState(() => _keep = v),
                       ),
-                    // Size first, then the shape of the output: paper for
-                    // a PDF, pixels/cm/ratio for a single image.
-                    if (entry != null)
-                      _SizeRangeControls(
-                        range: _sizeRange,
-                        onChanged: (r) => setState(() => _sizeRange = r),
+                      const SizedBox(height: DokkiSpace.md),
+                      FilledButton.icon(
+                        onPressed:
+                            (_scope == _Scope.chosen && _chosen.isEmpty) ||
+                                !_sizeRange.isValid ||
+                                (entry != null &&
+                                    _showDimensionControls(entry) &&
+                                    !_dimensionChoice.isValid) ||
+                                (entry != null &&
+                                    _footer &&
+                                    _showFooter(entry) &&
+                                    !CaptionSpec.canRender(_footerName.text))
+                            ? null
+                            : _run,
+                        icon: const Icon(Icons.download_rounded),
+                        label: Text(context.l10n.exportTitle),
                       ),
-                    if (entry != null && _showPrintSize(entry))
-                      _PrintSizeControls(
-                        entry: entry,
-                        size: _printSize,
-                        copies: _copies,
-                        sourceAspect: _sourceAspect(entry),
-                        onSize: (s) => setState(() {
-                          _printSize = s;
-                          if (s == null) {
-                            _copies = 1;
-                          }
-                        }),
-                        onCopies: (n) => setState(() => _copies = n),
-                      ),
-                    if (entry != null && _isPdfPreset(entry))
-                      _PaperControls(
-                        entryType: entry.type,
-                        choice:
-                            _pageChoice ??
-                            _PageChoice.fromSpec(
-                              _presetPage(entry) ??
-                                  const PageLayoutSpec(paper: PaperSize.a4),
-                            ),
-                        // A print size lays the sheet out itself; the
-                        // per-page row would be saying nothing.
-                        showPerPage:
-                            !_showPrintSize(entry) || _printSize == null,
-                        onChanged: (c) => setState(() => _pageChoice = c),
-                      ),
-                    if (entry != null && _showFooter(entry))
-                      _FooterControls(
-                        on: _footer,
-                        name: _footerName,
-                        withDate: _footerDate,
-                        onToggle: (v) => setState(() => _footer = v),
-                        onDate: (v) => setState(() => _footerDate = v),
-                        onNameChanged: () => setState(() {}),
-                      ),
-                    if (entry != null && _showDimensionControls(entry))
-                      _DimensionControls(
-                        entry: entry,
-                        choice: _dimensionChoice,
-                        onChanged: (c) => setState(() => _dimensionChoice = c),
-                      ),
-                    SwitchListTile.adaptive(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(context.l10n.exportKeepTitle),
-                      subtitle: Text(context.l10n.exportKeepSubtitle),
-                      value: _keep,
-                      onChanged: (v) => setState(() => _keep = v),
-                    ),
-                    const SizedBox(height: DokkiSpace.md),
-                    FilledButton.icon(
-                      onPressed:
-                          (_scope == _Scope.chosen && _chosen.isEmpty) ||
-                              !_sizeRange.isValid ||
-                              (entry != null &&
-                                  _showDimensionControls(entry) &&
-                                  !_dimensionChoice.isValid) ||
-                              (entry != null &&
-                                  _footer &&
-                                  _showFooter(entry) &&
-                                  !CaptionSpec.canRender(_footerName.text))
-                          ? null
-                          : _run,
-                      icon: const Icon(Icons.ios_share_outlined),
-                      label: Text(context.l10n.exportTitle),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -1618,13 +2066,61 @@ class _PresetTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final name = context.l10n.presetName(preset.id);
+    return _ChoiceTile(
+      icon: preset.id == 'a4pdf'
+          ? Icons.picture_as_pdf_outlined
+          : Icons.high_quality_outlined,
+      title: name.isEmpty ? preset.displayName : name,
+      hint: context.l10n.presetHint(preset.id),
+      selected: selected,
+      onTap: onTap,
+    );
+  }
+}
+
+/// "Separate images": every side or page as its own compressed JPEG.
+class _ImagesTile extends StatelessWidget {
+  const _ImagesTile({
+    required this.selected,
+    required this.hint,
+    required this.onTap,
+  });
+
+  final bool selected;
+  final String hint;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => _ChoiceTile(
+    icon: Icons.collections_outlined,
+    title: context.l10n.exportImagesTitle,
+    hint: hint,
+    selected: selected,
+    onTap: onTap,
+  );
+}
+
+/// One way to export, as a selectable card.
+class _ChoiceTile extends StatelessWidget {
+  const _ChoiceTile({
+    required this.icon,
+    required this.title,
+    required this.hint,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String hint;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    final icon = preset.id == 'a4pdf'
-        ? Icons.picture_as_pdf_outlined
-        : Icons.high_quality_outlined;
-    final hint = context.l10n.presetHint(preset.id);
-    final name = context.l10n.presetName(preset.id);
     return Padding(
       padding: const EdgeInsets.only(bottom: DokkiSpace.sm),
       child: PressScale(
@@ -1655,10 +2151,7 @@ class _PresetTile extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          name.isEmpty ? preset.displayName : name,
-                          style: text.titleSmall,
-                        ),
+                        Text(title, style: text.titleSmall),
                         Text(
                           hint,
                           style: text.bodySmall?.copyWith(
@@ -1688,12 +2181,16 @@ class _Progress extends StatelessWidget {
     required this.stage,
     required this.stages,
     required this.onCancel,
+    this.item,
     super.key,
   });
 
   final int stage;
   final int stages;
   final VoidCallback onCancel;
+
+  /// Which of several images is being made, when there are several.
+  final String? item;
 
   static List<String> _labels(AppLocalizations l) => [
     l.exportStageChecking,
@@ -1714,6 +2211,11 @@ class _Progress extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(context.l10n.exportExporting, style: text.titleLarge),
+        if (item != null)
+          Text(
+            item!,
+            style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+          ),
         const SizedBox(height: DokkiSpace.lg),
         TweenAnimationBuilder<double>(
           tween: Tween(end: (stage + 1) / (stages + 1)),
@@ -1748,52 +2250,110 @@ class _Progress extends StatelessWidget {
 
 class _Summary extends StatelessWidget {
   const _Summary({
-    required this.result,
+    required this.results,
     required this.kept,
     required this.sharing,
+    required this.saving,
+    required this.savedNames,
+    required this.saveFailure,
+    required this.saveUnavailable,
     required this.onShare,
-    required this.onSave,
+    required this.onRetrySave,
     required this.onDone,
     super.key,
   });
 
-  final ExportResult result;
+  /// One export, or one per side / page for separate images.
+  final List<ExportResult> results;
   final bool kept;
   final bool sharing;
+
+  /// Still copying into Downloads.
+  final bool saving;
+
+  /// The names the files landed under in Downloads, once there.
+  final List<String>? savedNames;
+
+  /// Downloads refused the file; Share still works.
+  final VaultFailure? saveFailure;
+  final bool saveUnavailable;
   final VoidCallback onShare;
-  final VoidCallback onSave;
+  final VoidCallback onRetrySave;
   final VoidCallback onDone;
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    final facts = [
-      formatLabel(result.format),
-      formatBytes(result.actualBytes),
-      if (result.format != OutputFormat.pdf)
-        '${result.outWidth} × ${result.outHeight}',
-      if (result.pageCount > 1) context.l10n.entryPageCount(result.pageCount),
-    ].join(' · ');
+    final result = results.first;
+    final names = savedNames;
+    final facts = results.length > 1
+        ? [
+            formatLabel(result.format),
+            l.exportImagesCount(results.length),
+            formatBytes(results.fold(0, (sum, r) => sum + r.actualBytes)),
+          ].join(' · ')
+        : [
+            formatLabel(result.format),
+            formatBytes(result.actualBytes),
+            if (result.format != OutputFormat.pdf)
+              '${result.outWidth} × ${result.outHeight}',
+            if (result.pageCount > 1) l.entryPageCount(result.pageCount),
+          ].join(' · ');
+    final warnings = {for (final r in results) ...r.warnings}.toList();
+    final title = saving
+        ? l.exportSavingToDownloads
+        : names != null
+        ? l.exportSavedTitle
+        : saveFailure != null
+        ? l.exportSaveFailed
+        : l.exportReadyTitle;
+    final where = names == null
+        ? null
+        : names.length == 1
+        ? names.single
+        : l.downloadsSavedMany(names.length);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            PopIn(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: scheme.tertiaryContainer,
-                  shape: BoxShape.circle,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(DokkiSpace.sm),
-                  child: Icon(
-                    Icons.check_rounded,
-                    color: scheme.onTertiaryContainer,
-                  ),
-                ),
+            SizedBox.square(
+              dimension: 48,
+              child: AnimatedSwitcher(
+                duration: DokkiDuration.normal,
+                switchInCurve: DokkiCurves.pop,
+                transitionBuilder: (child, animation) =>
+                    ScaleTransition(scale: animation, child: child),
+                child: saving
+                    ? const Padding(
+                        key: ValueKey('saving'),
+                        padding: EdgeInsets.all(12),
+                        child: CircularProgressIndicator(strokeWidth: 3),
+                      )
+                    : DecoratedBox(
+                        key: ValueKey(saveFailure != null),
+                        decoration: BoxDecoration(
+                          color: saveFailure != null
+                              ? scheme.errorContainer
+                              : scheme.primaryContainer,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Center(
+                          child: Icon(
+                            saveFailure != null
+                                ? Icons.priority_high_rounded
+                                : names != null
+                                ? Icons.download_done_rounded
+                                : Icons.check_rounded,
+                            color: saveFailure != null
+                                ? scheme.onErrorContainer
+                                : scheme.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
               ),
             ),
             const SizedBox(width: DokkiSpace.md),
@@ -1801,7 +2361,27 @@ class _Summary extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(context.l10n.exportReadyTitle, style: text.titleLarge),
+                  AnimatedSwitcher(
+                    duration: DokkiDuration.fast,
+                    layoutBuilder: (current, previous) => Stack(
+                      alignment: Alignment.centerLeft,
+                      children: [...previous, ?current],
+                    ),
+                    child: Text(
+                      title,
+                      key: ValueKey(title),
+                      style: text.titleLarge,
+                    ),
+                  ),
+                  if (where != null)
+                    Text(
+                      where,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   Text(
                     facts,
                     style: text.bodyMedium?.copyWith(
@@ -1813,9 +2393,13 @@ class _Summary extends StatelessWidget {
             ),
           ],
         ),
-        if (result.warnings.isNotEmpty) ...[
+        if (saveUnavailable) ...[
+          const SizedBox(height: DokkiSpace.md),
+          Text(l.downloadsUnavailable, style: text.bodySmall),
+        ],
+        if (warnings.isNotEmpty) ...[
           const SizedBox(height: DokkiSpace.lg),
-          for (var i = 0; i < result.warnings.length; i++)
+          for (var i = 0; i < warnings.length; i++)
             FadeSlideIn.staggered(
               i + 1,
               child: Padding(
@@ -1831,7 +2415,7 @@ class _Summary extends StatelessWidget {
                     const SizedBox(width: DokkiSpace.sm),
                     Expanded(
                       child: Text(
-                        describeExportWarning(context.l10n, result.warnings[i]),
+                        describeExportWarning(l, warnings[i]),
                         style: text.bodySmall,
                       ),
                     ),
@@ -1845,39 +2429,168 @@ class _Summary extends StatelessWidget {
           spacing: DokkiSpace.sm,
           runSpacing: DokkiSpace.sm,
           children: [
+            // The plain copy goes to Downloads by itself, so that is
+            // said from the moment it starts; "when shared" only when
+            // nothing reached Downloads.
             SecurityChip(
-              context.l10n.exportLeavesUnencrypted,
+              saving || names != null
+                  ? l.exportInDownloadsUnencrypted
+                  : l.exportLeavesUnencrypted,
               icon: Icons.lock_open_outlined,
             ),
             if (kept)
               SecurityChip(
-                context.l10n.exportKeptSevenDays,
+                l.exportKeptSevenDays,
                 icon: Icons.inventory_2_outlined,
               ),
           ],
         ),
         const SizedBox(height: DokkiSpace.lg),
-        FilledButton.icon(
-          onPressed: sharing ? null : onShare,
-          icon: sharing
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.share_outlined),
-          label: Text(context.l10n.commonShare),
+        if (saveFailure != null) ...[
+          FilledButton.icon(
+            onPressed: onRetrySave,
+            icon: const Icon(Icons.download_rounded),
+            label: Text(l.exportSaveAgain),
+          ),
+          const SizedBox(height: DokkiSpace.sm),
+        ],
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: onDone,
+                child: Text(l.commonDone),
+              ),
+            ),
+            const SizedBox(width: DokkiSpace.sm),
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: sharing || saving ? null : onShare,
+                icon: sharing
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.share_outlined),
+                label: Text(l.commonShare),
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: DokkiSpace.sm),
-        OutlinedButton.icon(
-          onPressed: sharing ? null : onSave,
-          icon: const Icon(Icons.download_outlined),
-          label: Text(context.l10n.commonSaveToDownloads),
-        ),
-        const SizedBox(height: DokkiSpace.sm),
-        OutlinedButton(onPressed: onDone, child: Text(context.l10n.commonDone)),
       ],
     );
   }
+}
+
+/// One of the sheet's one-tap ways out.
+final class _QuickChoice {
+  const _QuickChoice({
+    required this.icon,
+    required this.title,
+    required this.hint,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String hint;
+  final VoidCallback onTap;
+}
+
+/// A large, labelled row: tap it and the file is made and saved. The
+/// first (the likeliest) is filled with the accent so the eye lands on
+/// it.
+class _QuickTile extends StatelessWidget {
+  const _QuickTile({required this.choice, required this.primary});
+
+  final _QuickChoice choice;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final background = primary
+        ? scheme.primaryContainer
+        : scheme.surfaceContainerHigh;
+    final foreground = primary ? scheme.onPrimaryContainer : scheme.onSurface;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: DokkiSpace.sm),
+      child: PressScale(
+        child: Material(
+          color: background,
+          borderRadius: BorderRadius.circular(DokkiRadius.tile),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: choice.onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 64),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: DokkiSpace.lg,
+                  vertical: DokkiSpace.md,
+                ),
+                child: Row(
+                  children: [
+                    Icon(choice.icon, color: foreground, size: 26),
+                    const SizedBox(width: DokkiSpace.lg),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            choice.title,
+                            style: text.titleSmall?.copyWith(color: foreground),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            choice.hint,
+                            style: text.bodySmall?.copyWith(
+                              color: foreground.withValues(alpha: 0.72),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: DokkiSpace.sm),
+                    Icon(
+                      Icons.download_rounded,
+                      color: foreground.withValues(alpha: 0.8),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Folds the full form in and out.
+class _MoreOptions extends StatelessWidget {
+  const _MoreOptions({required this.open, required this.onTap});
+
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerLeft,
+    child: TextButton.icon(
+      onPressed: onTap,
+      icon: AnimatedRotation(
+        turns: open ? 0.5 : 0,
+        duration: DokkiDuration.normal,
+        curve: DokkiCurves.spring,
+        child: const Icon(Icons.expand_more_rounded),
+      ),
+      label: Text(
+        open ? context.l10n.exportFewerOptions : context.l10n.exportMoreOptions,
+      ),
+    ),
+  );
 }
 
 class _Failed extends StatelessWidget {

@@ -16,7 +16,7 @@
   "@bootFailureDevVaultTitle": {
     "description": "Startup error title: the vault on the phone was created by a development build."
   },
-  "bootFailureDevVaultBody": "The vault on this phone was made by a development version of dokki, which does not use the secure hardware. The released app will not open it. Clear dokki’s storage in Android settings to start fresh, or restore from your Google Drive backup with your six recovery words.",
+  "bootFailureDevVaultBody": "The vault on this phone was made by a development version of dokki, which does not use the secure hardware. The released app will not open it. Clear dokki’s storage in Android settings to start fresh, or restore from your Google Drive backup with your vault PIN.",
   "@bootFailureDevVaultBody": {
     "description": "Startup error explanation for bootFailureDevVaultTitle."
   },
@@ -90,7 +90,7 @@
   "@onboardingContinueWithGoogle": {
     "description": "Main sign-in button. Follows Google's own wording for sign-in buttons."
   },
-  "onboardingRestoreNote": "Your six recovery words open it; nothing else can.",
+  "onboardingRestoreNote": "Your vault PIN opens it; nothing else can.",
   "@onboardingRestoreNote": {
     "description": "Small note under the buttons when a backup was found."
   },
@@ -102,7 +102,7 @@
   "@onboardingBackupFoundTitle": {
     "description": "Card title when a vault backup exists in the user's Google Drive."
   },
-  "onboardingBackupFoundBody": "{account} · vault created {date}. Your six recovery words open it.",
+  "onboardingBackupFoundBody": "{account} · vault created {date}. Your vault PIN opens it.",
   "@onboardingBackupFoundBody": {
     "description": "Card text: which Google account and when the vault was created.",
     "placeholders": {
@@ -120,14 +120,6 @@
   "@restoreChip": {
     "description": "Small label at the top of the restore screen."
   },
-  "restoreWordsTitle": "Your six recovery words",
-  "@restoreWordsTitle": {
-    "description": "Restore screen heading."
-  },
-  "restoreWordsBody": "The words you wrote down when the vault was created. They are the only thing that can open the sealed keyring in your Drive — dokki cannot, and neither can Google.",
-  "@restoreWordsBody": {
-    "description": "Restore screen explanation."
-  },
   "restoreWordsLabel": "Six words, in order",
   "@restoreWordsLabel": {
     "description": "Label of the text field where the recovery words are typed."
@@ -144,10 +136,6 @@
   "@restoreNoVault": {
     "description": "Restore error: nothing to restore in that account."
   },
-  "restoreWrongWords": "Those words did not open the vault. Check the six words and their order.",
-  "@restoreWrongWords": {
-    "description": "Restore error: the recovery words were wrong."
-  },
   "restoringTitle": "Restoring from Drive…",
   "@restoringTitle": {
     "description": "Progress title while restoring a vault from Google Drive."
@@ -156,29 +144,9 @@
   "@restoringSubtitle": {
     "description": "Progress subtitle while restoring."
   },
-  "passphraseChip": "Recovery passphrase",
+  "passphraseChip": "Vault PIN",
   "@passphraseChip": {
     "description": "Small label above the recovery words."
-  },
-  "passphraseTitle": "Write these six words down",
-  "@passphraseTitle": {
-    "description": "Heading of the recovery words screen."
-  },
-  "passphraseBody": "If this phone is lost or reset, or its screen lock changes, this passphrase is the only way back into your vault. dokki cannot recover it for you.",
-  "@passphraseBody": {
-    "description": "Why the recovery words matter."
-  },
-  "passphraseAlwaysEnglish": "The words are always English, whatever language dokki is in — write them exactly as shown.",
-  "@passphraseAlwaysEnglish": {
-    "description": "Note under the recovery words: they are English words by design and are never translated."
-  },
-  "passphraseCopied": "Copied. The clipboard clears in 30 s.",
-  "@passphraseCopied": {
-    "description": "Confirmation after copying the recovery words. 30 s = thirty seconds."
-  },
-  "passphraseWrittenDown": "I’ve written these words down somewhere safe.",
-  "@passphraseWrittenDown": {
-    "description": "Checkbox the user must tick before creating the vault."
   },
   "passphraseCreateVault": "Create vault",
   "@passphraseCreateVault": {
@@ -276,7 +244,7 @@
   "@failureKeystoreInvalidatedTitle": {
     "description": "Error title shown to the user (KeystoreInvalidated)."
   },
-  "failureKeystoreInvalidatedDetail": "Use your recovery passphrase to restore access.",
+  "failureKeystoreInvalidatedDetail": "Enter your vault PIN to restore access.",
   "@failureKeystoreInvalidatedDetail": {
     "description": "Error explanation shown under the title (KeystoreInvalidated)."
   },
@@ -284,7 +252,7 @@
   "@failureBiometricChangedTitle": {
     "description": "Error title shown to the user (BiometricChanged)."
   },
-  "failureBiometricChangedDetail": "This phone’s security settings changed, which removed its key for dokki. Use your recovery passphrase.",
+  "failureBiometricChangedDetail": "This phone’s security settings changed, which removed its key for dokki. Enter your vault PIN.",
   "@failureBiometricChangedDetail": {
     "description": "Error explanation shown under the title (BiometricChanged)."
   },
@@ -316,7 +284,7 @@
   "@failureKeyEpochUnknownTitle": {
     "description": "Error title shown to the user (KeyEpochUnknown)."
   },
-  "failureKeyEpochUnknownDetail": "Enter your PIN and recovery passphrase in Settings → Sync to bring this phone’s keys up to date.",
+  "failureKeyEpochUnknownDetail": "Enter your vault PIN in Settings → Sync to bring this phone’s keys up to date.",
   "@failureKeyEpochUnknownDetail": {
     "description": "Error explanation shown under the title (KeyEpochUnknown)."
   },
@@ -392,6 +360,16 @@
   "@failureSyncAuthRequiredDetail": {
     "description": "Error explanation shown under the title (SyncAuthRequired)."
   },
+  "failureSwitchFilesTitle": "Some files are only in Drive",
+  "@failureSwitchFilesTitle": {
+    "description": "Account switch refused: some files exist only in Drive."
+  },
+  "failureSwitchFilesDetail": "Tap Sync now and let them download to this phone, then switch accounts.",
+  "failureSwitchOtherVaultTitle": "That account holds another vault",
+  "@failureSwitchOtherVaultTitle": {
+    "description": "Account switch refused: that account backs up a different vault."
+  },
+  "failureSwitchOtherVaultDetail": "It already backs up a different dokki vault. Pick another account so the two never mix.",
   "failureSyncTransportTitle": "Network problem",
   "@failureSyncTransportTitle": {
     "description": "Error title shown to the user (SyncTransport)."
@@ -472,7 +450,7 @@
   "@failureUnknownDetail": {
     "description": "Error explanation shown under the title (Unknown)."
   },
-  "failureWrongPassphraseTitle": "Wrong recovery words",
+  "failureWrongPassphraseTitle": "Wrong PIN",
   "@failureWrongPassphraseTitle": {
     "description": "A recovery passphrase that did not open the vault."
   },
@@ -508,18 +486,6 @@
   "@failureActionReview": {
     "description": "Short button label on an error message."
   },
-  "failureSnack": "{title} — {detail}",
-  "@failureSnack": {
-    "description": "An error in a one-line snackbar: title, dash, explanation.",
-    "placeholders": {
-      "title": {
-        "type": "String"
-      },
-      "detail": {
-        "type": "String"
-      }
-    }
-  },
   "entryTypeName": "{type, select, photo{Photo} id{ID} signature{Signature} thumbprint{Thumbprint} document{Document} other{Item}}",
   "@entryTypeName": {
     "description": "Name of one kind of item in the vault. ID = identity card. Keep each short: it appears on small badges.",
@@ -538,9 +504,18 @@
       }
     }
   },
-  "entryTypeHint": "{type, select, photo{A passport photo, a headshot, anything single-image.} id{Front and back of a card, edited together.} signature{Your signature on white, ready to place on forms.} thumbprint{Ink your thumb, press it on plain white paper, then photograph it from straight above in good light. dokki cleans it up into a crisp impression.} document{Multi-page: add pages, reorder, export as one PDF later.} other{}}",
+  "entryTypeHint": "{type, select, photo{A passport photo, a headshot, anything single-image.} id{Front and back of a card, edited together.} signature{Your signature on white, ready to place on forms.} thumbprint{Ink your thumb, press it on plain white paper, then photograph it from straight above in good light. Edit → Filter → Sharpen makes it crisp.} document{Multi-page: add pages, reorder, export as one PDF later.} other{}}",
   "@entryTypeHint": {
     "description": "One line explaining each kind of item, shown when adding one.",
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "untitledEntry": "{type, select, photo{Untitled photo} id{Untitled ID} signature{Untitled signature} thumbprint{Untitled thumbprint} document{Untitled document} other{Untitled}}",
+  "@untitledEntry": {
+    "description": "Name of a new entry before the user names it; numbered with \" 2\", \" 3\"… when taken.",
     "placeholders": {
       "type": {
         "type": "String"
@@ -586,9 +561,9 @@
   "@homeEmptyTitle": {
     "description": "Home screen when nothing has been added yet."
   },
-  "homeEmptyMessage": "Add a photo, an ID, a signature, a thumbprint or a document. Everything is encrypted the moment it arrives.",
+  "homeEmptyMessage": "Tap + to add a photo, an ID or a document. Everything is encrypted the moment it arrives.",
   "@homeEmptyMessage": {
-    "description": "Home screen when nothing has been added yet."
+    "description": "Files with nothing in the vault yet."
   },
   "homeEmptyFiltered": "{type, select, photo{No photos yet} id{No IDs yet} signature{No signatures yet} thumbprint{No thumbprints yet} document{No documents yet} other{Nothing yet}}",
   "@homeEmptyFiltered": {
@@ -611,7 +586,7 @@
   "@homeNoMatchesMessage": {
     "description": "Search found nothing."
   },
-  "homeSearchHint": "Search titles",
+  "homeSearchHint": "Search titles and people",
   "@homeSearchHint": {
     "description": "Placeholder in the search box."
   },
@@ -626,14 +601,6 @@
   "commonRetry": "Retry",
   "@commonRetry": {
     "description": "Button to try a failed action again."
-  },
-  "addSheetTitle": "Add to vault",
-  "@addSheetTitle": {
-    "description": "Title of the sheet for adding a new item."
-  },
-  "addSheetSaving": "Encrypting and saving…",
-  "@addSheetSaving": {
-    "description": "Progress while a picked image is encrypted and stored."
   },
   "sourceCamera": "Camera",
   "@sourceCamera": {
@@ -663,7 +630,7 @@
   "@unlockPromptSubtitle": {
     "description": "Subtitle of the system authentication prompt."
   },
-  "unlockKeyInvalidated": "This phone’s screen lock changed, so its key for dokki was removed. Enter your six recovery words to set it up again.",
+  "unlockKeyInvalidated": "This phone’s screen lock changed, so its key for dokki was removed. Enter your vault PIN to set it up again.",
   "@unlockKeyInvalidated": {
     "description": "The phone removed dokki's hardware key (screen lock changed); asks for the recovery words."
   },
@@ -671,9 +638,9 @@
   "@unlockReasonUser": {
     "description": "Lock screen subtitle after the user locked the vault (\"until you do\" = until you enter your PIN)."
   },
-  "unlockReasonPlatform": "Locked when the screen turned off.",
+  "unlockReasonPlatform": "Locked when your phone locked.",
   "@unlockReasonPlatform": {
-    "description": "Lock screen subtitle after the phone's screen turned off."
+    "description": "Unlock screen subtitle after the phone itself locked (dokki locks with it, not when the screen merely turns off)."
   },
   "openingVault": "Opening your vault…",
   "@openingVault": {
@@ -738,51 +705,9 @@
   "@commonSaveToDownloads": {
     "description": "Copy the exported file into the phone's Downloads folder."
   },
-  "detailAddPages": "Add pages",
-  "@detailAddPages": {
-    "description": "Title of the sheet asking camera or gallery for new document pages."
-  },
-  "detailAddTheBack": "Add the back",
-  "@detailAddTheBack": {
-    "description": "Title of the sheet asking camera or gallery for the back of an ID card."
-  },
-  "detailPagesAdded": "{count, plural, =1{Page added.} other{{count} pages added.}}",
-  "@detailPagesAdded": {
-    "description": "Confirmation after adding document pages.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "detailBackAdded": "Back added.",
-  "@detailBackAdded": {
-    "description": "Confirmation after adding the back of an ID card."
-  },
-  "detailRemovePageTitle": "Remove this page?",
-  "@detailRemovePageTitle": {
-    "description": "Confirmation dialog title."
-  },
-  "detailRemovePageBody": "It goes to the vault’s trash and is purged after 180 days.",
-  "@detailRemovePageBody": {
-    "description": "Confirmation dialog text."
-  },
   "detailRemove": "Remove",
   "@detailRemove": {
     "description": "Button/action that removes a page or the ID back."
-  },
-  "detailDeleteTitle": "{type, select, photo{Delete this photo?} id{Delete this ID?} signature{Delete this signature?} thumbprint{Delete this thumbprint?} document{Delete this document?} other{Delete this item?}}",
-  "@detailDeleteTitle": {
-    "description": "Confirmation dialog title before deleting a whole item.",
-    "placeholders": {
-      "type": {
-        "type": "String"
-      }
-    }
-  },
-  "detailDeleteBody": "It disappears from the vault now and is purged for good after 180 days, so an offline device can still catch up.",
-  "@detailDeleteBody": {
-    "description": "Confirmation dialog text before deleting a whole item."
   },
   "detailDeletedTitle": "This item was deleted",
   "@detailDeletedTitle": {
@@ -807,14 +732,6 @@
   "detailActionExport": "Export",
   "@detailActionExport": {
     "description": "Action button: make a file to share or print."
-  },
-  "detailActionAddPage": "Add page",
-  "@detailActionAddPage": {
-    "description": "Action button on a document."
-  },
-  "detailActionAddBack": "Add back",
-  "@detailActionAddBack": {
-    "description": "Action button on an ID card: add the back side."
   },
   "detailSectionDetails": "Details",
   "@detailSectionDetails": {
@@ -928,10 +845,6 @@
   "@presetFullQuality": {
     "description": "Export setting: the image at its best quality."
   },
-  "presetA4Pdf": "A4 PDF (print-ready)",
-  "@presetA4Pdf": {
-    "description": "Export setting: a PDF on A4 paper, ready to print."
-  },
   "warnTargetSizeMissed": "Couldn’t get within 10% of the requested size; this is the closest.",
   "@warnTargetSizeMissed": {
     "description": "Note after an export."
@@ -1017,10 +930,6 @@
   "@editToolRotate": {
     "description": "Editor tool: turn the image 90 degrees."
   },
-  "editToolReduceNoise": "Reduce noise",
-  "@editToolReduceNoise": {
-    "description": "Editor tool: smooth out camera grain."
-  },
   "editToolFilter": "Filter",
   "@editToolFilter": {
     "description": "Editor tool: scanner-style looks for documents."
@@ -1029,39 +938,22 @@
   "@editToolBackdrop": {
     "description": "Editor tool (photos): replace the background behind a person with a plain colour."
   },
-  "editDenoiseSubtitle": "Smooths sensor grain while keeping edges and text sharp.",
-  "@editDenoiseSubtitle": {
-    "description": "Explanation in the reduce-noise panel."
-  },
-  "denoiseStrength": "{strength, select, light{Light} medium{Medium} strong{Strong} other{}}",
-  "@denoiseStrength": {
-    "description": "How strongly to reduce noise.",
+  "adjustTool": "{tool, select, brightness{Brightness} contrast{Contrast} exposure{Exposure} highlights{Highlights} shadows{Shadows} color{Color} warmth{Warmth} sharpness{Sharpness} other{Adjust}}",
+  "@adjustTool": {
+    "description": "Editor slider names.",
     "placeholders": {
-      "strength": {
+      "tool": {
         "type": "String"
       }
     }
   },
-  "editFilterSubtitle": "The looks document scanners use.",
+  "editFilterSubtitle": "Tap a look to apply it.",
   "@editFilterSubtitle": {
     "description": "Explanation in the filter panel before a filter is picked."
   },
-  "editApplyFilter": "Apply filter",
-  "@editApplyFilter": {
-    "description": "Button in the filter panel."
-  },
-  "filterName": "{filter, select, magicColor{Magic color} lighten{Lighten} grayscale{Grayscale} blackAndWhite{Black & white} thumbImpression{Thumb impression} other{}}",
+  "filterName": "{filter, select, magicColor{Magic color} lighten{Lighten} grayscale{Grayscale} blackAndWhite{Black & white} sharpen{Sharpen} other{}}",
   "@filterName": {
     "description": "Scanner-style filter names.",
-    "placeholders": {
-      "filter": {
-        "type": "String"
-      }
-    }
-  },
-  "filterHint": "{filter, select, magicColor{Brighter, punchier colours and sharper text.} lighten{Lifts a dim photo of a page.} grayscale{Drops the colour, keeps the shading.} blackAndWhite{Crisp black on white, like a fax.} thumbImpression{Dark ridges on pure white, cropped square around the print.} other{}}",
-  "@filterHint": {
-    "description": "One line describing each filter.",
     "placeholders": {
       "filter": {
         "type": "String"
@@ -1097,20 +989,29 @@
   "@editChipStraightened": {
     "description": "Label of a pending edit in the editor's list."
   },
-  "editChipDenoised": "{strength, select, light{Denoised (light)} medium{Denoised (medium)} strong{Denoised (strong)} other{Denoised}}",
-  "@editChipDenoised": {
-    "description": "Label of a pending noise-reduction edit.",
-    "placeholders": {
-      "strength": {
-        "type": "String"
-      }
-    }
-  },
   "editChipBackdrop": "Backdrop: {color}",
   "@editChipBackdrop": {
     "description": "Label of a pending backdrop edit; {color} is a colour name like 'Light blue'.",
     "placeholders": {
       "color": {
+        "type": "String"
+      }
+    }
+  },
+  "editChipAllPages": "{name} · all pages",
+  "@editChipAllPages": {
+    "description": "Edit chip for a filter applied to every page of a document.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "editChipBothSides": "{name} · both sides",
+  "@editChipBothSides": {
+    "description": "Edit chip for a filter applied to both sides of an ID.",
+    "placeholders": {
+      "name": {
         "type": "String"
       }
     }
@@ -1131,69 +1032,11 @@
       }
     }
   },
-  "editSavedOne": "Saved. The previous version is kept in history.",
-  "@editSavedOne": {
-    "description": "Confirmation after saving an edit."
-  },
-  "editSavedAllPages": "{count, plural, other{Saved to all {count} pages. The previous versions are kept in history.}}",
-  "@editSavedAllPages": {
-    "description": "Confirmation after applying an edit to every page.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "editSavedAllSides": "{count, plural, other{Saved to all {count} sides. The previous versions are kept in history.}}",
-  "@editSavedAllSides": {
-    "description": "Confirmation after applying an edit to both sides of an ID.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "editSavedSomePages": "Saved to {done} of {total} pages; {failed} could not take it ({reason}).",
-  "@editSavedSomePages": {
-    "description": "Partial success applying an edit to pages; {reason} is a short error title.",
-    "placeholders": {
-      "done": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      },
-      "failed": {
-        "type": "int"
-      },
-      "reason": {
-        "type": "String"
-      }
-    }
-  },
-  "editSavedSomeSides": "Saved to {done} of {total} sides; {failed} could not take it ({reason}).",
-  "@editSavedSomeSides": {
-    "description": "Partial success applying an edit to ID sides; {reason} is a short error title.",
-    "placeholders": {
-      "done": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      },
-      "failed": {
-        "type": "int"
-      },
-      "reason": {
-        "type": "String"
-      }
-    }
-  },
-  "editApplyAllPagesTitle": "Apply to all pages?",
+  "editApplyAllPagesTitle": "Use this filter on every page?",
   "@editApplyAllPagesTitle": {
     "description": "Dialog after editing one page of a document."
   },
-  "editApplyAllPagesBody": "{count, plural, other{The same edits become a new version of each of the {count} pages.}}",
+  "editApplyAllPagesBody": "{count, plural, other{It is added to all {count} pages when you save. Crops, turns and slider changes stay on this page.}}",
   "@editApplyAllPagesBody": {
     "description": "Dialog text.",
     "placeholders": {
@@ -1202,11 +1045,11 @@
       }
     }
   },
-  "editApplyBothSidesTitle": "Apply to both sides?",
+  "editApplyBothSidesTitle": "Use this filter on both sides?",
   "@editApplyBothSidesTitle": {
     "description": "Dialog after editing one side of an ID card."
   },
-  "editApplyBothSidesBody": "The same edits become a new version of the other side too.",
+  "editApplyBothSidesBody": "It is added to the other side too when you save. Crops, turns and slider changes stay on this side.",
   "@editApplyBothSidesBody": {
     "description": "Dialog text."
   },
@@ -1316,7 +1159,7 @@
   "@historyCurrent": {
     "description": "Marks the version currently shown."
   },
-  "opName": "{op, select, crop{Crop} perspective{Straighten} rotate{Rotate} brightness{Brightness} contrast{Contrast} exposure{Exposure} sharpen{Sharpen} denoise{Reduce noise} resize{Resize} filter{Filter} background{Backdrop} other{Edit}}",
+  "opName": "{op, select, crop{Crop} perspective{Straighten} rotate{Rotate} brightness{Brightness} contrast{Contrast} exposure{Exposure} sharpen{Sharpen} denoise{Reduce noise} resize{Resize} filter{Filter} background{Backdrop} adjust{Adjustments} other{Edit}}",
   "@opName": {
     "description": "Name of one step in an edit, listed in the version history.",
     "placeholders": {
@@ -1358,6 +1201,15 @@
       }
     }
   },
+  "downloadsSavedMany": "{count, plural, other{{count} files saved to Downloads}}",
+  "@downloadsSavedMany": {
+    "description": "Snack after several files were saved to Downloads.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "dimensionMode": "{mode, select, source{Original size} common{Common sizes} pixels{Pixels} cm{Centimeters} inch{Inches} ratio{Ratio} other{}}",
   "@dimensionMode": {
     "description": "Ways to set an exported image's size.",
@@ -1380,9 +1232,43 @@
   "@exportTitle": {
     "description": "Title of the export sheet."
   },
-  "exportSubtitle": "The file leaves the vault when you share it.",
-  "@exportSubtitle": {
-    "description": "Reminder under the export title: an exported file is not encrypted."
+  "exportImagesTitle": "Separate images",
+  "@exportImagesTitle": {
+    "description": "Export choice: every side/page as its own JPEG."
+  },
+  "exportImagesHintSides": "Front and back as two JPEG files, compressed, at their original size.",
+  "@exportImagesHintSides": {
+    "description": "Under the separate-images choice, for an ID."
+  },
+  "exportImagesHintPages": "{count, plural, other{{count} pages as {count} JPEG files, compressed, at their original size.}}",
+  "@exportImagesHintPages": {
+    "description": "Under the separate-images choice, for a document.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "exportImagesCount": "{count, plural, =1{1 image} other{{count} images}}",
+  "@exportImagesCount": {
+    "description": "Summary fact after a separate-images export.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "exportImageOf": "Image {index} of {total}",
+  "@exportImageOf": {
+    "description": "Progress while separate images are made.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
   },
   "exportKeepTitle": "Keep the file for 7 days",
   "@exportKeepTitle": {
@@ -1686,14 +1572,6 @@
   "@settingsHardwareKeysBody": {
     "description": "Card text."
   },
-  "settingsAutoLock": "Auto-lock",
-  "@settingsAutoLock": {
-    "description": "Settings row title."
-  },
-  "settingsAutoLockScreenOff": "Locks when your phone’s screen turns off",
-  "@settingsAutoLockScreenOff": {
-    "description": "When the vault locks itself."
-  },
   "settingsRotateKeys": "Rotate encryption keys",
   "@settingsRotateKeys": {
     "description": "Settings row title and sheet title."
@@ -1711,10 +1589,6 @@
       }
     }
   },
-  "settingsLockNow": "Lock now",
-  "@settingsLockNow": {
-    "description": "Settings row: lock the vault."
-  },
   "settingsStorage": "Storage",
   "@settingsStorage": {
     "description": "Settings section heading and row title."
@@ -1731,10 +1605,6 @@
         "type": "String"
       }
     }
-  },
-  "settingsLicenses": "Open-source licenses",
-  "@settingsLicenses": {
-    "description": "Settings row that opens the list of third-party licenses."
   },
   "settingsPrivacyNote": "dokki runs no server and collects no data. Nothing leaves this phone unless you connect Google Drive, and then only encrypted.",
   "@settingsPrivacyNote": {
@@ -1807,28 +1677,37 @@
   "@syncConnected": {
     "description": "Shown when connected but the account name is unknown."
   },
-  "syncSyncing": "Syncing…",
-  "@syncSyncing": {
-    "description": "Status while a sync runs."
+  "syncSwitchAccount": "Change",
+  "@syncSwitchAccount": {
+    "description": "Trailing label on the account row: tap to use another Google account."
   },
-  "syncPendingConflicts": "{pending} pending · {conflicts} conflicts",
-  "@syncPendingConflicts": {
-    "description": "Sync status: changes waiting to upload, and edits made on two devices.",
+  "syncSwitchTitle": "Back up to another account?",
+  "@syncSwitchTitle": {
+    "description": "Dialog title before choosing another backup account."
+  },
+  "syncSwitchBody": "Pick the Google account to back up to. The whole vault uploads there from the start; the backup in {email} is left as it is.",
+  "@syncSwitchBody": {
+    "description": "Dialog body; email is the current backup account.",
     "placeholders": {
-      "pending": {
-        "type": "int"
-      },
-      "conflicts": {
-        "type": "int"
+      "email": {
+        "type": "String"
       }
     }
   },
-  "syncPending": "{count, plural, other{{count} pending}}",
-  "@syncPending": {
-    "description": "Sync status: changes waiting to upload.",
+  "syncSwitchBodyUnknown": "Pick the Google account to back up to. The whole vault uploads there from the start; the old backup is left as it is.",
+  "@syncSwitchBodyUnknown": {
+    "description": "Dialog body when the current account is not known."
+  },
+  "syncSwitchChoose": "Choose account",
+  "@syncSwitchChoose": {
+    "description": "Dialog button that opens the account chooser."
+  },
+  "syncSwitchedTo": "Backing up to {email}",
+  "@syncSwitchedTo": {
+    "description": "Snack after switching the backup account.",
     "placeholders": {
-      "count": {
-        "type": "int"
+      "email": {
+        "type": "String"
       }
     }
   },
@@ -1841,24 +1720,11 @@
       }
     }
   },
-  "syncWaitingFirst": "Waiting for the first sync",
-  "@syncWaitingFirst": {
-    "description": "Sync status before anything has synced."
-  },
-  "syncUpToDate": "Up to date · last synced {when}",
-  "@syncUpToDate": {
-    "description": "Sync status; {when} is a relative time like '3 min ago'.",
-    "placeholders": {
-      "when": {
-        "type": "String"
-      }
-    }
-  },
   "syncKeysRotatedTitle": "Keys were rotated on another device",
   "@syncKeysRotatedTitle": {
     "description": "Settings row when another phone changed the vault's keys."
   },
-  "syncKeysRotatedBody": "Enter your PIN and recovery passphrase to update this phone’s keys. Sync waits until then.",
+  "syncKeysRotatedBody": "Enter your vault PIN to update this phone’s keys. Sync waits until then.",
   "@syncKeysRotatedBody": {
     "description": "Explanation under syncKeysRotatedTitle."
   },
@@ -1878,7 +1744,7 @@
   "@syncDisconnectBody": {
     "description": "Explanation under syncDisconnect."
   },
-  "keysFieldPassphrase": "Recovery passphrase",
+  "keysFieldPassphrase": "Vault PIN (or recovery words)",
   "@keysFieldPassphrase": {
     "description": "Field label for the six recovery words."
   },
@@ -1886,7 +1752,7 @@
   "@mergeKeysTitle": {
     "description": "Sheet title."
   },
-  "mergeKeysBody": "Another device rotated the vault’s keys. Your recovery passphrase opens the new keys from Drive, and your phone’s lock seals them to this phone. Nothing is downloaded or changed until then.",
+  "mergeKeysBody": "Another device rotated the vault’s keys. Your vault PIN opens the new keys from Drive, and your phone’s lock seals them to this phone. Nothing is downloaded or changed until then.",
   "@mergeKeysBody": {
     "description": "Sheet explanation."
   },
@@ -1910,7 +1776,7 @@
   "@mergeKeysNotNow": {
     "description": "Button that closes the sheet."
   },
-  "rotateKeysBody": "A new master key is created and the vault follows it at once. Your files are then re-wrapped to it in the background (their contents are not re-encrypted); the old key stays readable until that finishes. Your recovery passphrase is checked first.",
+  "rotateKeysBody": "A new master key is created and the vault follows it at once. Your files are then re-wrapped to it in the background (their contents are not re-encrypted); the old key stays readable until that finishes. Your vault PIN is checked first.",
   "@rotateKeysBody": {
     "description": "Sheet explanation. 'Both factors' = the PIN and the recovery passphrase."
   },
@@ -1925,5 +1791,644 @@
   "rotateKeysRotate": "Rotate keys",
   "@rotateKeysRotate": {
     "description": "Button."
+  },
+  "scanTitle": "{type, select, photo{Take a photo} id{Scan an ID} signature{Scan a signature} thumbprint{Scan a thumbprint} document{Scan a document} other{Scan}}",
+  "@scanTitle": {
+    "description": "Title at the top of dokki's own camera; {type} is the kind of item being added.",
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "scanFindPage": "Point the camera at the page",
+  "@scanFindPage": {
+    "description": "Camera hint while a document page's edges are being looked for."
+  },
+  "scanHoldSteady": "Page found. Hold steady and tap the shutter.",
+  "@scanHoldSteady": {
+    "description": "Camera hint once a document page's edges are traced."
+  },
+  "scanHintFor": "{type, select, photo{Frame the photo, then tap the shutter.} id{Fill the frame with the card. You can add the back next.} signature{Fill the frame with the signature on plain paper.} thumbprint{Hold the inked thumbprint close and in focus.} document{Point the camera at the page} other{Tap the shutter when ready.}}",
+  "@scanHintFor": {
+    "description": "Camera hint for each kind of item.",
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "scanShutter": "Take picture",
+  "@scanShutter": {
+    "description": "Accessibility label of the camera's shutter button."
+  },
+  "scanTorch": "Flash",
+  "@scanTorch": {
+    "description": "Button that turns the camera light on or off."
+  },
+  "scanFailed": "The picture couldn’t be taken. Try again.",
+  "@scanFailed": {
+    "description": "Shown when the camera fails to take a picture."
+  },
+  "scanNoPermissionTitle": "dokki needs the camera",
+  "@scanNoPermissionTitle": {
+    "description": "Title when camera permission was refused."
+  },
+  "scanNoPermissionBody": "Allow camera access to scan here. Pictures go straight into your vault, never into the phone’s gallery. You can also pick an image from the gallery.",
+  "@scanNoPermissionBody": {
+    "description": "Text when camera permission was refused."
+  },
+  "scanNoCameraTitle": "The camera isn’t available",
+  "@scanNoCameraTitle": {
+    "description": "Title when the phone's camera cannot be opened."
+  },
+  "scanNoCameraBody": "This phone’s camera couldn’t be opened. Pick the image from the gallery instead.",
+  "@scanNoCameraBody": {
+    "description": "Text when the phone's camera cannot be opened."
+  },
+  "editorNewTitle": "{type, select, photo{New photo} id{New ID} signature{New signature} thumbprint{New thumbprint} document{New document} other{New item}}",
+  "@editorNewTitle": {
+    "description": "Editor title for an item that is not saved yet.",
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "editorPreparing": "Preparing {done} of {total}…",
+  "@editorPreparing": {
+    "description": "Progress while new pictures are encrypted for the editor.",
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "editorAddingPage": "Adding the page…",
+  "@editorAddingPage": {
+    "description": "Progress while a new page or side is brought into the editor."
+  },
+  "editorTracing": "Finding the page’s edges…",
+  "@editorTracing": {
+    "description": "Shown while a new document page is traced and straightened."
+  },
+  "editorHintNew": "Nothing is saved until you tap Save.",
+  "@editorHintNew": {
+    "description": "Editor hint for an item that is not saved yet."
+  },
+  "editorAddFront": "Add the front",
+  "@editorAddFront": {
+    "description": "Button in the editor that adds the front side of an ID card."
+  },
+  "editorAddBack": "Add the back",
+  "@editorAddBack": {
+    "description": "Button in the editor that adds the back side of an ID card."
+  },
+  "editorAddBefore": "Add a page before",
+  "@editorAddBefore": {
+    "description": "Button in the editor that adds a document page before this one."
+  },
+  "editorAddAfter": "Add a page after",
+  "@editorAddAfter": {
+    "description": "Button in the editor that adds a document page after this one."
+  },
+  "editorRemovePage": "Remove",
+  "@editorRemovePage": {
+    "description": "Editor tool that removes a page or side that is not saved yet."
+  },
+  "editorSaved": "Saved. Earlier versions are kept in history.",
+  "@editorSaved": {
+    "description": "Confirmation after saving edits to an item."
+  },
+  "editorSavedNew": "Saved in your vault.",
+  "@editorSavedNew": {
+    "description": "Confirmation after saving a new item."
+  },
+  "editorSavedPartly": "{count, plural, =1{Saved, except one image ({reason}).} other{Saved, except {count} images ({reason}).}}",
+  "@editorSavedPartly": {
+    "description": "Saving worked for all but some pages or sides; {reason} is a short error title.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "editorDiscardNewTitle": "Leave without saving?",
+  "@editorDiscardNewTitle": {
+    "description": "Dialog when closing the editor of an item that is not saved yet."
+  },
+  "editorDiscardNewBody": "Nothing has been saved yet. The pictures will be deleted.",
+  "@editorDiscardNewBody": {
+    "description": "Dialog text."
+  },
+  "peopleTitle": "People",
+  "@peopleTitle": {
+    "description": "Heading of the row of people's folders on the home screen."
+  },
+  "peopleItemCount": "{count, plural, =0{Nothing yet} =1{1 item} other{{count} items}}",
+  "@peopleItemCount": {
+    "description": "How many items a person's folder holds.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "peopleAdd": "Add person",
+  "@peopleAdd": {
+    "description": "Card or row that creates a new person's folder."
+  },
+  "personNewTitle": "New person",
+  "@personNewTitle": {
+    "description": "Title of the sheet that creates a person's folder."
+  },
+  "personEditTitle": "Edit person",
+  "@personEditTitle": {
+    "description": "Title of the sheet that edits a person's folder."
+  },
+  "personPhotoHint": "A photo helps you find them at a glance",
+  "@personPhotoHint": {
+    "description": "Hint under the person's photo picker."
+  },
+  "personName": "Name",
+  "@personName": {
+    "description": "Text field: the person's name."
+  },
+  "personRelation": "Relation (optional)",
+  "@personRelation": {
+    "description": "Text field: how the person is related to the user."
+  },
+  "personRelationName": "{relation, select, self{Me} spouse{Spouse} mother{Mother} father{Father} son{Son} daughter{Daughter} brother{Brother} sister{Sister} other{Other}}",
+  "@personRelationName": {
+    "description": "Quick choices for a person's relation to the user; 'Me' is the user themselves.",
+    "placeholders": {
+      "relation": {
+        "type": "String"
+      }
+    }
+  },
+  "personBirthDateAdd": "Add date of birth",
+  "@personBirthDateAdd": {
+    "description": "Button that opens a date picker for the person's date of birth."
+  },
+  "personBirthDate": "Date of birth",
+  "@personBirthDate": {
+    "description": "Label under the chosen date of birth."
+  },
+  "personCreate": "Add person",
+  "@personCreate": {
+    "description": "Button that creates the person's folder."
+  },
+  "personRemovePhoto": "Remove photo",
+  "@personRemovePhoto": {
+    "description": "Removes the person's photo."
+  },
+  "folderBorn": "born {date}",
+  "@folderBorn": {
+    "description": "Part of a person's details; {date} is their date of birth.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "folderEdit": "Edit person",
+  "@folderEdit": {
+    "description": "Menu item in a person's folder."
+  },
+  "folderDelete": "Delete person",
+  "@folderDelete": {
+    "description": "Menu item in a person's folder."
+  },
+  "folderDeleted": "{name} was removed. Their items are still in your vault.",
+  "@folderDeleted": {
+    "description": "Confirmation after deleting a person's folder.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "folderEmptyTitle": "Nothing for {name} yet",
+  "@folderEmptyTitle": {
+    "description": "Empty state of a person's folder.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "folderEmptyMessage": "Add their IDs, documents and photos here. Anything added from this folder is kept in it.",
+  "@folderEmptyMessage": {
+    "description": "Empty state of a person's folder."
+  },
+  "folderGoneTitle": "This person was removed",
+  "@folderGoneTitle": {
+    "description": "Shown when opening a person's folder that was deleted."
+  },
+  "folderGoneMessage": "Their folder was deleted, perhaps on another device. Their items are still in your vault.",
+  "@folderGoneMessage": {
+    "description": "Shown when opening a person's folder that was deleted."
+  },
+  "moveTitle": "Move to a folder",
+  "@moveTitle": {
+    "description": "Title of the sheet that files an item under a person."
+  },
+  "moveBody": "Choose whose folder this belongs in.",
+  "@moveBody": {
+    "description": "Text of the sheet that files an item under a person."
+  },
+  "moveDone": "Moved to {name}’s folder.",
+  "@moveDone": {
+    "description": "Confirmation after filing an item under a person.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "moveTakenOut": "Taken out of the folder.",
+  "@moveTakenOut": {
+    "description": "Confirmation after taking an item out of a person's folder."
+  },
+  "moveOut": "Take out of the folder",
+  "@moveOut": {
+    "description": "Row that takes an item out of its person's folder."
+  },
+  "detailMoveToFolder": "Move to folder",
+  "@detailMoveToFolder": {
+    "description": "Menu item on an item: file it under a person."
+  },
+  "pinChooseTitle": "Choose your vault PIN",
+  "@pinChooseTitle": {
+    "description": "Onboarding: title of the pad where the user picks the 6-digit vault PIN."
+  },
+  "pinChooseBody": "Six digits you will remember. You need this PIN to restore your vault on a new phone or after reinstalling dokki. Day to day, your fingerprint, face or screen lock opens it.",
+  "@pinChooseBody": {
+    "description": "Onboarding: what the vault PIN is for."
+  },
+  "pinConfirmTitle": "Enter the same PIN again",
+  "@pinConfirmTitle": {
+    "description": "Onboarding: second pad, to confirm the PIN."
+  },
+  "pinConfirmBody": "To make sure it is the PIN you meant.",
+  "@pinConfirmBody": {
+    "description": "Onboarding: text under the confirm title."
+  },
+  "pinMismatch": "Those PINs didn’t match. Choose your PIN again.",
+  "@pinMismatch": {
+    "description": "The two PINs typed differed."
+  },
+  "pinTooEasy": "That PIN is too easy to guess. Choose another.",
+  "@pinTooEasy": {
+    "description": "A PIN like 111111 or 123456 was refused."
+  },
+  "pinWarningTitle": "Don’t forget your PIN",
+  "@pinWarningTitle": {
+    "description": "Warning before the vault is created."
+  },
+  "pinWarningBody": "Nobody can reset it — not dokki, not Google. Without it, your backup can’t be opened on a new phone or after a reinstall, and everything in it is lost for good.",
+  "@pinWarningBody": {
+    "description": "Warning text: the PIN cannot be recovered."
+  },
+  "pinWarningTip": "Avoid birthdays and phone numbers. If you need to, write it down and keep it somewhere safe.",
+  "@pinWarningTip": {
+    "description": "Tip under the PIN warning."
+  },
+  "pinRemember": "I’ll remember my PIN. I understand it can’t be reset.",
+  "@pinRemember": {
+    "description": "Checkbox the user must tick before creating the vault."
+  },
+  "restorePinTitle": "Enter your vault PIN",
+  "@restorePinTitle": {
+    "description": "Restore / set-up-again: title above the PIN pad."
+  },
+  "restorePinBody": "The 6-digit PIN you chose when you created this vault.",
+  "@restorePinBody": {
+    "description": "Restore: which PIN is meant."
+  },
+  "restoreWrongPin": "That didn’t open this vault. Check your PIN and try again.",
+  "@restoreWrongPin": {
+    "description": "Restore: the PIN (or words) did not open the backup."
+  },
+  "pinUseWords": "I have recovery words instead",
+  "@pinUseWords": {
+    "description": "Switches to typing the six recovery words of a vault made before PINs."
+  },
+  "pinUsePin": "Use my vault PIN instead",
+  "@pinUsePin": {
+    "description": "Switches back to the PIN pad."
+  },
+  "pinDelete": "Delete",
+  "@pinDelete": {
+    "description": "PIN pad backspace button (accessibility label)."
+  },
+  "scanAutoCapture": "Auto capture",
+  "@scanAutoCapture": {
+    "description": "Camera: toggle that takes the shot by itself once the page holds still (tooltip)."
+  },
+  "scanCapturingSoon": "Hold still, taking the photo…",
+  "@scanCapturingSoon": {
+    "description": "Camera: the page is steady and the automatic shot is about to be taken."
+  },
+  "scanKeepSteady": "Page found. Hold steady.",
+  "@scanKeepSteady": {
+    "description": "Camera: a page is found but still moving; auto capture waits for it to settle."
+  },
+  "homeGreeting": "{part, select, morning{Good morning} afternoon{Good afternoon} evening{Good evening} other{Hello}}",
+  "@homeGreeting": {
+    "description": "Home: greeting by time of day.",
+    "placeholders": {
+      "part": {
+        "type": "String"
+      }
+    }
+  },
+  "homeVaultTitle": "Your vault",
+  "@homeVaultTitle": {
+    "description": "Home: big title under the greeting."
+  },
+  "homeStatusPeople": "{count, plural, =1{1 person} other{{count} people}}",
+  "@homeStatusPeople": {
+    "description": "Home status line: how many people have folders.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeBackupOff": "Backup off",
+  "@homeBackupOff": {
+    "description": "Home status line: encrypted backup is not on."
+  },
+  "homeBackedUp": "Backed up {when}",
+  "@homeBackedUp": {
+    "description": "Home status line: last successful backup; {when} is like '2 h ago' or 'just now'.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "peopleSeeAll": "See all",
+  "@peopleSeeAll": {
+    "description": "Home People row: opens the page with everyone."
+  },
+  "searchItems": "Items",
+  "@searchItems": {
+    "description": "Search: heading over the matching items."
+  },
+  "searchStartHint": "Type a title or a person’s name.",
+  "@searchStartHint": {
+    "description": "Search page before anything is typed."
+  },
+  "homeWelcomeMessage": "Pick what to add below. The camera opens straight away, and everything is encrypted the moment it’s saved.",
+  "@homeWelcomeMessage": {
+    "description": "Welcome card on a new vault, above the three add tiles."
+  },
+  "failureSafeNothingChanged": "Nothing in your vault was changed.",
+  "@failureSafeNothingChanged": {
+    "description": "Failure reassurance: the failed action changed nothing."
+  },
+  "failureSafeOriginal": "Your original is untouched.",
+  "@failureSafeOriginal": {
+    "description": "Failure reassurance (export, image processing): the stored original is untouched."
+  },
+  "failureSafeOnPhone": "Everything is still safe on this phone.",
+  "@failureSafeOnPhone": {
+    "description": "Failure reassurance (backup): the vault on this phone is intact."
+  },
+  "failureSafeEncrypted": "Your documents are still encrypted and safe.",
+  "@failureSafeEncrypted": {
+    "description": "Failure reassurance (keys, lock): the documents stay encrypted."
+  },
+  "commonUndo": "Undo",
+  "@commonUndo": {
+    "description": "Snackbar action that takes the last action back."
+  },
+  "commonBackToVault": "Back to your vault",
+  "@commonBackToVault": {
+    "description": "Button on a dead-end screen (item or person gone): back to the home screen."
+  },
+  "undoPageRemoved": "Page removed",
+  "@undoPageRemoved": {
+    "description": "Snackbar after removing a page (with Undo)."
+  },
+  "undoEntryDeleted": "{type, select, photo{Photo deleted} id{ID deleted} signature{Signature deleted} thumbprint{Thumbprint deleted} document{Document deleted} other{Item deleted}}",
+  "@undoEntryDeleted": {
+    "description": "Snackbar after deleting an item (with Undo).",
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "exportShareInstead": "Share instead",
+  "@exportShareInstead": {
+    "description": "Snackbar action when saving to Downloads is unavailable: share the file instead."
+  },
+  "savedNextAddPerson": "Add to a person",
+  "@savedNextAddPerson": {
+    "description": "Snackbar action right after a new item is saved: file it under a person."
+  },
+  "savedNextExport": "Export",
+  "@savedNextExport": {
+    "description": "Snackbar action right after a new item (already in a person's folder) is saved: export it."
+  },
+  "editorNoEdges": "Couldn’t find the page’s edges. Tap Crop to set the corners.",
+  "@editorNoEdges": {
+    "description": "Editor hint when the page's edges were not found; Crop opens the corners."
+  },
+  "searchClear": "Clear search",
+  "@searchClear": {
+    "description": "Search: button on the no-matches screen that clears the query."
+  },
+  "backupRunning": "{count, plural, =0{Backing up…} =1{Backing up 1 change…} other{Backing up {count} changes…}}",
+  "@backupRunning": {
+    "description": "Backup status: a backup is running, with the number of changes.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "backupNeedsSignIn": "Backup paused: sign in to Google again",
+  "@backupNeedsSignIn": {
+    "description": "Backup status: stopped until the user signs in to Google again."
+  },
+  "backupOffline": "{count, plural, =0{Offline. The backup resumes when you’re back online.} =1{Offline. 1 change backs up when you’re back online.} other{Offline. {count} changes back up when you’re back online.}}",
+  "@backupOffline": {
+    "description": "Backup status: no connection; changes wait.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "backupDriveFull": "Backup paused: your Google Drive is full",
+  "@backupDriveFull": {
+    "description": "Backup status: Google Drive has no space left."
+  },
+  "backupKeysChanged": "Backup paused: update this phone’s keys",
+  "@backupKeysChanged": {
+    "description": "Backup status: keys were rotated on another phone; this one must update them."
+  },
+  "backupFailed": "The last backup didn’t finish. It will try again.",
+  "@backupFailed": {
+    "description": "Backup status: the last attempt failed for another reason; it retries by itself."
+  },
+  "backupWaitingFirst": "{count, plural, =1{1 change waiting to back up} other{{count} changes waiting to back up}}",
+  "@backupWaitingFirst": {
+    "description": "Backup status: changes waiting, never backed up before.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "backupWaiting": "{count, plural, =1{1 change waiting · last backup {when}} other{{count} changes waiting · last backup {when}}}",
+  "@backupWaiting": {
+    "description": "Backup status: changes waiting, and when the last backup was ({when} like '2 h ago').",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "backupNotYet": "Not backed up yet",
+  "@backupNotYet": {
+    "description": "Backup status: on, but nothing has been backed up yet."
+  },
+  "backupJustNow": "Backed up just now",
+  "@backupJustNow": {
+    "description": "Backup status: the last backup finished less than a minute ago."
+  },
+  "exportSavesToDownloads": "Tap one and the file is saved straight to Downloads.",
+  "@exportSavesToDownloads": {
+    "description": "Export sheet subtitle: tapping a choice exports and saves the file into the phone's Downloads at once."
+  },
+  "formSizeName": "{id, select, formPhoto{Photo for online forms} formSignature{Signature for online forms} formThumb{Thumb impression for online forms} formDeclaration{Declaration for online forms} other{Form size}}",
+  "@formSizeName": {
+    "description": "Name of a size that online application forms ask for (exact pixels and a KB range). id is formPhoto, formSignature, formThumb or formDeclaration.",
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "exportQuickOriginal": "Original size",
+  "@exportQuickOriginal": {
+    "description": "Export choice: the image at its own pixel size, as a JPG."
+  },
+  "exportQuickOriginalHint": "JPG at full quality",
+  "@exportQuickOriginalHint": {
+    "description": "Hint under 'Original size' in the export sheet."
+  },
+  "exportQuickPdf": "A4 PDF",
+  "@exportQuickPdf": {
+    "description": "Export choice: an A4 PDF."
+  },
+  "exportQuickPrintHint": "Ready to print at its real size",
+  "@exportQuickPrintHint": {
+    "description": "Hint under 'A4 PDF' for a photo, signature or thumbprint: printed at its real size."
+  },
+  "exportQuickIdPdfHint": "Front and back on one page, like a photocopy",
+  "@exportQuickIdPdfHint": {
+    "description": "Hint under 'A4 PDF' for an ID card with both sides."
+  },
+  "exportQuickDocPdfHint": "{count, plural, =1{One A4 page} other{All {count} pages in one file}}",
+  "@exportQuickDocPdfHint": {
+    "description": "Hint under 'A4 PDF' for a document of count pages.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "exportMoreOptions": "More options",
+  "@exportMoreOptions": {
+    "description": "Export sheet: unfolds the full set of options (pages, sizes, paper)."
+  },
+  "exportFewerOptions": "Fewer options",
+  "@exportFewerOptions": {
+    "description": "Export sheet: folds the full set of options away again."
+  },
+  "exportSavedTitle": "Saved to Downloads",
+  "@exportSavedTitle": {
+    "description": "Export summary title once the file is in the phone's Downloads."
+  },
+  "exportSavingToDownloads": "Saving to Downloads…",
+  "@exportSavingToDownloads": {
+    "description": "Export summary title while the file is being copied into Downloads."
+  },
+  "exportSaveFailed": "Couldn’t save to Downloads",
+  "@exportSaveFailed": {
+    "description": "Export summary title when the file was made but Downloads refused it."
+  },
+  "exportSaveAgain": "Try saving again",
+  "@exportSaveAgain": {
+    "description": "Button: try copying the finished export into Downloads again."
+  },
+  "exportInDownloadsUnencrypted": "The copy in Downloads is not encrypted",
+  "@exportInDownloadsUnencrypted": {
+    "description": "Chip on the export summary: the copy in Downloads is a normal, unencrypted file."
+  },
+  "warnPaddedToMinimumSize": "Exactly the pixel size asked for. A few empty bytes were added so the file meets the form’s minimum size.",
+  "@warnPaddedToMinimumSize": {
+    "description": "Export note: the JPEG is exactly the pixel size asked for, and empty bytes were added so it meets the form's minimum file size."
+  },
+  "tabHome": "Home",
+  "@tabHome": {
+    "description": "Bottom tab: Home (recently opened and added)."
+  },
+  "tabPeople": "People",
+  "@tabPeople": {
+    "description": "Bottom tab: People."
+  },
+  "tabFiles": "Files",
+  "@tabFiles": {
+    "description": "Bottom tab and page title: every item in the vault."
+  },
+  "homeRecentlyOpened": "Recently opened",
+  "@homeRecentlyOpened": {
+    "description": "Home section: items this phone opened lately."
+  },
+  "homeRecentlyAdded": "Recently added",
+  "@homeRecentlyAdded": {
+    "description": "Home section: the newest items."
+  },
+  "filesSortByName": "Sort by name",
+  "@filesSortByName": {
+    "description": "Files: button that sorts the items A to Z."
+  },
+  "filesSortNewest": "Newest first",
+  "@filesSortNewest": {
+    "description": "Files: button that sorts the newest items first."
+  },
+  "addKindName": "{kind, select, photo{Photo} id{ID} document{Document} other{Item}}",
+  "@addKindName": {
+    "description": "The three kinds offered when adding: photo (also signatures and thumb impressions), id, document.",
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsLockRuleTitle": "Locks when your phone locks",
+  "@settingsLockRuleTitle": {
+    "description": "Settings, Security: a read-only row saying when the vault locks by itself."
+  },
+  "settingsLockRuleBody": "Switching apps or closing dokki keeps it open. To lock it sooner, tap Lock now on Home.",
+  "@settingsLockRuleBody": {
+    "description": "Settings, Security: under 'Locks when your phone locks'. 'Lock now' and 'Home' are the labels of the lock button and the first tab."
   }
 }

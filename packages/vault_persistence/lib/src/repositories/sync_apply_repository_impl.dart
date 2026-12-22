@@ -96,6 +96,7 @@ final class SyncApplyRepositoryImpl implements SyncApplyPort {
     required DateTime? deletedAt,
     required Hlc updatedHlc,
     required DeviceId originDevice,
+    String? folderId,
   }) => guardDb(
     'upsertEntryRemote',
     () => _db.transaction(() async {
@@ -113,6 +114,9 @@ final class SyncApplyRepositoryImpl implements SyncApplyPort {
             updatedHlc: updatedHlc.toSortableString(),
             originDevice: originDevice,
             deletedAt: Value(deletedAt),
+            folderId: Value(
+              folderId == null || folderId.isEmpty ? null : folderId,
+            ),
           ),
         );
         return true;
@@ -133,10 +137,72 @@ final class SyncApplyRepositoryImpl implements SyncApplyPort {
           tagsEnc: sealedTags == null
               ? const Value.absent()
               : Value(_blobOrNull(sealedTags)),
+          folderId: folderId == null
+              ? const Value.absent()
+              : Value(folderId.isEmpty ? null : folderId),
           updatedAt: Value(createdAt),
           updatedHlc: Value(updatedHlc.toSortableString()),
           // An upsert without an explicit tombstone must NOT resurrect a
           // locally deleted entry (deletion flows through TombstoneOp).
+          deletedAt: deletedAt == null
+              ? const Value.absent()
+              : Value(deletedAt),
+        ),
+      );
+      return true;
+    }),
+  );
+
+  @override
+  Future<Result<bool, VaultFailure>> upsertFolderRemote({
+    required FolderId id,
+    required List<int>? sealedName,
+    required List<int>? sealedRelation,
+    required List<int>? sealedBirthDate,
+    required List<int>? sealedPhoto,
+    required DateTime createdAt,
+    required DateTime? deletedAt,
+    required Hlc updatedHlc,
+    required DeviceId originDevice,
+  }) => guardDb(
+    'upsertFolderRemote',
+    () => _db.transaction(() async {
+      final existing = await (_db.select(
+        _db.folders,
+      )..where((t) => t.id.equals(id))).getSingleOrNull();
+      if (existing == null) {
+        await _db
+            .into(_db.folders)
+            .insert(
+              FoldersCompanion.insert(
+                id: id,
+                nameEnc: Value(_blobOrNull(sealedName)),
+                relationEnc: Value(_blobOrNull(sealedRelation)),
+                birthDateEnc: Value(_blobOrNull(sealedBirthDate)),
+                photoEnc: Value(_blobOrNull(sealedPhoto)),
+                createdAt: createdAt,
+                updatedAt: createdAt,
+                updatedHlc: updatedHlc.toSortableString(),
+                originDevice: originDevice,
+                deletedAt: Value(deletedAt),
+              ),
+            );
+        return true;
+      }
+      if (!updatedHlc.isAfter(Hlc.parse(existing.updatedHlc))) {
+        return false; // stale or replayed (P6)
+      }
+      Value<Uint8List?> field(List<int>? sealed) =>
+          sealed == null ? const Value.absent() : Value(_blobOrNull(sealed));
+      await (_db.update(_db.folders)..where((t) => t.id.equals(id))).write(
+        FoldersCompanion(
+          nameEnc: field(sealedName),
+          relationEnc: field(sealedRelation),
+          birthDateEnc: field(sealedBirthDate),
+          photoEnc: field(sealedPhoto),
+          updatedAt: Value(createdAt),
+          updatedHlc: Value(updatedHlc.toSortableString()),
+          // Like entries: an update never resurrects a deleted folder.
           deletedAt: deletedAt == null
               ? const Value.absent()
               : Value(deletedAt),

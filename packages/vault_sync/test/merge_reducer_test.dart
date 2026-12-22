@@ -120,6 +120,48 @@ void main() {
     expect(apply.entries['entry-1']!.hlc, hlcAt(200, 0, 'dev-a'));
   });
 
+  test('folders are LWW by HLC; a move travels on the entry op', () async {
+    UpsertFolderOp folderOp(int ms, {String? name, int? deletedAt}) =>
+        UpsertFolderOp(
+          hlc: hlcAt(ms, 0, 'dev-b'),
+          origin: 'dev-b',
+          id: 'folder-1',
+          sealedNameBase64: name == null ? null : sealedField(name),
+          sealedRelationBase64: null,
+          sealedBirthDateBase64: null,
+          sealedPhotoBase64: null,
+          createdAtMillis: ms,
+          deletedAtMillis: deletedAt,
+        );
+    await reducer.replay([folderOp(100, name: 'Asha')]);
+    await reducer.replay([folderOp(90, name: 'stale')]);
+    expect(apply.folders['folder-1']!.name, base64Decode(sealedField('Asha')));
+    // A newer op without a name keeps it; a deletion sticks.
+    await reducer.replay([folderOp(120, deletedAt: 120)]);
+    expect(apply.folders['folder-1']!.name, base64Decode(sealedField('Asha')));
+    expect(apply.folders['folder-1']!.deletedAt, isNotNull);
+
+    await seedEntry();
+    UpsertEntryOp move(int ms, String folder) => UpsertEntryOp(
+      hlc: hlcAt(ms, 0, 'dev-b'),
+      origin: 'dev-b',
+      id: 'entry-1',
+      type: 'PHOTO',
+      sealedTitleBase64: null,
+      sealedNoteBase64: null,
+      sealedTagsBase64: null,
+      createdAtMillis: ms,
+      deletedAtMillis: null,
+      folderId: folder,
+    );
+    await reducer.replay([move(300, 'folder-1')]);
+    expect(apply.entries['entry-1']!.folderId, 'folder-1');
+    // The title was not part of the move and stays.
+    expect(apply.entries['entry-1']!.sealedTitle, isNotNull);
+    await reducer.replay([move(400, UpsertEntryOp.noFolder)]);
+    expect(apply.entries['entry-1']!.folderId, isNull);
+  });
+
   test(
     'AddVersionOp registers the blob REMOTE_ONLY first (FK order)',
     () async {

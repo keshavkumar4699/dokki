@@ -260,7 +260,7 @@ void main() {
       expect(engine.retain.single, isTrue);
     });
 
-    test('full quality picks PNG for signatures', () async {
+    test('full quality is JPEG for signatures too', () async {
       final signature = unwrap(
         await create.execute(
           CreateEntryCommand(
@@ -270,7 +270,7 @@ void main() {
         ),
       );
       unwrap(await useCases.quick(signature.id, presetId: 'full'));
-      expect(engine.requests.single.format, OutputFormat.png);
+      expect(engine.requests.single.format, OutputFormat.jpeg);
     });
 
     test('the A4 PDF preset puts front beside back at card width only '
@@ -439,6 +439,27 @@ void main() {
       expect(request.quality.minBytes, 1024);
     });
 
+    test('a form size is exact pixels, its KB window, JPEG, padded', () async {
+      final signature = unwrap(
+        await create.execute(
+          CreateEntryCommand(
+            type: EntryType.signature,
+            source: sourceOf(300, 100),
+          ),
+        ),
+      );
+      expect(formSizesFor(EntryType.signature).first, formSignature);
+      unwrap(await useCases.forForm(signature.id, formSignature));
+      final request = engine.requests.single;
+      expect(request.format, OutputFormat.jpeg);
+      expect(request.raster!.width, 140);
+      expect(request.raster!.height, 60);
+      expect(request.quality.minBytes, 10 * 1024);
+      expect(request.quality.maxBytes, 20 * 1024);
+      expect(request.quality.allowDownscale, isFalse);
+      expect(request.extensions[exportPadToMinimumBytes], isTrue);
+    });
+
     test('an unknown preset is rejected', () async {
       final entry = await photo();
       expect(
@@ -476,6 +497,31 @@ void main() {
       expect((replay.source as SingleVersionSource).versionId, v1);
       expect(replay.quality.quality, 70);
       expect(engine.retain.single, isTrue);
+    });
+
+    test('again turns an old PNG export into a JPEG', () async {
+      final entry = await photo();
+      final v1 = entry.assets.single.currentVersionId;
+      unwrap(
+        await repo.recordExport(
+          ExportRecord(
+            id: 'x2',
+            entryId: entry.id,
+            request: const ExportRequest(
+              source: CurrentOfEntrySource('ignored'),
+              format: OutputFormat.png,
+              quality: QualitySpec(quality: 92),
+            ),
+            format: 'PNG',
+            status: 'SUCCESS',
+            createdAt: context.now(),
+            originDevice: testDevice,
+            sources: [(versionId: v1, ordinal: 0)],
+          ),
+        ),
+      );
+      unwrap(await useCases.again('x2'));
+      expect(engine.requests.single.format, OutputFormat.jpeg);
     });
 
     test('replaySource maps recorded versions back onto the source shape', () {

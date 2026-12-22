@@ -161,6 +161,89 @@ class EmptyState extends StatelessWidget {
   }
 }
 
+/// A home-screen section's heading: the title in the ink colour, an
+/// optional quiet note beside it (a count), and an optional action on
+/// the right ("See all") — what makes the page read as a few clear parts.
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(
+    this.title, {
+    this.note,
+    this.action,
+    this.onAction,
+    super.key,
+  });
+
+  final String title;
+  final String? note;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        DokkiSpace.gutter,
+        DokkiSpace.xl,
+        DokkiSpace.sm,
+        DokkiSpace.sm,
+      ),
+      child: SizedBox(
+        height: 36,
+        child: Row(
+          children: [
+            // The title and its note take all the room the action leaves,
+            // so the action sits at the edge.
+            Expanded(
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (note != null) ...[
+                    const SizedBox(width: DokkiSpace.sm),
+                    Text(
+                      note!,
+                      style: text.labelMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (action != null && onAction != null)
+              TextButton(
+                onPressed: onAction,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: DokkiSpace.md,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(action!),
+                    const Icon(Icons.chevron_right_rounded, size: 18),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// A quiet label above a group of settings or detail sections.
 class SectionHeader extends StatelessWidget {
   const SectionHeader(this.label, {super.key});

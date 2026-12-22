@@ -7,7 +7,8 @@ import 'dart:async';
 
 import 'package:vault_domain/vault_domain.dart';
 
-final class InMemoryEntryRepository implements EntryRepository {
+final class InMemoryEntryRepository
+    implements EntryRepository, FolderRepository {
   final Map<EntryId, VaultEntry> _entries = {};
   final Map<AssetId, Asset> _assets = {};
   final Map<VersionId, AssetVersion> _versions = {};
@@ -61,6 +62,7 @@ final class InMemoryEntryRepository implements EntryRepository {
       updatedAt: entry.createdAt,
       updatedHlc: entry.hlc,
       originDevice: entry.originDevice,
+      folderId: entry.folderId,
       assets: const [],
     );
     _touch();
@@ -85,7 +87,10 @@ final class InMemoryEntryRepository implements EntryRepository {
     final assets =
         _assets.values.where((a) => a.entryId == id).map(_withVersions).toList()
           ..sort((a, b) => a.ordinal.compareTo(b.ordinal));
-    return entry.copyWith(assets: assets);
+    return _withFolder(
+      entry,
+      _liveFolder(entry.folderId),
+    ).copyWith(assets: assets);
   }
 
   VersionId? _coverOf(EntryId id) {
@@ -137,6 +142,7 @@ final class InMemoryEntryRepository implements EntryRepository {
                 .length,
             hasOpenConflict: false,
             coverVersionId: _coverOf(e.id),
+            folderId: _liveFolder(e.folderId),
           ),
         )
         .toList(growable: false);
@@ -180,6 +186,7 @@ final class InMemoryEntryRepository implements EntryRepository {
       updatedHlc: update.hlc,
       originDevice: entry.originDevice,
       deletedAt: entry.deletedAt,
+      folderId: entry.folderId,
       assets: const [],
     );
     _touch();
@@ -567,6 +574,139 @@ final class InMemoryEntryRepository implements EntryRepository {
           ),
         )
         .toList(growable: false),
+  );
+
+  // ── Folders (FolderRepository) ─────────────────────────────────────────
+
+  final Map<FolderId, Folder> _folders = {};
+
+  List<Folder> _liveFolders() =>
+      _folders.values.where((f) => !f.isDeleted).toList()
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+
+  FolderId? _liveFolder(FolderId? id) =>
+      id != null && (_folders[id]?.isDeleted == false) ? id : null;
+
+  @override
+  Stream<Result<List<Folder>, VaultFailure>> watchFolders() async* {
+    yield Ok(_liveFolders());
+    await for (final _ in _changes.stream) {
+      yield Ok(_liveFolders());
+    }
+  }
+
+  @override
+  Future<Result<List<Folder>, VaultFailure>> listFolders() async =>
+      Ok(_liveFolders());
+
+  @override
+  Future<Result<Folder, VaultFailure>> findFolder(FolderId id) async {
+    final folder = _folders[id];
+    return folder == null || folder.isDeleted
+        ? Err(InvalidAsset('no folder $id'))
+        : Ok(folder);
+  }
+
+  @override
+  Future<Result<Folder, VaultFailure>> createFolder(NewFolder folder) async {
+    _folders[folder.id] = Folder(
+      id: folder.id,
+      name: folder.name,
+      relation: folder.relation,
+      birthDate: folder.birthDate,
+      photo: folder.photo,
+      createdAt: folder.createdAt,
+      updatedAt: folder.createdAt,
+      updatedHlc: folder.hlc,
+      originDevice: folder.originDevice,
+    );
+    _touch();
+    return Ok(_folders[folder.id]!);
+  }
+
+  @override
+  Future<Result<Folder, VaultFailure>> updateFolder(
+    FolderId id,
+    FolderUpdate update,
+  ) async {
+    final found = await findFolder(id);
+    return found.map((f) {
+      String? field(String? next, String? old) =>
+          next == null ? old : (next.isEmpty ? null : next);
+      final photo = update.photo;
+      _folders[id] = Folder(
+        id: f.id,
+        name: update.name ?? f.name,
+        relation: field(update.relation, f.relation),
+        birthDate: field(update.birthDate, f.birthDate),
+        photo: photo == null ? f.photo : (photo.isEmpty ? null : photo),
+        createdAt: f.createdAt,
+        updatedAt: update.updatedAt,
+        updatedHlc: update.hlc,
+        originDevice: f.originDevice,
+      );
+      _touch();
+      return _folders[id]!;
+    });
+  }
+
+  @override
+  Future<Result<void, VaultFailure>> deleteFolder(
+    FolderId id, {
+    required Hlc hlc,
+    required DateTime now,
+  }) async {
+    final found = await findFolder(id);
+    return found.map((f) {
+      _folders[id] = Folder(
+        id: f.id,
+        name: f.name,
+        relation: f.relation,
+        birthDate: f.birthDate,
+        photo: f.photo,
+        createdAt: f.createdAt,
+        updatedAt: now,
+        updatedHlc: hlc,
+        originDevice: f.originDevice,
+        deletedAt: now,
+      );
+      _touch();
+    });
+  }
+
+  @override
+  Future<Result<void, VaultFailure>> setEntryFolder(
+    EntryId entryId,
+    FolderId? folderId, {
+    required Hlc hlc,
+    required DateTime now,
+  }) async {
+    final entry = _entries[entryId];
+    if (entry == null) {
+      return Err(InvalidAsset('no entry $entryId'));
+    }
+    if (folderId != null && _liveFolder(folderId) == null) {
+      return Err(InvalidAsset('no folder $folderId'));
+    }
+    _entries[entryId] = _withFolder(entry, folderId);
+    _touch();
+    return const Ok(null);
+  }
+
+  static VaultEntry _withFolder(VaultEntry e, FolderId? folderId) => VaultEntry(
+    id: e.id,
+    type: e.type,
+    title: e.title,
+    note: e.note,
+    tags: e.tags,
+    createdAt: e.createdAt,
+    updatedAt: e.updatedAt,
+    updatedHlc: e.updatedHlc,
+    originDevice: e.originDevice,
+    deletedAt: e.deletedAt,
+    hasOpenConflict: e.hasOpenConflict,
+    folderId: folderId,
+    assets: e.assets,
   );
 
   Future<void> dispose() => _changes.close();

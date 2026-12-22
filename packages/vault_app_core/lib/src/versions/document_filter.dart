@@ -1,7 +1,7 @@
 /// The basic filters document scanners offer, as recipes over the
 /// deterministic op set (§5.3) — every one re-materializes after eviction
-/// and both pipelines agree. The thumb impression cleanup is the one with
-/// a kernel of its own (`FilterOp('thumb')`, Kotlin `CvOps` and Dart
+/// and both pipelines agree. A thumbprint's Sharpen is the one with a
+/// kernel of its own (`FilterOp('thumb')`, Kotlin `CvOps` and Dart
 /// `dart_cv`, the same integer arithmetic).
 library;
 
@@ -25,13 +25,15 @@ enum DocumentFilter {
     DocumentFilterOps.blackAndWhite,
   ),
 
-  /// For a photographed ink thumb impression: the paper's light is
-  /// flattened, the ridges come out dark on pure white, and the print is
-  /// cropped square (`FilterOp('thumb')`, a kernel in both pipelines).
-  thumbImpression(
-    'Thumb impression',
-    'Dark ridges on pure white, cropped square around the print.',
-    DocumentFilterOps.thumbImpression,
+  /// "Sharpen", for a photographed ink thumb impression: the paper's
+  /// light is flattened to pure white, the ridges come out crisp in the
+  /// ink's own colour, and the print is cropped square
+  /// (`FilterOp('thumb')`, a kernel in both pipelines). Offered, never
+  /// applied by itself.
+  sharpen(
+    'Sharpen',
+    'Crisp ridges in the ink’s colour on pure white, cropped square.',
+    DocumentFilterOps.sharpen,
   );
 
   const DocumentFilter(this.label, this.hint, this.ops);
@@ -40,11 +42,11 @@ enum DocumentFilter {
   final String hint;
   final List<ImageOp> ops;
 
-  /// The filters worth offering for [type]: the ink cleanup only for a
+  /// The filters worth offering for [type]: Sharpen only for a
   /// thumbprint, where it is also the first choice.
   static List<DocumentFilter> forType(EntryType type) =>
       type == EntryType.thumbprint
-      ? const [thumbImpression, grayscale, blackAndWhite, lighten]
+      ? const [sharpen, grayscale, blackAndWhite, lighten]
       : const [magicColor, lighten, grayscale, blackAndWhite];
 }
 
@@ -58,5 +60,5 @@ abstract final class DocumentFilterOps {
   static const lighten = <ImageOp>[BrightnessOp(0.15), ContrastOp(1.1)];
   static const grayscale = <ImageOp>[FilterOp('grayscale')];
   static const blackAndWhite = <ImageOp>[FilterOp('bw')];
-  static const thumbImpression = <ImageOp>[FilterOp('thumb')];
+  static const sharpen = <ImageOp>[FilterOp('thumb')];
 }

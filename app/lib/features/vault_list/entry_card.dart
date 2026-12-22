@@ -12,6 +12,7 @@ import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
 import '../../core_ui/widgets/thumbnail_image.dart';
 import '../../l10n/l10n.dart';
+import '../folders/person_avatar.dart';
 
 /// Shared by the grid tile and the detail viewer so the cover flies
 /// between them.
@@ -22,11 +23,16 @@ class EntryCard extends ConsumerWidget {
     required this.summary,
     required this.onTap,
     this.index = 0,
+    this.person,
     super.key,
   });
 
   final VaultEntrySummary summary;
   final VoidCallback onTap;
+
+  /// The person the entry is filed under, shown as a small face on the
+  /// cover — set where entries from many folders mix (search results).
+  final Folder? person;
 
   /// Position in the grid; drives the entrance stagger. Tiles past the
   /// first screenful appear without one.
@@ -108,6 +114,12 @@ class EntryCard extends ConsumerWidget {
                                     summary.assetCount,
                                   ),
                           ),
+                        ),
+                      if (person case final person?)
+                        Positioned(
+                          left: DokkiSpace.sm,
+                          bottom: DokkiSpace.sm,
+                          child: PersonAvatar(folder: person, size: 28),
                         ),
                       if (summary.hasOpenConflict)
                         Positioned(

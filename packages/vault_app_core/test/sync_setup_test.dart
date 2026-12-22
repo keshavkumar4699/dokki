@@ -230,4 +230,36 @@ void main() {
       expect(keys.mergePassphrase, 'the six words');
     },
   );
+
+  group('cloudHoldsOtherVault', () {
+    test('an empty account holds nothing', () async {
+      expect(
+        (await setup.cloudHoldsOtherVault(deviceId: 'd1')).okOrNull,
+        isFalse,
+      );
+    });
+
+    test('this vault, even rotated since, is not another one', () async {
+      await setup.publishKeyring(deviceId: 'd1');
+      keys
+        ..epochs = [_epoch(1, active: false), _epoch(2)]
+        ..active = 2;
+      expect(
+        (await setup.cloudHoldsOtherVault(deviceId: 'd1')).okOrNull,
+        isFalse,
+      );
+    });
+
+    test('a keyring born at another moment is another vault', () async {
+      await SyncSetup(
+        keyManager: _Keys([_epoch(7)]),
+        cloud: cloud,
+        activeKeyEpoch: () => 7,
+      ).publishKeyring(deviceId: 'elsewhere');
+      expect(
+        (await setup.cloudHoldsOtherVault(deviceId: 'd1')).okOrNull,
+        isTrue,
+      );
+    });
+  });
 }

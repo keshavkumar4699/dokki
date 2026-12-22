@@ -71,15 +71,24 @@ android {
         // FileProvider for the share sheet (§7.1 export output).
         implementation("androidx.core:core:1.13.1")
         // On-device person matte for BackgroundMethod.segment (§5.3): LiteRT,
-        // the open-source TensorFlow Lite runtime, running the MediaPipe
-        // selfie model from src/main/assets. Not ML Kit, although ML Kit wraps
-        // the same network: ML Kit reports device and per-install diagnostics
-        // to Google with no opt-out, and this vault promises that nothing
-        // leaves the phone unless sync is on. LiteRT has no telemetry
-        // dependency at all. Pinned to the 1.4 line: 2.x ships `litert` and
+        // the open-source TensorFlow Lite runtime, running rembg's
+        // u2net_human_seg model (converted, src/main/assets). Not ML Kit:
+        // ML Kit reports device and per-install diagnostics to Google with
+        // no opt-out, and this vault promises that nothing leaves the phone
+        // unless sync is on. LiteRT has no telemetry dependency at all. Pinned to the 1.4 line: 2.x ships `litert` and
         // `litert-api` under one namespace, which AGP 9 rejects outright,
         // and 1.4 carries a single CPU runtime (no GPU accelerator to strip).
         implementation("com.google.ai.edge.litert:litert:1.4.2")
+        // Document corners (DocDetector): OpenCV's Android release, used for
+        // detection only — edges, contours, lines, thresholds. The warp that
+        // straightens a page stays dokki's own deterministic code.
+        implementation("org.opencv:opencv:4.14.0")
+        // dokki's own scanner camera (ScannerChannel): CameraX, the
+        // Jetpack camera library — preview, analysis and still capture
+        // bound to one lifecycle.
+        implementation("androidx.camera:camera-core:1.4.2")
+        implementation("androidx.camera:camera-camera2:1.4.2")
+        implementation("androidx.camera:camera-lifecycle:1.4.2")
         // The JUnit 5 flavour, named explicitly. A bare `kotlin-test` used to
         // be resolved to it by KGP; with built-in Kotlin nothing does, and the
         // tests fail to find `kotlin.test.Test`. This artifact also brings the

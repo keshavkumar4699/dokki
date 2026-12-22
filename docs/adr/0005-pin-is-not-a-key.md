@@ -1,7 +1,7 @@
 # ADR 0005: PIN is not a key
 
 - **Date:** 2026-09-15
-- **Status:** Proposed
+- **Status:** Superseded in part (2026-10-16)
 - **Source:** docs/ARCHITECTURE.md §8.2, §19 (M1)
 
 ## Context
@@ -23,3 +23,13 @@ The PIN is never a key, and never the only factor. Its Argon2id output (m=64 MiB
 - **PIN-derived encryption key:** cracked in seconds on a laptop/GPU regardless of KDF iterations.
 - **Software-only key fallback:** silently downgrades every user's security to "PIN-derived".
 - **Keystore key alone (no PIN):** possession of the unlocked device is sufficient.
+
+## Update (2026-10-16)
+
+The app PIN described above was removed on 2026-10-12 (the phone's own
+authentication opens the vault). On 2026-10-16, by product decision, a
+6-digit **vault PIN** replaced the six recovery words as the *recovery*
+secret. That PIN alone (Argon2id, 256 MiB, t = 4) protects the keyring in
+Drive, which is the case this ADR warns about: an attacker with the Drive
+data can search all 10⁶ PINs offline. The risk is recorded in
+THREAT_MODEL §4; the on-device key is unaffected.

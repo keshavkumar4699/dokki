@@ -365,6 +365,27 @@ final class VersionConflict extends VaultFailure {
   final ConflictId id;
 }
 
+/// Why a Google account switch was refused.
+enum AccountSwitchBlock {
+  /// Some files were never downloaded to this phone: they exist only in
+  /// the current account's Drive and would be left behind.
+  filesOnlyInCloud,
+
+  /// The chosen account already backs up a different dokki vault; the
+  /// two must never mix.
+  otherVault,
+}
+
+/// Moving the backup to another Google account cannot happen as asked.
+final class AccountSwitchRefused extends VaultFailure {
+  const AccountSwitchRefused(this.reason, {super.cause, super.trace});
+
+  @override
+  String get code => 'ACCOUNT_SWITCH_REFUSED';
+
+  final AccountSwitchBlock reason;
+}
+
 /// A peer's log requires a newer app; this device must upgrade.
 final class SyncRequiresUpgrade extends VaultFailure {
   const SyncRequiresUpgrade(this.minVersion, {super.cause, super.trace});

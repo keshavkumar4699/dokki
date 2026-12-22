@@ -1,12 +1,23 @@
-/// The edit screen: the visible image on a dark canvas with the edits
-/// lined up so far, tools along the bottom — straighten, crop, rotate,
-/// reduce noise, filter, and (for a photo) backdrop — Undo, and one
-/// **Save** that makes a single new version. On a document or a two-sided ID, Save
-/// asks whether the same edits should reach the other pages / side.
-/// Closing without saving discards everything; the version graph never
-/// hears about an unsaved edit.
+/// The editor (2026-10-15): one screen for a whole entry — every page or
+/// side, swiped through on a dark canvas — and the one place pages are
+/// added. Nothing reaches the vault until **Save**:
+///
+/// - a **new** entry (straight from the scanner or the gallery) exists
+///   only here until then; Save makes it, with every edit baked in;
+/// - on an **existing** entry, each edited page becomes one new version
+///   (the old one stays in history) and new pages are added in place.
+///
+/// A document's pages get a **+** beside them — after the first page,
+/// on both sides of a middle page, on both sides of the last — and an ID
+/// one for its missing side. A new document page has its corners traced
+/// and is straightened by itself, the outline drawn before your eyes.
+/// Tools along the bottom work on the page in view: straighten, crop,
+/// rotate, filter (asking about the other pages), backdrop (a photo),
+/// and the sliders.
 library;
 
+import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -18,52 +29,178 @@ import 'package:vault_domain/vault_domain.dart';
 import '../../bootstrap/providers.dart';
 import '../../core_ui/export_copy.dart';
 import '../../core_ui/failure_messages.dart';
+import '../../core_ui/feedback.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
+import '../../core_ui/widgets/common.dart';
 import '../../l10n/l10n.dart';
+import '../capture_import/scanner_screen.dart';
 import 'corner_editor.dart';
 import 'crop_editor.dart';
+import 'untitled.dart';
 
-/// Opens the editor on [asset], one of [entry]'s images; [label] names
-/// it ("Page 2 of 5", "Front"). Resolves to the message to show for what
-/// was saved, or `null` when nothing was.
-Future<String?> showEditScreen(
-  BuildContext context, {
-  required VaultEntry entry,
-  required Asset asset,
-  required String label,
-}) => Navigator.of(context).push<String>(
-  MaterialPageRoute(
-    fullscreenDialog: true,
-    builder: (_) => EditScreen(entry: entry, asset: asset, label: label),
+/// What the editor opens on.
+sealed class EditorTarget {
+  const EditorTarget();
+}
+
+/// An entry already in the vault, starting on page [startIndex].
+final class EditExisting extends EditorTarget {
+  const EditExisting(this.entry, {this.startIndex = 0});
+
+  final VaultEntry entry;
+  final int startIndex;
+}
+
+/// A new entry of [type] from fresh images; it exists only in the editor
+/// until Save. [folderId] is the person it is saved under, if any.
+final class EditNew extends EditorTarget {
+  const EditNew(this.type, this.outcome, {this.folderId});
+
+  final EntryType type;
+  final ScanOutcome outcome;
+  final FolderId? folderId;
+}
+
+/// What Save did: the entry, and what to tell the user about it.
+final class EditorResult {
+  const EditorResult(this.entryId, this.message);
+
+  final EntryId entryId;
+  final String message;
+}
+
+Future<EditorResult?> showEntryEditor(
+  NavigatorState navigator,
+  EditorTarget target,
+) => navigator.push<EditorResult>(
+  PageRouteBuilder<EditorResult>(
+    transitionDuration: DokkiDuration.slow,
+    reverseTransitionDuration: DokkiDuration.normal,
+    pageBuilder: (_, _, _) => EditScreen(target: target),
+    transitionsBuilder: (_, animation, _, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: DokkiCurves.standard,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween(
+            begin: const Offset(0, 0.04),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        ),
+      );
+    },
   ),
 );
 
 class EditScreen extends ConsumerStatefulWidget {
-  const EditScreen({
-    required this.entry,
-    required this.asset,
-    required this.label,
-    super.key,
-  });
+  const EditScreen({required this.target, super.key});
 
-  final VaultEntry entry;
-  final Asset asset;
-  final String label;
+  final EditorTarget target;
 
   @override
   ConsumerState<EditScreen> createState() => _EditScreenState();
 }
 
-/// One user action on the stack — a filter is several ops but one undo.
+/// One user action on a page's stack — a filter is several ops but one
+/// undo; a slider is the [tool] it moved and the sliders as they were.
 final class _Edit {
-  const _Edit(this.label, this.ops);
+  const _Edit.ops(this.label, this.ops) : tool = null, before = null;
+
+  const _Edit.adjust(this.label, AdjustTool this.tool, AdjustOp this.before)
+    : ops = 0;
 
   final String label;
   final int ops;
+  final AdjustTool? tool;
+  final AdjustOp? before;
 }
 
-enum _Panel { none, denoise, filter, backdrop }
+/// A page in the editor, with what the screen keeps about it.
+final class _Page {
+  _Page(this.page, {this.hint});
+
+  final EditorPage page;
+
+  /// The page's corners as the scanner held them when the shot was taken
+  /// (normalised `[x0, y0, … x3, y3]`), if it was a document scan: used
+  /// when the still itself gives no confident corners.
+  final List<double>? hint;
+  Uint8List? preview;
+  double aspect = 3 / 4;
+  final List<_Edit> edits = [];
+  bool opening = false;
+  bool rendering = false;
+  bool renderAgain = false;
+
+  /// Its pending ops changed while it was out of view.
+  bool stale = false;
+
+  /// Corners found on a new page, being traced before the straighten
+  /// lands.
+  Quad? tracing;
+
+  /// A new document page whose edges could not be found: the editor says
+  /// so rather than leaving the user to guess whether it straightened.
+  bool noEdges = false;
+
+  bool get ready =>
+      page.session != null && !page.session!.isClosed && preview != null;
+}
+
+/// The sliders, each one field of the session's [AdjustOp]. All but
+/// [sharpness] run both ways from the middle.
+enum AdjustTool {
+  brightness(Icons.brightness_6_outlined),
+  contrast(Icons.contrast),
+  exposure(Icons.exposure),
+  highlights(Icons.flare),
+  shadows(Icons.dark_mode_outlined),
+  color(Icons.palette_outlined),
+  warmth(Icons.thermostat),
+  sharpness(Icons.deblur);
+
+  const AdjustTool(this.icon);
+
+  final IconData icon;
+
+  bool get signed => this != sharpness;
+
+  double read(AdjustOp a) => switch (this) {
+    brightness => a.brightness,
+    contrast => a.contrast,
+    exposure => a.exposure,
+    highlights => a.highlights,
+    shadows => a.shadows,
+    color => a.saturation,
+    warmth => a.warmth,
+    sharpness => a.sharpness,
+  };
+
+  AdjustOp write(AdjustOp a, double v) => switch (this) {
+    brightness => a.copyWith(brightness: v),
+    contrast => a.copyWith(contrast: v),
+    exposure => a.copyWith(exposure: v),
+    highlights => a.copyWith(highlights: v),
+    shadows => a.copyWith(shadows: v),
+    color => a.copyWith(saturation: v),
+    warmth => a.copyWith(warmth: v),
+    sharpness => a.copyWith(sharpness: v),
+  };
+}
+
+/// A slider position as people read it: `+20`, `−35`, `0`.
+String _signed(int value) => value > 0
+    ? '+$value'
+    : value < 0
+    ? '−${-value}'
+    : '0';
+
+enum _Panel { none, filter, backdrop, adjust }
 
 /// The colours a passport-style photo is asked to sit on. Light blue
 /// first: it is what most forms want.
@@ -90,142 +227,497 @@ const _backdrops = [
 const _canvas = Color(0xFF101114);
 
 class _EditScreenState extends ConsumerState<EditScreen> {
-  EditSession? _session;
-  Uint8List? _preview;
-  VaultFailure? _openFailure;
-  final List<_Edit> _edits = [];
+  final List<_Page> _pages = [];
+  late final PageController _pager;
 
-  /// A render or the save is running: tools wait, the preview dims.
-  bool _busy = false;
+  /// Taken from the graph that is open; swapped for the fresh one's when
+  /// the vault opens again under this screen (2026-12-22).
+  late SaveEditorUseCase _saveEditor;
+  int _index = 0;
+
+  /// A new entry's images are being sealed: [_prepared] of [_toPrepare].
+  bool _preparing = false;
+  int _prepared = 0;
+  int _toPrepare = 0;
+
+  /// A page is being added (sealed, opened) after the scanner returned.
+  bool _adding = false;
+
   bool _saving = false;
   String? _savingWhat;
 
+  /// Saved or discarded: nothing left to clean up on the way out.
+  bool _closed = false;
+
   _Panel _panel = _Panel.none;
-  DenoiseStrength _strength = DenoiseStrength.medium;
-  DocumentFilter? _filter;
+  AdjustTool _tool = AdjustTool.brightness;
+
+  /// The slider's position while the finger is on it, −100…100; the
+  /// session hears about it on release.
+  double? _dragging;
   _Backdrop _backdrop = _backdrops.first;
 
-  bool get _dirty => _edits.isNotEmpty;
+  /// A new Photo cropped to a signature box or a thumb impression is
+  /// saved as one (2026-12-22: the three are added as Photo, and the size
+  /// picked says which).
+  EntryType? _kind;
 
-  bool get _ready => _session != null && _preview != null && !_busy;
+  EntryType get _type => switch (widget.target) {
+    EditExisting(:final entry) => entry.type,
+    EditNew(:final type) => _kind ?? type,
+  };
 
-  List<Asset> get _siblings => [
-    for (final a in widget.entry.liveAssets)
-      if (a.id != widget.asset.id) a,
-  ];
+  bool get _isNew => widget.target is EditNew;
+
+  _Page? get _current =>
+      _pages.isEmpty ? null : _pages[_index.clamp(0, _pages.length - 1)];
+
+  bool get _dirty => _isNew || _pages.any((p) => p.page.isDirty);
+
+  bool get _blocked => _preparing || _adding || _saving;
+
+  bool get _ready => !_blocked && (_current?.ready ?? false);
+
+  bool get _canSave => !_blocked && _pages.isNotEmpty && _dirty;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _open());
+    _saveEditor = ref.read(appGraphProvider).saveEditor;
+    switch (widget.target) {
+      case EditExisting(:final entry, :final startIndex):
+        for (final asset in entry.liveAssets) {
+          _pages.add(_Page(EditorPage.existing(asset)));
+        }
+        _index = startIndex.clamp(0, math.max(0, _pages.length - 1));
+      case EditNew(:final outcome):
+        _preparing = true;
+        _toPrepare = outcome.sources.length;
+    }
+    _pager = PageController(initialPage: _index);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _boot());
+    // Kept under the lock (LockGate): the previews are decrypted pixels
+    // and go with the keys; the unsaved edits stay, and carry over to the
+    // fresh graph once the vault opens again.
+    ref.listenManual<bool>(vaultOpenProvider, (_, open) {
+      if (open) {
+        unawaited(_resumeAfterLock());
+      } else {
+        _dropPreviews();
+      }
+    });
+  }
+
+  /// A failure worth saying — not one caused by the vault locking under
+  /// a running render (the lock says that itself).
+  void _failed(VaultFailure error) {
+    if (mounted && ref.read(vaultOpenProvider)) {
+      showFailureSnack(context, error);
+    }
+  }
+
+  void _dropPreviews() {
+    for (final page in _pages) {
+      page
+        ..preview = null
+        ..stale = true
+        ..tracing = null;
+    }
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  Future<void> _resumeAfterLock() async {
+    final graph = ref.read(appGraphProvider);
+    _saveEditor = graph.saveEditor;
+    for (final page in _pages) {
+      final previous = page.page.session;
+      if (previous == null || previous.isClosed) {
+        continue;
+      }
+      final resumed = await graph.startEdit.resume(previous);
+      if (!mounted || _closed) {
+        await resumed.okOrNull?.discard();
+        return;
+      }
+      switch (resumed) {
+        case Ok(:final value):
+          page.page.session = value;
+        case Err(:final error):
+          showFailureSnack(context, error);
+      }
+    }
+    await _show(_index);
   }
 
   @override
   void dispose() {
-    // Left without Save (back, swipe, the app killing the route): the
-    // scratch copies go, the pending ops with them.
-    _session?.discard();
+    _pager.dispose();
+    // Left without Save or Discard (the route was killed): the scratch
+    // copies and every unsaved capture go.
+    if (!_closed) {
+      _closed = true;
+      unawaited(_saveEditor.discard([for (final p in _pages) p.page]));
+    }
     super.dispose();
   }
 
-  Future<void> _open() async {
-    final started = await ref
-        .read(appGraphProvider)
-        .startEdit
-        .execute(widget.asset.id);
+  Future<void> _boot() async {
+    if (widget.target case EditNew(:final outcome)) {
+      await _prepare(outcome);
+      return;
+    }
+    await _show(_index);
+  }
+
+  /// A new entry: seal every image, then show the first. A document's
+  /// pages are straightened — the first with its outline traced on
+  /// screen, the rest quietly behind it.
+  Future<void> _prepare(ScanOutcome outcome) async {
+    final graph = ref.read(appGraphProvider);
+    final role = firstRoleFor(_type);
+    for (final (i, source) in outcome.sources.indexed) {
+      final sealed = await graph.sealCapture(source);
+      if (!mounted) {
+        if (sealed.okOrNull case final imported?) {
+          unawaited(
+            _saveEditor.discard([EditorPage.capture(imported, role: role)]),
+          );
+        }
+        return;
+      }
+      switch (sealed) {
+        case Ok(:final value):
+          _pages.add(
+            _Page(
+              EditorPage.capture(value, role: role),
+              hint: outcome.hints?.elementAtOrNull(i),
+            ),
+          );
+        case Err(:final error):
+          _failed(error);
+      }
+      setState(() => _prepared++);
+    }
+    await outcome.discard?.call();
     if (!mounted) {
       return;
     }
-    switch (started) {
-      case Ok(:final value):
-        _session = value;
-        await _render();
-      case Err(:final error):
-        setState(() => _openFailure = error);
+    if (_pages.isEmpty) {
+      _closed = true;
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() => _preparing = false);
+    if (_type == EntryType.document) {
+      await _autoStraighten(_pages.first, animate: true);
+      for (final page in _pages.skip(1).toList()) {
+        await _autoStraighten(page, animate: false);
+      }
+    } else {
+      await _show(0);
     }
   }
 
-  Future<void> _render() async {
-    final session = _session!;
-    setState(() => _busy = true);
-    final rendered = await session.preview();
+  /// The page at [i] is in view: open it if it never was, and catch its
+  /// preview up with edits made while it was away.
+  Future<void> _show(int i) async {
+    if (i < 0 || i >= _pages.length) {
+      return;
+    }
+    final page = _pages[i];
+    final session = await _open(page);
+    if (session != null && (page.preview == null || page.stale)) {
+      await _render(page);
+    }
+  }
+
+  Future<EditSession?> _open(_Page page) async {
+    final existing = page.page.session;
+    if (existing != null) {
+      return existing;
+    }
+    if (page.opening) {
+      return null;
+    }
+    page.opening = true;
+    final start = ref.read(appGraphProvider).startEdit;
+    final asset = page.page.asset;
+    final opened = asset != null
+        ? await start.execute(asset.id)
+        : await start.executeOnCapture(page.page.capture!);
+    page.opening = false;
+    if (!mounted || _closed) {
+      await opened.okOrNull?.discard();
+      return null;
+    }
+    switch (opened) {
+      case Ok(:final value):
+        page.page.session = value;
+        page.aspect = value.aspectRatio;
+        return value;
+      case Err(:final error):
+        _failed(error);
+        return null;
+    }
+  }
+
+  /// Re-renders [page]'s preview; renders asked for while one runs fold
+  /// into one more pass with the latest ops.
+  Future<void> _render(_Page page) async {
+    final session = page.page.session;
+    if (session == null || session.isClosed) {
+      return;
+    }
+    if (page.rendering) {
+      page.renderAgain = true;
+      return;
+    }
+    page.rendering = true;
+    if (mounted) {
+      setState(() {});
+    }
+    do {
+      page.renderAgain = false;
+      final rendered = await session.preview();
+      if (!mounted) {
+        return;
+      }
+      switch (rendered) {
+        case Ok(:final value):
+          page
+            ..preview = value
+            ..aspect = session.aspectRatio
+            ..stale = false;
+        case Err(:final error):
+          _failed(error);
+      }
+    } while (page.renderAgain && !session.isClosed);
+    page.rendering = false;
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  /// A new document page: find its corners and straighten it. In view,
+  /// the outline is traced on the photo first and the straightened page
+  /// follows; out of view it just happens.
+  Future<void> _autoStraighten(_Page page, {required bool animate}) async {
+    final session = await _open(page);
+    if (session == null) {
+      return;
+    }
+    if (page.preview == null) {
+      await _render(page);
+    }
     if (!mounted) {
       return;
     }
+    // The still's own corners first (full detail); failing those, the
+    // outline the scanner was holding steady when the shot was taken.
+    final found = session.canDetect ? (await session.detect()).okOrNull : null;
+    final detected = found ?? _quadFrom(page.hint);
+    if (!mounted) {
+      return;
+    }
+    if (detected == null) {
+      setState(() => page.noEdges = true);
+      return;
+    }
+    if (animate && identical(page, _current)) {
+      setState(() => page.tracing = detected);
+      return;
+    }
+    _addOps(page, context.l10n.editChipStraightened, [PerspectiveOp(detected)]);
+    await _render(page);
+  }
+
+  static Quad? _quadFrom(List<double>? p) {
+    if (p == null || p.length != 8) {
+      return null;
+    }
+    PointN at(int i) =>
+        PointN(p[i * 2].clamp(0.0, 1.0), p[i * 2 + 1].clamp(0.0, 1.0));
+    final quad = Quad(at(0), at(1), at(2), at(3));
+    return quad.isProper(minArea: 0.08) ? quad : null;
+  }
+
+  void _finishTrace(_Page page) {
+    final quad = page.tracing;
+    if (quad == null || page.page.session == null) {
+      return;
+    }
     setState(() {
-      _busy = false;
-      rendered.fold((bytes) => _preview = bytes, (failure) {
-        showFailureSnack(context, failure);
-      });
+      page.tracing = null;
+      _addOps(page, context.l10n.editChipStraightened, [PerspectiveOp(quad)]);
     });
+    unawaited(_render(page));
+  }
+
+  void _addOps(_Page page, String label, List<ImageOp> ops) {
+    page.page.session!.addAll(ops);
+    page.edits.add(_Edit.ops(label, ops.length));
   }
 
   Future<void> _apply(String label, List<ImageOp> ops) async {
-    _session!.addAll(ops);
+    final page = _current;
+    if (page == null || page.page.session == null) {
+      return;
+    }
     setState(() {
-      _edits.add(_Edit(label, ops.length));
+      _addOps(page, label, ops);
       _panel = _Panel.none;
     });
-    await _render();
+    await _render(page);
   }
 
   Future<void> _undo() async {
-    if (_edits.isEmpty) {
+    final page = _current;
+    if (page == null || page.edits.isEmpty) {
       return;
     }
-    final last = _edits.removeLast();
-    for (var i = 0; i < last.ops; i++) {
-      _session!.undo();
+    final session = page.page.session!;
+    final last = page.edits.removeLast();
+    final before = last.before;
+    if (before != null) {
+      session.setAdjustments(before);
+    } else {
+      for (var i = 0; i < last.ops; i++) {
+        session.undo();
+      }
     }
-    await _render();
+    setState(() => _dragging = null);
+    await _render(page);
   }
 
-  Future<void> _rotate() =>
-      _apply(context.l10n.editChipRotated, const [RotateOp(1)]);
+  /// The shapes a picture is cropped to: its kind's main size first;
+  /// for a photo, a signature or a thumb impression, the other two kinds'
+  /// main sizes next to it (the quick choice of what this picture is
+  /// for — picking one for a new item makes it that kind); then the rest
+  /// of its own sizes.
+  List<CropShape> _shapes() {
+    final l = context.l10n;
+    final type = _type;
+    CropShape shape(PrintSize size, EntryType kind, {bool named = false}) =>
+        CropShape(
+          named
+              ? '${l.entryTypeName(kind.name)} ${size.dimensions}'
+              : describePrintSize(l, size),
+          size.aspectRatio,
+          hint: size.dimensions,
+          kind: kind,
+        );
+    final own = printSizesFor(type);
+    final others = switch (type) {
+      EntryType.photo || EntryType.signature || EntryType.thumbprint => [
+        for (final kind in const [
+          EntryType.photo,
+          EntryType.signature,
+          EntryType.thumbprint,
+        ])
+          if (kind != type) (kind, printSizesFor(kind).first),
+      ],
+      _ => const <(EntryType, PrintSize)>[],
+    };
+    final shapes = [
+      if (own.isNotEmpty) shape(own.first, type),
+      for (final (kind, size) in others) shape(size, kind, named: true),
+      for (final size in own.skip(1)) shape(size, type),
+    ];
+    return [
+      ...shapes,
+      if (!shapes.any((s) => s.aspectRatio == 1)) CropShape(l.cropSquare, 1),
+      CropShape(l.cropA4Page, 210 / 297),
+    ];
+  }
 
-  /// Crop to one of the shapes this type is asked for — a passport
-  /// photo, a signature box — or freehand. The rectangle is normalised,
-  /// so it means the same at preview size and at full resolution.
+  /// One tool for the picture's frame (2026-12-22): crop, rotate and
+  /// straighten together. A page's or a card's frame is its corners, so
+  /// those open on them; a photo opens on the crop, with the sizes it is
+  /// asked for, Rotate and Straighten beside it.
   Future<void> _crop() async {
-    final preview = _preview;
-    if (preview == null) {
+    final page = _current;
+    final session = page?.page.session;
+    final preview = page?.preview;
+    if (page == null || session == null || preview == null) {
       return;
     }
     setState(() => _panel = _Panel.none);
-    final shapes = [
-      for (final size in printSizesFor(widget.entry.type))
-        CropShape(
-          describePrintSize(context.l10n, size),
-          size.aspectRatio,
-          hint: size.dimensions,
-        ),
-      CropShape(context.l10n.cropSquare, 1),
-      CropShape(context.l10n.cropA4Page, 210 / 297),
-    ];
-    final rect = await showCropEditor(
-      context,
-      bytes: preview,
-      aspectRatio: _session!.aspectRatio,
-      shapes: shapes,
-    );
-    if (rect == null || !mounted) {
+    if (_type == EntryType.document || _type == EntryType.id) {
+      await _straighten();
       return;
     }
-    await _apply(context.l10n.editChipCropped, [CropOp(rect)]);
+    final result = await showCropEditor(
+      context,
+      bytes: preview,
+      aspectRatio: session.aspectRatio,
+      shapes: _shapes(),
+      offerStraighten: true,
+    );
+    if (result == null || !mounted) {
+      return;
+    }
+    if (result.straighten) {
+      await _straighten(turns: result.turns);
+      return;
+    }
+    if (result.isNoop) {
+      return;
+    }
+    final kind = result.shape?.kind;
+    if (_isNew && kind != null && kind != _type) {
+      setState(() => _kind = kind);
+    }
+    final cropped = result.rect != const RectN(0, 0, 1, 1);
+    await _apply(
+      cropped ? context.l10n.editChipCropped : context.l10n.editChipRotated,
+      [
+        if (result.turns > 0) RotateOp(result.turns),
+        if (cropped) CropOp(result.rect),
+      ],
+    );
   }
 
-  Future<void> _denoise() => _apply(
-    context.l10n.editChipDenoised(_strength.name),
-    [DenoiseOp(_strength)],
-  );
+  /// A filter applies the moment it is picked. With several pages the
+  /// question comes right here — this page / side, or all of them.
+  Future<void> _chooseFilter(DocumentFilter filter) async {
+    final l = context.l10n;
+    final name = l.filterName(filter.name);
+    var everywhere = false;
+    if (_pages.length > 1) {
+      final all = await _askFilterScope(_pages.length);
+      if (all == null || !mounted) {
+        return;
+      }
+      everywhere = all;
+    }
+    if (!everywhere) {
+      await _apply(name, filter.ops);
+      return;
+    }
+    final label = _type == EntryType.id
+        ? l.editChipBothSides(name)
+        : l.editChipAllPages(name);
+    final current = _current;
+    setState(() => _panel = _Panel.none);
+    for (final page in _pages) {
+      final session = await _open(page);
+      if (session == null || !mounted) {
+        continue;
+      }
+      setState(() {
+        _addOps(page, label, filter.ops);
+        page.stale = !identical(page, current);
+      });
+    }
+    if (current != null) {
+      await _render(current);
+    }
+  }
 
-  Future<void> _applyFilter() =>
-      _apply(context.l10n.filterName(_filter!.name), _filter!.ops);
-
-  /// Cut the subject out and paint the new colour behind them. The
-  /// segmenter finds the person, so a cluttered room goes with the rest
-  /// of the background instead of confusing a border fill. A soft edge
-  /// (2 px) rather than a cut-out staircase.
+  /// Cut the subject out (rembg's people model, edges refined against the
+  /// photo) and paint the new colour behind them.
   Future<void> _applyBackdrop() =>
       _apply(context.l10n.editChipBackdrop(_backdrop.label(context.l10n)), [
         BackgroundOp(
@@ -237,121 +729,297 @@ class _EditScreenState extends ConsumerState<EditScreen> {
         ),
       ]);
 
-  void _toggle(_Panel panel) =>
-      setState(() => _panel = _panel == panel ? _Panel.none : panel);
+  void _toggle(_Panel panel) => setState(() {
+    _panel = _panel == panel ? _Panel.none : panel;
+    _dragging = null;
+  });
 
-  /// Detect on the preview as it stands, let the user adjust, add the
-  /// warp to the session — the pixels stay put until Save.
-  Future<void> _straighten() async {
-    final session = _session!;
-    final preview = _preview;
-    if (preview == null) {
+  /// Another slider in the Adjust panel; the panel stays open.
+  void _pickTool(AdjustTool tool) => setState(() {
+    _tool = tool;
+    _dragging = null;
+  });
+
+  /// The slider let go: the page's sliders take the new value and its
+  /// preview re-renders. Moving the same slider again replaces its chip;
+  /// back to where it started drops it.
+  Future<void> _commitAdjust(double position) async {
+    final page = _current;
+    final session = page?.page.session;
+    if (page == null || session == null || session.isClosed) {
       return;
     }
+    final tool = _tool;
+    final value = (position.round() / 100).clamp(-1.0, 1.0);
+    final current = session.adjustments;
+    final next = tool.write(current, value);
+    setState(() => _dragging = null);
+    if (next == current) {
+      return;
+    }
+    session.setAdjustments(next);
+    final label =
+        '${context.l10n.adjustTool(tool.name)} ${_signed(position.round())}';
     setState(() {
-      _busy = true;
-      _panel = _Panel.none;
+      final last = page.edits.lastOrNull;
+      if (last != null && last.tool == tool) {
+        page.edits.removeLast();
+        if (next != last.before) {
+          page.edits.add(_Edit.adjust(label, tool, last.before!));
+        }
+      } else {
+        page.edits.add(_Edit.adjust(label, tool, current));
+      }
     });
-    final detected = await session.detect();
+    await _render(page);
+  }
+
+  /// Detect on the page as it stands, let the user adjust the corners
+  /// (and turn it), add the warp — the pixels stay put until Save. With
+  /// no detector the corners start at the picture's own.
+  Future<void> _straighten({int turns = 0}) async {
+    final page = _current;
+    final session = page?.page.session;
+    final preview = page?.preview;
+    if (page == null || session == null || preview == null) {
+      return;
+    }
+    setState(() => _panel = _Panel.none);
+    Quad? initial;
+    if (session.canDetect) {
+      switch (await session.detect()) {
+        case Ok(:final value):
+          initial = value;
+        case Err(:final error):
+          if (!mounted) {
+            return;
+          }
+          _failed(error);
+          return;
+      }
+    }
     if (!mounted) {
       return;
     }
-    setState(() => _busy = false);
-    final Quad? initial;
-    switch (detected) {
-      case Ok(:final value):
-        initial = value;
-      case Err(:final error):
-        showFailureSnack(context, error);
-        return;
-    }
-    final quad = await showCornerEditor(
+    final result = await showCornerEditor(
       context,
       bytes: preview,
       aspectRatio: session.aspectRatio,
       detected: initial,
-      redetect: () async => (await session.detect()).okOrNull,
+      redetect: () async =>
+          session.canDetect ? (await session.detect()).okOrNull : null,
+      turns: turns,
     );
-    if (quad == null || !mounted) {
+    if (result == null || !mounted) {
       return;
     }
-    await _apply(context.l10n.editChipStraightened, [PerspectiveOp(quad)]);
+    final ops = [
+      if (result.turns > 0) RotateOp(result.turns),
+      if (!result.isFullFrame) PerspectiveOp(result.quad),
+    ];
+    if (ops.isEmpty) {
+      return;
+    }
+    await _apply(
+      result.isFullFrame
+          ? context.l10n.editChipRotated
+          : context.l10n.editChipStraightened,
+      ops,
+    );
   }
 
-  /// One version here — and, if the user says so, one on every other
-  /// page (or the other side) too.
-  Future<void> _save() async {
-    final session = _session!;
-    final siblings = _siblings;
-    var alsoTo = const <AssetId>[];
-    if (siblings.isNotEmpty) {
-      final all = await _askApplyToAll(siblings.length + 1);
-      if (all == null || !mounted) {
+  // ── Pages ──────────────────────────────────────────────────────────────
+
+  /// Where a **+** goes beside the page in view. A document: after the
+  /// first page, on both sides of a middle page and of the last. An ID:
+  /// on the side its missing half belongs.
+  ({bool before, bool after})? _addPlaces() {
+    if (_blocked || _pages.isEmpty) {
+      return null;
+    }
+    switch (_type) {
+      case EntryType.document:
+        return (before: _index > 0, after: true);
+      case EntryType.id:
+        if (_pages.length >= 2) {
+          return null;
+        }
+        final front = _pages.single.page.role == AssetRole.idFront;
+        return (before: !front, after: front);
+      case EntryType.photo || EntryType.signature || EntryType.thumbprint:
+        return null;
+    }
+  }
+
+  Future<void> _addPage({required bool before}) async {
+    final type = _type;
+    final AssetRole role;
+    if (type == EntryType.id) {
+      role = before ? AssetRole.idFront : AssetRole.idBack;
+    } else {
+      role = AssetRole.page;
+    }
+    final outcome = await showScanner(
+      Navigator.of(context),
+      type: type,
+      pickMany: type == EntryType.document,
+    );
+    if (outcome == null || !mounted) {
+      return;
+    }
+    setState(() => _adding = true);
+    final graph = ref.read(appGraphProvider);
+    var at = switch (role) {
+      AssetRole.idFront => 0,
+      AssetRole.idBack => _pages.length,
+      _ => before ? _index : _index + 1,
+    };
+    final added = <_Page>[];
+    for (final (i, source) in outcome.sources.indexed) {
+      final sealed = await graph.sealCapture(source);
+      if (!mounted) {
         return;
       }
-      if (all) {
-        alsoTo = [for (final a in siblings) a.id];
+      switch (sealed) {
+        case Ok(:final value):
+          final page = _Page(
+            EditorPage.capture(value, role: role),
+            hint: outcome.hints?.elementAtOrNull(i),
+          );
+          _pages.insert(at++, page);
+          added.add(page);
+        case Err(:final error):
+          _failed(error);
       }
     }
-    final total = 1 + alsoTo.length;
+    await outcome.discard?.call();
+    if (!mounted) {
+      return;
+    }
+    setState(() => _adding = false);
+    if (added.isEmpty) {
+      return;
+    }
+    final target = _pages.indexOf(added.first);
     setState(() {
-      _busy = true;
-      _saving = true;
-      _savingWhat = total > 1
-          ? context.l10n.editSavingOf(1, total)
-          : context.l10n.editSaving;
+      _index = target;
+      _panel = _Panel.none;
     });
-    final saved = await session.save(
-      applyAlsoTo: alsoTo,
-      progress: (done, _) {
-        if (mounted && done < total) {
-          setState(
-            () => _savingWhat = context.l10n.editSavingOf(done + 1, total),
-          );
-        }
-      },
-    );
+    if (_pager.hasClients) {
+      await _pager.animateToPage(
+        target,
+        duration: DokkiDuration.slow,
+        curve: DokkiCurves.standard,
+      );
+    }
+    if (type == EntryType.document) {
+      await _autoStraighten(added.first, animate: true);
+      for (final page in added.skip(1)) {
+        await _autoStraighten(page, animate: false);
+      }
+    } else {
+      await _show(target);
+    }
+  }
+
+  /// Takes a page added in this editor back out (nothing of it was ever
+  /// saved).
+  Future<void> _removePage() async {
+    final page = _current;
+    if (page == null || !page.page.isNew || _pages.length < 2) {
+      return;
+    }
+    final at = _pages.indexOf(page);
+    setState(() {
+      _pages.removeAt(at);
+      _index = at.clamp(0, _pages.length - 1);
+      _panel = _Panel.none;
+    });
+    unawaited(_saveEditor.discard([page.page]));
+    if (_pager.hasClients) {
+      _pager.jumpToPage(_index);
+    }
+    await _show(_index);
+  }
+
+  String _label(int i) {
+    final l = context.l10n;
+    if (i < 0 || i >= _pages.length) {
+      return EntryTypeStyle.of(_type).label(l);
+    }
+    return switch (_pages[i].page.role) {
+      AssetRole.idFront => l.slotFront,
+      AssetRole.idBack => l.slotBack,
+      AssetRole.page => l.slotPageOf(i + 1, _pages.length),
+      AssetRole.primary => EntryTypeStyle.of(_type).label(l),
+    };
+  }
+
+  // ── Saving and leaving ─────────────────────────────────────────────────
+
+  Future<void> _save() async {
+    final l = context.l10n;
+    setState(() {
+      _saving = true;
+      _panel = _Panel.none;
+      _savingWhat = l.editSaving;
+    });
+    final graph = ref.read(appGraphProvider);
+    final pages = [for (final p in _pages) p.page];
+    void progress(int done, int? total) {
+      if (mounted && total != null && total > 1 && done < total) {
+        setState(() => _savingWhat = l.editSavingOf(done + 1, total));
+      }
+    }
+
+    final Result<EditorSaved, VaultFailure> saved;
+    switch (widget.target) {
+      case EditNew(:final folderId):
+        final type = _type;
+        final title = await untitledTitleFor(ref, l, type);
+        saved = await graph.saveEditor.createEntry(
+          type: type,
+          pages: pages,
+          title: title,
+          folderId: folderId,
+          progress: progress,
+        );
+      case EditExisting(:final entry):
+        saved = await graph.saveEditor.saveEntry(
+          entry,
+          pages,
+          progress: progress,
+        );
+    }
     if (!mounted) {
       return;
     }
     switch (saved) {
       case Ok(:final value):
-        _session = null; // closed by save; nothing to discard
-        Navigator.of(context).pop(_message(value, total));
-      case Err(:final error) when session.isClosed:
-        // This image was saved before the failure; only what came after
-        // (a sibling) is lost, and the entry says so.
-        _session = null;
-        Navigator.of(context).pop(describeFailure(context.l10n, error).detail);
+        _closed = true;
+        if (_isNew) {
+          graph.analytics.report(VaultEvent.entryCreated);
+        }
+        final message = value.failed.isEmpty
+            ? (_isNew ? l.editorSavedNew : l.editorSaved)
+            : l.editorSavedPartly(
+                value.failed.length,
+                describeFailure(l, value.failed.values.first).title,
+              );
+        Navigator.of(context).pop(EditorResult(value.entry.id, message));
       case Err(:final error):
         setState(() {
-          _busy = false;
           _saving = false;
           _savingWhat = null;
         });
-        showFailureSnack(context, error);
+        _failed(error);
     }
   }
 
-  String _message(EditSaved saved, int total) {
-    final l = context.l10n;
-    final sides = widget.entry.type == EntryType.id;
-    if (total == 1) {
-      return l.editSavedOne;
-    }
-    final done = 1 + saved.appliedAlsoTo.length;
-    if (saved.failed.isEmpty) {
-      return sides ? l.editSavedAllSides(done) : l.editSavedAllPages(done);
-    }
-    final first = describeFailure(l, saved.failed.values.first).title;
-    final failed = saved.failed.length;
-    return sides
-        ? l.editSavedSomeSides(done, total, failed, first)
-        : l.editSavedSomePages(done, total, failed, first);
-  }
-
-  Future<bool?> _askApplyToAll(int count) {
-    final isId = widget.entry.type == EntryType.id;
+  /// `true` — every page / both sides; `false` — this one; `null` —
+  /// dismissed, the filter is not applied.
+  Future<bool?> _askFilterScope(int count) {
+    final isId = _type == EntryType.id;
     return showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -389,29 +1057,35 @@ class _EditScreenState extends ConsumerState<EditScreen> {
   }
 
   Future<void> _close() async {
-    final session = _session;
-    if (session == null || !_dirty) {
-      Navigator.of(context).pop();
+    if (_saving) {
       return;
     }
-    final discard = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(context.l10n.editDiscardTitle),
-        content: Text(context.l10n.editDiscardBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(context.l10n.editKeepEditing),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(context.l10n.editDiscard),
-          ),
-        ],
-      ),
-    );
-    if ((discard ?? false) && mounted) {
+    if (_dirty && !_preparing) {
+      final l = context.l10n;
+      final discard = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(_isNew ? l.editorDiscardNewTitle : l.editDiscardTitle),
+          content: Text(_isNew ? l.editorDiscardNewBody : l.editDiscardBody),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(l.editKeepEditing),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(l.editDiscard),
+            ),
+          ],
+        ),
+      );
+      if (!(discard ?? false) || !mounted) {
+        return;
+      }
+    }
+    _closed = true;
+    unawaited(_saveEditor.discard([for (final p in _pages) p.page]));
+    if (mounted) {
       Navigator.of(context).pop();
     }
   }
@@ -419,11 +1093,36 @@ class _EditScreenState extends ConsumerState<EditScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
+    final l = context.l10n;
+    final page = _current;
+    final session = page?.page.session;
+    final sliderValue =
+        _dragging ??
+        (session == null || session.isClosed
+            ? 0.0
+            : _tool.read(session.adjustments) * 100);
+    final places = _addPlaces();
+    final caption = _preparing
+        ? l.editorPreparing(math.min(_prepared + 1, _toPrepare), _toPrepare)
+        : _adding
+        ? l.editorAddingPage
+        : _savingWhat;
+    final edits = page?.edits ?? const <_Edit>[];
+    final hint = page?.tracing != null
+        ? l.editorTracing
+        // Nothing was straightened, and the user should know why and how.
+        : (page?.noEdges ?? false) && edits.isEmpty
+        ? l.editorNoEdges
+        // A new entry has no "current version" to keep in history yet.
+        : _isNew
+        ? l.editorHintNew
+        : edits.isEmpty
+        ? l.editHintIdle
+        : l.editHintPending(edits.length);
     return PopScope(
-      canPop: !_dirty,
+      canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && !_saving) {
+        if (!didPop) {
           _close();
         }
       },
@@ -432,68 +1131,126 @@ class _EditScreenState extends ConsumerState<EditScreen> {
         value: SystemUiOverlayStyle.light,
         child: Scaffold(
           backgroundColor: _canvas,
-          body: SafeArea(
-            child: Column(
-              children: [
-                _TopBar(
-                  label: widget.label,
-                  canUndo: _ready && _dirty,
-                  canSave: _ready && _dirty,
-                  saving: _saving,
-                  onClose: _saving ? null : _close,
-                  onUndo: _undo,
-                  onSave: _save,
-                ),
-                Expanded(
-                  child: _openFailure != null
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(DokkiSpace.xl),
-                            child: Text(
-                              describeFailure(
-                                context.l10n,
-                                _openFailure!,
-                              ).detail,
-                              textAlign: TextAlign.center,
-                              style: text.bodyMedium?.copyWith(
-                                color: Colors.white70,
+          body: Column(
+            children: [
+              Expanded(
+                child: SafeArea(
+                  bottom: false,
+                  child: Column(
+                    children: [
+                      _TopBar(
+                        title: _isNew
+                            ? l.editorNewTitle(_type.name)
+                            : l.editTitle,
+                        label: _label(_index),
+                        canUndo: _ready && edits.isNotEmpty,
+                        canSave: _canSave,
+                        saving: _saving,
+                        onClose: _saving ? null : _close,
+                        onUndo: _undo,
+                        onSave: _save,
+                      ),
+                      Expanded(
+                        child: Stack(
+                          children: [
+                            PageView.builder(
+                              controller: _pager,
+                              physics: _blocked
+                                  ? const NeverScrollableScrollPhysics()
+                                  : const PageScrollPhysics(),
+                              itemCount: _pages.length,
+                              findChildIndexCallback: (key) {
+                                final i = _pages.indexWhere(
+                                  (p) => ObjectKey(p) == key,
+                                );
+                                return i < 0 ? null : i;
+                              },
+                              onPageChanged: (i) {
+                                setState(() {
+                                  _index = i;
+                                  _panel = _Panel.none;
+                                  _dragging = null;
+                                });
+                                unawaited(_show(i));
+                              },
+                              itemBuilder: (context, i) => _PageCanvas(
+                                key: ObjectKey(_pages[i]),
+                                page: _pages[i],
+                                onTraced: () => _finishTrace(_pages[i]),
                               ),
                             ),
-                          ),
-                        )
-                      : _Canvas(
-                          preview: _preview,
-                          busy: _busy,
-                          caption: _savingWhat,
+                            if (places != null) ...[
+                              if (places.before)
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: _AddPageButton(
+                                    key: ValueKey('before-$_index'),
+                                    tooltip: _type == EntryType.id
+                                        ? l.editorAddFront
+                                        : l.editorAddBefore,
+                                    onTap: () => _addPage(before: true),
+                                  ),
+                                ),
+                              if (places.after)
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: _AddPageButton(
+                                    key: ValueKey('after-$_index'),
+                                    tooltip: _type == EntryType.id
+                                        ? l.editorAddBack
+                                        : l.editorAddAfter,
+                                    onTap: () => _addPage(before: false),
+                                  ),
+                                ),
+                            ],
+                            // Built only while it shows: a spinner at
+                            // opacity 0 would keep the frame clock ticking.
+                            if (_blocked)
+                              Positioned.fill(child: _Busy(caption: caption)),
+                          ],
                         ),
+                      ),
+                      if (_pages.length > 1)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: DokkiSpace.sm),
+                          child: PageDots(
+                            count: _pages.length,
+                            index: _index,
+                            color: Colors.white,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-                _BottomPanel(
-                  edits: _edits,
-                  canDetect: _session?.canDetect ?? false,
-                  ready: _ready,
-                  panel: _panel,
-                  strength: _strength,
-                  filter: _filter,
-                  onStrength: (s) => setState(() => _strength = s),
-                  onFilter: (f) => setState(() => _filter = f),
-                  onToggle: _toggle,
-                  backdrop: _backdrop,
-                  onBackdrop: (b) => setState(() => _backdrop = b),
-                  onApplyBackdrop: _applyBackdrop,
-                  showBackdrop: widget.entry.type == EntryType.photo,
-                  filters: DocumentFilter.forType(widget.entry.type),
-                  onStraighten: _straighten,
-                  onCrop: _crop,
-                  onRotate: _rotate,
-                  onDenoise: _denoise,
-                  onApplyFilter: _filter == null ? null : _applyFilter,
-                  hint: !_dirty
-                      ? context.l10n.editHintIdle
-                      : context.l10n.editHintPending(_edits.length),
-                  scheme: scheme,
-                ),
-              ],
-            ),
+              ),
+              // The panel's own surface runs under a three-button
+              // navigation bar; its controls stop above it.
+              _BottomPanel(
+                edits: edits,
+                canDetect: session?.canDetect ?? false,
+                ready: _ready,
+                panel: _panel,
+                tool: _tool,
+                sliderValue: sliderValue,
+                sliderEnabled: _ready,
+                onSliderChanged: (v) => setState(() => _dragging = v),
+                onSliderEnd: _commitAdjust,
+                onPickTool: _pickTool,
+                onToggle: _toggle,
+                backdrop: _backdrop,
+                onBackdrop: (b) => setState(() => _backdrop = b),
+                onApplyBackdrop: _applyBackdrop,
+                showBackdrop: _type == EntryType.photo,
+                filters: DocumentFilter.forType(_type),
+                onFilter: _chooseFilter,
+                onCrop: _crop,
+                onRemovePage: (page?.page.isNew ?? false) && _pages.length > 1
+                    ? _removePage
+                    : null,
+                hint: hint,
+                scheme: scheme,
+              ),
+            ],
           ),
         ),
       ),
@@ -503,6 +1260,7 @@ class _EditScreenState extends ConsumerState<EditScreen> {
 
 class _TopBar extends StatelessWidget {
   const _TopBar({
+    required this.title,
     required this.label,
     required this.canUndo,
     required this.canSave,
@@ -512,6 +1270,7 @@ class _TopBar extends StatelessWidget {
     required this.onSave,
   });
 
+  final String title;
   final String label;
   final bool canUndo;
   final bool canSave;
@@ -544,14 +1303,24 @@ class _TopBar extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  context.l10n.editTitle,
-                  style: text.titleMedium?.copyWith(color: Colors.white),
-                ),
-                Text(
-                  label,
+                  title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: text.labelMedium?.copyWith(color: Colors.white60),
+                  style: text.titleMedium?.copyWith(color: Colors.white),
+                ),
+                AnimatedSwitcher(
+                  duration: DokkiDuration.fast,
+                  layoutBuilder: (current, previous) => Stack(
+                    alignment: Alignment.centerLeft,
+                    children: [...previous, ?current],
+                  ),
+                  child: Text(
+                    label,
+                    key: ValueKey(label),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.labelMedium?.copyWith(color: Colors.white60),
+                  ),
                 ),
               ],
             ),
@@ -591,72 +1360,253 @@ class _TopBar extends StatelessWidget {
   }
 }
 
-class _Canvas extends StatelessWidget {
-  const _Canvas({
-    required this.preview,
-    required this.busy,
-    required this.caption,
-  });
+/// One page on the canvas: its preview, cross-fading when it changes,
+/// dimmed under a spinner while it renders, and — on a page just
+/// scanned — the outline of its corners being traced.
+class _PageCanvas extends StatelessWidget {
+  const _PageCanvas({required this.page, required this.onTraced, super.key});
 
-  final Uint8List? preview;
-  final bool busy;
-  final String? caption;
+  final _Page page;
+  final VoidCallback onTraced;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        if (preview != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: DokkiSpace.lg,
-              vertical: DokkiSpace.md,
-            ),
-            child: Center(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(DokkiRadius.card),
-                child: Image.memory(
-                  preview!,
-                  fit: BoxFit.contain,
-                  // The bytes swap on every render; keep the last frame up
-                  // until the next decodes.
-                  gaplessPlayback: true,
-                  errorBuilder: (_, _, _) => Text(
-                    context.l10n.editPreviewUnavailable,
-                    style: text.bodyMedium?.copyWith(color: Colors.white70),
+    final preview = page.preview;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        DokkiSpace.xxl + DokkiSpace.md,
+        DokkiSpace.md,
+        DokkiSpace.xxl + DokkiSpace.md,
+        DokkiSpace.md,
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final rect = CornerEditor.imageRect(
+            constraints.biggest,
+            page.aspect <= 0 ? 3 / 4 : page.aspect,
+          );
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              if (preview != null)
+                Positioned.fromRect(
+                  rect: rect,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(DokkiRadius.card),
+                    child: AnimatedSwitcher(
+                      duration: DokkiDuration.normal,
+                      child: Image.memory(
+                        preview,
+                        key: ValueKey(identityHashCode(preview)),
+                        fit: BoxFit.fill,
+                        width: rect.width,
+                        height: rect.height,
+                        gaplessPlayback: true,
+                        errorBuilder: (_, _, _) => Center(
+                          child: Text(
+                            context.l10n.editPreviewUnavailable,
+                            style: text.bodyMedium?.copyWith(
+                              color: Colors.white70,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-          ),
-        // Built only while it shows: an indeterminate spinner at opacity 0
-        // would keep the frame clock ticking.
-        if (busy || preview == null)
-          IgnorePointer(
-            child: ColoredBox(
-              color: Colors.black38,
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const CircularProgressIndicator(color: Colors.white),
-                    if (caption != null) ...[
-                      const SizedBox(height: DokkiSpace.md),
-                      Text(
-                        caption!,
-                        style: text.labelLarge?.copyWith(color: Colors.white),
-                      ),
-                    ],
-                  ],
+              if (page.tracing case final quad?)
+                Positioned.fromRect(
+                  rect: rect,
+                  child: _TraceOverlay(quad: quad, onDone: onTraced),
                 ),
-              ),
-            ),
-          ),
-      ],
+              if (preview == null || page.rendering)
+                const IgnorePointer(
+                  child: Center(
+                    child: SizedBox.square(
+                      dimension: 32,
+                      child: CircularProgressIndicator(
+                        color: Colors.white70,
+                        strokeWidth: 2.5,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
+}
+
+/// The page's corners, traced edge by edge, then a beat to see them —
+/// and [onDone], which straightens the page.
+class _TraceOverlay extends StatefulWidget {
+  const _TraceOverlay({required this.quad, required this.onDone});
+
+  final Quad quad;
+  final VoidCallback onDone;
+
+  @override
+  State<_TraceOverlay> createState() => _TraceOverlayState();
+}
+
+class _TraceOverlayState extends State<_TraceOverlay>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _trace = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  )..forward();
+
+  @override
+  void initState() {
+    super.initState();
+    _trace.addStatusListener((status) {
+      if (status == AnimationStatus.completed) {
+        widget.onDone();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _trace.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: AnimatedBuilder(
+      animation: _trace,
+      builder: (context, _) => CustomPaint(
+        painter: _TracePainter(
+          quad: widget.quad,
+          // Drawn in the first two thirds, held for the last.
+          t: Curves.easeInOut.transform((_trace.value * 1.5).clamp(0, 1)),
+          color: Theme.of(context).colorScheme.tertiary,
+        ),
+      ),
+    ),
+  );
+}
+
+class _TracePainter extends CustomPainter {
+  const _TracePainter({
+    required this.quad,
+    required this.t,
+    required this.color,
+  });
+
+  final Quad quad;
+  final double t;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final points = [
+      for (final p in quad.corners) Offset(p.x * size.width, p.y * size.height),
+    ];
+    final outline = Path()..addPolygon(points, true);
+    canvas.drawPath(
+      Path.combine(
+        PathOperation.difference,
+        Path()..addRect(Offset.zero & size),
+        outline,
+      ),
+      Paint()..color = Colors.black.withValues(alpha: 0.35 * t),
+    );
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    for (final metric in outline.computeMetrics()) {
+      canvas.drawPath(metric.extractPath(0, metric.length * t), stroke);
+    }
+    for (var i = 0; i < points.length; i++) {
+      // Each corner lands as the line reaches it.
+      final reached = ((t * 4) - i).clamp(0.0, 1.0);
+      if (reached <= 0) {
+        continue;
+      }
+      canvas
+        ..drawCircle(points[i], 7 * reached, Paint()..color = Colors.white)
+        ..drawCircle(
+          points[i],
+          7 * reached,
+          Paint()
+            ..color = color
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.5,
+        );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TracePainter old) => old.t != t || old.quad != quad;
+}
+
+/// A round **+** beside the page: a new page goes in on that side.
+class _AddPageButton extends StatelessWidget {
+  const _AddPageButton({required this.tooltip, required this.onTap, super.key});
+
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.xs),
+      child: PopIn(
+        child: PressScale(
+          child: Material(
+            color: scheme.surface,
+            shape: const CircleBorder(),
+            elevation: 3,
+            child: IconButton(
+              tooltip: tooltip,
+              onPressed: onTap,
+              icon: Icon(Icons.add_rounded, color: scheme.primary),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Work in progress over the canvas: a veil, a spinner and what is
+/// happening.
+class _Busy extends StatelessWidget {
+  const _Busy({required this.caption});
+
+  final String? caption;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: ColoredBox(
+      color: Colors.black38,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(color: Colors.white),
+            if (caption != null) ...[
+              const SizedBox(height: DokkiSpace.md),
+              Text(
+                caption!,
+                style: Theme.of(
+                  context,
+                ).textTheme.labelLarge?.copyWith(color: Colors.white),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _BottomPanel extends StatelessWidget {
@@ -665,21 +1615,21 @@ class _BottomPanel extends StatelessWidget {
     required this.canDetect,
     required this.ready,
     required this.panel,
-    required this.strength,
-    required this.filter,
-    required this.onStrength,
-    required this.onFilter,
+    required this.tool,
+    required this.sliderValue,
+    required this.sliderEnabled,
+    required this.onSliderChanged,
+    required this.onSliderEnd,
+    required this.onPickTool,
     required this.onToggle,
     required this.backdrop,
     required this.onBackdrop,
     required this.onApplyBackdrop,
     required this.showBackdrop,
     required this.filters,
-    required this.onStraighten,
+    required this.onFilter,
     required this.onCrop,
-    required this.onRotate,
-    required this.onDenoise,
-    required this.onApplyFilter,
+    required this.onRemovePage,
     required this.hint,
     required this.scheme,
   });
@@ -688,10 +1638,12 @@ class _BottomPanel extends StatelessWidget {
   final bool canDetect;
   final bool ready;
   final _Panel panel;
-  final DenoiseStrength strength;
-  final DocumentFilter? filter;
-  final ValueChanged<DenoiseStrength> onStrength;
-  final ValueChanged<DocumentFilter> onFilter;
+  final AdjustTool tool;
+  final double sliderValue;
+  final bool sliderEnabled;
+  final ValueChanged<double> onSliderChanged;
+  final ValueChanged<double> onSliderEnd;
+  final ValueChanged<AdjustTool> onPickTool;
   final ValueChanged<_Panel> onToggle;
   final _Backdrop backdrop;
   final ValueChanged<_Backdrop> onBackdrop;
@@ -700,19 +1652,59 @@ class _BottomPanel extends StatelessWidget {
   /// A backdrop is a portrait idea: only a photo offers it.
   final bool showBackdrop;
 
-  /// The filter chips for this entry's type.
+  /// The filter chips for this entry's type; a tap applies one.
   final List<DocumentFilter> filters;
-  final VoidCallback onStraighten;
+  final ValueChanged<DocumentFilter> onFilter;
+
+  /// The frame: crop, rotate and straighten in one place.
   final VoidCallback onCrop;
-  final VoidCallback onRotate;
-  final VoidCallback onDenoise;
-  final VoidCallback? onApplyFilter;
+
+  /// A page added in this editor can be taken out again; `null` hides it.
+  final VoidCallback? onRemovePage;
   final String hint;
   final ColorScheme scheme;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final l = context.l10n;
+    // Few and big (2026-12-22, like Instagram's editor): the frame, the
+    // looks, the fine-tuning, and a photo's backdrop. Rotate and
+    // Straighten live in Crop; the sliders live in Adjust.
+    final tools = <Widget>[
+      // A page just added (and so never saved) can go again; first in the
+      // row, where a retake is looked for.
+      if (onRemovePage != null)
+        _Tool(
+          icon: Icons.delete_outline_rounded,
+          label: l.editorRemovePage,
+          onTap: ready ? onRemovePage : null,
+        ),
+      _Tool(
+        icon: Icons.crop_rotate_rounded,
+        label: l.editToolCrop,
+        onTap: ready ? onCrop : null,
+      ),
+      _Tool(
+        icon: Icons.auto_fix_high_outlined,
+        label: l.editToolFilter,
+        active: panel == _Panel.filter,
+        onTap: ready ? () => onToggle(_Panel.filter) : null,
+      ),
+      _Tool(
+        icon: Icons.tune_rounded,
+        label: l.adjustTool('adjust'),
+        active: panel == _Panel.adjust,
+        onTap: sliderEnabled ? () => onToggle(_Panel.adjust) : null,
+      ),
+      if (showBackdrop)
+        _Tool(
+          icon: Icons.format_paint_outlined,
+          label: l.editToolBackdrop,
+          active: panel == _Panel.backdrop,
+          onTap: ready ? () => onToggle(_Panel.backdrop) : null,
+        ),
+    ];
     return DecoratedBox(
       decoration: BoxDecoration(
         color: scheme.surface,
@@ -720,161 +1712,239 @@ class _BottomPanel extends StatelessWidget {
           top: Radius.circular(DokkiRadius.sheet),
         ),
       ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          DokkiSpace.lg,
-          DokkiSpace.md,
-          DokkiSpace.lg,
-          DokkiSpace.md,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // What is lined up, newest last — the Undo target.
-            AnimatedSize(
-              duration: DokkiDuration.fast,
-              alignment: Alignment.topCenter,
-              child: edits.isEmpty
-                  ? const SizedBox(width: double.infinity)
-                  : Padding(
-                      padding: const EdgeInsets.only(bottom: DokkiSpace.sm),
-                      child: SizedBox(
-                        height: 32,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: edits.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(width: DokkiSpace.xs),
-                          itemBuilder: (context, i) => Chip(
-                            label: Text(edits[i].label),
-                            visualDensity: VisualDensity.compact,
-                            padding: EdgeInsets.zero,
-                            avatar: Icon(
-                              Icons.check,
-                              size: 16,
-                              color: scheme.primary,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.only(
+            top: DokkiSpace.md,
+            bottom: DokkiSpace.md,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // What is lined up on this page, newest last — the Undo
+              // target.
+              AnimatedSize(
+                duration: DokkiDuration.fast,
+                alignment: Alignment.topCenter,
+                child: edits.isEmpty
+                    ? const SizedBox(width: double.infinity)
+                    : Padding(
+                        padding: const EdgeInsets.only(bottom: DokkiSpace.sm),
+                        child: SizedBox(
+                          height: 32,
+                          child: ListView.separated(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: DokkiSpace.lg,
+                            ),
+                            scrollDirection: Axis.horizontal,
+                            itemCount: edits.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: DokkiSpace.xs),
+                            itemBuilder: (context, i) => Chip(
+                              label: Text(edits[i].label),
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              avatar: Icon(
+                                Icons.check,
+                                size: 16,
+                                color: scheme.primary,
+                              ),
                             ),
                           ),
                         ),
                       ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.lg),
+                child: AnimatedSwitcher(
+                  duration: DokkiDuration.fast,
+                  child: Text(
+                    hint,
+                    key: ValueKey(hint),
+                    textAlign: TextAlign.center,
+                    style: text.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
                     ),
-            ),
-            Text(
-              hint,
-              textAlign: TextAlign.center,
-              style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: DokkiSpace.md),
-            Row(
-              children: [
-                if (canDetect)
-                  _Tool(
-                    icon: Icons.document_scanner_outlined,
-                    label: context.l10n.editToolStraighten,
-                    onTap: ready ? onStraighten : null,
                   ),
-                _Tool(
-                  icon: Icons.crop,
-                  label: context.l10n.editToolCrop,
-                  onTap: ready ? onCrop : null,
                 ),
-                _Tool(
-                  icon: Icons.rotate_90_degrees_cw_outlined,
-                  label: context.l10n.editToolRotate,
-                  onTap: ready ? onRotate : null,
+              ),
+              const SizedBox(height: DokkiSpace.md),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.sm),
+                child: Row(
+                  children: [for (final tool in tools) Expanded(child: tool)],
                 ),
-                _Tool(
-                  icon: Icons.blur_on,
-                  label: context.l10n.editToolReduceNoise,
-                  active: panel == _Panel.denoise,
-                  onTap: ready ? () => onToggle(_Panel.denoise) : null,
-                ),
-                _Tool(
-                  icon: Icons.auto_fix_high_outlined,
-                  label: context.l10n.editToolFilter,
-                  active: panel == _Panel.filter,
-                  onTap: ready ? () => onToggle(_Panel.filter) : null,
-                ),
-                if (showBackdrop)
-                  _Tool(
-                    icon: Icons.format_paint_outlined,
-                    label: context.l10n.editToolBackdrop,
-                    active: panel == _Panel.backdrop,
-                    onTap: ready ? () => onToggle(_Panel.backdrop) : null,
+              ),
+              AnimatedSize(
+                duration: DokkiDuration.normal,
+                curve: DokkiCurves.standard,
+                alignment: Alignment.topCenter,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: DokkiSpace.lg,
                   ),
-              ],
-            ),
-            AnimatedSize(
-              duration: DokkiDuration.normal,
-              curve: DokkiCurves.standard,
-              alignment: Alignment.topCenter,
-              child: switch (panel) {
-                _Panel.none => const SizedBox(width: double.infinity),
-                _Panel.denoise => _PanelBody(
-                  key: const ValueKey('denoise'),
-                  subtitle: context.l10n.editDenoiseSubtitle,
-                  control: SegmentedButton<DenoiseStrength>(
-                    segments: [
-                      for (final s in DenoiseStrength.values)
-                        ButtonSegment(
-                          value: s,
-                          label: Text(context.l10n.denoiseStrength(s.name)),
-                        ),
-                    ],
-                    selected: {strength},
-                    showSelectedIcon: false,
-                    onSelectionChanged: (s) => onStrength(s.single),
-                  ),
-                  action: context.l10n.editToolReduceNoise,
-                  onApply: ready ? onDenoise : null,
-                ),
-                _Panel.filter => _PanelBody(
-                  key: const ValueKey('filter'),
-                  subtitle: filter == null
-                      ? context.l10n.editFilterSubtitle
-                      : context.l10n.filterHint(filter!.name),
-                  control: Wrap(
-                    spacing: DokkiSpace.sm,
-                    runSpacing: DokkiSpace.xs,
-                    children: [
-                      for (final f in filters)
-                        ChoiceChip(
-                          label: Text(context.l10n.filterName(f.name)),
-                          selected: filter == f,
-                          onSelected: (_) => onFilter(f),
-                        ),
-                    ],
-                  ),
-                  action: context.l10n.editApplyFilter,
-                  onApply: ready ? onApplyFilter : null,
-                ),
-                _Panel.backdrop => _PanelBody(
-                  key: const ValueKey('backdrop'),
-                  subtitle: context.l10n.editBackdropSubtitle,
-                  control: Wrap(
-                    spacing: DokkiSpace.sm,
-                    runSpacing: DokkiSpace.xs,
-                    children: [
-                      for (final b in _backdrops)
-                        ChoiceChip(
-                          avatar: CircleAvatar(
-                            backgroundColor: Color(b.color),
-                            radius: 8,
+                  child: switch (panel) {
+                    _Panel.none => const SizedBox(width: double.infinity),
+                    _Panel.adjust => Column(
+                      key: const ValueKey('adjust'),
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SizedBox(height: DokkiSpace.md),
+                        // Which slider: one tap apart, the panel stays.
+                        SizedBox(
+                          height: 40,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: AdjustTool.values.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: DokkiSpace.xs),
+                            itemBuilder: (context, i) {
+                              final t = AdjustTool.values[i];
+                              return ChoiceChip(
+                                avatar: Icon(t.icon, size: 18),
+                                showCheckmark: false,
+                                label: Text(l.adjustTool(t.name)),
+                                selected: t == tool,
+                                onSelected: sliderEnabled
+                                    ? (_) => onPickTool(t)
+                                    : null,
+                              );
+                            },
                           ),
-                          label: Text(b.label(context.l10n)),
-                          selected: backdrop.id == b.id,
-                          onSelected: (_) => onBackdrop(b),
                         ),
-                    ],
-                  ),
-                  action: context.l10n.editReplaceBackground,
-                  onApply: ready ? onApplyBackdrop : null,
+                        _AdjustPanel(
+                          key: ValueKey(tool),
+                          tool: tool,
+                          value: sliderValue,
+                          enabled: sliderEnabled,
+                          onChanged: onSliderChanged,
+                          onChangeEnd: onSliderEnd,
+                        ),
+                      ],
+                    ),
+                    _Panel.filter => Padding(
+                      key: const ValueKey('filter'),
+                      padding: const EdgeInsets.only(top: DokkiSpace.md),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Wrap(
+                            spacing: DokkiSpace.sm,
+                            runSpacing: DokkiSpace.xs,
+                            children: [
+                              for (final f in filters)
+                                ActionChip(
+                                  label: Text(context.l10n.filterName(f.name)),
+                                  onPressed: ready ? () => onFilter(f) : null,
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: DokkiSpace.sm),
+                          Text(
+                            context.l10n.editFilterSubtitle,
+                            style: text.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    _Panel.backdrop => _PanelBody(
+                      key: const ValueKey('backdrop'),
+                      subtitle: context.l10n.editBackdropSubtitle,
+                      control: Wrap(
+                        spacing: DokkiSpace.sm,
+                        runSpacing: DokkiSpace.xs,
+                        children: [
+                          for (final b in _backdrops)
+                            ChoiceChip(
+                              avatar: CircleAvatar(
+                                backgroundColor: Color(b.color),
+                                radius: 8,
+                              ),
+                              label: Text(b.label(context.l10n)),
+                              selected: backdrop.id == b.id,
+                              onSelected: (_) => onBackdrop(b),
+                            ),
+                        ],
+                      ),
+                      action: context.l10n.editReplaceBackground,
+                      onApply: ready ? onApplyBackdrop : null,
+                    ),
+                  },
                 ),
-              },
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+}
+
+/// One slider: its name and value, the track, and Reset back to the
+/// middle. The preview follows on release, not on every pixel of drag.
+class _AdjustPanel extends StatelessWidget {
+  const _AdjustPanel({
+    required this.tool,
+    required this.value,
+    required this.enabled,
+    required this.onChanged,
+    required this.onChangeEnd,
+    super.key,
+  });
+
+  final AdjustTool tool;
+
+  /// −100…100 (0…100 for sharpness).
+  final double value;
+  final bool enabled;
+  final ValueChanged<double> onChanged;
+  final ValueChanged<double> onChangeEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final min = tool.signed ? -100.0 : 0.0;
+    final shown = value.clamp(min, 100.0);
+    return Padding(
+      padding: const EdgeInsets.only(top: DokkiSpace.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text(context.l10n.adjustTool(tool.name), style: text.titleSmall),
+              const SizedBox(width: DokkiSpace.sm),
+              Text(
+                _signed(shown.round()),
+                style: text.titleSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              const Spacer(),
+              TextButton(
+                onPressed: enabled && shown.round() != 0
+                    ? () => onChangeEnd(0)
+                    : null,
+                child: Text(context.l10n.commonReset),
+              ),
+            ],
+          ),
+          Slider(
+            value: shown,
+            min: min,
+            max: 100,
+            divisions: tool.signed ? 200 : 100,
+            label: _signed(shown.round()),
+            onChanged: enabled ? onChanged : null,
+            onChangeEnd: enabled ? onChangeEnd : null,
+          ),
+        ],
       ),
     );
   }
@@ -918,7 +1988,7 @@ class _PanelBody extends StatelessWidget {
 }
 
 /// A round tool button with its name under it; [active] while its
-/// panel is open.
+/// panel is open. Fixed width, so a row of them can scroll.
 class _Tool extends StatelessWidget {
   const _Tool({
     required this.icon,
@@ -935,9 +2005,13 @@ class _Tool extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Expanded(
+    return Semantics(
+      button: true,
+      selected: active,
+      label: label,
+      excludeSemantics: true,
       child: PressScale(
-        scale: 0.92,
+        scale: 0.9,
         enabled: onTap != null,
         child: InkWell(
           onTap: onTap,
@@ -948,12 +2022,14 @@ class _Tool extends StatelessWidget {
               duration: DokkiDuration.fast,
               opacity: onTap == null ? 0.4 : 1,
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
+                  // Thumb-sized: 60 dp round, like a photo editor's.
                   AnimatedContainer(
                     duration: DokkiDuration.normal,
-                    curve: DokkiCurves.standard,
-                    width: 48,
-                    height: 48,
+                    curve: DokkiSprings.snappy,
+                    width: 60,
+                    height: 60,
                     decoration: BoxDecoration(
                       color: active
                           ? scheme.primary
@@ -962,13 +2038,16 @@ class _Tool extends StatelessWidget {
                     ),
                     child: Icon(
                       icon,
-                      color: active ? scheme.onPrimary : scheme.primary,
+                      size: 28,
+                      color: active ? scheme.onPrimary : scheme.onSurface,
                     ),
                   ),
                   const SizedBox(height: DokkiSpace.xs),
                   Text(
                     label,
-                    style: Theme.of(context).textTheme.labelSmall,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                    ),
                     textAlign: TextAlign.center,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
