@@ -1681,6 +1681,48 @@ class _Busy extends StatelessWidget {
   );
 }
 
+/// The looks to pick from, under what they do. Once one is [on], the
+/// picture shows it better than words, and gets their room.
+class _Looks extends StatelessWidget {
+  const _Looks({
+    required this.hint,
+    required this.on,
+    required this.child,
+    super.key,
+  });
+
+  final String hint;
+  final bool on;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: DokkiSpace.md),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AnimatedSize(
+          duration: DokkiDuration.fast,
+          alignment: Alignment.topCenter,
+          child: on
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  padding: const EdgeInsets.only(bottom: DokkiSpace.md),
+                  child: Text(
+                    hint,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+        ),
+        child,
+      ],
+    ),
+  );
+}
+
 class _BottomPanel extends StatelessWidget {
   const _BottomPanel({
     required this.edits,
@@ -1947,74 +1989,41 @@ class _BottomPanel extends StatelessWidget {
                                 ),
                               ],
                             ),
-                            _Panel.filter => Padding(
+                            _Panel.filter => _Looks(
                               key: const ValueKey('filter'),
-                              padding: const EdgeInsets.only(
-                                top: DokkiSpace.md,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                              hint: l.editFilterSubtitle,
+                              on: filter != null,
+                              child: ChipStrip(
                                 children: [
-                                  ChipStrip(
-                                    children: [
-                                      for (final f in filters)
-                                        ChoiceChip(
-                                          label: Text(l.filterName(f.name)),
-                                          selected: f == filter,
-                                          onSelected: ready
-                                              ? (_) => onFilter(f)
-                                              : null,
-                                        ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: DokkiSpace.sm),
-                                  Text(
-                                    context.l10n.editFilterSubtitle,
-                                    style: text.bodySmall?.copyWith(
-                                      color: scheme.onSurfaceVariant,
+                                  for (final f in filters)
+                                    ChoiceChip(
+                                      label: Text(l.filterName(f.name)),
+                                      selected: f == filter,
+                                      onSelected: ready
+                                          ? (_) => onFilter(f)
+                                          : null,
                                     ),
-                                  ),
                                 ],
                               ),
                             ),
-                            _Panel.backdrop => Padding(
+                            _Panel.backdrop => _Looks(
                               key: const ValueKey('backdrop'),
-                              padding: const EdgeInsets.only(
-                                top: DokkiSpace.md,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                // The panel shows its foot first: where the
-                                // text is large, that must be the colours.
-                                verticalDirection:
-                                    largeText(MediaQuery.textScalerOf(context))
-                                    ? VerticalDirection.up
-                                    : VerticalDirection.down,
+                              hint: l.editBackdropSubtitle,
+                              on: backdrop != null,
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      for (final b in _backdrops)
-                                        Expanded(
-                                          child: _Swatch(
-                                            color: Color(b.color),
-                                            label: b.label(l),
-                                            on: b == backdrop,
-                                            onTap: ready
-                                                ? () => onBackdrop(b)
-                                                : null,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: DokkiSpace.sm),
-                                  Text(
-                                    l.editBackdropSubtitle,
-                                    style: text.bodySmall?.copyWith(
-                                      color: scheme.onSurfaceVariant,
+                                  for (final b in _backdrops)
+                                    Expanded(
+                                      child: _Swatch(
+                                        color: Color(b.color),
+                                        label: b.label(l),
+                                        on: b == backdrop,
+                                        onTap: ready
+                                            ? () => onBackdrop(b)
+                                            : null,
+                                      ),
                                     ),
-                                  ),
                                 ],
                               ),
                             ),

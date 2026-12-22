@@ -584,9 +584,16 @@ void main() {
     for (final colour in colours) {
       expect(find.text(colour).hitTestable(), findsOneWidget, reason: colour);
     }
+    // What it does is said until it has been done; then the photo gets
+    // the room.
+    expect(find.textContaining('Finds the person'), findsOneWidget);
+    final spot = tester.getCenter(find.text('White'));
     await tester.tap(find.text('White'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(Chip, 'Backdrop: White'), findsOneWidget);
+    expect(find.textContaining('Finds the person'), findsNothing);
+    // The colours stay under the finger.
+    expect(tester.getCenter(find.text('White')), spot);
     // Another colour takes its place, whatever was done since: the person
     // is not cut out twice.
     await turn(tester);
