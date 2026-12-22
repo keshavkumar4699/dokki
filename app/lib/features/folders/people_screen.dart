@@ -13,6 +13,7 @@ import '../../bootstrap/providers.dart';
 import '../../core_ui/failure_messages.dart';
 import '../../core_ui/feedback.dart';
 import '../../core_ui/tokens.dart';
+import '../../core_ui/widgets/common.dart';
 import '../../core_ui/widgets/surfaces.dart';
 import '../../l10n/l10n.dart';
 import '../shell/app_shell.dart' show TabTop;
@@ -50,10 +51,7 @@ class PeopleTab extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            l.peopleTitle,
-                            style: Theme.of(context).textTheme.headlineMedium,
-                          ),
+                          PageTitle(l.peopleTitle),
                           Text(
                             l.peopleBody,
                             style: Theme.of(context).textTheme.bodyMedium

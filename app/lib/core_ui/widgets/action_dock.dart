@@ -62,10 +62,15 @@ class DockButton extends StatelessWidget {
         child: AnimatedOpacity(
           duration: DokkiDuration.fast,
           opacity: enabled ? 1 : 0.4,
-          child: SizedBox(
-            width: 66,
-            height: 54,
+          child: ConstrainedBox(
+            // Taller than this only for the phone's largest text.
+            constraints: const BoxConstraints(
+              minWidth: 66,
+              maxWidth: 66,
+              minHeight: 54,
+            ),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(icon, size: 24, color: Colors.white),

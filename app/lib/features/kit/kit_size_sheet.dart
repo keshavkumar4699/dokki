@@ -14,6 +14,7 @@ import 'package:vault_domain/vault_domain.dart';
 import '../../core_ui/insets.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
+import '../../core_ui/widgets/common.dart';
 import '../../l10n/l10n.dart';
 import 'kit_copy.dart';
 import 'kit_providers.dart';
@@ -266,8 +267,14 @@ class _KitSizeSheetState extends ConsumerState<_KitSizeSheet> {
         SegmentedButton<bool>(
           showSelectedIcon: false,
           segments: [
-            ButtonSegment(value: true, label: Text(l.dimensionMode('cm'))),
-            ButtonSegment(value: false, label: Text(l.dimensionMode('pixels'))),
+            ButtonSegment(
+              value: true,
+              label: SegmentLabel(l.dimensionMode('cm')),
+            ),
+            ButtonSegment(
+              value: false,
+              label: SegmentLabel(l.dimensionMode('pixels')),
+            ),
           ],
           selected: {_cm},
           onSelectionChanged: (picked) => _unit(cm: picked.single),

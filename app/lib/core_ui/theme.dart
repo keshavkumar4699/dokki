@@ -43,7 +43,7 @@ abstract final class DokkiTheme {
     onErrorContainer: Color(0xFFFFDAD6),
     surface: DokkiColors.ground,
     onSurface: DokkiColors.cream,
-    onSurfaceVariant: Color(0xFFCDC8CE),
+    onSurfaceVariant: Color(0xFFDAD6DB),
     surfaceContainerLowest: Color(0xFF141416),
     surfaceContainerLow: Color(0xFF2B292D),
     surfaceContainer: Color(0xFF353236),

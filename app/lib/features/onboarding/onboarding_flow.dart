@@ -270,7 +270,7 @@ final class _Act {
   final Future<void> Function() run;
 }
 
-class _Welcome extends StatelessWidget {
+class _Welcome extends StatefulWidget {
   const _Welcome({
     required this.backup,
     required this.work,
@@ -293,12 +293,39 @@ class _Welcome extends StatelessWidget {
   final VoidCallback? onLocalOnly;
 
   @override
+  State<_Welcome> createState() => _WelcomeState();
+}
+
+class _WelcomeState extends State<_Welcome> {
+  final _button = GlobalKey();
+
+  /// What went wrong takes room above the button. Where the screen is too
+  /// short for both — large text, a small phone — it scrolls by itself, so
+  /// trying again is still one tap.
+  void _showButton() {
+    final button = _button.currentContext;
+    if (widget.failure == null || button == null) {
+      return;
+    }
+    unawaited(
+      Scrollable.ensureVisible(
+        button,
+        duration: reduceMotion(context) ? Duration.zero : DokkiDuration.normal,
+        curve: DokkiCurves.standard,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    final backup = this.backup;
-    final failure = this.failure;
+    final backup = widget.backup;
+    final failure = widget.failure;
+    final onOtherAccount = widget.onOtherAccount;
+    final onLocalOnly = widget.onLocalOnly;
     // A scroll view, so a short screen or large text scrolls instead of
     // overflowing; on a tall one the button sits at the thumb.
     return LayoutBuilder(
@@ -319,10 +346,17 @@ class _Welcome extends StatelessWidget {
                   Row(
                     children: [
                       Text(l.appTitle, style: text.titleLarge),
-                      const Spacer(),
                       // Before anything else: someone who does not read
                       // English changes it on the very first screen.
-                      const LanguageButton(),
+                      const Expanded(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: LanguageButton(),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                   const Spacer(),
@@ -338,7 +372,9 @@ class _Welcome extends StatelessWidget {
                         ? Duration.zero
                         : DokkiDuration.slow,
                     curve: DokkiCurves.standard,
-                    builder: (_, height, _) => KitFan(height: height),
+                    builder: (_, height, _) => height < 1
+                        ? const SizedBox.shrink()
+                        : KitFan(height: height),
                   ),
                   const SizedBox(height: DokkiSpace.xl),
                   FadeSlideIn.staggered(
@@ -350,6 +386,9 @@ class _Welcome extends StatelessWidget {
                             ? l.onboardingHeadline
                             : l.onboardingWelcomeBack,
                         textAlign: TextAlign.center,
+                        // Its own lines only; it would be measured with
+                        // one more, and take that room.
+                        softWrap: false,
                         style: text.headlineLarge,
                       ),
                     ),
@@ -376,6 +415,7 @@ class _Welcome extends StatelessWidget {
                     duration: DokkiDuration.normal,
                     curve: DokkiCurves.enter,
                     alignment: Alignment.bottomCenter,
+                    onEnd: _showButton,
                     child: failure == null
                         ? const SizedBox(width: double.infinity)
                         : Padding(
@@ -385,21 +425,25 @@ class _Welcome extends StatelessWidget {
                             child: _Problem(failure),
                           ),
                   ),
-                  for (final (i, act) in actions.indexed)
+                  for (final (i, act) in widget.actions.indexed)
                     FadeSlideIn.staggered(
                       6 + i,
                       key: ValueKey(act.label),
                       child: Padding(
+                        key: i == 0 ? _button : null,
                         padding: EdgeInsets.only(
                           top: i == 0 ? 0 : DokkiSpace.sm,
                         ),
-                        child: _BigButton(act: act, work: work),
+                        child: _BigButton(act: act, work: widget.work),
                       ),
                     ),
                   if (onOtherAccount != null)
                     TextButton(
                       onPressed: onOtherAccount,
-                      child: Text(l.onboardingOtherAccount),
+                      child: Text(
+                        l.onboardingOtherAccount,
+                        textAlign: TextAlign.center,
+                      ),
                     ),
                   if (onLocalOnly != null)
                     TextButton(
@@ -430,9 +474,11 @@ class _Welcome extends StatelessWidget {
 
   /// What the words and the button leave: the button has to be on the
   /// first screen without scrolling, also on a small phone or with large
-  /// text.
-  static double _fanHeight(double screen, double textScale) =>
-      math.min(screen * 0.36, screen - 430 * textScale).clamp(120.0, 330.0);
+  /// text — with both, at the price of the picture.
+  static double _fanHeight(double screen, double textScale) {
+    final room = screen - 430 * textScale;
+    return room < -80 ? 0 : math.min(screen * 0.36, room).clamp(120, 330);
+  }
 
   static String _date(BuildContext context, DateTime at) =>
       MaterialLocalizations.of(context).formatMediumDate(at.toLocal());

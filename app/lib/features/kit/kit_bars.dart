@@ -168,7 +168,9 @@ class _Bar extends StatelessWidget {
                         filled ? Icons.check_rounded : Icons.add_rounded,
                         key: ValueKey(filled),
                         size: 22,
-                        color: filled ? Colors.white : DokkiColors.ink,
+                        // Ink on the blue too: white would be the one
+                        // thing here that is hard to see.
+                        color: DokkiColors.ink,
                       ),
                     ),
                   ),

@@ -85,7 +85,7 @@ class EntryGrid extends StatelessWidget {
       mainAxisSpacing: DokkiSpace.xl,
       mainAxisExtent: EntryCard.heightFor(
         width,
-        MediaQuery.textScalerOf(context),
+        MediaQuery.textScalerOf(context).clamp(maxScaleFactor: cardTextScale),
       ),
     );
   }
@@ -104,13 +104,16 @@ class EntryGrid extends StatelessWidget {
             flying: flying,
             onTap: open,
           )
-        : EntryCard(
+        : MediaQuery.withClampedTextScaling(
             key: key,
-            summary: entry,
-            person: people[entry.folderId],
-            index: index,
-            flying: flying,
-            onTap: open,
+            maxScaleFactor: cardTextScale,
+            child: EntryCard(
+              summary: entry,
+              person: people[entry.folderId],
+              index: index,
+              flying: flying,
+              onTap: open,
+            ),
           );
   }
 }
@@ -143,9 +146,12 @@ class EntryCard extends ConsumerWidget {
 
   static double _coverHeight(double width) => width * _coverShare * coverRatio;
 
-  /// Title, second line and the bottom row, at the user's text size.
+  /// The name's lines, second line and the bottom row, at the user's text
+  /// size.
   static double _wordsHeight(TextScaler scaler) =>
-      scaler.scale(15) * 1.3 + scaler.scale(13) * 1.3 + 50;
+      scaler.scale(15) * 1.3 * cardNameLines(scaler) +
+      scaler.scale(13) * 1.3 +
+      50;
 
   static double heightFor(double width, TextScaler scaler) =>
       _coverHeight(width) + 12 + _wordsHeight(scaler);
@@ -240,14 +246,7 @@ class _Words extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ExcludeSemantics(
-          child: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: text.titleSmall,
-          ),
-        ),
+        ExcludeSemantics(child: CardName(title)),
         ExcludeSemantics(
           child: Text(
             person?.name ?? EntryTypeStyle.of(summary.type).label(l),

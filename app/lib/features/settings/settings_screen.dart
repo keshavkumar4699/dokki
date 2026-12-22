@@ -174,7 +174,7 @@ class _Top extends StatelessWidget {
             onPressed: () => Navigator.of(context).maybePop(),
           ),
           const SizedBox(height: DokkiSpace.lg),
-          Text(title, style: Theme.of(context).textTheme.headlineLarge),
+          PageTitle(title, style: Theme.of(context).textTheme.headlineLarge),
         ],
       ),
     );

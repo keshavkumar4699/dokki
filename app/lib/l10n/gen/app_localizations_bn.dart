@@ -1323,7 +1323,7 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get settingsHardwareKeysBody =>
-      'আপনার ফাইলের কী এই ফোনের সুরক্ষিত হার্ডওয়্যারে থাকে এবং শুধু আপনার আঙুলের ছাপ, মুখ বা স্ক্রিন লকেই খোলে।';
+      'এই ফোনে আপনার ফাইলের কী এর সুরক্ষিত হার্ডওয়্যারে থাকে এবং শুধু আপনার আঙুলের ছাপ, মুখ বা স্ক্রিন লকেই খোলে।';
 
   @override
   String get settingsRotateKeys => 'এনক্রিপশন কী বদলান';
@@ -1356,7 +1356,7 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get settingsPrivacyNote =>
-      'dokki কোনো সার্ভার চালায় না এবং কোনো ডেটা সংগ্রহ করে না। আপনি শেয়ার বা সেভ করলে তবেই ফাইল এই ফোনের বাইরে যায়, অথবা এনক্রিপ্ট হয়ে আপনার নিজের Google Drive-এ।';
+      'dokki কোনো সার্ভার চালায় না: আমাদের কাছে কিছুই আসে না। আপনি শেয়ার বা সেভ করলে তবেই ফাইল এই ফোনের বাইরে যায়, অথবা এনক্রিপ্ট হয়ে আপনার নিজের Google Drive-এ।';
 
   @override
   String get storageMeasuring => 'মাপা হচ্ছে…';

@@ -1327,7 +1327,7 @@ class AppLocalizationsTe extends AppLocalizations {
 
   @override
   String get settingsHardwareKeysBody =>
-      'మీ ఫైళ్ల కీ ఈ ఫోన్ సురక్షిత హార్డ్‌వేర్‌లో ఉంటుంది, మీ వేలిముద్ర, ముఖం లేదా స్క్రీన్ లాక్‌తో మాత్రమే తెరుచుకుంటుంది.';
+      'ఈ ఫోన్‌లో మీ ఫైళ్ల కీ దాని సురక్షిత హార్డ్‌వేర్‌లో ఉంటుంది, మీ వేలిముద్ర, ముఖం లేదా స్క్రీన్ లాక్‌తో మాత్రమే తెరుచుకుంటుంది.';
 
   @override
   String get settingsRotateKeys => 'ఎన్‌క్రిప్షన్ కీలు మార్చండి';
@@ -1360,7 +1360,7 @@ class AppLocalizationsTe extends AppLocalizations {
 
   @override
   String get settingsPrivacyNote =>
-      'dokki ఏ సర్వర్‌నూ నడపదు, ఏ డేటానూ సేకరించదు. మీరు షేర్ లేదా సేవ్ చేసినప్పుడే ఫైళ్లు ఈ ఫోన్ నుండి బయటకు వెళ్తాయి, లేదా ఎన్‌క్రిప్ట్ అయి మీ సొంత Google Drive కి.';
+      'dokki ఏ సర్వర్‌నూ నడపదు: మాకు ఏదీ చేరదు. మీరు షేర్ లేదా సేవ్ చేసినప్పుడే ఫైళ్లు ఈ ఫోన్ నుండి బయటకు వెళ్తాయి, లేదా ఎన్‌క్రిప్ట్ అయి మీ సొంత Google Drive కి.';
 
   @override
   String get storageMeasuring => 'కొలుస్తోంది…';

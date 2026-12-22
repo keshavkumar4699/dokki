@@ -1,5 +1,5 @@
-/// Small shared widgets: type badge, empty state, section header, grouped
-/// list, page dots and the security-affordance chip.
+/// Small shared widgets: type badge, empty state, section header, rows of
+/// chips, grouped list, page dots and the security-affordance chip.
 library;
 
 import 'package:flutter/material.dart';
@@ -8,6 +8,7 @@ import 'package:vault_domain/vault_domain.dart';
 import '../../l10n/l10n.dart';
 import '../motion.dart';
 import '../tokens.dart';
+import 'tight_label.dart';
 
 /// A compact pill naming the entry type with its icon and hue.
 class EntryTypeBadge extends StatelessWidget {
@@ -189,8 +190,8 @@ class SectionTitle extends StatelessWidget {
         DokkiSpace.sm,
         DokkiSpace.sm,
       ),
-      child: SizedBox(
-        height: 36,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 36),
         child: Row(
           children: [
             // The title and its note take all the room the action leaves,
@@ -269,6 +270,91 @@ class SectionHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Whether the phone's text is set well above the usual size (Android goes
+/// to twice): what stands side by side then goes one under the other, and
+/// names get a second line.
+bool largeText(TextScaler scaler) => scaler.scale(1) > 1.3;
+
+/// As far as the words on a card two across a phone grow with the phone's
+/// text size: any larger and "10th marksheet" is cut off. The page behind
+/// the card has them as large as the phone asks for.
+const cardTextScale = 1.6;
+
+/// The lines a card gives the name on it: a second one as soon as the
+/// phone's text is larger than usual.
+int cardNameLines(TextScaler scaler) => scaler.scale(1) > 1.1 ? 2 : 1;
+
+/// The name on a card two across a phone.
+class CardName extends StatelessWidget {
+  const CardName(this.name, {super.key});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => FittingText(
+    name,
+    maxLines: cardNameLines(MediaQuery.textScalerOf(context)),
+    style: Theme.of(context).textTheme.titleSmall!,
+  );
+}
+
+/// Chips in as many rows as they need. At an ordinary text size the touch
+/// height around each chip already keeps the rows apart; larger text fills
+/// that height, so then they get a gap of their own.
+class ChipRows extends StatelessWidget {
+  const ChipRows({
+    required this.children,
+    this.alignment = WrapAlignment.start,
+    super.key,
+  });
+
+  final List<Widget> children;
+  final WrapAlignment alignment;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    alignment: alignment,
+    spacing: DokkiSpace.sm,
+    runSpacing: largeText(MediaQuery.textScalerOf(context)) ? DokkiSpace.sm : 0,
+    children: children,
+  );
+}
+
+/// A page's name: always one line, smaller where the language and the
+/// phone's text size together leave it no room. Broken in the middle of
+/// the word it would be no name.
+class PageTitle extends StatelessWidget {
+  const PageTitle(this.text, {this.style, super.key});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: AlignmentDirectional.centerStart,
+    child: Text(
+      text,
+      maxLines: 1,
+      style: style ?? Theme.of(context).textTheme.headlineMedium,
+    ),
+  );
+}
+
+/// The words on one part of a `SegmentedButton`: one line, smaller where
+/// its share of the width is too little for them.
+class SegmentLabel extends StatelessWidget {
+  const SegmentLabel(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Text(text, maxLines: 1, softWrap: false),
+  );
 }
 
 /// Rows grouped on one rounded card, separated by hairlines — the inset

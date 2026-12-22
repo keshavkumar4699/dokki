@@ -1503,7 +1503,7 @@
   "@settingsHardwareKeysTitle": {
     "description": "Card title: the vault key is protected by the phone's secure hardware."
   },
-  "settingsHardwareKeysBody": "The key to your files stays in this phone’s secure hardware and opens only with your fingerprint, face or screen lock.",
+  "settingsHardwareKeysBody": "On this phone, the key to your files is kept by its secure hardware and opens only with your fingerprint, face or screen lock.",
   "@settingsHardwareKeysBody": {
     "description": "Card text."
   },
@@ -1541,7 +1541,7 @@
       }
     }
   },
-  "settingsPrivacyNote": "dokki runs no server and collects no data. Files leave this phone only when you share or save them, or encrypted, to your own Google Drive.",
+  "settingsPrivacyNote": "dokki runs no server: nothing is sent to us. Files leave this phone only when you share or save them, or encrypted, to your own Google Drive.",
   "@settingsPrivacyNote": {
     "description": "Short privacy statement in the About section."
   },

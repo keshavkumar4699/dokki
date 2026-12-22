@@ -12,6 +12,7 @@ import 'package:vault_domain/vault_domain.dart';
 
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
+import '../../core_ui/widgets/common.dart';
 import '../../core_ui/widgets/item_cover.dart';
 import '../../core_ui/widgets/surfaces.dart';
 import '../../core_ui/widgets/thumbnail_image.dart';
@@ -60,7 +61,9 @@ class PeopleGrid extends StatelessWidget {
             mainAxisSpacing: DokkiSpace.xl,
             mainAxisExtent: PersonCard.heightFor(
               width,
-              MediaQuery.textScalerOf(context),
+              MediaQuery.textScalerOf(
+                context,
+              ).clamp(maxScaleFactor: cardTextScale),
             ),
           ),
           itemCount: folders.length + (showAdd ? 1 : 0),
@@ -71,12 +74,15 @@ class PeopleGrid extends StatelessWidget {
               key: ValueKey(at < 0 ? 'add' : folders[at].id),
               offset: const Offset(0, 0.12),
               curve: DokkiSprings.snappy,
-              child: at < 0
-                  ? const NewPersonCard()
-                  : PersonCard(
-                      folder: folders[at],
-                      face: faces[folders[at].id],
-                    ),
+              child: MediaQuery.withClampedTextScaling(
+                maxScaleFactor: cardTextScale,
+                child: at < 0
+                    ? const NewPersonCard()
+                    : PersonCard(
+                        folder: folders[at],
+                        face: faces[folders[at].id],
+                      ),
+              ),
             );
           },
         );
@@ -162,7 +168,7 @@ class PersonCard extends ConsumerWidget {
   static double heightFor(double width, TextScaler scaler) =>
       _Standing.coverHeight(width) +
       12 +
-      scaler.scale(15) * 1.3 +
+      scaler.scale(15) * 1.3 * cardNameLines(scaler) +
       scaler.scale(13) * 1.3 +
       scaler.scale(13) * 1.3 +
       34;
@@ -188,12 +194,7 @@ class PersonCard extends ConsumerWidget {
       words: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            folder.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: text.titleSmall?.copyWith(color: DokkiColors.ink),
-          ),
+          CardName(folder.name),
           Text(
             relation,
             maxLines: 1,
@@ -201,11 +202,13 @@ class PersonCard extends ConsumerWidget {
             style: text.bodySmall?.copyWith(color: quiet, height: 1.3),
           ),
           const Spacer(),
-          Text(
-            l.kitReady(kit.ready, kit.total),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: text.labelMedium?.copyWith(color: quiet),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              l.kitReady(kit.ready, kit.total),
+              maxLines: 1,
+              style: text.labelMedium?.copyWith(color: quiet),
+            ),
           ),
           const SizedBox(height: 5),
           _KitLine(value: kit.ready / kit.total),
@@ -349,7 +352,7 @@ class NewPersonCard extends StatelessWidget {
           ),
           Text(
             l.peopleAddHint,
-            maxLines: 2,
+            maxLines: largeText(MediaQuery.textScalerOf(context)) ? 3 : 2,
             overflow: TextOverflow.ellipsis,
             style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),

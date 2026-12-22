@@ -802,35 +802,36 @@ class _ForForms extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final size = ref.watchKitSize(slot);
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l.detailForForms, style: text.titleMedium),
+        const SizedBox(height: 2),
+        Text(
+          size.label(l),
+          style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+      ],
+    );
+    final change = OutlinePill(
+      label: l.kitSizeChange,
+      onPressed: () => showKitSizeSheet(context, slot),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(l.detailForForms, style: text.titleMedium),
-                  const SizedBox(height: 2),
-                  Text(
-                    size.label(l),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: DokkiSpace.md),
-            OutlinePill(
-              label: l.kitSizeChange,
-              onPressed: () => showKitSizeSheet(context, slot),
-            ),
-          ],
-        ),
+        if (largeText(MediaQuery.textScalerOf(context))) ...[
+          words,
+          const SizedBox(height: DokkiSpace.md),
+          Align(alignment: AlignmentDirectional.centerStart, child: change),
+        ] else
+          Row(
+            children: [
+              Expanded(child: words),
+              const SizedBox(width: DokkiSpace.md),
+              change,
+            ],
+          ),
         const SizedBox(height: DokkiSpace.lg),
         _LimitCard(slot: slot, size: size),
       ],
@@ -1223,7 +1224,9 @@ class _MenuRow extends StatelessWidget {
         color: color ?? Theme.of(context).colorScheme.onSurfaceVariant,
       ),
       const SizedBox(width: DokkiSpace.md),
-      Text(label, style: TextStyle(color: color)),
+      Flexible(
+        child: Text(label, style: TextStyle(color: color)),
+      ),
     ],
   );
 }

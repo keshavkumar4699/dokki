@@ -33,6 +33,7 @@ import '../../core_ui/feedback.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
+import '../../core_ui/widgets/tight_label.dart';
 import '../../l10n/l10n.dart';
 import '../capture_import/name_sheet.dart';
 import '../capture_import/scanner_screen.dart';
@@ -1340,11 +1341,9 @@ class _TopBar extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                FittingText(
                   title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: text.titleMedium?.copyWith(color: Colors.white),
+                  style: text.titleMedium!.copyWith(color: Colors.white),
                 ),
                 AnimatedSwitcher(
                   duration: DokkiDuration.fast,
@@ -1690,6 +1689,11 @@ class _BottomPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final l = context.l10n;
+    // The rows of chips are as high as their words need.
+    final textScale = math.max<double>(
+      1,
+      MediaQuery.textScalerOf(context).scale(1),
+    );
     // Few and big (2026-12-22, like Instagram's editor): the frame, the
     // looks, the fine-tuning, and a photo's backdrop. Rotate and
     // Straighten live in Crop; the sliders live in Adjust.
@@ -1755,7 +1759,7 @@ class _BottomPanel extends StatelessWidget {
                     : Padding(
                         padding: const EdgeInsets.only(bottom: DokkiSpace.sm),
                         child: SizedBox(
-                          height: 32,
+                          height: 12 + 20 * textScale,
                           child: ListView.separated(
                             padding: const EdgeInsets.symmetric(
                               horizontal: DokkiSpace.gutter,
@@ -1766,6 +1770,9 @@ class _BottomPanel extends StatelessWidget {
                                 const SizedBox(width: DokkiSpace.xs),
                             itemBuilder: (context, i) => Chip(
                               label: Text(edits[i].label),
+                              labelPadding: const EdgeInsets.symmetric(
+                                horizontal: DokkiSpace.sm,
+                              ),
                               visualDensity: VisualDensity.compact,
                               padding: EdgeInsets.zero,
                               avatar: const Icon(
@@ -1798,6 +1805,7 @@ class _BottomPanel extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.sm),
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [for (final tool in tools) Expanded(child: tool)],
                 ),
               ),
@@ -1818,7 +1826,7 @@ class _BottomPanel extends StatelessWidget {
                         const SizedBox(height: DokkiSpace.md),
                         // Which slider: one tap apart, the panel stays.
                         SizedBox(
-                          height: 40,
+                          height: 20 + 20 * textScale,
                           child: ListView.separated(
                             scrollDirection: Axis.horizontal,
                             itemCount: AdjustTool.values.length,
@@ -1860,8 +1868,7 @@ class _BottomPanel extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Wrap(
-                            spacing: DokkiSpace.sm,
+                          ChipRows(
                             children: [
                               for (final f in filters)
                                 ActionChip(
@@ -1883,8 +1890,7 @@ class _BottomPanel extends StatelessWidget {
                     _Panel.backdrop => _PanelBody(
                       key: const ValueKey('backdrop'),
                       subtitle: context.l10n.editBackdropSubtitle,
-                      control: Wrap(
-                        spacing: DokkiSpace.sm,
+                      control: ChipRows(
                         children: [
                           for (final b in _backdrops)
                             ChoiceChip(
@@ -2088,14 +2094,21 @@ class _Tool extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: DokkiSpace.xs),
-                  Text(
-                    label,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(
+                              fontWeight: active
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
+                        maxLines: 1,
+                      ),
                     ),
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),

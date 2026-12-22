@@ -4,6 +4,7 @@ library;
 
 import 'package:dokki/core_ui/widgets/tight_label.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -67,5 +68,51 @@ void main() {
     final (lines, scale) = await lay(tester, 'ABCDE FGHIJ KLMNO', 80);
     expect(lines, 1);
     expect(scale, closeTo(80 / 170, 0.001));
+  });
+
+  group('a name the user gave', () {
+    /// The size [name] is set in, in [room] px, and whether it lost its
+    /// end.
+    Future<(double, bool)> set(
+      WidgetTester tester,
+      String name,
+      double room, {
+      int lines = 1,
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: SizedBox(
+              width: room,
+              child: FittingText(
+                name,
+                maxLines: lines,
+                style: const TextStyle(
+                  fontSize: 10,
+                  height: 1,
+                  letterSpacing: 0,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final words = tester.renderObject<RenderParagraph>(find.text(name));
+      return (words.text.style!.fontSize!, words.didExceedMaxLines);
+    }
+
+    testWidgets('gets a little smaller before it loses its end', (
+      tester,
+    ) async {
+      expect(await set(tester, 'ABCDEFGH', 80), (10, false));
+      expect(await set(tester, 'ABCDEFGHI', 82), (9, false));
+      expect(await set(tester, 'ABCDEFGHIJ', 80), (8, false));
+      expect(await set(tester, 'ABCDEFGHIJKLMN', 80), (8, true));
+    });
+
+    testWidgets('on two lines, no word breaks in its middle', (tester) async {
+      expect(await set(tester, 'ABCD EFGHIJ', 80, lines: 2), (10, false));
+      expect(await set(tester, 'ABCD EFGHIJKLM', 80, lines: 2), (8.5, false));
+    });
   });
 }

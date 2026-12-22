@@ -71,3 +71,52 @@ class TightLabel extends StatelessWidget {
         : null;
   }
 }
+
+/// A name the user gave, in a place of a fixed size. It can be of any
+/// length, so unlike dokki's own words it gets only a little smaller, and
+/// ends in "…" where that is not enough.
+class FittingText extends StatelessWidget {
+  const FittingText(
+    this.text, {
+    required this.style,
+    this.maxLines = 1,
+    super.key,
+  });
+
+  final String text;
+  final TextStyle style;
+  final int maxLines;
+
+  static const _sizes = [1.0, 0.95, 0.9, 0.85, 0.8];
+
+  TextStyle _at(double size) =>
+      style.copyWith(fontSize: style.fontSize! * size);
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      bool fits(double size) {
+        final painter = TextPainter(
+          text: TextSpan(text: text, style: _at(size)),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          locale: Localizations.maybeLocaleOf(context),
+          maxLines: maxLines,
+        )..layout(maxWidth: box.maxWidth);
+        // On two lines a long word could also break in its middle.
+        final whole =
+            !painter.didExceedMaxLines &&
+            painter.minIntrinsicWidth <= box.maxWidth;
+        painter.dispose();
+        return whole;
+      }
+
+      return Text(
+        text,
+        maxLines: maxLines,
+        overflow: TextOverflow.ellipsis,
+        style: _at(_sizes.firstWhere(fits, orElse: () => _sizes.last)),
+      );
+    },
+  );
+}

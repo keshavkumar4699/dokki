@@ -139,6 +139,7 @@ class _VersionTile extends StatelessWidget {
     final label = version.isOriginal
         ? l.historyOriginal
         : ops.map((o) => l.opName(o.opType)).join(' · ');
+    final under = largeText(MediaQuery.textScalerOf(context));
     final status = version.awaitingDownload
         ? l.historyDownloading
         : version.isEvicted
@@ -195,6 +196,7 @@ class _VersionTile extends StatelessWidget {
                             Expanded(
                               child: Text(
                                 label,
+                                maxLines: under ? 3 : 1,
                                 style: text.titleSmall,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -219,6 +221,10 @@ class _VersionTile extends StatelessWidget {
                             color: scheme.onSurfaceVariant,
                           ),
                         ),
+                        if (isCurrent && !busy && under) ...[
+                          const SizedBox(height: DokkiSpace.sm),
+                          FactChip(l.historyCurrent, icon: Icons.check),
+                        ],
                       ],
                     ),
                   ),
@@ -228,11 +234,11 @@ class _VersionTile extends StatelessWidget {
                       dimension: 20,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  else if (isCurrent)
-                    FactChip(context.l10n.historyCurrent, icon: Icons.check)
+                  else if (isCurrent && !under)
+                    FactChip(l.historyCurrent, icon: Icons.check)
                   else if (version.isEvicted && !version.canRematerialize)
                     Icon(Icons.block, color: scheme.outline)
-                  else
+                  else if (!isCurrent)
                     Icon(Icons.chevron_right, color: scheme.outline),
                 ],
               ),

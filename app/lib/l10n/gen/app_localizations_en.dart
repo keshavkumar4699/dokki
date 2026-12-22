@@ -1322,7 +1322,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsHardwareKeysBody =>
-      'The key to your files stays in this phone’s secure hardware and opens only with your fingerprint, face or screen lock.';
+      'On this phone, the key to your files is kept by its secure hardware and opens only with your fingerprint, face or screen lock.';
 
   @override
   String get settingsRotateKeys => 'Rotate encryption keys';
@@ -1355,7 +1355,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsPrivacyNote =>
-      'dokki runs no server and collects no data. Files leave this phone only when you share or save them, or encrypted, to your own Google Drive.';
+      'dokki runs no server: nothing is sent to us. Files leave this phone only when you share or save them, or encrypted, to your own Google Drive.';
 
   @override
   String get storageMeasuring => 'Measuring…';

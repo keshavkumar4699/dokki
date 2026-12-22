@@ -9,6 +9,7 @@ library;
 import 'package:dokki/bootstrap/app_boot.dart';
 import 'package:dokki/bootstrap/providers.dart';
 import 'package:dokki/features/home/home_tab.dart';
+import 'package:dokki/features/onboarding/kit_fan.dart';
 import 'package:dokki/features/vault_list/entry_card.dart';
 import 'package:dokki/main.dart';
 import 'package:flutter/material.dart';
@@ -105,6 +106,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(g.restoreCalls, 1);
     expect(find.byType(HomeTab), findsOneWidget);
+  });
+
+  testWidgets('on a short screen, what went wrong does not push the button '
+      'out of reach', (tester) async {
+    const screen = Size(400, 640);
+    tester.view
+      ..physicalSize = screen
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final g = TestGraph(hasVault: false)
+      ..signInAs = _me
+      ..lookUpFailure = const SyncTransportFailure();
+    await tester.pumpWidget(app(g));
+    await tester.pumpAndSettle();
+    double foot(String label) => tester
+        .getRect(
+          find.ancestor(
+            of: find.text(label),
+            matching: find.byType(FilledButton),
+          ),
+        )
+        .bottom;
+    expect(foot('Continue with Google'), lessThanOrEqualTo(screen.height));
+    await tester.tap(find.text('Continue with Google'));
+    await tester.pumpAndSettle();
+    expect(foot('Try again'), lessThanOrEqualTo(screen.height + 0.5));
+  });
+
+  testWidgets('the first screen holds at the largest text on the smallest '
+      'phone', (tester) async {
+    tester.view
+      ..physicalSize = const Size(320, 568)
+      ..devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(app(TestGraph(hasVault: false)..signInAs = _me));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    // The words take the room, not the picture.
+    expect(find.byType(KitFan), findsNothing);
   });
 
   testWidgets('signing into an account that already holds a vault brings it '

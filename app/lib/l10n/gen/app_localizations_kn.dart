@@ -1326,7 +1326,7 @@ class AppLocalizationsKn extends AppLocalizations {
 
   @override
   String get settingsHardwareKeysBody =>
-      'ನಿಮ್ಮ ಫೈಲ್‌ಗಳ ಕೀ ಈ ಫೋನ್‌ನ ಸುರಕ್ಷಿತ ಹಾರ್ಡ್‌ವೇರ್‌ನಲ್ಲಿದೆ ಮತ್ತು ನಿಮ್ಮ ಬೆರಳಚ್ಚು, ಮುಖ ಅಥವಾ ಸ್ಕ್ರೀನ್ ಲಾಕ್‌ನಿಂದ ಮಾತ್ರ ತೆರೆಯುತ್ತದೆ.';
+      'ಈ ಫೋನ್‌ನಲ್ಲಿ ನಿಮ್ಮ ಫೈಲ್‌ಗಳ ಕೀ ಅದರ ಸುರಕ್ಷಿತ ಹಾರ್ಡ್‌ವೇರ್‌ನಲ್ಲಿದೆ ಮತ್ತು ನಿಮ್ಮ ಬೆರಳಚ್ಚು, ಮುಖ ಅಥವಾ ಸ್ಕ್ರೀನ್ ಲಾಕ್‌ನಿಂದ ಮಾತ್ರ ತೆರೆಯುತ್ತದೆ.';
 
   @override
   String get settingsRotateKeys => 'ಎನ್‌ಕ್ರಿಪ್ಶನ್ ಕೀಗಳನ್ನು ಬದಲಾಯಿಸಿ';
@@ -1359,7 +1359,7 @@ class AppLocalizationsKn extends AppLocalizations {
 
   @override
   String get settingsPrivacyNote =>
-      'dokki ಯಾವುದೇ ಸರ್ವರ್ ನಡೆಸುವುದಿಲ್ಲ ಮತ್ತು ಯಾವುದೇ ಡೇಟಾ ಸಂಗ್ರಹಿಸುವುದಿಲ್ಲ. ನೀವು ಹಂಚಿಕೊಂಡಾಗ ಅಥವಾ ಉಳಿಸಿದಾಗ ಮಾತ್ರ ಫೈಲ್‌ಗಳು ಈ ಫೋನ್‌ನಿಂದ ಹೊರಹೋಗುತ್ತವೆ, ಅಥವಾ ಎನ್‌ಕ್ರಿಪ್ಟ್ ಆಗಿ ನಿಮ್ಮ ಸ್ವಂತ Google Drive ಗೆ.';
+      'dokki ಯಾವುದೇ ಸರ್ವರ್ ನಡೆಸುವುದಿಲ್ಲ: ನಮಗೆ ಏನೂ ಬರುವುದಿಲ್ಲ. ನೀವು ಹಂಚಿಕೊಂಡಾಗ ಅಥವಾ ಉಳಿಸಿದಾಗ ಮಾತ್ರ ಫೈಲ್‌ಗಳು ಈ ಫೋನ್‌ನಿಂದ ಹೊರಹೋಗುತ್ತವೆ, ಅಥವಾ ಎನ್‌ಕ್ರಿಪ್ಟ್ ಆಗಿ ನಿಮ್ಮ ಸ್ವಂತ Google Drive ಗೆ.';
 
   @override
   String get storageMeasuring => 'ಅಳೆಯಲಾಗುತ್ತಿದೆ…';

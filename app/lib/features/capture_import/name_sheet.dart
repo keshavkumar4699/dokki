@@ -19,6 +19,7 @@ import '../../bootstrap/providers.dart';
 import '../../core_ui/insets.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
+import '../../core_ui/widgets/common.dart';
 import '../../core_ui/widgets/item_cover.dart';
 import '../../l10n/l10n.dart';
 
@@ -266,9 +267,7 @@ class _NameSheetState extends ConsumerState<_NameSheet> {
             ],
           ),
           const SizedBox(height: DokkiSpace.lg),
-          // No space between the rows: each chip's touch height is that.
-          Wrap(
-            spacing: DokkiSpace.sm,
+          ChipRows(
             children: [
               for (final (i, idea) in _ideas.indexed)
                 FadeSlideIn.staggered(

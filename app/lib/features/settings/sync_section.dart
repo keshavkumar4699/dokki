@@ -16,6 +16,7 @@ import '../../core_ui/backup_copy.dart';
 import '../../core_ui/failure_messages.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/action_button.dart';
+import '../../core_ui/widgets/common.dart';
 import '../../core_ui/widgets/google_mark.dart';
 import '../../core_ui/widgets/surfaces.dart';
 import '../../l10n/l10n.dart';
@@ -102,16 +103,18 @@ class _Connected extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(l.homeBackupTitle, style: text.titleLarge),
+                    PageTitle(l.homeBackupTitle, style: text.titleLarge),
                     const SizedBox(height: 2),
                     // Whose Drive: the account chosen at first launch, and
                     // the one every upload goes to.
-                    Text(
-                      account ?? l.syncConnected,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: text.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        account ?? l.syncConnected,
+                        maxLines: 1,
+                        style: text.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ],

@@ -1322,7 +1322,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get settingsHardwareKeysBody =>
-      'आपकी फ़ाइलों की कुंजी इस फ़ोन के सुरक्षित हार्डवेयर में रहती है और सिर्फ़ आपके फ़िंगरप्रिंट, चेहरे या स्क्रीन लॉक से खुलती है।';
+      'इस फ़ोन पर आपकी फ़ाइलों की कुंजी उसके सुरक्षित हार्डवेयर में रहती है और सिर्फ़ आपके फ़िंगरप्रिंट, चेहरे या स्क्रीन लॉक से खुलती है।';
 
   @override
   String get settingsRotateKeys => 'एन्क्रिप्शन कुंजियाँ बदलें';
@@ -1355,7 +1355,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get settingsPrivacyNote =>
-      'dokki कोई सर्वर नहीं चलाता और कोई डेटा इकट्ठा नहीं करता। फ़ाइलें इस फ़ोन से तभी बाहर जाती हैं जब आप उन्हें शेयर या सेव करते हैं, या एन्क्रिप्ट होकर आपकी अपनी Google Drive में।';
+      'dokki कोई सर्वर नहीं चलाता: हमारे पास कुछ नहीं आता। फ़ाइलें इस फ़ोन से तभी बाहर जाती हैं जब आप उन्हें शेयर या सेव करते हैं, या एन्क्रिप्ट होकर आपकी अपनी Google Drive में।';
 
   @override
   String get storageMeasuring => 'माप रहे हैं…';

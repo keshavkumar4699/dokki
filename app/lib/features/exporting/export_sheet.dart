@@ -1361,7 +1361,7 @@ class _PaperControls extends StatelessWidget {
                 ])
                   ButtonSegment(
                     value: paper,
-                    label: Text(context.l10n.exportPaperName(key)),
+                    label: SegmentLabel(context.l10n.exportPaperName(key)),
                   ),
               ],
               selected: {choice.paper},
@@ -1377,11 +1377,11 @@ class _PaperControls extends StatelessWidget {
               segments: [
                 ButtonSegment(
                   value: Orientation.portrait,
-                  label: Text(context.l10n.exportPortrait),
+                  label: SegmentLabel(context.l10n.exportPortrait),
                 ),
                 ButtonSegment(
                   value: Orientation.landscape,
-                  label: Text(context.l10n.exportLandscape),
+                  label: SegmentLabel(context.l10n.exportLandscape),
                 ),
               ],
               selected: {choice.orientation},
@@ -1399,15 +1399,15 @@ class _PaperControls extends StatelessWidget {
                     ? [
                         ButtonSegment(
                           value: _PerPage.cardSize,
-                          label: Text(context.l10n.exportPerPageCard),
+                          label: SegmentLabel(context.l10n.exportPerPageCard),
                         ),
                         ButtonSegment(
                           value: _PerPage.sideBySide,
-                          label: Text(context.l10n.exportPerPageSide),
+                          label: SegmentLabel(context.l10n.exportPerPageSide),
                         ),
                         ButtonSegment(
                           value: _PerPage.stacked,
-                          label: Text(context.l10n.exportPerPageStack),
+                          label: SegmentLabel(context.l10n.exportPerPageStack),
                         ),
                         const ButtonSegment(
                           value: _PerPage.one,
@@ -1421,11 +1421,11 @@ class _PaperControls extends StatelessWidget {
                         ),
                         ButtonSegment(
                           value: _PerPage.sideBySide,
-                          label: Text(context.l10n.exportPerPageSide),
+                          label: SegmentLabel(context.l10n.exportPerPageSide),
                         ),
                         ButtonSegment(
                           value: _PerPage.stacked,
-                          label: Text(context.l10n.exportPerPageStack),
+                          label: SegmentLabel(context.l10n.exportPerPageStack),
                         ),
                         const ButtonSegment(
                           value: _PerPage.four,

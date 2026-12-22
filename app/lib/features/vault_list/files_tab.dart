@@ -15,6 +15,7 @@ import '../../core_ui/failure_messages.dart';
 import '../../core_ui/feedback.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
+import '../../core_ui/widgets/common.dart';
 import '../../core_ui/widgets/item_cover.dart';
 import '../../core_ui/widgets/surfaces.dart';
 import '../../l10n/l10n.dart';
@@ -66,7 +67,6 @@ class FilesTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
-    final text = Theme.of(context).textTheme;
     final filter = ref.watch(filesFilterProvider);
     final order = ref.watch(filesOrderProvider);
     final asRows = ref.watch(filesAsRowsProvider);
@@ -100,9 +100,7 @@ class FilesTab extends ConsumerWidget {
                 children: [
                   Row(
                     children: [
-                      Expanded(
-                        child: Text(l.tabFiles, style: text.headlineMedium),
-                      ),
+                      Expanded(child: PageTitle(l.tabFiles)),
                       RoundButton(
                         icon: newest
                             ? Icons.sort_by_alpha_rounded

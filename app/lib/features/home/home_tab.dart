@@ -27,6 +27,7 @@ import '../../core_ui/failure_messages.dart';
 import '../../core_ui/feedback.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
+import '../../core_ui/widgets/common.dart';
 import '../../core_ui/widgets/surfaces.dart';
 import '../../core_ui/widgets/thumbnail_image.dart';
 import '../../core_ui/widgets/tight_label.dart';
@@ -247,7 +248,7 @@ class _Greeting extends ConsumerWidget {
               ),
               Text(
                 l.homeQuestion,
-                maxLines: 3,
+                maxLines: 6,
                 overflow: TextOverflow.ellipsis,
                 style: text.bodyMedium?.copyWith(
                   color: scheme.onSurfaceVariant,
@@ -507,7 +508,7 @@ class _BackupCard extends ConsumerWidget {
                 safe ? Icons.verified_rounded : backup.icon,
                 key: ValueKey(backup.tone),
                 size: 30,
-                color: value > 0 ? Colors.white : on,
+                color: on,
               ),
             ),
             const SizedBox(width: DokkiSpace.lg),
@@ -522,7 +523,9 @@ class _BackupCard extends ConsumerWidget {
                   const SizedBox(height: 2),
                   Text(
                     off ? l.homeBackupTurnOn : backup.label,
-                    maxLines: 2,
+                    maxLines: largeText(MediaQuery.textScalerOf(context))
+                        ? 6
+                        : 2,
                     overflow: TextOverflow.ellipsis,
                     style: text.bodySmall?.copyWith(
                       color: on.withValues(alpha: 0.78),

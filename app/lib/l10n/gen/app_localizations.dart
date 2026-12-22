@@ -1989,7 +1989,7 @@ abstract class AppLocalizations {
   /// Card text.
   ///
   /// In en, this message translates to:
-  /// **'The key to your files stays in this phone’s secure hardware and opens only with your fingerprint, face or screen lock.'**
+  /// **'On this phone, the key to your files is kept by its secure hardware and opens only with your fingerprint, face or screen lock.'**
   String get settingsHardwareKeysBody;
 
   /// Settings row title and sheet title.
@@ -2031,7 +2031,7 @@ abstract class AppLocalizations {
   /// Short privacy statement in the About section.
   ///
   /// In en, this message translates to:
-  /// **'dokki runs no server and collects no data. Files leave this phone only when you share or save them, or encrypted, to your own Google Drive.'**
+  /// **'dokki runs no server: nothing is sent to us. Files leave this phone only when you share or save them, or encrypted, to your own Google Drive.'**
   String get settingsPrivacyNote;
 
   /// While storage use is being calculated.

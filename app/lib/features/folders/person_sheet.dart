@@ -14,6 +14,7 @@ import '../../core_ui/feedback.dart';
 import '../../core_ui/insets.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
+import '../../core_ui/widgets/common.dart';
 import '../../l10n/l10n.dart';
 import '../capture_import/scanner_screen.dart';
 import 'person_avatar.dart';
@@ -299,8 +300,7 @@ class _PersonSheetState extends ConsumerState<_PersonSheet> {
               decoration: InputDecoration(labelText: l.personRelation),
             ),
             const SizedBox(height: DokkiSpace.sm),
-            Wrap(
-              spacing: DokkiSpace.sm,
+            ChipRows(
               children: [
                 for (final relation in _relations)
                   ChoiceChip(

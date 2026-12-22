@@ -23,6 +23,7 @@ import '../../core_ui/feedback.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/sounds.dart';
 import '../../core_ui/tokens.dart';
+import '../../core_ui/widgets/common.dart';
 import '../../l10n/l10n.dart';
 import 'image_source_picker.dart';
 import 'shot_frame.dart';
@@ -757,9 +758,8 @@ class _FrameStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return Wrap(
+    return ChipRows(
       alignment: WrapAlignment.center,
-      spacing: DokkiSpace.sm,
       children: [
         for (final kind in kinds)
           ChoiceChip(

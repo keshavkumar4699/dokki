@@ -224,7 +224,10 @@ class _Field extends StatelessWidget {
         textInputAction: TextInputAction.search,
         onChanged: (_) => onChanged(),
         decoration: InputDecoration(
-          hintText: context.l10n.homeSearchHint,
+          // The long hint would lose its end.
+          hintText: largeText(MediaQuery.textScalerOf(context))
+              ? context.l10n.homeSearch
+              : context.l10n.homeSearchHint,
           prefixIcon: const Icon(Icons.search_rounded),
           filled: false,
           border: InputBorder.none,
@@ -264,8 +267,7 @@ class _Start extends ConsumerWidget {
     ];
     Widget chips(List<Widget> children) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.gutter),
-      child: Wrap(
-        spacing: DokkiSpace.sm,
+      child: ChipRows(
         children: [
           for (final (i, child) in children.indexed)
             FadeSlideIn.staggered(i, child: child),

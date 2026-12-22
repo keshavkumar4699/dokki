@@ -43,12 +43,14 @@ class StatRow extends StatelessWidget {
                   ),
                   child: Column(
                     children: [
-                      Text(
-                        stat.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.labelMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          stat.label,
+                          maxLines: 1,
+                          style: text.labelMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 5),
