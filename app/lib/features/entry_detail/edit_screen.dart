@@ -36,6 +36,7 @@ import '../../core_ui/widgets/common.dart';
 import '../../l10n/l10n.dart';
 import '../capture_import/name_sheet.dart';
 import '../capture_import/scanner_screen.dart';
+import '../capture_import/shot_frame.dart';
 import 'corner_editor.dart';
 import 'crop_editor.dart';
 
@@ -425,12 +426,17 @@ class _EditScreenState extends ConsumerState<EditScreen> {
   }
 
   /// A shot taken inside the camera's frame is cut to it — an edit like
-  /// any other, so Undo brings the whole picture back.
-  Future<void> _cutToFrame(_Page page, RectN? frame) async {
-    if (frame == null || await _open(page) == null || !mounted) {
+  /// any other, so Undo brings the whole picture back. The still and the
+  /// live picture show the same (ScannerChannel.kt); should a phone's not,
+  /// the cut still has the frame's shape and its place in the middle.
+  Future<void> _cutToFrame(_Page page, ShotFrame? frame) async {
+    final session = frame == null ? null : await _open(page);
+    if (session == null || !mounted) {
       return;
     }
-    _addOps(page, context.l10n.editChipCropped, [CropOp(frame)]);
+    _addOps(page, context.l10n.editChipCropped, [
+      CropOp(frame!.within(session.aspectRatio)),
+    ]);
     page.aspect = page.page.session!.aspectRatio;
   }
 

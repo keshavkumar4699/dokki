@@ -407,9 +407,9 @@ class AppLocalizationsTa extends AppLocalizations {
   @override
   String entryTypePlural(String type) {
     String _temp0 = intl.Intl.selectLogic(type, {
-      'photo': 'புகைப்படங்கள்',
+      'photo': 'படங்கள்',
       'id': 'அடையாள அட்டைகள்',
-      'signature': 'கையொப்பங்கள்',
+      'signature': 'கையொப்பம்',
       'thumbprint': 'கைவிரல் ரேகைகள்',
       'document': 'ஆவணங்கள்',
       'other': 'உருப்படிகள்',
@@ -561,8 +561,8 @@ class AppLocalizationsTa extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count நிமிடங்கள் முன்',
-      one: '1 நிமிடம் முன்',
+      other: '$count நிமி. முன்',
+      one: '1 நிமி. முன்',
     );
     return '$_temp0';
   }
@@ -2104,14 +2104,14 @@ class AppLocalizationsTa extends AppLocalizations {
   String get homeRecent => 'சமீபத்தியவை';
 
   @override
-  String get homeAllFiles => 'எல்லாக் கோப்புகளும்';
+  String get homeAllFiles => 'அனைத்தும்';
 
   @override
   String get homeBackupTitle => 'காப்புப்பிரதி';
 
   @override
   String get homeBackupTurnOn =>
-      'முடக்கத்தில் உள்ளது. உங்கள் Google Drive-இல் நகல் வைக்கத் தட்டவும்.';
+      'முடக்கம். உங்கள் Google Drive-இல் நகல் வைக்கத் தட்டவும்.';
 
   @override
   String get kitTitle => 'படிவக் கிட்';
@@ -2123,8 +2123,8 @@ class AppLocalizationsTa extends AppLocalizations {
       'signature': 'கையொப்பம்',
       'thumb': 'பெருவிரல் ரேகை',
       'id': 'அடையாள அட்டை',
-      'marks10': '10ஆம் வகுப்பு மதிப்பெண் பட்டியல்',
-      'marks12': '12ஆம் வகுப்பு மதிப்பெண் பட்டியல்',
+      'marks10': '10ஆம் மதிப்பெண் பட்டியல்',
+      'marks12': '12ஆம் மதிப்பெண் பட்டியல்',
       'certificate': 'சான்றிதழ்',
       'other': 'உருப்படி',
     });
@@ -2191,7 +2191,7 @@ class AppLocalizationsTa extends AppLocalizations {
   String get kitNext => 'அடுத்தது';
 
   @override
-  String get kitScan => 'இப்போது ஸ்கேன் செய்';
+  String get kitScan => 'ஸ்கேன் செய்';
 
   @override
   String kitScanNext(String name) {

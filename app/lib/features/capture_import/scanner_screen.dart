@@ -49,9 +49,9 @@ final class ScanOutcome {
   /// 2026-12-22); `null` when the kind was fixed by the caller.
   final EntryType? type;
 
-  /// Where the camera's frame lay on the shot (0–1, upright): the picture
-  /// is cut to it. `null` for a page, a picked file, or no frame.
-  final RectN? frame;
+  /// The frame that was over the picture: the shot is cut to it. `null`
+  /// for a page, a picked file, or no frame.
+  final ShotFrame? frame;
 
   ScanOutcome withType(EntryType type) => ScanOutcome(
     sources,
@@ -345,7 +345,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
     });
     unawaited(HapticFeedback.mediumImpact());
     playSound(context, DokkiSound.snap);
-    final frame = _view == null ? null : _frame?.within(_view!.uprightAspect);
+    final frame = _frame;
     final shot = await _scanner.capture();
     if (!mounted) {
       return;
@@ -694,8 +694,8 @@ class _KindStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final selected = asPhoto(this.selected) ? EntryType.photo : this.selected;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+    final strip = Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         for (final kind in kinds)
           Padding(
@@ -736,6 +736,8 @@ class _KindStrip extends StatelessWidget {
           ),
       ],
     );
+    // All three in reach, however long the words are.
+    return FittedBox(fit: BoxFit.scaleDown, child: strip);
   }
 }
 

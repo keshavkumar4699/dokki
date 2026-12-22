@@ -7,6 +7,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -219,13 +220,8 @@ class _NameSheetState extends ConsumerState<_NameSheet> {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final preview = widget.preview;
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        DokkiSpace.gutter,
-        0,
-        DokkiSpace.gutter,
-        DokkiSpace.lg + sheetBottomInset(context),
-      ),
+    final ideas = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.gutter),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -291,7 +287,20 @@ class _NameSheetState extends ConsumerState<_NameSheet> {
                 ),
             ],
           ),
-          const SizedBox(height: DokkiSpace.lg),
+        ],
+      ),
+    );
+    final own = Padding(
+      padding: EdgeInsets.fromLTRB(
+        DokkiSpace.gutter,
+        DokkiSpace.lg,
+        DokkiSpace.gutter,
+        DokkiSpace.lg + sheetBottomInset(context),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
           TextField(
             controller: _name,
             textCapitalization: TextCapitalization.sentences,
@@ -319,5 +328,68 @@ class _NameSheetState extends ConsumerState<_NameSheet> {
         ],
       ),
     );
+    // The field and Save stay in sight under however many names there
+    // are, also above the keyboard. A phone on its side, or very large
+    // text, has no room for that: there everything scrolls.
+    final tall =
+        MediaQuery.sizeOf(context).height >=
+        560 * math.max(1, MediaQuery.textScalerOf(context).scale(1));
+    return tall
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: _FadingScroll(child: ideas)),
+              own,
+            ],
+          )
+        : SingleChildScrollView(child: Column(children: [ideas, own]));
   }
+}
+
+/// Scrolls, and fades out at the foot while there is more below: the last
+/// row in sight may look like the last there is.
+class _FadingScroll extends StatefulWidget {
+  const _FadingScroll({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_FadingScroll> createState() => _FadingScrollState();
+}
+
+class _FadingScrollState extends State<_FadingScroll> {
+  static const _fade = 36.0;
+
+  bool _more = false;
+
+  bool _onMetrics(ScrollMetrics metrics) {
+    final more = metrics.extentAfter > 1;
+    if (more != _more) {
+      setState(() => _more = more);
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      NotificationListener<ScrollMetricsNotification>(
+        onNotification: (note) => _onMetrics(note.metrics),
+        child: NotificationListener<ScrollUpdateNotification>(
+          onNotification: (note) => _onMetrics(note.metrics),
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (rect) => LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.white,
+                Colors.white,
+                Colors.white.withValues(alpha: _more ? 0 : 1),
+              ],
+              stops: [0, 1 - math.min(1, _fade / rect.height), 1],
+            ).createShader(rect),
+            child: SingleChildScrollView(child: widget.child),
+          ),
+        ),
+      );
 }

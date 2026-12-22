@@ -3,11 +3,13 @@
 /// under the name the user gave it — and any other size is theirs to set.
 library;
 
+import 'package:dokki/bootstrap/providers.dart';
 import 'package:dokki/bootstrap/sounds.dart';
 import 'package:dokki/core_ui/widgets/surfaces.dart';
 import 'package:dokki/features/exporting/deliver.dart';
 import 'package:dokki/features/kit/kit_progress_card.dart';
 import 'package:dokki/features/kit/kit_providers.dart';
+import 'package:dokki/main.dart' show DokkiApp;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -276,6 +278,67 @@ void main() {
         find.text('Off. Tap to keep a copy in your Google Drive.'),
         findsOneWidget,
       );
+      await tester.tap(find.text('Backup'));
+      await tester.pumpAndSettle();
+      expect(g.syncLink.connected, hasLength(1));
+    });
+
+    /// Home with the backup in [status].
+    Future<void> startWith(WidgetTester tester, SyncStatus status) async {
+      await add('Asha 2026');
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appBootProvider.overrideWithValue(g.boot),
+            syncStatusProvider.overrideWith((ref) => Stream.value(status)),
+          ],
+          child: const DokkiApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Backup'),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('all of it in Drive: when, and every item counted', (
+      tester,
+    ) async {
+      await startWith(
+        tester,
+        SyncStatus(
+          enabled: true,
+          running: false,
+          pendingOps: 0,
+          openConflicts: 0,
+          lastCycleAt: g.clock.now().subtract(const Duration(minutes: 3)),
+        ),
+      );
+      expect(find.text('Backed up 3 min ago'), findsOneWidget);
+      expect(find.text('1/1'), findsOneWidget);
+    });
+
+    testWidgets('signed out: says so, and the tap signs in again', (
+      tester,
+    ) async {
+      await startWith(
+        tester,
+        const SyncStatus(
+          enabled: true,
+          running: false,
+          pendingOps: 1,
+          openConflicts: 0,
+          lastError: SyncAuthRequired(),
+        ),
+      );
+      expect(
+        find.text('Backup paused: sign in to Google again'),
+        findsOneWidget,
+      );
+      expect(find.text('1/1'), findsNothing);
       await tester.tap(find.text('Backup'));
       await tester.pumpAndSettle();
       expect(g.syncLink.connected, hasLength(1));

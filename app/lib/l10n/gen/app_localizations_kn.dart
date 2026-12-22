@@ -557,8 +557,8 @@ class AppLocalizationsKn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count ನಿಮಿಷಗಳ ಹಿಂದೆ',
-      one: '1 ನಿಮಿಷದ ಹಿಂದೆ',
+      other: '$count ನಿಮಿಷ ಹಿಂದೆ',
+      one: '1 ನಿಮಿಷ ಹಿಂದೆ',
     );
     return '$_temp0';
   }
@@ -568,8 +568,8 @@ class AppLocalizationsKn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count ಗಂಟೆಗಳ ಹಿಂದೆ',
-      one: '1 ಗಂಟೆಯ ಹಿಂದೆ',
+      other: '$count ಗಂಟೆ ಹಿಂದೆ',
+      one: '1 ಗಂಟೆ ಹಿಂದೆ',
     );
     return '$_temp0';
   }

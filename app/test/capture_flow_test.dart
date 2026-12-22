@@ -6,6 +6,7 @@
 library;
 
 import 'package:dokki/bootstrap/scanner.dart';
+import 'package:dokki/features/capture_import/shot_frame.dart';
 import 'package:dokki/features/entry_detail/entry_detail_screen.dart';
 import 'package:dokki/features/home/home_tab.dart';
 import 'package:flutter/material.dart';
@@ -173,6 +174,134 @@ void main() {
       {'Asha Passport photo', 'Asha Passport photo 2'},
     );
     expect({for (final e in saved) e.folderId}, {asha.id});
+  });
+
+  group('what is inside the camera’s frame is what is kept', () {
+    // Every frame lies in the picture's middle, in its form's shape.
+    test('the shape a form wants, whole, with a margin', () {
+      for (final (type, ratio) in [
+        (EntryType.photo, 35 / 45),
+        (EntryType.signature, 35 / 15),
+        (EntryType.thumbprint, 35 / 15),
+        (EntryType.id, 85.6 / 54),
+      ]) {
+        for (final aspect in [3 / 4, 9 / 16, 4 / 3]) {
+          final at = ShotFrame.of(type)!.within(aspect);
+          final reason = '$type in a picture of $aspect';
+          expect(
+            at.width * aspect / at.height,
+            closeTo(ratio, 1e-9),
+            reason: reason,
+          );
+          expect(at.left, greaterThan(0.05), reason: reason);
+          expect(at.top, greaterThan(0.05), reason: reason);
+          expect(at.left + at.right, closeTo(1, 1e-9), reason: reason);
+          expect(at.top + at.bottom, closeTo(1, 1e-9), reason: reason);
+        }
+      }
+      // A page is found by its corners instead.
+      expect(ShotFrame.of(EntryType.document), isNull);
+    });
+
+    /// Shoots a 3000 × 4000 still under [frame] and saves it.
+    Future<VaultEntry> shoot(
+      WidgetTester tester, {
+      String? frame,
+      bool whole = false,
+    }) async {
+      g.scanner.shots.add((3000, 4000));
+      await openCamera(tester);
+      if (frame != null) {
+        await tester.tap(find.widgetWithText(ChoiceChip, frame));
+        await tester.pumpAndSettle();
+      }
+      if (whole) {
+        await tester.tap(find.byTooltip('Frame'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.bySemanticsLabel('Take picture'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      await tester.tap(saveName);
+      await tester.pumpAndSettle();
+      return unwrap(await g.repo.findEntry((await entries()).single.id));
+    }
+
+    testWidgets('a photo: the passport shape', (tester) async {
+      final entry = await shoot(tester);
+      final kept = entry.liveAssets.single.currentVersion!.meta;
+      expect(kept.width / kept.height, closeTo(35 / 45, 0.01));
+      // 0.88 of the picture's width at most, and never a sliver of it.
+      expect(kept.width, inInclusiveRange(2000, 2640));
+    });
+
+    testWidgets('…and Undo in the editor brings the whole picture back', (
+      tester,
+    ) async {
+      g.scanner.shots.add((3000, 4000));
+      await openCamera(tester);
+      await tester.tap(find.bySemanticsLabel('Take picture'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cropped'), findsOneWidget);
+      await tester.tap(find.byTooltip('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cropped'), findsNothing);
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      await tester.tap(saveName);
+      await tester.pumpAndSettle();
+      final entry = unwrap(await g.repo.findEntry((await entries()).single.id));
+      final kept = entry.liveAssets.single.currentVersion!.meta;
+      expect((kept.width, kept.height), (3000, 4000));
+    });
+
+    testWidgets('a signature: a wide box', (tester) async {
+      final entry = await shoot(tester, frame: 'Signature');
+      expect(entry.type, EntryType.signature);
+      expect(entry.title, 'Signature');
+      final kept = entry.liveAssets.single.currentVersion!.meta;
+      expect(kept.width / kept.height, closeTo(35 / 15, 0.02));
+    });
+
+    testWidgets('the frame off: the whole picture', (tester) async {
+      final entry = await shoot(tester, whole: true);
+      final kept = entry.liveAssets.single.currentVersion!.meta;
+      expect((kept.width, kept.height), (3000, 4000));
+    });
+  });
+
+  testWidgets('on a small phone the name and Save stay in sight under all '
+      'the ideas, also over the keyboard', (tester) async {
+    g.scanner.shots.add((400, 560));
+    await openCamera(tester, type: 'Document');
+    tester.view.physicalSize = const Size(720, 1280);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Take picture'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    final field = find.widgetWithText(TextField, 'Name');
+    expect(field.hitTestable(), findsOneWidget);
+    expect(saveName.hitTestable(), findsOneWidget);
+    // The last idea is one swipe away.
+    final last = find.widgetWithText(ActionChip, 'Resume');
+    await tester.ensureVisible(last);
+    await tester.pumpAndSettle();
+    expect(last.hitTestable(), findsOneWidget);
+
+    await tester.showKeyboard(field);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 560);
+    await tester.pumpAndSettle();
+    await tester.enterText(field, 'Rent agreement');
+    await tester.pumpAndSettle();
+    expect(field.hitTestable(), findsOneWidget);
+    await tester.tap(saveName.hitTestable());
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect((await entries()).single.title, 'Rent agreement');
   });
 
   const page = [0.12, 0.1, 0.88, 0.12, 0.9, 0.9, 0.1, 0.88];

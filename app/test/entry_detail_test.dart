@@ -109,8 +109,10 @@ void main() {
       [for (final a in after) a.role],
       [AssetRole.idFront, AssetRole.idBack],
     );
-    expect(after.last.currentVersion!.meta.width, 400);
-    expect(after.last.currentVersion!.meta.height, 250);
+    // Cut to a card's shape, whatever the still's own proportions.
+    final back = after.last.currentVersion!.meta;
+    expect(back.width / back.height, closeTo(85.6 / 54, 0.01));
+    expect(back.width, inInclusiveRange(300, 352));
     // The plaintext shot went once it was sealed.
     expect(g.scanner.discarded, 1);
   });

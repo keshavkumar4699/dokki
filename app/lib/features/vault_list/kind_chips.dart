@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +11,7 @@ import 'package:vault_domain/vault_domain.dart';
 
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
+import '../../core_ui/widgets/tight_label.dart';
 import '../../l10n/l10n.dart';
 
 class KindChips extends StatelessWidget {
@@ -70,16 +72,12 @@ class _KindChip extends StatelessWidget {
   Widget build(BuildContext context) => ToggleTile(
     selected: selected,
     onTap: onTap,
-    child: FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Text(
-        label,
-        maxLines: 1,
-        // One size for the six of them: the longest fits at it.
-        style: const TextStyle(fontSize: 13.5),
-      ),
-    ),
+    // Two lines tall: the six are even whatever the words.
+    minHeight: MediaQuery.textScalerOf(context).scale(_size) * 2.6 + 6,
+    child: TightLabel(label, style: const TextStyle(fontSize: _size)),
   );
+
+  static const _size = 13.5;
 }
 
 /// Cream until it is chosen; then it sinks into the panel and lights up.
@@ -88,12 +86,14 @@ class ToggleTile extends StatelessWidget {
     required this.selected,
     required this.onTap,
     required this.child,
+    this.minHeight = 0,
     super.key,
   });
 
   final bool selected;
   final VoidCallback onTap;
   final Widget child;
+  final double minHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -120,7 +120,7 @@ class ToggleTile extends StatelessWidget {
               borderRadius: corners,
               onTap: onTap,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 42),
+                constraints: BoxConstraints(minHeight: math.max(42, minHeight)),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   child: Center(

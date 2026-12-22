@@ -29,6 +29,7 @@ import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/surfaces.dart';
 import '../../core_ui/widgets/thumbnail_image.dart';
+import '../../core_ui/widgets/tight_label.dart';
 import '../../l10n/l10n.dart';
 import '../../routing/routes.dart';
 import '../folders/person_avatar.dart';
@@ -561,10 +562,9 @@ class _Heading extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     children: [
       Expanded(
-        child: Text(
+        child: TightLabel(
           title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.start,
           style: Theme.of(context).textTheme.headlineSmall,
         ),
       ),

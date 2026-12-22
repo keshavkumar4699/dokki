@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import '../motion.dart';
 import '../theme.dart';
 import '../tokens.dart';
+import 'tight_label.dart';
 
 /// The ground of a full screen: charcoal, violet at both ends, with a
 /// faint sunburst or two. Still — the content moves over it.
@@ -255,22 +256,25 @@ class CreamPill extends StatelessWidget {
         },
         borderRadius: BorderRadius.circular(DokkiRadius.button),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
+          // Two lines tall, so that a row of them is even whatever the
+          // words and the text size.
+          constraints: BoxConstraints(
+            minHeight: math.max(
+              48,
+              MediaQuery.textScalerOf(context).scale(13) * 2.6 + 10,
+            ),
+          ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.labelMedium?.copyWith(color: DokkiColors.ink),
-                    ),
+                  child: TightLabel(
+                    label,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.labelMedium?.copyWith(color: DokkiColors.ink),
                   ),
                 ),
                 if (showIcon) ...[

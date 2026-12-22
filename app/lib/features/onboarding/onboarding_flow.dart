@@ -326,11 +326,19 @@ class _Welcome extends StatelessWidget {
                     ],
                   ),
                   const Spacer(),
-                  KitFan(
-                    height: _fanHeight(
-                      box.maxHeight,
-                      MediaQuery.textScalerOf(context).scale(1),
+                  // Makes room for what went wrong, and takes it back.
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(
+                      end: _fanHeight(
+                        box.maxHeight - (failure == null ? 0 : 110),
+                        MediaQuery.textScalerOf(context).scale(1),
+                      ),
                     ),
+                    duration: reduceMotion(context)
+                        ? Duration.zero
+                        : DokkiDuration.slow,
+                    curve: DokkiCurves.standard,
+                    builder: (_, height, _) => KitFan(height: height),
                   ),
                   const SizedBox(height: DokkiSpace.xl),
                   FadeSlideIn.staggered(

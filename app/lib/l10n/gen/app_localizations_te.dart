@@ -556,8 +556,8 @@ class AppLocalizationsTe extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count నిమిషాల క్రితం',
-      one: '1 నిమిషం క్రితం',
+      other: '$count నిమి. క్రితం',
+      one: '1 నిమి. క్రితం',
     );
     return '$_temp0';
   }

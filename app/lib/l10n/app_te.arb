@@ -141,7 +141,7 @@
   "openingTryAgain": "మళ్లీ ప్రయత్నించండి",
   "openingLock": "లాక్ చేయండి",
   "timeJustNow": "ఇప్పుడే",
-  "timeMinutesAgo": "{count, plural, =1{1 నిమిషం క్రితం} other{{count} నిమిషాల క్రితం}}",
+  "timeMinutesAgo": "{count, plural, =1{1 నిమి. క్రితం} other{{count} నిమి. క్రితం}}",
   "timeHoursAgo": "{count, plural, =1{1 గంట క్రితం} other{{count} గంటల క్రితం}}",
   "timeYesterday": "నిన్న",
   "timeDaysAgo": "{count, plural, =1{1 రోజు క్రితం} other{{count} రోజుల క్రితం}}",

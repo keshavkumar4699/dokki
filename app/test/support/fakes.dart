@@ -249,6 +249,9 @@ final class FakeImageProcessor implements ImageProcessor {
         if (op is RotateOp && op.quarterTurns.isOdd) {
           (w, h) = (h, w);
         }
+        if (op is CropOp) {
+          (w, h) = ((w * op.rect.width).round(), (h * op.rect.height).round());
+        }
         log = '$log${op.opType};';
       }
     }

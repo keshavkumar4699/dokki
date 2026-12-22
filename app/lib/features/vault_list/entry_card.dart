@@ -263,11 +263,14 @@ class _Words extends ConsumerWidget {
             const SizedBox(width: 5),
             Expanded(
               child: ExcludeSemantics(
-                child: Text(
-                  _measure(context, ref, summary),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: text.labelMedium?.copyWith(color: quiet),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    _measure(context, ref, summary),
+                    maxLines: 1,
+                    style: text.labelMedium?.copyWith(color: quiet),
+                  ),
                 ),
               ),
             ),

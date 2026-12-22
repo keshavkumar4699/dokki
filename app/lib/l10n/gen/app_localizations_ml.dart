@@ -408,7 +408,7 @@ class AppLocalizationsMl extends AppLocalizations {
       'photo': 'ഫോട്ടോകൾ',
       'id': 'ഐഡി കാർഡുകൾ',
       'signature': 'ഒപ്പുകൾ',
-      'thumbprint': 'വിരലടയാളങ്ങൾ',
+      'thumbprint': 'വിരലടയാളം',
       'document': 'രേഖകൾ',
       'other': 'ഇനങ്ങൾ',
     });
@@ -2091,7 +2091,7 @@ class AppLocalizationsMl extends AppLocalizations {
   String get homeRecent => 'അടുത്തിടെ ചേർത്തവ';
 
   @override
-  String get homeAllFiles => 'എല്ലാ ഫയലുകളും';
+  String get homeAllFiles => 'എല്ലാം';
 
   @override
   String get homeBackupTitle => 'ബാക്കപ്പ്';
@@ -2178,7 +2178,7 @@ class AppLocalizationsMl extends AppLocalizations {
   String get kitNext => 'അടുത്തത്';
 
   @override
-  String get kitScan => 'ഇപ്പോൾ സ്കാൻ ചെയ്യുക';
+  String get kitScan => 'സ്കാൻ ചെയ്യുക';
 
   @override
   String kitScanNext(String name) {
@@ -2312,7 +2312,7 @@ class AppLocalizationsMl extends AppLocalizations {
   String get peopleBody => 'എല്ലാവരുടെയും രേഖകൾ, അവരവരുടെ സ്ഥാനത്ത്.';
 
   @override
-  String get peopleAddHint => 'കുടുംബം, സുഹൃത്തുക്കൾ, ആരും';
+  String get peopleAddHint => 'കുടുംബം, കൂട്ടുകാർ, ആരും';
 
   @override
   String get commonMore => 'കൂടുതൽ';

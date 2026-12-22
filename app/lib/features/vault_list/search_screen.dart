@@ -27,17 +27,32 @@ import '../kit/kit_providers.dart';
 import 'entry_card.dart';
 
 /// Whether [entry] is what [query] (lower case, trimmed) asks for: its
-/// name, its kind, its place in the kit or one of its tags.
+/// name, its kind, its place in the kit or one of its tags — however the
+/// word is spelt.
 bool entryMatches(AppLocalizations l, VaultEntrySummary entry, String query) {
   final kind = EntryTypeStyle.of(entry.type);
+  final loose = _loose(query);
   return [
-    entry.title ?? '',
-    kind.label(l),
-    kind.pluralLabel(l),
-    ?KitSlot.of(entry)?.label(l),
-    ...entry.tags,
-  ].any((words) => words.toLowerCase().contains(query));
+        entry.title ?? '',
+        kind.label(l),
+        kind.pluralLabel(l),
+        ?KitSlot.of(entry)?.label(l),
+        ...entry.tags,
+      ]
+      .map((words) => words.toLowerCase())
+      .any(
+        (words) =>
+            words.contains(query) ||
+            // One letter is no spelling: it would be in nearly everything.
+            loose.length > 1 && _loose(words).contains(loose),
+      );
 }
+
+/// What the spellings of a word have in common: "aadhar", "adhaar" and
+/// "aadhaar"; "mark sheet" and "marksheet".
+String _loose(String words) => words
+    .replaceAll(RegExp(r'[\s._-]+'), '')
+    .replaceAllMapped(RegExp(r'([a-z])\1+'), (match) => match[1]!);
 
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key});
