@@ -25,7 +25,7 @@ class AppLocalizationsKn extends AppLocalizations {
 
   @override
   String get bootFailureDevVaultBody =>
-      'ಈ ಫೋನ್‌ನಲ್ಲಿರುವ ವಾಲ್ಟ್ ಅನ್ನು dokki ಯ ಡೆವಲಪ್‌ಮೆಂಟ್ ಆವೃತ್ತಿ ರಚಿಸಿದೆ, ಅದು ಸುರಕ್ಷಿತ ಹಾರ್ಡ್‌ವೇರ್ ಬಳಸುವುದಿಲ್ಲ. ಬಿಡುಗಡೆಯಾದ ಆ್ಯಪ್ ಅದನ್ನು ತೆರೆಯುವುದಿಲ್ಲ. ಹೊಸದಾಗಿ ಪ್ರಾರಂಭಿಸಲು Android ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ dokki ಸಂಗ್ರಹಣೆಯನ್ನು ತೆರವುಗೊಳಿಸಿ, ಅಥವಾ ನಿಮ್ಮ ವಾಲ್ಟ್ ಪಿನ್‌ನೊಂದಿಗೆ Google Drive ಬ್ಯಾಕಪ್‌ನಿಂದ ಮರುಸ್ಥಾಪಿಸಿ.';
+      'ಈ ಫೋನ್‌ನಲ್ಲಿರುವ ವಾಲ್ಟ್ ಅನ್ನು dokki ಯ ಡೆವಲಪ್‌ಮೆಂಟ್ ಆವೃತ್ತಿ ರಚಿಸಿದೆ, ಅದು ಸುರಕ್ಷಿತ ಹಾರ್ಡ್‌ವೇರ್ ಬಳಸುವುದಿಲ್ಲ. ಬಿಡುಗಡೆಯಾದ ಆ್ಯಪ್ ಅದನ್ನು ತೆರೆಯುವುದಿಲ್ಲ. ಹೊಸದಾಗಿ ಪ್ರಾರಂಭಿಸಲು Android ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ dokki ಸಂಗ್ರಹಣೆಯನ್ನು ತೆರವುಗೊಳಿಸಿ, ಅಥವಾ ನಿಮ್ಮ Google Drive ಬ್ಯಾಕಪ್‌ನಿಂದ ಮರುಸ್ಥಾಪಿಸಿ.';
 
   @override
   String get bootFailureUnexpectedTitle => 'dokki ಪ್ರಾರಂಭವಾಗಲಿಲ್ಲ';
@@ -63,18 +63,18 @@ class AppLocalizationsKn extends AppLocalizations {
       'Google Drive ನಲ್ಲಿ ಬ್ಯಾಕಪ್ ಹುಡುಕಲಾಗುತ್ತಿದೆ…';
 
   @override
-  String get onboardingRestoreMyVault => 'ನನ್ನ ವಾಲ್ಟ್ ಮರುಸ್ಥಾಪಿಸಿ';
+  String get onboardingRestoreMyVault => 'ನನ್ನ ಫೈಲ್‌ಗಳನ್ನು ಮರಳಿ ತನ್ನಿ';
 
   @override
   String get onboardingContinueWithGoogle => 'Google ಮೂಲಕ ಮುಂದುವರಿಸಿ';
 
   @override
   String get onboardingGoogleNote =>
-      'ಎನ್‌ಕ್ರಿಪ್ಟ್ ಮಾಡಿದ ಬ್ಯಾಕಪ್ ಎಲ್ಲಿಗೆ ಹೋಗುತ್ತದೆ ಎಂದು ನಿಮ್ಮ Google ಖಾತೆ ನಿರ್ಧರಿಸುತ್ತದೆ. dokki ಮತ್ತು Google ಗೆ ಎನ್‌ಕ್ರಿಪ್ಟ್ ಮಾಡಿದ ಡೇಟಾ ಮಾತ್ರ ಕಾಣುತ್ತದೆ.';
+      'ಎಲ್ಲವೂ ಎನ್‌ಕ್ರಿಪ್ಟ್ ಆಗಿ ನಿಮ್ಮ ಸ್ವಂತ Google Drive ಗೆ ಬ್ಯಾಕಪ್ ಆಗುತ್ತದೆ. ಅದೇ ಖಾತೆ ಯಾವುದೇ ಫೋನ್‌ನಲ್ಲಿ ಎಲ್ಲವನ್ನೂ ಮರಳಿ ತರುತ್ತದೆ, ಆದ್ದರಿಂದ ಆ ಖಾತೆಯನ್ನು ಸುರಕ್ಷಿತವಾಗಿಡಿ.';
 
   @override
   String onboardingBackupFoundBody(String account, String date) {
-    return '$account · ವಾಲ್ಟ್ $date ರಂದು ರಚಿಸಲಾಗಿದೆ. ನಿಮ್ಮ ವಾಲ್ಟ್ ಪಿನ್ ಇದನ್ನು ತೆರೆಯುತ್ತದೆ.';
+    return 'ನಿಮ್ಮ ಫೈಲ್‌ಗಳ ಬ್ಯಾಕಪ್ $account ನಲ್ಲಿದೆ, $date ರಿಂದ.';
   }
 
   @override
@@ -180,14 +180,14 @@ class AppLocalizationsKn extends AppLocalizations {
 
   @override
   String get failureKeystoreInvalidatedDetail =>
-      'ಪ್ರವೇಶ ಮರಳಿ ಪಡೆಯಲು ನಿಮ್ಮ ವಾಲ್ಟ್ ಪಿನ್ ನಮೂದಿಸಿ.';
+      'ನಿಮ್ಮ ವಾಲ್ಟ್ ಅನ್ನು ಮತ್ತೆ ತೆರೆಯಲು Google ಮೂಲಕ ಮುಂದುವರಿಸಿ.';
 
   @override
   String get failureBiometricChangedTitle => 'ಬಯೋಮೆಟ್ರಿಕ್ ಬದಲಾಗಿದೆ';
 
   @override
   String get failureBiometricChangedDetail =>
-      'ಈ ಫೋನ್‌ನ ಭದ್ರತಾ ಸೆಟ್ಟಿಂಗ್‌ಗಳು ಬದಲಾಗಿವೆ, ಇದರಿಂದ dokki ಯ ಕೀ ತೆಗೆದುಹೋಯಿತು. ನಿಮ್ಮ ವಾಲ್ಟ್ ಪಿನ್ ನಮೂದಿಸಿ.';
+      'ಈ ಫೋನ್‌ನ ಭದ್ರತಾ ಸೆಟ್ಟಿಂಗ್‌ಗಳು ಬದಲಾಗಿವೆ, ಇದರಿಂದ dokki ಯ ಕೀ ತೆಗೆದುಹೋಯಿತು. ಮತ್ತೆ ಹೊಂದಿಸಲು Google ಮೂಲಕ ಮುಂದುವರಿಸಿ.';
 
   @override
   String get failureNoDeviceLockTitle => 'ಮೊದಲು ಸ್ಕ್ರೀನ್ ಲಾಕ್ ಹೊಂದಿಸಿ';
@@ -216,7 +216,7 @@ class AppLocalizationsKn extends AppLocalizations {
 
   @override
   String get failureKeyEpochUnknownDetail =>
-      'ಈ ಫೋನ್‌ನ ಕೀಗಳನ್ನು ಅಪ್‌ಡೇಟ್ ಮಾಡಲು ಸೆಟ್ಟಿಂಗ್‌ಗಳು → ಸಿಂಕ್ ನಲ್ಲಿ ನಿಮ್ಮ ವಾಲ್ಟ್ ಪಿನ್ ನಮೂದಿಸಿ.';
+      'ಬೇರೊಂದು ಫೋನ್‌ನಲ್ಲಿರುವ ಹಳೆಯ dokki ಕೀಗಳನ್ನು ಬದಲಾಯಿಸಿದೆ. ಮುಂದುವರಿಯಲು ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಆ ವಾಲ್ಟ್‌ನ ಪಿನ್ ನಮೂದಿಸಿ.';
 
   @override
   String get failureInsufficientStorageTitle => 'ಸಾಕಷ್ಟು ಸ್ಥಳವಿಲ್ಲ';
@@ -284,7 +284,7 @@ class AppLocalizationsKn extends AppLocalizations {
 
   @override
   String get failureSwitchFilesDetail =>
-      'ಈಗ ಸಿಂಕ್ ಮಾಡಿ ಒತ್ತಿ, ಅವು ಈ ಫೋನ್‌ಗೆ ಡೌನ್‌ಲೋಡ್ ಆಗಲಿ, ನಂತರ ಖಾತೆ ಬದಲಿಸಿ.';
+      'ಈಗ ಬ್ಯಾಕಪ್ ಮಾಡಿ ಒತ್ತಿ, ಅವು ಈ ಫೋನ್‌ಗೆ ಡೌನ್‌ಲೋಡ್ ಆಗಲಿ, ನಂತರ ಖಾತೆ ಬದಲಿಸಿ.';
 
   @override
   String get failureSwitchOtherVaultTitle => 'ಆ ಖಾತೆಯಲ್ಲಿ ಬೇರೆ ವಾಲ್ಟ್ ಇದೆ';
@@ -499,7 +499,7 @@ class AppLocalizationsKn extends AppLocalizations {
   String get homeNoMatchesMessage => 'ಬೇರೆ ಏನನ್ನಾದರೂ ಹುಡುಕಿ ನೋಡಿ.';
 
   @override
-  String get homeSearchHint => 'ಶೀರ್ಷಿಕೆಗಳು ಮತ್ತು ಜನರನ್ನು ಹುಡುಕಿ';
+  String get homeSearchHint => 'ಹೆಸರು, ವಿಧ ಮತ್ತು ಜನರನ್ನು ಹುಡುಕಿ';
 
   @override
   String get homeFilterAll => 'ಎಲ್ಲಾ';
@@ -531,7 +531,7 @@ class AppLocalizationsKn extends AppLocalizations {
 
   @override
   String get unlockKeyInvalidated =>
-      'ಈ ಫೋನ್‌ನ ಸ್ಕ್ರೀನ್ ಲಾಕ್ ಬದಲಾಗಿದೆ, ಆದ್ದರಿಂದ dokki ಯ ಕೀ ತೆಗೆದುಹಾಕಲಾಗಿದೆ. ಮತ್ತೆ ಹೊಂದಿಸಲು ನಿಮ್ಮ ವಾಲ್ಟ್ ಪಿನ್ ನಮೂದಿಸಿ.';
+      'ಈ ಫೋನ್‌ನ ಸ್ಕ್ರೀನ್ ಲಾಕ್ ಬದಲಾಗಿದೆ, ಆದ್ದರಿಂದ Android dokki ಯ ಕೀಯನ್ನು ತೆಗೆದುಹಾಕಿದೆ. ನಿಮ್ಮ ಬ್ಯಾಕಪ್ ಇರುವ Google ಖಾತೆಯ ಮೂಲಕ ಮುಂದುವರಿಸಿ, ಎಲ್ಲವೂ ಮತ್ತೆ ತೆರೆಯುತ್ತದೆ.';
 
   @override
   String get unlockReasonUser =>
@@ -947,7 +947,7 @@ class AppLocalizationsKn extends AppLocalizations {
       'formBox': 'ಫಾರ್ಮ್ ಬಾಕ್ಸ್ 35 × 15',
       'wide': 'ಅಗಲ 50 × 20',
       'cheque': 'ಚೆಕ್ 60 × 15',
-      'impression': 'ಗುರುತು 25 × 25',
+      'impression': 'ಗುರುತು 30 × 30',
       'small': 'ಸಣ್ಣ 20 × 20',
       'box': 'ಬಾಕ್ಸ್ 35 × 35',
       'card': 'ಕಾರ್ಡ್ 85.6 × 54',
@@ -1319,14 +1319,14 @@ class AppLocalizationsKn extends AppLocalizations {
 
   @override
   String get settingsDevKeysBody =>
-      'ಕೀಗಳು ಸಾಫ್ಟ್‌ವೇರ್‌ನಲ್ಲಿ ನಿಮ್ಮ PIN ನಿಂದ ಪಡೆಯಲಾಗುತ್ತವೆ. ಡೇಟಾ ಎನ್‌ಕ್ರಿಪ್ಟ್ ಆಗಿದೆ, ಆದರೆ ಕದ್ದ ಡೇಟಾಬೇಸ್ ಅನ್ನು ಆಫ್‌ಲೈನ್‌ನಲ್ಲಿ ಮುರಿಯಬಹುದು. Keystore ಆಧಾರಿತ ಬಿಲ್ಡ್ ಈ ಅಪಾಯವನ್ನು ತೆಗೆದುಹಾಕುತ್ತದೆ.';
+      'ಕೀಗಳನ್ನು ಫೋನ್‌ನ ಸುರಕ್ಷಿತ ಹಾರ್ಡ್‌ವೇರ್‌ನಲ್ಲಿ ಅಲ್ಲ, ಸಾಫ್ಟ್‌ವೇರ್‌ನಲ್ಲಿ ಇಡಲಾಗಿದೆ. ಈ ಬಿಲ್ಡ್ ಪರೀಕ್ಷೆಗಾಗಿ, ನಿಜವಾದ ದಾಖಲೆಗಳಿಗಾಗಿ ಅಲ್ಲ.';
 
   @override
   String get settingsHardwareKeysTitle => 'ಹಾರ್ಡ್‌ವೇರ್ ಭದ್ರತಾ ಕೀಗಳು';
 
   @override
   String get settingsHardwareKeysBody =>
-      'ನಿಮ್ಮ ಮಾಸ್ಟರ್ ಕೀ ಈ ಸಾಧನದ ಸುರಕ್ಷಿತ ಹಾರ್ಡ್‌ವೇರ್ ಮತ್ತು ನಿಮ್ಮ PIN ಗೆ ಬಂಧಿತವಾಗಿದೆ.';
+      'ನಿಮ್ಮ ಫೈಲ್‌ಗಳ ಕೀ ಈ ಫೋನ್‌ನ ಸುರಕ್ಷಿತ ಹಾರ್ಡ್‌ವೇರ್‌ನಲ್ಲಿದೆ ಮತ್ತು ನಿಮ್ಮ ಬೆರಳಚ್ಚು, ಮುಖ ಅಥವಾ ಸ್ಕ್ರೀನ್ ಲಾಕ್‌ನಿಂದ ಮಾತ್ರ ತೆರೆಯುತ್ತದೆ.';
 
   @override
   String get settingsRotateKeys => 'ಎನ್‌ಕ್ರಿಪ್ಶನ್ ಕೀಗಳನ್ನು ಬದಲಾಯಿಸಿ';
@@ -1359,7 +1359,7 @@ class AppLocalizationsKn extends AppLocalizations {
 
   @override
   String get settingsPrivacyNote =>
-      'dokki ಯಾವುದೇ ಸರ್ವರ್ ನಡೆಸುವುದಿಲ್ಲ ಮತ್ತು ಯಾವುದೇ ಡೇಟಾ ಸಂಗ್ರಹಿಸುವುದಿಲ್ಲ. ನೀವು Google Drive ಸಂಪರ್ಕಿಸುವವರೆಗೆ ಏನೂ ಈ ಫೋನ್‌ನಿಂದ ಹೊರಹೋಗುವುದಿಲ್ಲ, ಆಗಲೂ ಎನ್‌ಕ್ರಿಪ್ಟ್ ರೂಪದಲ್ಲಿ ಮಾತ್ರ.';
+      'dokki ಯಾವುದೇ ಸರ್ವರ್ ನಡೆಸುವುದಿಲ್ಲ ಮತ್ತು ಯಾವುದೇ ಡೇಟಾ ಸಂಗ್ರಹಿಸುವುದಿಲ್ಲ. ನೀವು ಹಂಚಿಕೊಂಡಾಗ ಅಥವಾ ಉಳಿಸಿದಾಗ ಮಾತ್ರ ಫೈಲ್‌ಗಳು ಈ ಫೋನ್‌ನಿಂದ ಹೊರಹೋಗುತ್ತವೆ, ಅಥವಾ ಎನ್‌ಕ್ರಿಪ್ಟ್ ಆಗಿ ನಿಮ್ಮ ಸ್ವಂತ Google Drive ಗೆ.';
 
   @override
   String get storageMeasuring => 'ಅಳೆಯಲಾಗುತ್ತಿದೆ…';
@@ -1392,11 +1392,11 @@ class AppLocalizationsKn extends AppLocalizations {
       'ಸಂಗ್ರಹಣೆ ಬಹುತೇಕ ತುಂಬಿದೆ. ಮೊದಲು ಥಂಬ್‌ನೇಲ್‌ಗಳು ಚಿಕ್ಕದಾಗುತ್ತವೆ; ಸ್ಥಳ ಸಿಗುವವರೆಗೆ ಹೊಸ ಆಮದುಗಳು ನಿಲ್ಲುತ್ತವೆ.';
 
   @override
-  String get syncConnect => 'Google Drive ಸಂಪರ್ಕಿಸಿ';
+  String get syncConnect => 'Google Drive ಗೆ ಬ್ಯಾಕಪ್ ಮಾಡಿ';
 
   @override
   String get syncConnectBody =>
-      'ನಿಮ್ಮ ಸ್ವಂತ Drive ಗೆ ಎನ್‌ಕ್ರಿಪ್ಟ್ ಮಾಡಿದ ಸಿಂಕ್. ಎಲ್ಲವೂ ಈ ಸಾಧನದಿಂದ ಮೊದಲೇ ಸೀಲ್ ಆಗಿ ಹೊರಹೋಗುತ್ತದೆ — Google ಗೆ ಎನ್‌ಕ್ರಿಪ್ಟ್ ಮಾಡಿದ ಡೇಟಾ ಮಾತ್ರ ಕಾಣುತ್ತದೆ, ವಿಷಯ ಎಂದಿಗೂ ಅಲ್ಲ.';
+      'ಎಲ್ಲದರ ಎನ್‌ಕ್ರಿಪ್ಟ್ ಮಾಡಿದ ಪ್ರತಿಗಳು ನಿಮ್ಮ ಸ್ವಂತ Drive ಗೆ ಹೋಗುತ್ತವೆ. ಅದೇ Google ಖಾತೆ ಯಾವುದೇ ಫೋನ್‌ನಲ್ಲಿ ಎಲ್ಲವನ್ನೂ ಮರಳಿ ತರುತ್ತದೆ.';
 
   @override
   String get syncConnected => 'Google Drive ಸಂಪರ್ಕಗೊಂಡಿದೆ';
@@ -1440,10 +1440,10 @@ class AppLocalizationsKn extends AppLocalizations {
 
   @override
   String get syncKeysRotatedBody =>
-      'ಈ ಫೋನ್‌ನ ಕೀಗಳನ್ನು ಅಪ್‌ಡೇಟ್ ಮಾಡಲು ನಿಮ್ಮ ವಾಲ್ಟ್ ಪಿನ್ ನಮೂದಿಸಿ. ಅಲ್ಲಿಯವರೆಗೆ ಸಿಂಕ್ ಕಾಯುತ್ತದೆ.';
+      'ಬೇರೊಂದು ಫೋನ್‌ನಲ್ಲಿರುವ ಹಳೆಯ dokki ಇವುಗಳನ್ನು ಬದಲಾಯಿಸಿದೆ. ಆ ವಾಲ್ಟ್‌ನ ಪಿನ್ ನಮೂದಿಸಿ; ಅಲ್ಲಿಯವರೆಗೆ ಬ್ಯಾಕಪ್ ಕಾಯುತ್ತದೆ.';
 
   @override
-  String get syncNow => 'ಈಗ ಸಿಂಕ್ ಮಾಡಿ';
+  String get syncNow => 'ಈಗ ಬ್ಯಾಕಪ್ ಮಾಡಿ';
 
   @override
   String get syncDisconnect => 'ಸಂಪರ್ಕ ಕಡಿತಗೊಳಿಸಿ';
@@ -1457,7 +1457,7 @@ class AppLocalizationsKn extends AppLocalizations {
 
   @override
   String get mergeKeysBody =>
-      'ಬೇರೊಂದು ಸಾಧನ ವಾಲ್ಟ್‌ನ ಕೀಗಳನ್ನು ಬದಲಾಯಿಸಿದೆ. ನಿಮ್ಮ ವಾಲ್ಟ್ ಪಿನ್ Drive ನಿಂದ ಹೊಸ ಕೀಗಳನ್ನು ತೆರೆಯುತ್ತದೆ; ನಿಮ್ಮ ಫೋನ್‌ನ ಲಾಕ್ ಅವುಗಳನ್ನು ಈ ಫೋನ್‌ನಲ್ಲಿ ಸೀಲ್ ಮಾಡುತ್ತದೆ. ಅಲ್ಲಿಯವರೆಗೆ ಏನೂ ಡೌನ್‌ಲೋಡ್ ಅಥವಾ ಬದಲಾವಣೆ ಆಗಿಲ್ಲ.';
+      'ಬೇರೊಂದು ಫೋನ್ ಹಳೆಯ dokki ಯಿಂದ ವಾಲ್ಟ್‌ನ ಕೀಗಳನ್ನು ಬದಲಾಯಿಸಿದೆ. ಆ ವಾಲ್ಟ್‌ನ ಪಿನ್ ಹೊಸ ಕೀಗಳನ್ನು ತೆರೆಯುತ್ತದೆ, ಮತ್ತು ನಿಮ್ಮ ಫೋನ್‌ನ ಲಾಕ್ ಅವುಗಳನ್ನು ಈ ಫೋನ್‌ನಲ್ಲಿ ಸೀಲ್ ಮಾಡುತ್ತದೆ.';
 
   @override
   String get mergeKeysUpToDate => 'ಕೀಗಳು ಈಗಾಗಲೇ ಅಪ್ ಟು ಡೇಟ್ ಆಗಿದ್ದವು.';
@@ -1474,7 +1474,7 @@ class AppLocalizationsKn extends AppLocalizations {
 
   @override
   String get rotateKeysBody =>
-      'ಹೊಸ ಮಾಸ್ಟರ್ ಕೀ ರಚನೆಯಾಗುತ್ತದೆ ಮತ್ತು ವಾಲ್ಟ್ ತಕ್ಷಣ ಅದಕ್ಕೆ ಬದಲಾಗುತ್ತದೆ. ನಂತರ ನಿಮ್ಮ ಫೈಲ್‌ಗಳು ಹಿನ್ನೆಲೆಯಲ್ಲಿ ಅದರಲ್ಲಿ ಮತ್ತೆ ಸುತ್ತಲ್ಪಡುತ್ತವೆ (ಅವುಗಳ ವಿಷಯ ಮತ್ತೆ ಎನ್‌ಕ್ರಿಪ್ಟ್ ಆಗುವುದಿಲ್ಲ); ಅದು ಮುಗಿಯುವವರೆಗೆ ಹಳೆಯ ಕೀ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ಮೊದಲು ನಿಮ್ಮ ವಾಲ್ಟ್ ಪಿನ್ ಪರಿಶೀಲಿಸಲಾಗುತ್ತದೆ.';
+      'ಹೊಸ ಮಾಸ್ಟರ್ ಕೀ ರಚನೆಯಾಗುತ್ತದೆ ಮತ್ತು ವಾಲ್ಟ್ ತಕ್ಷಣ ಅದಕ್ಕೆ ಬದಲಾಗುತ್ತದೆ. ನಂತರ ನಿಮ್ಮ ಫೈಲ್‌ಗಳು ಹಿನ್ನೆಲೆಯಲ್ಲಿ ಅದರಲ್ಲಿ ಮತ್ತೆ ಸುತ್ತಲ್ಪಡುತ್ತವೆ (ಅವುಗಳ ವಿಷಯ ಮತ್ತೆ ಎನ್‌ಕ್ರಿಪ್ಟ್ ಆಗುವುದಿಲ್ಲ); ಅದು ಮುಗಿಯುವವರೆಗೆ ಹಳೆಯ ಕೀ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ಮೊದಲು ನಿಮ್ಮ ಫೋನ್ ತನ್ನ ಲಾಕ್ ತೆರೆಯಲು ಕೇಳುತ್ತದೆ.';
 
   @override
   String get rotateKeysDone =>
@@ -1508,11 +1508,10 @@ class AppLocalizationsKn extends AppLocalizations {
   @override
   String scanHintFor(String type) {
     String _temp0 = intl.Intl.selectLogic(type, {
-      'photo': 'ಫೋಟೋವನ್ನು ಚೌಕಟ್ಟಿನಲ್ಲಿ ತಂದು ಶಟರ್ ಒತ್ತಿ.',
-      'id': 'ಚೀಟಿಯಿಂದ ಚೌಕಟ್ಟನ್ನು ತುಂಬಿಸಿ. ಹಿಂಭಾಗವನ್ನು ನಂತರ ಸೇರಿಸಬಹುದು.',
-      'signature': 'ಬಿಳಿ ಕಾಗದದ ಮೇಲಿನ ಸಹಿಯಿಂದ ಚೌಕಟ್ಟನ್ನು ತುಂಬಿಸಿ.',
-      'thumbprint':
-          'ಶಾಯಿಯ ಹೆಬ್ಬೆರಳ ಗುರುತನ್ನು ಹತ್ತಿರ ಮತ್ತು ಸ್ಪಷ್ಟ ಫೋಕಸ್‌ನಲ್ಲಿ ಹಿಡಿಯಿರಿ.',
+      'photo': 'ಮುಖವನ್ನು ಚೌಕಟ್ಟಿನೊಳಗೆ ತಂದು ಶಟರ್ ಒತ್ತಿ.',
+      'id': 'ಚೀಟಿಯನ್ನು ಚೌಕಟ್ಟಿನೊಳಗೆ ತನ್ನಿ. ಹಿಂಭಾಗವನ್ನು ಇದರ ನಂತರ ಸೇರಿಸಬಹುದು.',
+      'signature': 'ಸಹಿಯನ್ನು ಅಗಲವಾದ ಚೌಕಟ್ಟಿನೊಳಗೆ ತನ್ನಿ.',
+      'thumbprint': 'ಹೆಬ್ಬೆರಳ ಗುರುತನ್ನು ಅಗಲವಾದ ಚೌಕಟ್ಟಿನೊಳಗೆ ತನ್ನಿ.',
       'document': 'ಕ್ಯಾಮೆರಾವನ್ನು ಪುಟದತ್ತ ಹಿಡಿಯಿರಿ',
       'other': 'ಸಿದ್ಧವಾದಾಗ ಶಟರ್ ಒತ್ತಿ.',
     });
@@ -1785,7 +1784,7 @@ class AppLocalizationsKn extends AppLocalizations {
   String get searchItems => 'ಐಟಂಗಳು';
 
   @override
-  String get searchStartHint => 'ಶೀರ್ಷಿಕೆ ಅಥವಾ ವ್ಯಕ್ತಿಯ ಹೆಸರನ್ನು ಟೈಪ್ ಮಾಡಿ.';
+  String get searchStartHint => 'ಒಂದು ಹೆಸರು, ವಿಧ ಅಥವಾ ವ್ಯಕ್ತಿಯನ್ನು ಟೈಪ್ ಮಾಡಿ.';
 
   @override
   String get failureSafeNothingChanged => 'ನಿಮ್ಮ ವಾಲ್ಟ್‌ನಲ್ಲಿ ಏನೂ ಬದಲಾಗಿಲ್ಲ.';
@@ -1910,11 +1909,20 @@ class AppLocalizationsKn extends AppLocalizations {
   @override
   String formSizeName(String id) {
     String _temp0 = intl.Intl.selectLogic(id, {
-      'formPhoto': 'ಆನ್‌ಲೈನ್ ಅರ್ಜಿಗಾಗಿ ಫೋಟೋ',
-      'formSignature': 'ಆನ್‌ಲೈನ್ ಅರ್ಜಿಗಾಗಿ ಸಹಿ',
-      'formThumb': 'ಆನ್‌ಲೈನ್ ಅರ್ಜಿಗಾಗಿ ಹೆಬ್ಬೆರಳಿನ ಗುರುತು',
-      'formDeclaration': 'ಆನ್‌ಲೈನ್ ಅರ್ಜಿಗಾಗಿ ಘೋಷಣೆ',
-      'other': 'ಅರ್ಜಿಯ ಅಳತೆ',
+      'photoPassport': 'ಪಾಸ್‌ಪೋರ್ಟ್ ಗಾತ್ರ, ಹೆಚ್ಚಿನ ಫಾರ್ಮ್‌ಗಳು',
+      'photoBank': 'ಬ್ಯಾಂಕ್ ಪರೀಕ್ಷೆಗಳು',
+      'photoPan': 'ಪ್ಯಾನ್ ಕಾರ್ಡ್',
+      'photoVisa': 'ವೀಸಾ, 2 × 2 ಇಂಚು',
+      'photoPostcard': 'ಪೋಸ್ಟ್‌ಕಾರ್ಡ್, 4 × 6 ಇಂಚು',
+      'signBox': 'ಹೆಚ್ಚಿನ ಫಾರ್ಮ್‌ಗಳು',
+      'signBank': 'ಬ್ಯಾಂಕ್ ಪರೀಕ್ಷೆಗಳು',
+      'signWide': 'SSC',
+      'signPan': 'ಪ್ಯಾನ್ ಕಾರ್ಡ್',
+      'thumbBox': 'ಹೆಚ್ಚಿನ ಫಾರ್ಮ್‌ಗಳು',
+      'thumbBank': 'ಬ್ಯಾಂಕ್ ಪರೀಕ್ಷೆಗಳು',
+      'declaration': 'ಕೈಬರಹದ ಘೋಷಣೆ',
+      'custom': 'ನನ್ನ ಸ್ವಂತ ಗಾತ್ರ',
+      'other': 'ಫಾರ್ಮ್ ಗಾತ್ರ',
     });
     return '$_temp0';
   }
@@ -2006,98 +2014,99 @@ class AppLocalizationsKn extends AppLocalizations {
       'ಆ್ಯಪ್ ಬದಲಿಸಿದರೂ ಅಥವಾ dokki ಮುಚ್ಚಿದರೂ ಇದು ತೆರೆದೇ ಇರುತ್ತದೆ. ಬೇಗ ಲಾಕ್ ಮಾಡಲು ಮುಖಪುಟದಲ್ಲಿ ಈಗ ಲಾಕ್ ಮಾಡಿ ಟ್ಯಾಪ್ ಮಾಡಿ.';
 
   @override
-  String get onboardingHeadline => 'Every form,\nready in one tap';
+  String get onboardingHeadline => 'ಪ್ರತಿ ಫಾರ್ಮ್‌ಗೂ ಸಿದ್ಧ,\nಒಂದೇ ಟ್ಯಾಪ್‌ನಲ್ಲಿ';
 
   @override
   String get onboardingPitch =>
-      'Your photo, signature, thumb impression, ID and marksheets, in the exact size each form asks for.';
+      'ನಿಮ್ಮ ಫೋಟೋ, ಸಹಿ, ಹೆಬ್ಬೆರಳ ಗುರುತು, ಗುರುತಿನ ಚೀಟಿ ಮತ್ತು ಅಂಕಪಟ್ಟಿಗಳು, ಪ್ರತಿ ಫಾರ್ಮ್ ಕೇಳುವ ಸರಿಯಾದ ಗಾತ್ರದಲ್ಲಿ.';
 
   @override
-  String get onboardingWelcomeBack => 'Welcome back';
+  String get onboardingWelcomeBack => 'ಮತ್ತೆ ಸ್ವಾಗತ';
 
   @override
-  String get onboardingSigningIn => 'Signing in…';
+  String get onboardingSigningIn => 'ಸೈನ್ ಇನ್ ಆಗುತ್ತಿದೆ…';
 
   @override
-  String get onboardingPreparing => 'Getting dokki ready…';
+  String get onboardingPreparing => 'dokki ಸಿದ್ಧವಾಗುತ್ತಿದೆ…';
 
   @override
-  String get onboardingRestoring => 'Bringing your files back…';
+  String get onboardingRestoring => 'ನಿಮ್ಮ ಫೈಲ್‌ಗಳು ಮರಳಿ ಬರುತ್ತಿವೆ…';
 
   @override
   String get onboardingOldBackupNote =>
-      'This backup was made by an older dokki. The PIN you chose then opens it.';
+      'ಈ ಬ್ಯಾಕಪ್ ಅನ್ನು ಹಳೆಯ dokki ಮಾಡಿದೆ. ಆಗ ನೀವು ಆರಿಸಿದ ಪಿನ್ ಇದನ್ನು ತೆರೆಯುತ್ತದೆ.';
 
   @override
-  String get onboardingOtherAccount => 'Use another Google account';
+  String get onboardingOtherAccount => 'ಬೇರೆ Google ಖಾತೆ ಆರಿಸಿ';
 
   @override
   String get unlockNoBackup =>
-      'There is no dokki backup in that account. Pick the Google account you back up to.';
+      'ಆ ಖಾತೆಯಲ್ಲಿ dokki ಬ್ಯಾಕಪ್ ಇಲ್ಲ. ನಿಮ್ಮ ಬ್ಯಾಕಪ್ ಇರುವ Google ಖಾತೆಯನ್ನು ಆರಿಸಿ.';
 
   @override
-  String get settingsApp => 'App';
+  String get settingsApp => 'ಆ್ಯಪ್';
 
   @override
-  String get settingsSounds => 'Sounds';
+  String get settingsSounds => 'ಧ್ವನಿಗಳು';
 
   @override
-  String get settingsSoundsBody => 'Short and soft. Silent when your phone is.';
+  String get settingsSoundsBody =>
+      'ಚಿಕ್ಕವು, ಮೃದುವಾದವು. ಫೋನ್ ಸೈಲೆಂಟ್ ಆಗಿದ್ದರೆ ಇವೂ ಮೌನವಾಗಿರುತ್ತವೆ.';
 
   @override
-  String get settingsShareApp => 'Share dokki';
+  String get settingsShareApp => 'dokki ಹಂಚಿಕೊಳ್ಳಿ';
 
   @override
-  String get settingsShareAppBody => 'Send a friend the link to get the app';
+  String get settingsShareAppBody => 'ಸ್ನೇಹಿತರಿಗೆ ಆ್ಯಪ್ ಲಿಂಕ್ ಕಳುಹಿಸಿ';
 
   @override
   String get syncRestoreNote =>
-      'To get everything back on a new phone, sign in with this Google account. Nothing else is needed, so keep the account safe.';
+      'ಹೊಸ ಫೋನ್‌ನಲ್ಲಿ ಎಲ್ಲವನ್ನೂ ಮರಳಿ ಪಡೆಯಲು ಇದೇ Google ಖಾತೆಯಿಂದ ಸೈನ್ ಇನ್ ಮಾಡಿ. ಬೇರೇನೂ ಬೇಕಿಲ್ಲ, ಆದ್ದರಿಂದ ಈ ಖಾತೆಯನ್ನು ಸುರಕ್ಷಿತವಾಗಿಡಿ.';
 
   @override
-  String get homeSearch => 'Search';
+  String get homeSearch => 'ಹುಡುಕಿ';
 
   @override
   String homeHello(String name) {
-    return 'Hi, $name';
+    return 'ನಮಸ್ಕಾರ, $name';
   }
 
   @override
-  String get homeQuestion => 'What form are you filling today?';
+  String get homeQuestion => 'ಇಂದು ಯಾವ ಫಾರ್ಮ್ ತುಂಬುತ್ತಿದ್ದೀರಿ?';
 
   @override
-  String get homeMe => 'My page';
+  String get homeMe => 'ನನ್ನ ಪುಟ';
 
   @override
-  String get homeAddFamily => 'Keep your family’s papers here too';
+  String get homeAddFamily => 'ಕುಟುಂಬದ ದಾಖಲೆಗಳನ್ನೂ ಇಲ್ಲೇ ಇಡಿ';
 
   @override
-  String get homeRecent => 'Recent';
+  String get homeRecent => 'ಇತ್ತೀಚಿನವು';
 
   @override
-  String get homeAllFiles => 'All files';
+  String get homeAllFiles => 'ಎಲ್ಲ ಫೈಲ್‌ಗಳು';
 
   @override
-  String get homeBackupTitle => 'Backup';
+  String get homeBackupTitle => 'ಬ್ಯಾಕಪ್';
 
   @override
   String get homeBackupTurnOn =>
-      'Off. Tap to keep a copy in your Google Drive.';
+      'ಆಫ್ ಆಗಿದೆ. ನಿಮ್ಮ Google Drive ನಲ್ಲಿ ಪ್ರತಿ ಇಡಲು ಟ್ಯಾಪ್ ಮಾಡಿ.';
 
   @override
-  String get kitTitle => 'Form kit';
+  String get kitTitle => 'ಫಾರ್ಮ್ ಕಿಟ್';
 
   @override
   String kitSlotName(String slot) {
     String _temp0 = intl.Intl.selectLogic(slot, {
-      'photo': 'Passport photo',
-      'signature': 'Signature',
-      'thumb': 'Thumb impression',
-      'id': 'ID card',
-      'marks10': '10th marksheet',
-      'marks12': '12th marksheet',
-      'certificate': 'Certificate',
-      'other': 'Item',
+      'photo': 'ಪಾಸ್‌ಪೋರ್ಟ್ ಫೋಟೋ',
+      'signature': 'ಸಹಿ',
+      'thumb': 'ಹೆಬ್ಬೆರಳ ಗುರುತು',
+      'id': 'ಗುರುತಿನ ಚೀಟಿ',
+      'marks10': '10ನೇ ತರಗತಿ ಅಂಕಪಟ್ಟಿ',
+      'marks12': '12ನೇ ತರಗತಿ ಅಂಕಪಟ್ಟಿ',
+      'certificate': 'ಪ್ರಮಾಣಪತ್ರ',
+      'other': 'ಐಟಂ',
     });
     return '$_temp0';
   }
@@ -2105,14 +2114,14 @@ class AppLocalizationsKn extends AppLocalizations {
   @override
   String kitSlotShort(String slot) {
     String _temp0 = intl.Intl.selectLogic(slot, {
-      'photo': 'Photo',
-      'signature': 'Sign',
-      'thumb': 'Thumb',
-      'id': 'ID',
-      'marks10': '10th',
-      'marks12': '12th',
-      'certificate': 'Certificate',
-      'other': 'Item',
+      'photo': 'ಫೋಟೋ',
+      'signature': 'ಸಹಿ',
+      'thumb': 'ಹೆಬ್ಬೆರಳು',
+      'id': 'ಚೀಟಿ',
+      'marks10': '10ನೇ',
+      'marks12': '12ನೇ',
+      'certificate': 'ಪ್ರಮಾಣಪತ್ರ',
+      'other': 'ಐಟಂ',
     });
     return '$_temp0';
   }
@@ -2120,13 +2129,13 @@ class AppLocalizationsKn extends AppLocalizations {
   @override
   String kitSlotTip(String slot) {
     String _temp0 = intl.Intl.selectLogic(slot, {
-      'photo': 'Stand before a plain, light wall in even light.',
-      'signature': 'Sign with a dark pen on plain white paper.',
-      'thumb': 'Ink the left thumb and press it on white paper.',
-      'id': 'Aadhaar, PAN or voter ID, front and back.',
-      'marks10': 'Lay it flat. dokki finds the edges.',
-      'marks12': 'Lay it flat. dokki finds the edges.',
-      'certificate': 'Degree, caste, income or domicile certificate.',
+      'photo': 'ತಿಳಿ ಬಣ್ಣದ ಗೋಡೆಯ ಮುಂದೆ, ಸಮ ಬೆಳಕಿನಲ್ಲಿ ನಿಲ್ಲಿ.',
+      'signature': 'ಬಿಳಿ ಕಾಗದದ ಮೇಲೆ ಗಾಢ ಬಣ್ಣದ ಪೆನ್‌ನಿಂದ ಸಹಿ ಮಾಡಿ.',
+      'thumb': 'ಎಡ ಹೆಬ್ಬೆರಳಿಗೆ ಶಾಯಿ ಹಚ್ಚಿ ಬಿಳಿ ಕಾಗದದ ಮೇಲೆ ಒತ್ತಿ.',
+      'id': 'ಆಧಾರ್, ಪ್ಯಾನ್ ಅಥವಾ ಮತದಾರರ ಚೀಟಿ, ಮುಂದೆ ಮತ್ತು ಹಿಂದೆ.',
+      'marks10': 'ಸಮತಟ್ಟಾಗಿ ಇಡಿ. ಅಂಚುಗಳನ್ನು dokki ಹುಡುಕುತ್ತದೆ.',
+      'marks12': 'ಸಮತಟ್ಟಾಗಿ ಇಡಿ. ಅಂಚುಗಳನ್ನು dokki ಹುಡುಕುತ್ತದೆ.',
+      'certificate': 'ಪದವಿ, ಜಾತಿ, ಆದಾಯ ಅಥವಾ ನಿವಾಸ ಪ್ರಮಾಣಪತ್ರ.',
       'other': '',
     });
     return '$_temp0';
@@ -2134,209 +2143,210 @@ class AppLocalizationsKn extends AppLocalizations {
 
   @override
   String kitBarReady(String name) {
-    return '$name: ready';
+    return '$name: ಸಿದ್ಧ';
   }
 
   @override
   String kitBarMissing(String name) {
-    return '$name: not added yet';
+    return '$name: ಇನ್ನೂ ಸೇರಿಸಿಲ್ಲ';
   }
 
   @override
   String kitProgress(int ready, int total, String next) {
-    return '$ready of $total ready. Next: $next';
+    return '$total ರಲ್ಲಿ $ready ಸಿದ್ಧ. ಮುಂದೆ: $next';
   }
 
   @override
   String kitReady(int ready, int total) {
-    return '$ready of $total ready';
+    return '$total ರಲ್ಲಿ $ready ಸಿದ್ಧ';
   }
 
   @override
-  String get kitComplete => 'Everything a form asks for is ready';
+  String get kitComplete => 'ಫಾರ್ಮ್‌ಗೆ ಬೇಕಾದ ಎಲ್ಲವೂ ಸಿದ್ಧವಾಗಿದೆ';
 
   @override
-  String get kitPrevious => 'Previous';
+  String get kitPrevious => 'ಹಿಂದಿನದು';
 
   @override
-  String get kitNext => 'Next';
+  String get kitNext => 'ಮುಂದಿನದು';
 
   @override
-  String get kitScan => 'Scan now';
+  String get kitScan => 'ಈಗ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ';
 
   @override
   String kitScanNext(String name) {
-    return 'Add $name';
+    return '$name ಸೇರಿಸಿ';
   }
 
   @override
-  String get kitDownload => 'Download';
+  String get kitDownload => 'ಡೌನ್‌ಲೋಡ್';
 
   @override
-  String get kitDownloaded => 'Downloaded';
+  String get kitDownloaded => 'ಡೌನ್‌ಲೋಡ್ ಆಗಿದೆ';
 
   @override
   String kitDownloadAll(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Download all $count files that are ready',
-      one: 'Download the one file that is ready',
+      other: 'ಸಿದ್ಧವಾಗಿರುವ ಎಲ್ಲ $count ಫೈಲ್‌ಗಳನ್ನು ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ',
+      one: 'ಸಿದ್ಧವಾಗಿರುವ ಫೈಲ್ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ',
     );
     return '$_temp0';
   }
 
   @override
-  String get kitLimit => 'File size';
+  String get kitLimit => 'ಫೈಲ್ ಗಾತ್ರ';
 
   @override
-  String get kitSizeTitle => 'Size';
+  String get kitSizeTitle => 'ಗಾತ್ರ';
 
   @override
   String kitSizeBody(String name) {
-    return '$name: pick what your form asks for. dokki remembers it.';
+    return '$name: ನಿಮ್ಮ ಫಾರ್ಮ್ ಕೇಳುವುದನ್ನು ಆರಿಸಿ. dokki ಅದನ್ನು ನೆನಪಿಡುತ್ತದೆ.';
   }
 
   @override
-  String get kitSizeChange => 'Change size';
+  String get kitSizeChange => 'ಗಾತ್ರ ಬದಲಿಸಿ';
 
   @override
-  String get kitSizeOwn => 'My own size';
+  String get kitSizeOwn => 'ನನ್ನ ಸ್ವಂತ ಗಾತ್ರ';
 
   @override
-  String get kitSizeOwnHint => 'Any width, height and file size';
+  String get kitSizeOwnHint => 'ಯಾವುದೇ ಅಗಲ, ಎತ್ತರ ಮತ್ತು ಫೈಲ್ ಗಾತ್ರ';
 
   @override
-  String get kitSizeUse => 'Use this size';
+  String get kitSizeUse => 'ಈ ಗಾತ್ರ ಬಳಸಿ';
 
   @override
-  String get kitSizeCheck => 'Check this number';
+  String get kitSizeCheck => 'ಈ ಸಂಖ್ಯೆ ಪರಿಶೀಲಿಸಿ';
 
   @override
-  String get kitSizeImages => 'JPG, one for each page';
+  String get kitSizeImages => 'JPG, ಪ್ರತಿ ಪುಟಕ್ಕೆ ಒಂದು';
 
   @override
   String get kitSizeImagesShort => 'JPG';
 
   @override
   String shareCaption(String url) {
-    return 'Shared with dokki: photo, signature and documents ready for every form. Get the app: $url';
+    return 'dokki ಯಿಂದ ಹಂಚಿಕೊಂಡಿದ್ದು: ಪ್ರತಿ ಫಾರ್ಮ್‌ಗೂ ಫೋಟೋ, ಸಹಿ ಮತ್ತು ದಾಖಲೆಗಳು ಸಿದ್ಧ. ಆ್ಯಪ್ ಇಲ್ಲಿ ಪಡೆಯಿರಿ: $url';
   }
 
   @override
   String shareAppText(String url) {
-    return 'I keep my photo, signature, thumb impression and marksheets in dokki, ready in the size every form asks for. Get it here: $url';
+    return 'ನನ್ನ ಫೋಟೋ, ಸಹಿ, ಹೆಬ್ಬೆರಳ ಗುರುತು ಮತ್ತು ಅಂಕಪಟ್ಟಿಗಳು dokki ಯಲ್ಲಿವೆ, ಪ್ರತಿ ಫಾರ್ಮ್ ಕೇಳುವ ಗಾತ್ರದಲ್ಲಿ ಸಿದ್ಧ. ನೀವೂ ಇಲ್ಲಿ ಪಡೆಯಿರಿ: $url';
   }
 
   @override
-  String get nameTitle => 'What is this?';
+  String get nameTitle => 'ಇದು ಏನು?';
 
   @override
-  String get nameBody => 'It is saved, downloaded and shared under this name.';
+  String get nameBody =>
+      'ಇದೇ ಹೆಸರಿನಲ್ಲಿ ಉಳಿಯುತ್ತದೆ, ಡೌನ್‌ಲೋಡ್ ಆಗುತ್ತದೆ ಮತ್ತು ಹಂಚಿಕೆಯಾಗುತ್ತದೆ.';
 
   @override
-  String get nameField => 'Name';
+  String get nameField => 'ಹೆಸರು';
 
   @override
   String nameIdea(String id) {
     String _temp0 = intl.Intl.selectLogic(id, {
-      'passportPhoto': 'Passport photo',
-      'signature': 'Signature',
-      'leftThumb': 'Left thumb',
-      'rightThumb': 'Right thumb',
-      'guardianSignature': 'Guardian’s signature',
-      'aadhaar': 'Aadhaar',
-      'pan': 'PAN card',
-      'voterId': 'Voter ID',
-      'drivingLicence': 'Driving licence',
-      'passport': 'Passport',
-      'studentId': 'Student ID',
-      'rationCard': 'Ration card',
-      'marks10': '10th marksheet',
-      'marks12': '12th marksheet',
-      'degree': 'Degree',
-      'casteCertificate': 'Caste certificate',
-      'incomeCertificate': 'Income certificate',
-      'domicile': 'Domicile certificate',
-      'birthCertificate': 'Birth certificate',
-      'experience': 'Experience certificate',
-      'bankPassbook': 'Bank passbook',
-      'admitCard': 'Admit card',
-      'declaration': 'Declaration',
-      'resume': 'Resume',
+      'passportPhoto': 'ಪಾಸ್‌ಪೋರ್ಟ್ ಫೋಟೋ',
+      'signature': 'ಸಹಿ',
+      'leftThumb': 'ಎಡ ಹೆಬ್ಬೆರಳು',
+      'rightThumb': 'ಬಲ ಹೆಬ್ಬೆರಳು',
+      'guardianSignature': 'ಪೋಷಕರ ಸಹಿ',
+      'aadhaar': 'ಆಧಾರ್',
+      'pan': 'ಪ್ಯಾನ್ ಕಾರ್ಡ್',
+      'voterId': 'ಮತದಾರರ ಚೀಟಿ',
+      'drivingLicence': 'ಚಾಲನಾ ಪರವಾನಗಿ',
+      'passport': 'ಪಾಸ್‌ಪೋರ್ಟ್',
+      'studentId': 'ವಿದ್ಯಾರ್ಥಿ ಚೀಟಿ',
+      'rationCard': 'ಪಡಿತರ ಚೀಟಿ',
+      'marks10': '10ನೇ ತರಗತಿ ಅಂಕಪಟ್ಟಿ',
+      'marks12': '12ನೇ ತರಗತಿ ಅಂಕಪಟ್ಟಿ',
+      'degree': 'ಪದವಿ',
+      'casteCertificate': 'ಜಾತಿ ಪ್ರಮಾಣಪತ್ರ',
+      'incomeCertificate': 'ಆದಾಯ ಪ್ರಮಾಣಪತ್ರ',
+      'domicile': 'ನಿವಾಸ ಪ್ರಮಾಣಪತ್ರ',
+      'birthCertificate': 'ಜನನ ಪ್ರಮಾಣಪತ್ರ',
+      'experience': 'ಅನುಭವ ಪ್ರಮಾಣಪತ್ರ',
+      'bankPassbook': 'ಬ್ಯಾಂಕ್ ಪಾಸ್‌ಬುಕ್',
+      'admitCard': 'ಪ್ರವೇಶ ಪತ್ರ',
+      'declaration': 'ಘೋಷಣೆ',
+      'resume': 'ರೆಸ್ಯೂಮ್',
       'other': '',
     });
     return '$_temp0';
   }
 
   @override
-  String get scanFrame => 'Frame';
+  String get scanFrame => 'ಚೌಕಟ್ಟು';
 
   @override
   String shotFrameName(String kind) {
     String _temp0 = intl.Intl.selectLogic(kind, {
-      'photo': 'Photo',
-      'signature': 'Signature',
-      'thumbprint': 'Thumb',
+      'photo': 'ಫೋಟೋ',
+      'signature': 'ಸಹಿ',
+      'thumbprint': 'ಹೆಬ್ಬೆರಳು',
       'other': '',
     });
     return '$_temp0';
   }
 
   @override
-  String get filesPanelTitle => 'My files';
+  String get filesPanelTitle => 'ನನ್ನ ಫೈಲ್‌ಗಳು';
 
   @override
-  String get filesGrid => 'Grid';
+  String get filesGrid => 'ಗ್ರಿಡ್';
 
   @override
-  String get filesList => 'List';
+  String get filesList => 'ಪಟ್ಟಿ';
 
   @override
-  String get peopleBody => 'Everyone’s papers, each in their own place.';
+  String get peopleBody => 'ಎಲ್ಲರ ದಾಖಲೆಗಳು, ಅವರವರ ಜಾಗದಲ್ಲಿ.';
 
   @override
-  String get peopleAddHint => 'Family, friends, anyone';
+  String get peopleAddHint => 'ಕುಟುಂಬ, ಸ್ನೇಹಿತರು, ಯಾರಾದರೂ';
 
   @override
-  String get commonMore => 'More';
+  String get commonMore => 'ಇನ್ನಷ್ಟು';
 
   @override
-  String get statPicture => 'Picture';
+  String get statPicture => 'ಚಿತ್ರ';
 
   @override
-  String get statSides => 'Sides';
+  String get statSides => 'ಬದಿಗಳು';
 
   @override
-  String get statKind => 'Kind';
+  String get statKind => 'ವಿಧ';
 
   @override
-  String get statAdded => 'Added';
+  String get statAdded => 'ಸೇರಿಸಿದ್ದು';
 
   @override
-  String get detailForForms => 'Ready for forms';
+  String get detailForForms => 'ಫಾರ್ಮ್‌ಗಳಿಗೆ ಸಿದ್ಧ';
 
   @override
-  String get detailNotes => 'My notes';
+  String get detailNotes => 'ನನ್ನ ಟಿಪ್ಪಣಿಗಳು';
 
   @override
-  String get detailAddNote => 'Add a note';
+  String get detailAddNote => 'ಟಿಪ್ಪಣಿ ಸೇರಿಸಿ';
 
   @override
   String get detailNotesHint =>
-      'Roll number, expiry date, which form you used it for: keep it here.';
+      'ರೋಲ್ ನಂಬರ್, ಮುಕ್ತಾಯ ದಿನಾಂಕ, ಯಾವ ಫಾರ್ಮ್‌ಗೆ ಬಳಸಿದ್ದೀರಿ: ಇಲ್ಲಿ ಬರೆದಿಡಿ.';
 
   @override
   String kitUpTo(String size) {
-    return 'Up to $size';
+    return '$size ವರೆಗೆ';
   }
 
   @override
   String folderAddFor(String name) {
-    return 'Add for $name';
+    return '$name ಗಾಗಿ ಸೇರಿಸಿ';
   }
 
   @override
   String get failureOfflineDetail =>
-      'Check your internet connection, then try again.';
+      'ನಿಮ್ಮ ಇಂಟರ್ನೆಟ್ ಸಂಪರ್ಕ ಪರಿಶೀಲಿಸಿ, ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.';
 }
