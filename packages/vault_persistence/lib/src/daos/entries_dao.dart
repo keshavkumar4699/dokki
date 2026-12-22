@@ -11,12 +11,13 @@ import '../database/tables.dart';
 part 'entries_dao.g.dart';
 
 /// Lightweight projection used to build a [VaultEntrySummary]; the title
-/// bytes travel raw so the repository can decrypt them.
+/// and tag bytes travel raw so the repository can decrypt them.
 final class EntrySummaryRow {
   const EntrySummaryRow({
     required this.id,
     required this.type,
     required this.titleEnc,
+    required this.tagsEnc,
     required this.createdAt,
     required this.updatedAt,
     required this.assetCount,
@@ -28,6 +29,7 @@ final class EntrySummaryRow {
   final String id;
   final String type;
   final Uint8List? titleEnc;
+  final Uint8List? tagsEnc;
   final DateTime createdAt;
   final DateTime updatedAt;
   final int assetCount;
@@ -61,6 +63,7 @@ class EntriesDao extends DatabaseAccessor<AppDatabase> with _$EntriesDaoMixin {
         vaultEntries.id,
         vaultEntries.type,
         vaultEntries.titleEnc,
+        vaultEntries.tagsEnc,
         vaultEntries.createdAt,
         vaultEntries.updatedAt,
       ])
@@ -83,6 +86,7 @@ class EntriesDao extends DatabaseAccessor<AppDatabase> with _$EntriesDaoMixin {
             id: row.read(vaultEntries.id)!,
             type: row.read(vaultEntries.type)!,
             titleEnc: row.read(vaultEntries.titleEnc),
+            tagsEnc: row.read(vaultEntries.tagsEnc),
             createdAt: row.readWithConverter(vaultEntries.createdAt)!,
             updatedAt: row.readWithConverter(vaultEntries.updatedAt)!,
             assetCount: row.read(_liveAssetCount())!,

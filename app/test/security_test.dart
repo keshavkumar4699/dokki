@@ -1,16 +1,15 @@
 /// Phase 9 surfaces: the clipboard fuse (sensitive copy, 30 s clear only
-/// if still ours), the "keys were rotated elsewhere" path in Settings →
-/// Sync (card → PIN + passphrase → merge → sync kicked), and the
-/// allowlisted analytics events landing on the port.
+/// if still ours), the "keys were rotated elsewhere by an older dokki"
+/// path in Settings (card → that vault's PIN → merge → sync kicked), and
+/// the allowlisted analytics events landing on the port.
 library;
 
 import 'package:dokki/core_ui/clipboard.dart';
 import 'package:dokki/features/settings/settings_screen.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_domain/vault_domain.dart';
 
-import 'lock_gate_test.dart' show app;
+import 'lock_gate_test.dart' show app, enterPin;
 import 'support/fakes.dart';
 import 'support/test_graph.dart';
 
@@ -70,33 +69,21 @@ void main() {
       await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
       expect(find.byType(SettingsScreen), findsOneWidget);
-      final card = find.text('Keys were rotated on another device');
-      await tester.scrollUntilVisible(card, 200);
-      await tester.ensureVisible(card);
-      await tester.pumpAndSettle();
-      await tester.tap(card);
+      expect(find.text('Keys were rotated on another device'), findsOneWidget);
+      await tester.tap(find.text('Update keys'));
       await tester.pumpAndSettle();
       expect(find.text('Update encryption keys'), findsOneWidget);
 
       // A wrong PIN: the sheet says so and stays.
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Vault PIN (or recovery words)'),
-        '482916',
-      );
-      await tester.tap(find.text('Update keys'));
-      await tester.pumpAndSettle();
+      await enterPin(tester, '482916');
       expect(find.text('Update encryption keys'), findsOneWidget);
+      expect(find.textContaining('didn’t open this vault'), findsOneWidget);
       expect(g.mergeCalls, 1);
 
       // The right one: merged, sync continues.
       g.runner.failWith = null;
       final cyclesBefore = g.runner.calls;
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Vault PIN (or recovery words)'),
-        ' 482915 ',
-      );
-      await tester.tap(find.text('Update keys'));
-      await tester.pumpAndSettle();
+      await enterPin(tester, '482915');
       expect(find.text('Update encryption keys'), findsNothing);
       expect(g.mergeCalls, 2);
       expect(find.textContaining('Keys updated'), findsOneWidget);

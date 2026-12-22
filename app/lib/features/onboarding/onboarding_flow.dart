@@ -1,21 +1,20 @@
-/// First launch: sign in (Google on Android — the account whose Drive
-/// holds the encrypted backup; mandatory) → choose a 6-digit vault PIN,
-/// type it again, and acknowledge that nobody can reset it → the vault is
-/// created behind the phone's own authentication. Day to day the phone's
-/// fingerprint, face or screen lock opens the vault; the PIN is the
-/// recovery secret (2026-10-16, replacing the six recovery words).
+/// First launch (2026-12-22): one button, Continue with Google, and dokki
+/// is ready. The account says whose Drive holds the encrypted backup; the
+/// phone's own lock opens the vault from then on. No PIN, no passphrase,
+/// nothing to write down: dokki makes the recovery secret itself and keeps
+/// it in that Drive (ADR 0011).
 ///
-/// The other way in (§9.9 bootstrap on a new device or a reinstall): sign
-/// in, and when that account's Drive already holds a vault, enter the vault
-/// PIN — or, for a vault made before PINs, its six recovery words; the
-/// keyring is fetched, opened with it and re-wrapped for this phone — then
-/// the first sync replays the log.
+/// The other way in is the same button (§9.9, a new phone or a reinstall):
+/// an account whose Drive already holds a vault gets that vault back at
+/// once. Only a backup made before 2026-12-22 still asks for the PIN — or
+/// the six words — its owner chose for it.
 ///
 /// Debug/profile builds started with `DOKKI_DEV_LOCAL=true` also offer a
 /// local vault without an account (emulators have none).
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,43 +23,19 @@ import 'package:vault_domain/vault_domain.dart';
 import '../../bootstrap/app_boot.dart' show CloudBackup;
 import '../../bootstrap/providers.dart';
 import '../../core_ui/failure_messages.dart';
+import '../../core_ui/feedback.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/passphrase.dart';
 import '../../core_ui/tokens.dart';
-import '../../core_ui/widgets/common.dart';
-import '../../core_ui/widgets/pin_pad.dart';
+import '../../core_ui/widgets/google_mark.dart';
 import '../../core_ui/widgets/recovery_input.dart';
+import '../../core_ui/widgets/surfaces.dart';
 import '../../l10n/l10n.dart';
 import '../settings/language_sheet.dart' show LanguageButton;
+import 'kit_fan.dart';
 
-enum _Step {
-  welcome,
-  signingIn,
-  choosePin,
-  confirmPin,
-  pinWarning,
-  creating,
-  restorePin,
-  restoring,
-}
-
-/// PINs anyone would try first: one digit six times, or a run up or down.
-bool isGuessablePin(String pin) {
-  if (pin.split('').toSet().length == 1) {
-    return true;
-  }
-  final digits = pin.codeUnits;
-  bool run(int step) {
-    for (var i = 1; i < digits.length; i++) {
-      if (digits[i] - digits[i - 1] != step) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  return run(1) || run(-1);
-}
+/// What the button is doing, said on it.
+enum _Work { signingIn, looking, creating, restoring }
 
 class OnboardingFlow extends ConsumerStatefulWidget {
   const OnboardingFlow({super.key});
@@ -70,460 +45,418 @@ class OnboardingFlow extends ConsumerStatefulWidget {
 }
 
 class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
-  _Step _step = _Step.welcome;
+  _Work? _work;
 
-  /// The PIN chosen on the first pad, until the second one agrees.
-  String? _pin;
-
-  /// Why the choose step is shown again (a mismatch, a guessable PIN).
-  String? _pinMessage;
-  bool _understood = false;
-  String? _createError;
-
-  /// Restore path: the failure to show on the PIN step when the round
-  /// trip does not work out.
-  String? _restoreError;
-
-  /// What Drive held for the account on this device, once the look-up
-  /// is done; [_lookingForBackup] while it runs. A look-up that fails
-  /// (offline) just leaves the welcome as it is — Restore stays a tap
-  /// away either way.
+  /// What the account's Drive holds, once that is known.
   CloudBackup? _backup;
-  bool _lookingForBackup = true;
 
-  /// The account the vault will back up to, once signed in. `null` only
-  /// for a dev local vault.
-  CloudAccount? _account;
+  /// An old backup is being opened: its PIN (or words) is asked for.
+  bool _askOldSecret = false;
 
-  /// Why the last sign-in did not take; shown on the welcome step.
-  String? _signInError;
+  /// Signed in on this screen. `false` with a vault made is a dev build's
+  /// local one.
+  bool _signedIn = false;
+
+  /// Why the last attempt stopped, and what gets past it.
+  FailureCopy? _failure;
+
+  /// Why the old PIN or words did not open the backup.
+  String? _oldSecretError;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_findBackup());
+    unawaited(_lookQuietly());
   }
 
-  Future<void> _findBackup() async {
+  /// A reinstall keeps its Google sign-in: if that account already holds a
+  /// vault, the button brings it back. Nothing is shown while looking, and
+  /// a look-up that fails (offline) says nothing — nobody asked yet, and
+  /// the button looks again.
+  Future<void> _lookQuietly() async {
+    final found = await ref.read(appBootProvider).findCloudBackup();
+    if (mounted && _work == null && !_askOldSecret) {
+      setState(() => _backup = found.getOrElse((_) => null));
+    }
+  }
+
+  void _start(_Work work) => setState(() {
+    _work = work;
+    _failure = null;
+    _oldSecretError = null;
+  });
+
+  void _stop(VaultFailure failure) => setState(() {
+    _work = null;
+    // Backing out of the chooser or the phone's prompt is no error.
+    _failure = failure is OperationCancelled
+        ? null
+        : describeSignInFailure(context.l10n, failure);
+  });
+
+  /// [another]: not the account this phone remembers — the chooser opens.
+  Future<void> _signIn(AccountKind kind, {bool another = false}) async {
+    _start(_Work.signingIn);
+    final signedIn = await ref
+        .read(appBootProvider)
+        .signIn(kind, another: another);
+    if (!mounted) {
+      return;
+    }
+    if (signedIn case Err(:final error)) {
+      _stop(error);
+      return;
+    }
+    _signedIn = true;
+    _backup = null;
+    await _lookUp();
+  }
+
+  /// Whether that account already holds a vault decides the rest. If that
+  /// cannot be found out, dokki stops here: a second vault beside one
+  /// nobody mentioned would keep the first from ever being restored.
+  Future<void> _lookUp() async {
+    _start(_Work.looking);
     final found = await ref.read(appBootProvider).findCloudBackup();
     if (!mounted) {
       return;
     }
-    setState(() {
-      _lookingForBackup = false;
-      _backup = found.getOrElse((_) => null);
-    });
-  }
-
-  /// Sign in, then look once more with that account's grant: a vault
-  /// already in this Drive means restore, not create.
-  Future<void> _signIn(AccountKind kind) async {
-    setState(() {
-      _step = _Step.signingIn;
-      _signInError = null;
-    });
-    final boot = ref.read(appBootProvider);
-    final signedIn = await boot.signIn(kind);
-    if (!mounted) {
-      return;
-    }
-    switch (signedIn) {
-      case Ok(:final value):
-        _account = value;
+    switch (found) {
+      case Ok(value: null):
+        await _create();
+      case Ok(value: final backup?):
+        _backup = backup;
+        await _bringBack();
       case Err(:final error):
-        setState(() {
-          _step = _Step.welcome;
-          // Backing out of the chooser is not an error worth shouting.
-          _signInError = error is OperationCancelled
-              ? null
-              : describeFailure(context.l10n, error).detail;
-        });
-        return;
+        _stop(error);
     }
-    final found = await boot.findCloudBackup();
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _backup = found.getOrElse((_) => null);
-      _step = _backup == null ? _Step.choosePin : _Step.restorePin;
-    });
-  }
-
-  /// §9.9 steps 1–4, then the normal unlock: the router takes it from
-  /// there (opening → first sync → replay).
-  Future<void> _restore(String secret) async {
-    setState(() {
-      _step = _Step.restoring;
-      _restoreError = null;
-    });
-    final boot = ref.read(appBootProvider);
-    final restored = await boot.restoreFromDrive(
-      recoveryPassphrase: normalisePassphrase(secret),
-    );
-    if (!mounted) {
-      return;
-    }
-    if (restored.isErr) {
-      final failure = restored.errOrNull!;
-      setState(() {
-        _step = _Step.restorePin;
-        _restoreError = switch (failure) {
-          OperationCancelled() => null,
-          RemoteObjectMissing() => context.l10n.restoreNoVault,
-          AuthenticationFailed() ||
-          DecryptionFailed() => context.l10n.restoreWrongPin,
-          _ => describeFailure(context.l10n, failure).detail,
-        };
-      });
-      return;
-    }
-    // The restore left the keys open; the router moves on once the
-    // session says so.
-    ref.read(sessionProvider).refresh();
   }
 
   Future<void> _create() async {
-    setState(() {
-      _step = _Step.creating;
-      _createError = null;
-    });
-    final result = await ref
-        .read(sessionProvider)
-        .createVault(recoveryPassphrase: _pin!);
+    _start(_Work.creating);
+    final boot = ref.read(appBootProvider)
+      // The opening screen follows as soon as the keys are there, and
+      // connects the backup to the account just signed in.
+      ..connectSyncOnOpen = _signedIn;
+    final created = await boot.createVault();
     if (!mounted) {
       return;
     }
-    result.fold(
-      (_) {
-        // Signed in at the first step: the vault connects to that same
-        // account as soon as it opens, so the first backup needs no trip
-        // through Settings. The opening screen runs it — the graph only
-        // exists after the database is open.
-        ref.read(appBootProvider).connectSyncOnOpen = _account != null;
-      },
-      (failure) {
+    if (created case Err(:final error)) {
+      boot.connectSyncOnOpen = false;
+      _stop(error);
+    }
+  }
+
+  /// Restores [_backup]: at once, or — an old one — once its PIN is typed.
+  Future<void> _bringBack() async {
+    if (_backup?.needsPassphrase ?? false) {
+      setState(() {
+        _work = null;
+        _failure = null;
+        _askOldSecret = true;
+      });
+      return;
+    }
+    await _restore();
+  }
+
+  Future<void> _restore([String? oldSecret]) async {
+    _start(_Work.restoring);
+    final restored = await ref
+        .read(appBootProvider)
+        .restoreFromDrive(
+          recoveryPassphrase: oldSecret == null
+              ? null
+              : normalisePassphrase(oldSecret),
+        );
+    if (!mounted) {
+      return;
+    }
+    switch (restored) {
+      case Ok():
+        // The keys are open; the lock gate takes it from here (opening →
+        // first sync → everything back).
+        ref.read(sessionProvider).refresh();
+      case Err(:final error) when oldSecret != null:
         setState(() {
-          _step = _Step.pinWarning;
-          _createError = describeFailure(context.l10n, failure).detail;
+          _work = null;
+          _oldSecretError = switch (error) {
+            OperationCancelled() => null,
+            RemoteObjectMissing() => context.l10n.restoreNoVault,
+            AuthenticationFailed() ||
+            DecryptionFailed() => context.l10n.restoreWrongPin,
+            _ => describeSignInFailure(context.l10n, error).detail,
+          };
         });
-      },
-    );
+      case Err(:final error):
+        _stop(error);
+    }
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: AnimatedSwitcher(
-        duration: DokkiDuration.slow,
-        switchInCurve: DokkiCurves.enter,
-        switchOutCurve: DokkiCurves.exit,
-        // Incoming step slides in from the right; the outgoing one only
-        // fades, so the two never cross each other mid-screen.
-        transitionBuilder: (child, animation) => FadeTransition(
-          opacity: animation,
-          child: SlideTransition(
-            position: Tween(
-              begin: const Offset(0.06, 0),
-              end: Offset.zero,
-            ).animate(animation),
-            child: child,
-          ),
+    body: DokkiGround(
+      child: SafeArea(
+        child: AnimatedSwitcher(
+          duration: DokkiDuration.slow,
+          switchInCurve: DokkiCurves.enter,
+          switchOutCurve: DokkiCurves.exit,
+          child: _askOldSecret
+              ? _OldBackup(
+                  key: const ValueKey('old'),
+                  error: _oldSecretError,
+                  busy: _work != null,
+                  onSubmit: _restore,
+                  onBack: () => setState(() {
+                    _askOldSecret = false;
+                    _oldSecretError = null;
+                  }),
+                )
+              : _welcome(),
         ),
-        layoutBuilder: (current, previous) => Stack(
-          alignment: Alignment.topCenter,
-          children: [...previous, if (current != null) current],
-        ),
-        child: KeyedSubtree(key: ValueKey(_step), child: _body()),
       ),
     ),
   );
 
-  Widget _body() => switch (_step) {
-    _Step.welcome || _Step.signingIn => _Welcome(
-      backup: _backup,
-      lookingForBackup: _lookingForBackup,
-      signingIn: _step == _Step.signingIn,
-      error: _signInError,
-      accountKinds: ref.read(appBootProvider).accountKinds,
-      onSignIn: _signIn,
-      onLocalOnly: ref.read(appBootProvider).devLocalOnly
-          ? () => setState(() => _step = _Step.choosePin)
+  Widget _welcome() {
+    final boot = ref.read(appBootProvider);
+    final backup = _backup;
+    return _Welcome(
+      key: const ValueKey('welcome'),
+      backup: backup,
+      work: _work,
+      failure: _failure,
+      actions: [
+        if (backup != null)
+          _Act(
+            context.l10n.onboardingRestoreMyVault,
+            Icons.cloud_download_rounded,
+            _bringBack,
+          )
+        else if (_signedIn)
+          // Signed in, but what came after did not finish.
+          _Act(context.l10n.openingTryAgain, Icons.refresh_rounded, _lookUp)
+        else
+          for (final kind in boot.accountKinds)
+            _Act(
+              switch (kind) {
+                AccountKind.google => context.l10n.onboardingContinueWithGoogle,
+                // The iOS build adds its own label with Apple.
+                AccountKind.apple => 'Apple',
+              },
+              null,
+              () => _signIn(kind),
+            ),
+      ],
+      // The account at hand is not the one, or is no use right now.
+      onOtherAccount: _work == null && (backup != null || _signedIn)
+          ? () => unawaited(_signIn(boot.accountKinds.first, another: true))
           : null,
-      onRestore: () => setState(() => _step = _Step.restorePin),
-    ),
-    _Step.restorePin || _Step.restoring => _RestorePinStep(
-      error: _restoreError,
-      busy: _step == _Step.restoring,
-      onSubmit: _restore,
-      onBack: () => setState(() => _step = _Step.welcome),
-    ),
-    _Step.choosePin => _ChoosePinStep(
-      key: const ValueKey('choose'),
-      title: context.l10n.pinChooseTitle,
-      body: context.l10n.pinChooseBody,
-      message: _pinMessage,
-      onCompleted: (pin) async {
-        setState(() {
-          if (isGuessablePin(pin)) {
-            _pinMessage = context.l10n.pinTooEasy;
-          } else {
-            _pin = pin;
-            _pinMessage = null;
-            _step = _Step.confirmPin;
-          }
-        });
-      },
-      onBack: () => setState(() => _step = _Step.welcome),
-    ),
-    _Step.confirmPin => _ChoosePinStep(
-      key: const ValueKey('confirm'),
-      title: context.l10n.pinConfirmTitle,
-      body: context.l10n.pinConfirmBody,
-      message: null,
-      onCompleted: (pin) async {
-        setState(() {
-          if (pin == _pin) {
-            _understood = false;
-            _step = _Step.pinWarning;
-          } else {
-            _pin = null;
-            _pinMessage = context.l10n.pinMismatch;
-            _step = _Step.choosePin;
-          }
-        });
-      },
-      onBack: () => setState(() {
-        _pin = null;
-        _step = _Step.choosePin;
-      }),
-    ),
-    _Step.pinWarning || _Step.creating => _PinWarningStep(
-      understood: _understood,
-      busy: _step == _Step.creating,
-      error: _createError,
-      onUnderstood: (v) => setState(() => _understood = v),
-      onContinue: _create,
-      onBack: () => setState(() {
-        _pin = null;
-        _step = _Step.choosePin;
-      }),
-    ),
-  };
+      // Dev builds only — not translated on purpose.
+      onLocalOnly: boot.devLocalOnly && _work == null ? _create : null,
+    );
+  }
 }
 
-class _Welcome extends StatelessWidget {
+/// One of the welcome's buttons.
+final class _Act {
+  const _Act(this.label, this.icon, this.run);
+
+  final String label;
+
+  /// `null`: Google's own mark, on the button that signs in with it.
+  final IconData? icon;
+  final Future<void> Function() run;
+}
+
+class _Welcome extends StatefulWidget {
   const _Welcome({
     required this.backup,
-    required this.lookingForBackup,
-    required this.signingIn,
-    required this.error,
-    required this.accountKinds,
-    required this.onSignIn,
+    required this.work,
+    required this.failure,
+    required this.actions,
+    required this.onOtherAccount,
     required this.onLocalOnly,
-    required this.onRestore,
+    super.key,
   });
 
   final CloudBackup? backup;
-  final bool lookingForBackup;
-  final bool signingIn;
-  final String? error;
+  final _Work? work;
+  final FailureCopy? failure;
+  final List<_Act> actions;
 
-  /// One sign-in button per provider this build supports.
-  final List<AccountKind> accountKinds;
-  final ValueChanged<AccountKind> onSignIn;
+  /// Opens the account chooser; `null` while there is nothing to change.
+  final VoidCallback? onOtherAccount;
 
   /// A dev build's local vault; `null` (no button) everywhere else.
   final VoidCallback? onLocalOnly;
-  final VoidCallback onRestore;
+
+  @override
+  State<_Welcome> createState() => _WelcomeState();
+}
+
+class _WelcomeState extends State<_Welcome> {
+  final _button = GlobalKey();
+
+  /// What went wrong takes room above the button. Where the screen is too
+  /// short for both — large text, a small phone — it scrolls by itself, so
+  /// trying again is still one tap.
+  void _showButton() {
+    final button = _button.currentContext;
+    if (widget.failure == null || button == null) {
+      return;
+    }
+    unawaited(
+      Scrollable.ensureVisible(
+        button,
+        duration: reduceMotion(context) ? Duration.zero : DokkiDuration.normal,
+        curve: DokkiCurves.standard,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
+    final l = context.l10n;
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    final backup = this.backup;
-    // Spacers fill a tall screen; a short one (or a found backup on a
-    // small phone) scrolls instead of overflowing.
-    // A scroll view, not a stretched column: the welcome grew a sign-in
-    // row and a note, and an intrinsic-height layout mis-measures
-    // wrapped text by a few pixels on a short screen.
+    final backup = widget.backup;
+    final failure = widget.failure;
+    final onOtherAccount = widget.onOtherAccount;
+    final onLocalOnly = widget.onLocalOnly;
+    // A scroll view, so a short screen or large text scrolls instead of
+    // overflowing; on a tall one the button sits at the thumb.
     return LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
+      builder: (context, box) => SingleChildScrollView(
         child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: constraints.maxHeight),
-          child: Center(
+          constraints: BoxConstraints(minHeight: box.maxHeight),
+          child: IntrinsicHeight(
             child: Padding(
-              padding: const EdgeInsets.all(DokkiSpace.xl),
+              padding: const EdgeInsets.fromLTRB(
+                DokkiSpace.gutter,
+                DokkiSpace.md,
+                DokkiSpace.gutter,
+                DokkiSpace.lg,
+              ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SizedBox(height: DokkiSpace.xxl),
                   Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      PopIn(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: scheme.primary,
-                            borderRadius: BorderRadius.circular(
-                              DokkiRadius.card,
-                            ),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(DokkiSpace.lg),
-                            child: Icon(
-                              Icons.lock_outline,
-                              color: scheme.onPrimary,
-                              size: 28,
-                            ),
+                      Text(l.appTitle, style: text.titleLarge),
+                      // Before anything else: someone who does not read
+                      // English changes it on the very first screen.
+                      const Expanded(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: LanguageButton(),
                           ),
                         ),
                       ),
-                      const Spacer(),
-                      // Before anything else: someone who does not read
-                      // English has to be able to change it on the very
-                      // first screen — beside the mark, so it costs no height.
-                      const LanguageButton(),
                     ],
                   ),
-                  const SizedBox(height: DokkiSpace.xl),
-                  FadeSlideIn.staggered(
-                    1,
-                    child: Text(l10n.appTitle, style: text.displaySmall),
-                  ),
-                  const SizedBox(height: DokkiSpace.sm),
-                  FadeSlideIn.staggered(
-                    2,
-                    child: Text(
-                      l10n.onboardingTagline,
-                      style: text.titleMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w400,
+                  const Spacer(),
+                  // Makes room for what went wrong, and takes it back.
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(
+                      end: _fanHeight(
+                        box.maxHeight - (failure == null ? 0 : 110),
+                        MediaQuery.textScalerOf(context).scale(1),
                       ),
                     ),
+                    duration: reduceMotion(context)
+                        ? Duration.zero
+                        : DokkiDuration.slow,
+                    curve: DokkiCurves.standard,
+                    builder: (_, height, _) => height < 1
+                        ? const SizedBox.shrink()
+                        : KitFan(height: height),
                   ),
                   const SizedBox(height: DokkiSpace.xl),
                   FadeSlideIn.staggered(
                     4,
-                    child: _Point(
-                      icon: Icons.enhanced_encryption_outlined,
-                      text: l10n.onboardingPointEncrypted,
-                    ),
-                  ),
-                  FadeSlideIn.staggered(
-                    5,
-                    child: _Point(
-                      icon: Icons.cloud_done_outlined,
-                      text: l10n.onboardingPointBackup,
-                    ),
-                  ),
-                  FadeSlideIn.staggered(
-                    6,
-                    child: _Point(
-                      icon: Icons.key_outlined,
-                      text: l10n.onboardingPointKeys,
-                    ),
-                  ),
-                  const SizedBox(height: DokkiSpace.xl),
-                  // The vault this install may be a reinstall of, found in the
-                  // account's Drive: restoring leads, creating is the fallback.
-                  AnimatedSize(
-                    duration: DokkiDuration.normal,
-                    curve: DokkiCurves.standard,
-                    alignment: Alignment.bottomCenter,
-                    child: switch ((lookingForBackup, backup)) {
-                      (true, _) => Padding(
-                        padding: const EdgeInsets.only(bottom: DokkiSpace.md),
-                        child: Row(
-                          children: [
-                            const SizedBox.square(
-                              dimension: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                            const SizedBox(width: DokkiSpace.sm),
-                            Text(
-                              l10n.onboardingLookingForBackup,
-                              style: text.bodySmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      (false, final CloudBackup found) => Padding(
-                        padding: const EdgeInsets.only(bottom: DokkiSpace.md),
-                        child: _BackupFound(backup: found),
-                      ),
-                      _ => const SizedBox(width: double.infinity),
-                    },
-                  ),
-                  if (error != null) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: DokkiSpace.sm),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
                       child: Text(
-                        error!,
-                        style: text.bodySmall?.copyWith(color: scheme.error),
+                        backup == null
+                            ? l.onboardingHeadline
+                            : l.onboardingWelcomeBack,
+                        textAlign: TextAlign.center,
+                        // Its own lines only; it would be measured with
+                        // one more, and take that room.
+                        softWrap: false,
+                        style: text.headlineLarge,
                       ),
                     ),
-                  ],
-                  if (backup != null)
-                    FadeSlideIn.staggered(
-                      8,
-                      child: FilledButton.icon(
-                        onPressed: signingIn ? null : onRestore,
-                        icon: const Icon(Icons.cloud_download_outlined),
-                        label: Text(l10n.onboardingRestoreMyVault),
-                      ),
-                    )
-                  else
-                    for (final (i, kind) in accountKinds.indexed)
-                      FadeSlideIn.staggered(
-                        8 + i,
-                        child: Padding(
-                          padding: EdgeInsets.only(
-                            top: i == 0 ? 0 : DokkiSpace.sm,
-                          ),
-                          child: FilledButton.icon(
-                            onPressed: signingIn ? null : () => onSignIn(kind),
-                            icon: signingIn
-                                ? const SizedBox.square(
-                                    dimension: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Icon(Icons.account_circle_outlined),
-                            label: Text(switch (kind) {
-                              AccountKind.google =>
-                                l10n.onboardingContinueWithGoogle,
-                              // The iOS build adds its own label with Apple.
-                              AccountKind.apple => 'Apple',
-                            }),
-                          ),
-                        ),
-                      ),
-                  if (onLocalOnly != null) ...[
-                    const SizedBox(height: DokkiSpace.sm),
-                    SizedBox(
-                      width: double.infinity,
-                      child: TextButton(
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size.fromHeight(48),
-                        ),
-                        onPressed: signingIn ? null : onLocalOnly,
-                        // Dev builds only — not translated on purpose.
-                        child: const Text('Developer: local vault, no account'),
-                      ),
-                    ),
-                  ],
+                  ),
                   const SizedBox(height: DokkiSpace.md),
                   FadeSlideIn.staggered(
-                    10,
+                    5,
                     child: Text(
-                      backup != null
-                          ? l10n.onboardingRestoreNote
-                          : l10n.onboardingGoogleNote,
+                      backup == null
+                          ? l.onboardingPitch
+                          : l.onboardingBackupFoundBody(
+                              backup.account,
+                              _date(context, backup.createdAt),
+                            ),
+                      textAlign: TextAlign.center,
+                      style: text.bodyLarge?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  const SizedBox(height: DokkiSpace.xl),
+                  AnimatedSize(
+                    duration: DokkiDuration.normal,
+                    curve: DokkiCurves.enter,
+                    alignment: Alignment.bottomCenter,
+                    onEnd: _showButton,
+                    child: failure == null
+                        ? const SizedBox(width: double.infinity)
+                        : Padding(
+                            padding: const EdgeInsets.only(
+                              bottom: DokkiSpace.md,
+                            ),
+                            child: _Problem(failure),
+                          ),
+                  ),
+                  for (final (i, act) in widget.actions.indexed)
+                    FadeSlideIn.staggered(
+                      6 + i,
+                      key: ValueKey(act.label),
+                      child: Padding(
+                        key: i == 0 ? _button : null,
+                        padding: EdgeInsets.only(
+                          top: i == 0 ? 0 : DokkiSpace.sm,
+                        ),
+                        child: _BigButton(act: act, work: widget.work),
+                      ),
+                    ),
+                  if (onOtherAccount != null)
+                    TextButton(
+                      onPressed: onOtherAccount,
+                      child: Text(
+                        l.onboardingOtherAccount,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  if (onLocalOnly != null)
+                    TextButton(
+                      onPressed: onLocalOnly,
+                      child: const Text('Developer: local vault, no account'),
+                    ),
+                  const SizedBox(height: DokkiSpace.md),
+                  FadeSlideIn.staggered(
+                    8,
+                    child: Text(
+                      backup?.needsPassphrase ?? false
+                          ? l.onboardingOldBackupNote
+                          : l.onboardingGoogleNote,
                       textAlign: TextAlign.center,
                       style: text.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
@@ -538,68 +471,122 @@ class _Welcome extends StatelessWidget {
       ),
     );
   }
+
+  /// What the words and the button leave: the button has to be on the
+  /// first screen without scrolling, also on a small phone or with large
+  /// text — with both, at the price of the picture.
+  static double _fanHeight(double screen, double textScale) {
+    final room = screen - 430 * textScale;
+    return room < -80 ? 0 : math.min(screen * 0.36, room).clamp(120, 330);
+  }
+
+  static String _date(BuildContext context, DateTime at) =>
+      MaterialLocalizations.of(context).formatMediumDate(at.toLocal());
 }
 
-/// "Backup found" — whose Drive and when the vault's keyring was made,
-/// so the user knows which vault they are about to restore.
-class _BackupFound extends StatelessWidget {
-  const _BackupFound({required this.backup});
+/// The one button. While it works it says what it is doing, so the wait is
+/// never a blank one.
+class _BigButton extends StatelessWidget {
+  const _BigButton({required this.act, required this.work});
 
-  final CloudBackup backup;
+  final _Act act;
+  final _Work? work;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    final at = backup.createdAt.toLocal();
-    final date =
-        '${at.year}-${at.month.toString().padLeft(2, '0')}-'
-        '${at.day.toString().padLeft(2, '0')}';
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: scheme.tertiaryContainer.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(DokkiRadius.card),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(DokkiSpace.md),
-        child: Row(
-          children: [
-            Icon(Icons.cloud_done_outlined, color: scheme.tertiary),
-            const SizedBox(width: DokkiSpace.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    context.l10n.onboardingBackupFoundTitle,
-                    style: text.titleSmall,
+    final l = context.l10n;
+    final work = this.work;
+    final label = switch (work) {
+      null => act.label,
+      _Work.signingIn => l.onboardingSigningIn,
+      _Work.looking => l.onboardingLookingForBackup,
+      _Work.creating => l.onboardingPreparing,
+      _Work.restoring => l.onboardingRestoring,
+    };
+    return PressScale(
+      enabled: work == null,
+      child: FilledButton(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size.fromHeight(60),
+          // Working is not "off": the button keeps its colour.
+          disabledBackgroundColor: DokkiColors.cream.withValues(alpha: 0.86),
+          disabledForegroundColor: DokkiColors.ink,
+        ),
+        onPressed: work == null ? () => unawaited(act.run()) : null,
+        child: AnimatedSwitcher(
+          duration: DokkiDuration.normal,
+          child: Row(
+            key: ValueKey(label),
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (work == null && act.icon == null)
+                const GoogleMark()
+              else if (work == null)
+                Icon(act.icon, size: 24)
+              else
+                const SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.4,
+                    color: DokkiColors.ink,
                   ),
-                  Text(
-                    context.l10n.onboardingBackupFoundBody(
-                      backup.account,
-                      date,
-                    ),
-                    style: text.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
+                ),
+              const SizedBox(width: DokkiSpace.md),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(label, maxLines: 1),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// §9.9 step 3: the vault PIN (or, for an older vault, its six words).
-class _RestorePinStep extends StatelessWidget {
-  const _RestorePinStep({
+/// What stopped it, and — for a phone without a screen lock, or a full one
+/// — the way to that setting.
+class _Problem extends StatelessWidget {
+  const _Problem(this.copy);
+
+  final FailureCopy copy;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final fix = failureAction(copy, openSettings: openSettingsFrom(context));
+    return DokkiPanel(
+      radius: DokkiRadius.tile,
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      child: Row(
+        children: [
+          Icon(Icons.info_outline_rounded, color: scheme.error),
+          const SizedBox(width: DokkiSpace.md),
+          Expanded(
+            child: FailureMessage(
+              FailureCopy(title: copy.title, detail: copy.detail),
+            ),
+          ),
+          if (fix != null && copy.action != null)
+            TextButton(onPressed: fix, child: Text(copy.action!)),
+        ],
+      ),
+    );
+  }
+}
+
+/// A backup from before 2026-12-22: the PIN — or the six words — its owner
+/// chose opens it once more. From the next backup on the account is
+/// enough.
+class _OldBackup extends StatefulWidget {
+  const _OldBackup({
     required this.error,
     required this.busy,
     required this.onSubmit,
     required this.onBack,
+    super.key,
   });
 
   final String? error;
@@ -610,298 +597,59 @@ class _RestorePinStep extends StatelessWidget {
   final VoidCallback onBack;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    return Column(
-      children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: IconButton(
-            onPressed: busy ? null : onBack,
-            icon: const Icon(Icons.arrow_back),
-            tooltip: context.l10n.commonBack,
-          ),
-        ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.xl),
-            children: [
-              // A list stretches its children; the chip keeps its own width.
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: SecurityChip(
-                  context.l10n.restoreChip,
-                  icon: Icons.cloud_download_outlined,
-                ),
-              ),
-              const SizedBox(height: DokkiSpace.lg),
-              Text(context.l10n.restorePinTitle, style: text.headlineSmall),
-              const SizedBox(height: DokkiSpace.sm),
-              Text(
-                context.l10n.restorePinBody,
-                style: text.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: DokkiSpace.xl),
-              RecoverySecretInput(error: error, busy: busy, onSubmit: onSubmit),
-              const SizedBox(height: DokkiSpace.md),
-              Text(
-                context.l10n.restoreWordsNext,
-                textAlign: TextAlign.center,
-                style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: DokkiSpace.xl),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
+  State<_OldBackup> createState() => _OldBackupState();
 }
 
-class _Point extends StatelessWidget {
-  const _Point({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
+class _OldBackupState extends State<_OldBackup> {
+  bool _words = false;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: DokkiSpace.md),
-      child: Row(
-        children: [
-          Icon(icon, size: 20, color: scheme.tertiary),
-          const SizedBox(width: DokkiSpace.md),
-          Expanded(
-            child: Text(text, style: Theme.of(context).textTheme.bodyLarge),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// One pad of the PIN choice: first the new PIN, then the same again.
-class _ChoosePinStep extends StatelessWidget {
-  const _ChoosePinStep({
-    required this.title,
-    required this.body,
-    required this.message,
-    required this.onCompleted,
-    required this.onBack,
-    super.key,
-  });
-
-  final String title;
-  final String body;
-
-  /// Why the user is choosing again; a new one shakes the pad.
-  final String? message;
-  final Future<void> Function(String pin) onCompleted;
-  final VoidCallback onBack;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    return Column(
-      children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: IconButton(
-            onPressed: onBack,
-            icon: const Icon(Icons.arrow_back),
-            tooltip: context.l10n.commonBack,
-          ),
-        ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.xl),
-            children: [
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: SecurityChip(
-                  context.l10n.passphraseChip,
-                  icon: Icons.pin_outlined,
-                ),
-              ),
-              const SizedBox(height: DokkiSpace.lg),
-              Text(title, style: text.headlineSmall),
-              const SizedBox(height: DokkiSpace.sm),
-              Text(
-                body,
-                style: text.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: DokkiSpace.xl),
-              PinPad(
-                length: vaultPinLength,
-                error: message != null,
-                onCompleted: onCompleted,
-              ),
-              AnimatedSize(
-                duration: DokkiDuration.normal,
-                child: message == null
-                    ? const SizedBox(width: double.infinity)
-                    : Padding(
-                        padding: const EdgeInsets.only(top: DokkiSpace.md),
-                        child: Text(
-                          message!,
-                          textAlign: TextAlign.center,
-                          style: text.bodyMedium?.copyWith(color: scheme.error),
-                        ),
-                      ),
-              ),
-              const SizedBox(height: DokkiSpace.xl),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// The last word before the vault is made: the PIN cannot be reset by
-/// anyone, so forgetting it loses the backup. The user says so, in so
-/// many words, before Create.
-class _PinWarningStep extends StatelessWidget {
-  const _PinWarningStep({
-    required this.understood,
-    required this.busy,
-    required this.error,
-    required this.onUnderstood,
-    required this.onContinue,
-    required this.onBack,
-  });
-
-  final bool understood;
-  final bool busy;
-  final String? error;
-  final ValueChanged<bool> onUnderstood;
-  final VoidCallback onContinue;
-  final VoidCallback onBack;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
     final l = context.l10n;
-    return Column(
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final heading = recoveryHeading(l, words: _words);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+        DokkiSpace.gutter,
+        DokkiSpace.sm,
+        DokkiSpace.gutter,
+        DokkiSpace.xl,
+      ),
       children: [
         Align(
-          alignment: Alignment.centerLeft,
-          child: IconButton(
-            onPressed: busy ? null : onBack,
-            icon: const Icon(Icons.arrow_back),
+          alignment: AlignmentDirectional.centerStart,
+          child: KeyButton(
+            icon: Icons.arrow_back_rounded,
             tooltip: l.commonBack,
+            size: const Size(62, 42),
+            onPressed: widget.busy ? null : widget.onBack,
           ),
         ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.xl),
-            children: [
-              const SizedBox(height: DokkiSpace.lg),
-              PopIn(
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: scheme.errorContainer,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(DokkiSpace.lg),
-                      child: Icon(
-                        Icons.warning_amber_rounded,
-                        size: 32,
-                        color: scheme.onErrorContainer,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: DokkiSpace.lg),
-              FadeSlideIn.staggered(
-                1,
-                child: Text(l.pinWarningTitle, style: text.headlineSmall),
-              ),
-              const SizedBox(height: DokkiSpace.sm),
-              FadeSlideIn.staggered(
-                2,
-                child: Text(l.pinWarningBody, style: text.bodyLarge),
-              ),
-              const SizedBox(height: DokkiSpace.md),
-              FadeSlideIn.staggered(
-                3,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(DokkiRadius.card),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(DokkiSpace.md),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.lightbulb_outline,
-                          size: 20,
-                          color: scheme.tertiary,
-                        ),
-                        const SizedBox(width: DokkiSpace.md),
-                        Expanded(
-                          child: Text(
-                            l.pinWarningTip,
-                            style: text.bodyMedium?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: DokkiSpace.lg),
-              CheckboxListTile(
-                value: understood,
-                onChanged: busy ? null : (v) => onUnderstood(v ?? false),
-                controlAffinity: ListTileControlAffinity.leading,
-                contentPadding: EdgeInsets.zero,
-                title: Text(l.pinRemember),
-              ),
-              if (error != null) ...[
-                const SizedBox(height: DokkiSpace.sm),
-                Text(
-                  error!,
-                  style: text.bodyMedium?.copyWith(color: scheme.error),
-                ),
-              ],
-              const SizedBox(height: DokkiSpace.xl),
-              FilledButton(
-                onPressed: understood && !busy ? onContinue : null,
-                child: AnimatedSwitcher(
-                  duration: DokkiDuration.fast,
-                  child: busy
-                      ? const SizedBox.square(
-                          key: ValueKey('busy'),
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(
-                          l.passphraseCreateVault,
-                          key: const ValueKey('label'),
-                        ),
-                ),
-              ),
-              const SizedBox(height: DokkiSpace.xl),
-            ],
-          ),
+        const SizedBox(height: DokkiSpace.xl),
+        Text(
+          heading.title,
+          textAlign: TextAlign.center,
+          style: text.headlineSmall,
+        ),
+        const SizedBox(height: DokkiSpace.sm),
+        Text(
+          heading.body,
+          textAlign: TextAlign.center,
+          style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: DokkiSpace.xl),
+        RecoverySecretInput(
+          error: widget.error,
+          busy: widget.busy,
+          onSubmit: widget.onSubmit,
+          onWords: (words) => setState(() => _words = words),
+        ),
+        const SizedBox(height: DokkiSpace.md),
+        Text(
+          l.restoreWordsNext,
+          textAlign: TextAlign.center,
+          style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
         ),
       ],
     );

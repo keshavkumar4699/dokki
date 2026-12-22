@@ -1,17 +1,17 @@
-/// The §8.6 key-rotation flow: the recovery passphrase (checked first),
-/// the phone's own authentication, then rotate → rewrap → rekey, with
-/// honest progress and failure copy.
+/// The §8.6 key-rotation flow: what it does, one button, the phone's own
+/// authentication, then rotate → rewrap → rekey, with honest progress and
+/// failure copy. Nothing to type (ADR 0011).
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vault_domain/vault_domain.dart';
 
 import '../../bootstrap/providers.dart';
 import '../../core_ui/failure_messages.dart';
 import '../../core_ui/feedback.dart';
 import '../../core_ui/insets.dart';
 import '../../core_ui/motion.dart';
-import '../../core_ui/passphrase.dart';
 import '../../core_ui/tokens.dart';
 import '../../l10n/l10n.dart';
 
@@ -32,24 +32,15 @@ class _RotateKeysSheet extends ConsumerStatefulWidget {
 }
 
 class _RotateKeysSheetState extends ConsumerState<_RotateKeysSheet> {
-  final _passphrase = TextEditingController();
   bool _busy = false;
   String? _error;
-
-  @override
-  void dispose() {
-    _passphrase.dispose();
-    super.dispose();
-  }
 
   Future<void> _rotate() async {
     setState(() {
       _busy = true;
       _error = null;
     });
-    final result = await ref
-        .read(appGraphProvider)
-        .rotateKeys(recoveryPassphrase: normalisePassphrase(_passphrase.text));
+    final result = await ref.read(appGraphProvider).rotateKeys();
     if (!mounted) {
       return;
     }
@@ -59,11 +50,14 @@ class _RotateKeysSheetState extends ConsumerState<_RotateKeysSheet> {
         showDone(
           ScaffoldMessenger.of(context),
           context.l10n.rotateKeysDone,
-          icon: Icons.key_outlined,
+          icon: Icons.vpn_key_rounded,
         );
       },
+      // Backing out of the phone's prompt is no error.
       (failure) => setState(
-        () => _error = describeFailure(context.l10n, failure).detail,
+        () => _error = failure is OperationCancelled
+            ? null
+            : describeFailure(context.l10n, failure).detail,
       ),
     );
     if (mounted) {
@@ -77,28 +71,20 @@ class _RotateKeysSheetState extends ConsumerState<_RotateKeysSheet> {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        DokkiSpace.lg,
+        DokkiSpace.gutter,
         0,
-        DokkiSpace.lg,
+        DokkiSpace.gutter,
         sheetBottomInset(context) + DokkiSpace.xl,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(context.l10n.settingsRotateKeys, style: text.titleLarge),
-          const SizedBox(height: DokkiSpace.xs),
+          const SizedBox(height: DokkiSpace.sm),
           Text(
             context.l10n.rotateKeysBody,
-            style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: DokkiSpace.lg),
-          TextField(
-            controller: _passphrase,
-            obscureText: true,
-            decoration: InputDecoration(
-              labelText: context.l10n.keysFieldPassphrase,
-            ),
+            style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
           ),
           if (_error != null) ...[
             const SizedBox(height: DokkiSpace.md),
@@ -112,7 +98,7 @@ class _RotateKeysSheetState extends ConsumerState<_RotateKeysSheet> {
                     dimension: 18,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.vpn_key_outlined),
+                : const Icon(Icons.vpn_key_rounded),
             label: Text(
               _busy
                   ? context.l10n.rotateKeysRotating

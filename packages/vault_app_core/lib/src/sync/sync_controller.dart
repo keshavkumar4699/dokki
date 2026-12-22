@@ -38,6 +38,7 @@ final class SyncController implements SyncQueuePort {
     required this.syncState,
     required this.context,
     this.beforeCycle,
+    this.repair,
     this.analytics = const NoopAnalytics(),
     this.debounce = const Duration(seconds: 5),
   });
@@ -53,6 +54,11 @@ final class SyncController implements SyncQueuePort {
   /// the cycle's failure — nothing is uploaded on top of a keyring the
   /// cloud does not have.
   final Future<Result<void, VaultFailure>> Function()? beforeCycle;
+
+  /// Asked once when a cycle fails: fixes what stopped it if it can (keys
+  /// rotated on another phone — its keyring is in the same Drive) and
+  /// answers whether the cycle is worth running again.
+  final Future<bool> Function(VaultFailure failure)? repair;
 
   /// §8.5 allowlisted, content-free events (`syncCycleCompleted`).
   final AnalyticsPort analytics;
@@ -164,7 +170,12 @@ final class SyncController implements SyncQueuePort {
         return Err(prepared.errOrNull!);
       }
     }
-    final report = await runner.syncNow(sealNow: sealNow);
+    var report = await runner.syncNow(sealNow: sealNow);
+    if (report case Err(:final error)) {
+      if (await repair?.call(error) ?? false) {
+        report = await runner.syncNow(sealNow: sealNow);
+      }
+    }
     report.fold((outcome) {
       _lastCycleAt = context.now();
       _lastError = null;

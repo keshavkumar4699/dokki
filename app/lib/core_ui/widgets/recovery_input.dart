@@ -14,11 +14,20 @@ import 'pin_pad.dart';
 /// The vault PIN's length.
 const vaultPinLength = 6;
 
+/// What a page says over [RecoverySecretInput]: which secret it wants.
+({String title, String body}) recoveryHeading(
+  AppLocalizations l, {
+  required bool words,
+}) => words
+    ? (title: l.restoreWordsLabel, body: l.restoreWordsAlwaysEnglish)
+    : (title: l.restorePinTitle, body: l.restorePinBody);
+
 class RecoverySecretInput extends StatefulWidget {
   const RecoverySecretInput({
     required this.onSubmit,
     this.busy = false,
     this.error,
+    this.onWords,
     super.key,
   });
 
@@ -30,6 +39,10 @@ class RecoverySecretInput extends StatefulWidget {
 
   /// Why the last attempt failed; a new one shakes the pad.
   final String? error;
+
+  /// Told whether the words are typed instead of the PIN, by a page whose
+  /// [recoveryHeading] says which; the field then does not say it again.
+  final ValueChanged<bool>? onWords;
 
   @override
   State<RecoverySecretInput> createState() => _RecoverySecretInputState();
@@ -74,11 +87,16 @@ class _RecoverySecretInputState extends State<RecoverySecretInput> {
                       onSubmitted: (_) =>
                           _wordsComplete ? widget.onSubmit(_typed) : null,
                       decoration: InputDecoration(
-                        labelText: l.restoreWordsLabel,
+                        labelText: widget.onWords == null
+                            ? l.restoreWordsLabel
+                            : null,
                         // Example words stay English: the words always are.
                         hintText: 'apple river stone …',
-                        helperText: l.restoreWordsAlwaysEnglish,
-                        helperMaxLines: 2,
+                        helperText: widget.onWords == null
+                            ? l.restoreWordsAlwaysEnglish
+                            : null,
+                        helperMaxLines: 4,
+                        errorMaxLines: 4,
                         errorText: error,
                         border: const OutlineInputBorder(),
                       ),
@@ -100,19 +118,15 @@ class _RecoverySecretInputState extends State<RecoverySecretInput> {
               : Column(
                   key: const ValueKey('pin'),
                   children: [
-                    PinPad(
-                      length: vaultPinLength,
-                      enabled: !widget.busy,
-                      error: error != null,
-                      onCompleted: widget.onSubmit,
-                    ),
+                    // Above the dots: under the pad it would be off the
+                    // screen on a small phone.
                     AnimatedSize(
                       duration: DokkiDuration.normal,
                       child: error == null
                           ? const SizedBox(width: double.infinity)
                           : Padding(
                               padding: const EdgeInsets.only(
-                                top: DokkiSpace.sm,
+                                bottom: DokkiSpace.lg,
                               ),
                               child: Text(
                                 error,
@@ -123,6 +137,12 @@ class _RecoverySecretInputState extends State<RecoverySecretInput> {
                               ),
                             ),
                     ),
+                    PinPad(
+                      length: vaultPinLength,
+                      enabled: !widget.busy,
+                      error: error != null,
+                      onCompleted: widget.onSubmit,
+                    ),
                   ],
                 ),
         ),
@@ -130,10 +150,13 @@ class _RecoverySecretInputState extends State<RecoverySecretInput> {
         TextButton(
           onPressed: widget.busy
               ? null
-              : () => setState(() {
-                  _words = !_words;
-                  _typed = '';
-                }),
+              : () {
+                  setState(() {
+                    _words = !_words;
+                    _typed = '';
+                  });
+                  widget.onWords?.call(_words);
+                },
           child: Text(_words ? l.pinUsePin : l.pinUseWords),
         ),
       ],

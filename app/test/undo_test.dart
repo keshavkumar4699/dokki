@@ -59,6 +59,31 @@ void main() {
     await menu(tester, 'Delete');
   }
 
+  testWidgets('with large text Undo stands under the message, and works', (
+    tester,
+  ) async {
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final lease = await entry('Lease');
+    await start(tester);
+    await tester.tap(find.text('Lease'));
+    await tester.pumpAndSettle();
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    await tester.pumpAndSettle();
+    await menu(tester, 'Delete');
+
+    expect(
+      tester.getRect(find.text('Undo')).top,
+      greaterThanOrEqualTo(tester.getRect(find.text('ID deleted')).bottom),
+    );
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.text('ID deleted'), findsNothing);
+    expect(find.widgetWithText(EntryCard, 'Lease'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 8));
+    await tester.pumpAndSettle();
+    expect(await deleted(lease.id), isFalse);
+  });
+
   testWidgets('a delete hides the item at once; Undo brings it back and '
       'nothing was deleted', (tester) async {
     final lease = await entry('Lease');
@@ -164,7 +189,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Asha'));
     await tester.pumpAndSettle();
-    await menu(tester, 'Delete person');
+    await tester.tap(find.byTooltip('Delete person'));
+    await tester.pumpAndSettle();
     // Back on People, without her.
     expect(find.text('Asha'), findsNothing);
 

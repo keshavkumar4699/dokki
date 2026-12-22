@@ -242,7 +242,6 @@ class _Key extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return PressScale(
       scale: 0.92,
       enabled: enabled,
@@ -250,7 +249,8 @@ class _Key extends StatelessWidget {
         duration: DokkiDuration.fast,
         opacity: enabled ? 1 : 0.6,
         child: Material(
-          color: scheme.surfaceContainerLow,
+          // A touch lighter than what it stands on, page or sheet.
+          color: DokkiColors.cream.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(DokkiRadius.tile),
           child: InkWell(
             onTap: onTap,

@@ -335,4 +335,76 @@ void main() {
     expect((await again.deriveDbKey()).okOrNull, k1);
     expect(epochs.rows[1]!.wrapAlgorithm, DartKeyManager.wrapAlgorithm);
   });
+
+  group('the copy in Drive opens with another secret than this phone', () {
+    late RecoveryKeyringBlob published;
+    late List<int> k1;
+
+    setUp(() async {
+      await keys.createVault(recoveryPassphrase: 'mine');
+      k1 = (await keys.deriveDbKey()).okOrNull!;
+      // Another phone of the vault put its own secret in place last.
+      final other = DartKeyManager(
+        epochs: _MemoryEpochs(),
+        primitive: DartEnvelopePrimitive(),
+        clock: _FixedClock(),
+        random: _SeededRandom(),
+        costs: _costs,
+      );
+      await other.importKeyring(
+        keyring: (await keys.exportKeyring(deviceId: 'a')).okOrNull!,
+        recoveryPassphrase: 'mine',
+      );
+      await other.changeRecoveryPassphrase('theirs');
+      published = (await other.exportKeyring(deviceId: 'b')).okOrNull!;
+      await keys.lock();
+    });
+
+    test('the copy itself sets this phone up again', () async {
+      expect(
+        (await keys.recoverOnThisDevice(
+          recoveryPassphrase: 'theirs',
+        )).errOrNull,
+        isA<AuthenticationFailed>(),
+      );
+      expect(
+        (await keys.recoverOnThisDevice(
+          recoveryPassphrase: 'theirs',
+          keyring: published,
+        )).isOk,
+        isTrue,
+      );
+      expect((await keys.deriveDbKey()).okOrNull, k1);
+      // This phone's own keyring now opens with it too.
+      expect((await keys.verifyRecoveryPassphrase('theirs')).okOrNull, isTrue);
+    });
+
+    test("another vault's keyring is refused", () async {
+      final stranger = RecoveryKeyringBlob(
+        formatVersion: 1,
+        deviceId: 'x',
+        createdAt: DateTime.utc(2026),
+        epochs: [
+          for (final e in published.epochs)
+            KeyEpoch(
+              epoch: e.epoch,
+              createdAt: e.createdAt.add(const Duration(days: 3)),
+              wrapAlgorithm: e.wrapAlgorithm,
+              wrappedMkDevice: e.wrappedMkDevice,
+              wrappedMkRecovery: e.wrappedMkRecovery,
+              kdfParamsJson: e.kdfParamsJson,
+              keystoreAlias: e.keystoreAlias,
+              strongbox: false,
+            ),
+        ],
+      );
+      expect(
+        (await keys.recoverOnThisDevice(
+          recoveryPassphrase: 'theirs',
+          keyring: stranger,
+        )).errOrNull,
+        isA<AuthenticationFailed>(),
+      );
+    });
+  });
 }

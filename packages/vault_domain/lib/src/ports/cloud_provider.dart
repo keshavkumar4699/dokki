@@ -64,8 +64,9 @@ abstract interface class CloudProvider {
   /// Triggers sign-in if needed. Returns when authorised.
   Future<Result<void, VaultFailure>> ensureAuthorized();
 
-  /// Uploads [ciphertext] under [opaqueName]. Idempotent by name: a
-  /// retry with the same bytes is a no-op.
+  /// Uploads [ciphertext] under [opaqueName]. Idempotent by name: an
+  /// object already there is left as it is, so a retry is a no-op. To
+  /// change an object's content, see [replace].
   Future<Result<RemoteObject, VaultFailure>> put(
     String opaqueName,
     Stream<List<int>> ciphertext, {
@@ -75,6 +76,15 @@ abstract interface class CloudProvider {
     ProgressSink? progress,
     CancellationToken? cancel,
   });
+
+  /// Makes [bytes] the content of [opaqueName], whatever it held before —
+  /// for the one object that changes under a fixed name, the keyring.
+  /// (`put` leaves an existing object as it is.) The old content stays
+  /// readable until the new one is complete.
+  Future<Result<RemoteObject, VaultFailure>> replace(
+    String opaqueName,
+    List<int> bytes,
+  );
 
   /// Downloads the object's bytes.
   Future<Result<Stream<List<int>>, VaultFailure>> get(

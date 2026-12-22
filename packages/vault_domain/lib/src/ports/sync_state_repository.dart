@@ -328,7 +328,9 @@ abstract interface class SyncStateRepository {
   /// unrecoverable (§9.9 step 2, §8.6).
   Future<Result<int?, VaultFailure>> keyringCloudEpoch();
 
-  Future<Result<void, VaultFailure>> setKeyringCloudEpoch(int epoch);
+  /// `null` forgets the publication: the cloud's keyring is out of date
+  /// (its recovery secret changed) and goes up again.
+  Future<Result<void, VaultFailure>> setKeyringCloudEpoch(int? epoch);
 
   Future<Result<void, VaultFailure>> setLastAppliedSeq(
     DeviceId deviceId,

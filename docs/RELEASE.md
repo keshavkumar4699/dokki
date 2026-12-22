@@ -82,14 +82,16 @@ unsigned — the upload key belongs on your machine, not in the runner.
 1. **Play Console → Create app.** Package `com.sweatik2.dokki`, app, free.
 2. **App content** — the questionnaires Play blocks release on:
    - *Privacy policy*: a public URL is mandatory because the app signs in
-     with Google. It must say what leaves the device (ciphertext blobs and
-     an opaque sync log in the user's own Drive appdata folder), and that
-     dokki runs no server and has no access to content.
-   - *Data safety*: declare **no data collected** and **no data shared**;
-     "data encrypted in transit" and "user can request deletion" both
-     apply (uninstall + deleting the appdata folder). Google Drive files
-     stay in the user's own account, which is not "sharing with the
-     developer" — but the form must still describe the Drive usage.
+     with Google. It must say what leaves the device (the encrypted backup
+     **and the key that opens it**, in the user's own hidden Drive folder;
+     ADR 0011), and that dokki runs no server and has no access to
+     content. The text is docs/PRIVACY.md; the public page must be updated
+     with it before this version goes out.
+   - *Data safety*: the answers are in docs/DATA_SAFETY.md. Since
+     2026-12-22 the backup is declared as **collected, not shared**: its
+     key lies beside it, so Play's exemption for end-to-end encrypted data
+     no longer clearly applies. "Encrypted in transit" and "users can
+     request deletion" both still hold.
    - *Ads*: none. *Content rating*: fill the IARC questionnaire. *Target
      audience*: 18+, no children's policy.
    - *Government apps / financial features*: no — dokki stores documents,

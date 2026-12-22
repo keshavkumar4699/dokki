@@ -39,7 +39,8 @@ final class ShareHandle {
   final List<String> fileNames;
 
   /// Shows the share sheet; `true` when the user picked a receiver.
-  final Future<Result<bool, VaultFailure>> Function() present;
+  /// [text] goes along as the caption or the mail's body.
+  final Future<Result<bool, VaultFailure>> Function({String? text}) present;
 
   /// Copies the files into the phone's Downloads and answers with the
   /// names they landed under. The copies are plaintext and outside the
@@ -49,14 +50,17 @@ final class ShareHandle {
   final Future<void> Function() discard;
 }
 
-/// Decrypts export artifacts for the system share sheet, in order.
-/// [title] names the copies saved into Downloads ("Anita passport.jpg"),
-/// so the user can find them in an upload dialog; the share sheet's
-/// copies keep a neutral name either way.
+/// Decrypts export artifacts for the share sheet and Downloads, in order.
+///
+/// The files carry the name the user gave the item ([title], "Anita
+/// passport.jpg"): whoever receives one sees what it is, and an upload
+/// dialog shows it under that name. [titles] names files of different
+/// items, one by one; files that would share a name are numbered.
 typedef PrepareShare =
     Future<Result<ShareHandle, VaultFailure>> Function(
       List<ExportId> exportIds, {
       String? title,
+      Map<ExportId, String>? titles,
     });
 
 /// The UI-facing Google Drive link: connect, disconnect, and the current
@@ -114,6 +118,7 @@ final class AppGraph {
     required this.saveEditor,
     required this.folders,
     required this.recents,
+    required this.kitSizes,
   });
 
   final VaultContext context;
@@ -132,6 +137,9 @@ final class AppGraph {
 
   /// What this phone opened lately (never synced).
   final RecentsUseCases recents;
+
+  /// The size picked for each place in the form kit (never synced).
+  final KitSizes kitSizes;
   final VaultQueries queries;
   final CreateEntryUseCase createEntry;
   final AddAssetUseCase addAsset;
@@ -166,19 +174,17 @@ final class AppGraph {
 
   /// §8.6 key rotation: new master key, database rekeyed at once, the
   /// cloud keyring republished, then every blob header rewrapped in the
-  /// background ([rotation] reports progress). Needs both factors (PIN +
-  /// recovery passphrase), verified before anything is stored.
-  final Future<Result<void, VaultFailure>> Function({
-    required String recoveryPassphrase,
-  })
-  rotateKeys;
+  /// background ([rotation] reports progress). Asks for the phone's own
+  /// lock and nothing else.
+  final Future<Result<void, VaultFailure>> Function() rotateKeys;
 
   /// Blobs still on retired epochs, as the background rewrap proceeds.
   final KeyRotationDriver rotation;
 
-  /// Keys were rotated on another device (`KeyEpochUnknown` from sync):
-  /// merge the newer epochs from the cloud keyring. Both factors again —
-  /// the passphrase opens the keyring, the PIN wraps the keys here.
+  /// Keys were rotated on another device whose dokki is older than
+  /// 2026-12-22 (`KeyEpochUnknown` from sync): merge the newer epochs from
+  /// the cloud keyring with the PIN or words that open it. Every other
+  /// rotation is taken in by the sync itself, unasked.
   final Future<Result<int, VaultFailure>> Function({
     required String recoveryPassphrase,
   })

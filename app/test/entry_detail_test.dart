@@ -1,6 +1,7 @@
-/// The entry screen's action row (Edit, History, Export) and the editor
-/// behind Edit: edits and new pages land only on Save, and pages are
-/// added with the + beside the page in view, through dokki's camera.
+/// An item's page (Edit, Share and Download at the thumb; History and the
+/// rest above) and the editor behind Edit: edits and new pages land only
+/// on Save, and pages are added with the + beside the page in view,
+/// through dokki's camera.
 library;
 
 import 'package:dokki/bootstrap/providers.dart';
@@ -56,16 +57,24 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('a photo offers Edit, History and Export, in that order', (
-    tester,
-  ) async {
+  testWidgets('a photo offers Edit, Share and Download at the thumb, in '
+      'that order; History and Export are above', (tester) async {
     await show(tester, await create(EntryType.photo));
     double left(String label) => tester.getTopLeft(find.text(label)).dx;
-    expect(left('Edit'), lessThan(left('History')));
-    expect(left('History'), lessThan(left('Export')));
+    expect(left('Edit'), lessThan(left('Share')));
+    expect(left('Share'), lessThan(left('Download')));
+    expect(tester.getCenter(find.text('Download')).dy, greaterThan(1400));
     for (final gone in ['Rotate', 'Enhance', 'Add page', 'Add back']) {
       expect(find.text(gone), findsNothing, reason: gone);
     }
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    expect(find.text('Export'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 1200));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('History'));
+    await tester.pumpAndSettle();
+    expect(find.text('Current'), findsOneWidget);
   });
 
   testWidgets('an ID with one side: the + for the other is in the editor', (
@@ -100,8 +109,10 @@ void main() {
       [for (final a in after) a.role],
       [AssetRole.idFront, AssetRole.idBack],
     );
-    expect(after.last.currentVersion!.meta.width, 400);
-    expect(after.last.currentVersion!.meta.height, 250);
+    // Cut to a card's shape, whatever the still's own proportions.
+    final back = after.last.currentVersion!.meta;
+    expect(back.width / back.height, closeTo(85.6 / 54, 0.01));
+    expect(back.width, inInclusiveRange(300, 352));
     // The plaintext shot went once it was sealed.
     expect(g.scanner.discarded, 1);
   });
@@ -290,6 +301,8 @@ void main() {
     expect(find.text('Use this filter on every page?'), findsNothing);
     // One chip for the whole three-op recipe, and a count of one.
     expect(find.widgetWithText(Chip, 'Magic color'), findsOneWidget);
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('1 edit pending'), findsOneWidget);
     await tester.tap(find.byTooltip('Undo'));
     await tester.pumpAndSettle();
@@ -300,6 +313,100 @@ void main() {
     );
     final save = find.widgetWithText(FilledButton, 'Save');
     expect(tester.widget<FilledButton>(save).onPressed, isNull);
+  });
+
+  /// The looks on offer, and which of them is on.
+  Finder look(String name) => find.widgetWithText(ChoiceChip, name);
+  bool isOn(WidgetTester tester, String name) =>
+      tester.widget<ChoiceChip>(look(name)).selected;
+
+  /// The recipe of the newest version of [entry]'s only picture.
+  Future<List<ImageOp>> savedOps(WidgetTester tester, VaultEntry entry) async {
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    final asset = unwrap(await g.repo.findEntry(entry.id)).liveAssets.single;
+    return asset.currentVersion!.recipe!.ops;
+  }
+
+  testWidgets('looks are tried one tap each: the panel stays open and the '
+      'next look takes the last one\'s place', (tester) async {
+    final entry = await create(EntryType.photo);
+    await show(tester, entry);
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
+    expect(isOn(tester, 'Magic color'), isFalse);
+    await tester.tap(look('Magic color'));
+    await tester.pumpAndSettle();
+    expect(isOn(tester, 'Magic color'), isTrue);
+    await tester.tap(look('Lighten'));
+    await tester.pumpAndSettle();
+    expect(isOn(tester, 'Magic color'), isFalse);
+    expect(isOn(tester, 'Lighten'), isTrue);
+    expect(find.widgetWithText(Chip, 'Magic color'), findsNothing);
+    // The one that is on stays the one edit it is.
+    await tester.tap(look('Lighten'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(Chip, 'Lighten'), findsOneWidget);
+
+    // Undo takes the look off; it does not bring the one before back.
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Chip), findsNothing);
+    expect(isOn(tester, 'Lighten'), isFalse);
+
+    // A turn made in between stays where it was.
+    await tester.tap(look('Lighten'));
+    await tester.pumpAndSettle();
+    await turn(tester);
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
+    expect(isOn(tester, 'Lighten'), isTrue);
+    await tester.tap(look('Grayscale'));
+    await tester.pumpAndSettle();
+    expect(await savedOps(tester, entry), const [
+      RotateOp(1),
+      FilterOp('grayscale'),
+    ]);
+  });
+
+  testWidgets('a crop made in the square that Sharpen cuts keeps Sharpen '
+      'under the next look', (tester) async {
+    final entry = await create(EntryType.thumbprint);
+    await show(tester, entry);
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
+    await tester.tap(look('Sharpen'));
+    await tester.pumpAndSettle();
+    await turn(tester);
+    // Only turned: the frame does not depend on it, so it can go.
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
+    await tester.tap(look('Lighten'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(Chip, 'Sharpen'), findsNothing);
+
+    await tester.tap(look('Sharpen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Crop'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Form box 35 × 15'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
+    await tester.tap(look('Grayscale'));
+    await tester.pumpAndSettle();
+    final ops = await savedOps(tester, entry);
+    expect(ops, hasLength(4));
+    expect(ops[0], const RotateOp(1));
+    expect(ops[1], const FilterOp('thumb'));
+    expect(ops[2], isA<CropOp>());
+    expect(ops[3], const FilterOp('grayscale'));
   });
 
   testWidgets('on a document, picking a filter asks about every page; Save '
@@ -406,7 +513,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.widgetWithText(Chip, 'Shadows +40'), findsNothing);
     expect(find.widgetWithText(Chip, 'Shadows −25'), findsOneWidget);
-    expect(find.textContaining('1 edit pending'), findsOneWidget);
+    expect(find.byType(Chip), findsOneWidget);
     await tester.tap(find.byTooltip('Undo'));
     await tester.pumpAndSettle();
     expect(find.byType(Chip), findsNothing);
@@ -440,7 +547,7 @@ void main() {
       'Free',
       'Passport 35 × 45',
       'Signature 35 × 15 mm',
-      'Thumbprint 25 × 25 mm',
+      'Thumbprint 35 × 15 mm',
     ]);
     await tester.tap(find.text('Passport 35 × 45'));
     await tester.pumpAndSettle();
@@ -472,17 +579,38 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Backdrop'));
     await tester.pumpAndSettle();
-    // Light blue is what most forms ask for, so it leads.
-    expect(find.text('Light blue'), findsOneWidget);
-    expect(find.text('White'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Replace background'));
+    // Every colour is in sight, and one tap paints it.
+    final colours = ['Light blue', 'White', 'Off-white', 'Grey', 'Red'];
+    for (final colour in colours) {
+      expect(find.text(colour).hitTestable(), findsOneWidget, reason: colour);
+    }
+    // What it does is said until it has been done; then the photo gets
+    // the room.
+    expect(find.textContaining('Finds the person'), findsOneWidget);
+    final spot = tester.getCenter(find.text('White'));
+    await tester.tap(find.text('White'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(Chip, 'Backdrop: White'), findsOneWidget);
+    expect(find.textContaining('Finds the person'), findsNothing);
+    // The colours stay under the finger.
+    expect(tester.getCenter(find.text('White')), spot);
+    // Another colour takes its place, whatever was done since: the person
+    // is not cut out twice.
+    await turn(tester);
+    await tester.tap(find.text('Backdrop'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Light blue'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(Chip, 'Backdrop: Light blue'), findsOneWidget);
+    expect(find.widgetWithText(Chip, 'Backdrop: White'), findsNothing);
 
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
     final asset = unwrap(await g.repo.findEntry(entry.id)).liveAssets.single;
-    final op = asset.currentVersion!.recipe!.ops.single as BackgroundOp;
+    final ops = asset.currentVersion!.recipe!.ops;
+    expect(ops, hasLength(2));
+    expect(ops.first, const RotateOp(1));
+    final op = ops.last as BackgroundOp;
     expect(op.spec.color, 0xFFADD8E6);
     // The matte, not the border flood fill: it is the only one that
     // survives a busy background.
@@ -501,11 +629,74 @@ void main() {
     expect(find.text('Filter'), findsOneWidget);
   });
 
+  testWidgets('the history says what each export was for; a kept file can '
+      'leave again', (tester) async {
+    final entry = await create(EntryType.photo);
+    for (final limit in [null, 50 * 1024]) {
+      final kept = limit != null;
+      unwrap(
+        await g.repo.recordExport(
+          ExportRecord(
+            id: 'x$limit',
+            entryId: entry.id,
+            request: ExportRequest(
+              source: CurrentOfEntrySource(entry.id),
+              format: OutputFormat.jpeg,
+              quality: QualitySpec(maxBytes: limit),
+            ),
+            format: 'JPEG',
+            status: 'SUCCESS',
+            createdAt: DateTime.utc(2026, 12, 22),
+            originDevice: 'this phone',
+            maxBytes: limit,
+            actualBytes: 48 * 1024,
+            outWidth: 413,
+            outHeight: 531,
+            artifactBlobId: kept ? 'kept' : null,
+            artifactBlob: kept
+                ? const BlobRef(
+                    id: 'kept',
+                    storageClass: StorageClass.exportArtifact,
+                    relPath: 'blobs/kept',
+                    keyEpoch: 1,
+                    wrappedDek: [1],
+                    plaintextSize: 1,
+                    ciphertextSize: 65,
+                    ciphertextSha256: 'c',
+                    plaintextSha256: 'p',
+                  )
+                : null,
+            retainArtifact: kept,
+          ),
+        ),
+      );
+    }
+    await show(tester, entry);
+    // A form's limit is not "Full quality".
+    expect(find.textContaining('Up to 50 KB'), findsOneWidget);
+    expect(find.textContaining('Full quality'), findsOneWidget);
+    // JPG, as in the file's name.
+    expect(find.textContaining('JPG'), findsNWidgets(2));
+    expect(find.textContaining('JPEG'), findsNothing);
+    // The words have the whole width; what can be done with the kept file
+    // stands under them.
+    expect(find.byTooltip('Export again'), findsNWidgets(2));
+    expect(find.byTooltip('Save to Downloads'), findsOneWidget);
+    expect(
+      tester.getRect(find.byTooltip('Save to Downloads')).top,
+      greaterThanOrEqualTo(
+        tester.getRect(find.textContaining('Up to 50 KB')).bottom,
+      ),
+    );
+  });
+
   testWidgets('Export opens the sheet on its one-tap choices', (tester) async {
     await show(tester, await create(EntryType.photo));
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Export'));
     await tester.pumpAndSettle();
-    expect(find.text('Photo for online forms'), findsOneWidget);
+    expect(find.text('Passport size, most forms'), findsWidgets);
     expect(find.text('A4 PDF'), findsOneWidget);
     // The full form waits under "More options".
     expect(find.text('Size range'), findsNothing);

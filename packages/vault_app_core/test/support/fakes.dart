@@ -362,10 +362,13 @@ final class FakeKeyManager implements KeyManager {
   @override
   Future<Result<void, VaultFailure>> recoverOnThisDevice({
     required String recoveryPassphrase,
+    RecoveryKeyringBlob? keyring,
   }) async {
-    if (recoveryPassphrase != passphrase) {
+    if (recoveryPassphrase !=
+        (keyring == null ? passphrase : keyring.recoverySecret)) {
       return const Err(AuthenticationFailed(-1));
     }
+    passphrase = recoveryPassphrase;
     invalidated = false;
     _unlocked = true;
     return const Ok(null);
@@ -386,7 +389,10 @@ final class FakeKeyManager implements KeyManager {
   @override
   Future<Result<void, VaultFailure>> changeRecoveryPassphrase(
     String newPassphrase,
-  ) async => const Ok(null);
+  ) async {
+    passphrase = newPassphrase;
+    return const Ok(null);
+  }
 
   @override
   Future<Result<void, VaultFailure>> rotate({

@@ -1,6 +1,6 @@
 /// The sizes these documents are actually asked for: a passport photo at
-/// 35 × 45 mm, a signature box at 35 × 15 mm, a thumb impression at
-/// 25 × 25 mm. One catalogue, used three times — the crop presets in the
+/// 35 × 45 mm, a signature and a thumb impression in the same wide
+/// 35 × 15 mm box. One catalogue, used three times — the crop presets in the
 /// editor, the output dimensions of a raster export, and the size each
 /// copy prints at on a sheet.
 ///
@@ -70,7 +70,8 @@ const _signatureSizes = [
 ];
 
 const _thumbprintSizes = [
-  PrintSize('impression', 'Impression 25 × 25', 25, 25),
+  PrintSize('formBox', 'Form box 35 × 15', 35, 15),
+  PrintSize('impression', 'Impression 30 × 30', 30, 30),
   PrintSize('small', 'Small 20 × 20', 20, 20),
   PrintSize('box', 'Box 35 × 35', 35, 35),
 ];

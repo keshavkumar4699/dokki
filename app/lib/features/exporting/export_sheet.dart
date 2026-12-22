@@ -1,9 +1,9 @@
-/// The export sheet (§11 quick export). One tap on a choice — a form's
-/// exact size, the original JPG, an A4 PDF — exports and saves the file
-/// into Downloads (2026-12-22: no "Save to Downloads" step, JPG for every
-/// image). "More options" unfolds the full form: pages, presets, a size
-/// range, paper, print size, dimensions, a footer. Two taps from the
-/// entry to a file in Downloads; no editor.
+/// The export sheet (§11 quick export): every other way out of an item,
+/// behind the one-tap Download on its page. One tap on a choice — a
+/// form's exact size, the original JPG, an A4 PDF — exports and saves the
+/// file into Downloads (2026-12-22: no "Save to Downloads" step, JPG for
+/// every image). "More options" unfolds the full form: pages, presets, a
+/// size range, paper, print size, dimensions, a footer.
 library;
 
 import 'dart:async';
@@ -23,12 +23,16 @@ import 'package:vault_domain/vault_domain.dart';
 import '../../bootstrap/providers.dart';
 import '../../core_ui/export_copy.dart';
 import '../../core_ui/failure_messages.dart';
-import '../../core_ui/feedback.dart';
 import '../../core_ui/insets.dart';
 import '../../core_ui/motion.dart';
+import '../../core_ui/sounds.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
+import '../../core_ui/widgets/sparkle.dart';
+import '../../core_ui/widgets/tight_label.dart';
 import '../../l10n/l10n.dart';
+import '../kit/kit_copy.dart' show FormSizeCopy;
+import 'deliver.dart';
 
 /// Opens the sheet for [entry]; [visible] is the page on screen — what a
 /// document falls back to when every page is deselected.
@@ -59,151 +63,6 @@ Future<void> showExportAgainSheet(
   builder: (_) =>
       _ExportSheet(entryId: entryId, again: exportId, againTitle: title),
 );
-
-/// Writes a past export into the phone's Downloads and says where it
-/// went. The copy is plaintext from then on — the button that calls
-/// this says so — and the share cache is swept as usual afterwards.
-Future<void> saveExportToDownloads(
-  BuildContext context,
-  WidgetRef ref,
-  List<ExportId> exportIds, {
-  String? title,
-}) async {
-  final prepared = await ref
-      .read(appGraphProvider)
-      .prepareShare(exportIds, title: title);
-  if (!context.mounted) {
-    return;
-  }
-  await prepared.fold(
-    (handle) async {
-      final save = handle.saveToDownloads;
-      if (save == null) {
-        await handle.discard();
-        if (context.mounted) {
-          showDone(
-            ScaffoldMessenger.of(context),
-            context.l10n.downloadsUnavailable,
-            icon: Icons.info_outline_rounded,
-            nextLabel: context.l10n.exportShareInstead,
-            onNext: () => shareExport(context, ref, exportIds),
-          );
-        }
-        return;
-      }
-      final saved = await save();
-      // The file is in Downloads now; the share-cache copy has done its
-      // job either way.
-      await handle.discard();
-      if (!context.mounted) {
-        return;
-      }
-      saved.fold(
-        (names) => showDone(
-          ScaffoldMessenger.of(context),
-          names.length == 1
-              ? context.l10n.downloadsSaved(names.single)
-              : context.l10n.downloadsSavedMany(names.length),
-          icon: Icons.download_done_rounded,
-        ),
-        (failure) => showFailureSnack(
-          context,
-          failure,
-          onRetry: () =>
-              saveExportToDownloads(context, ref, exportIds, title: title),
-        ),
-      );
-    },
-    (failure) async => showFailureSnack(
-      context,
-      failure,
-      onRetry: () =>
-          saveExportToDownloads(context, ref, exportIds, title: title),
-    ),
-  );
-}
-
-/// Share in one tap (2026-12-22), from an item's page: the item as it is
-/// — a photo, a signature or a thumb impression as a full-size JPG, an
-/// ID or a document as a PDF on A4 — straight to the share sheet. Nothing
-/// lands in Downloads (Export does that); like every export it is in the
-/// item's history. Resolves once the share sheet is up (or failed).
-Future<void> shareNow(
-  BuildContext context,
-  WidgetRef ref,
-  VaultEntry entry,
-) async {
-  final made = await ref
-      .read(appGraphProvider)
-      .exports
-      .quick(
-        entry.id,
-        presetId: switch (entry.type) {
-          EntryType.id || EntryType.document => 'a4pdf',
-          EntryType.photo ||
-          EntryType.signature ||
-          EntryType.thumbprint => 'full',
-        },
-      );
-  ref.invalidate(exportHistoryProvider(entry.id));
-  if (!context.mounted) {
-    return;
-  }
-  switch (made) {
-    case Ok(:final value):
-      await shareExport(context, ref, [value.id]);
-    case Err(:final error):
-      showFailureSnack(
-        context,
-        error,
-        onRetry: () => shareNow(context, ref, entry),
-      );
-  }
-}
-
-/// Decrypts a past export's artifact into the share cache and hands it to
-/// the system share sheet — used by the sheet's Share button, by Share on
-/// an item's page and by the history list. A file nobody took is
-/// discarded at once; a delivered one is left for the lifecycle sweep,
-/// since the receiver may still be reading it when the sheet closes
-/// (§7.1).
-Future<void> shareExport(
-  BuildContext context,
-  WidgetRef ref,
-  List<ExportId> exportIds,
-) async {
-  final prepared = await ref.read(appGraphProvider).prepareShare(exportIds);
-  if (!context.mounted) {
-    return;
-  }
-  await prepared.fold(
-    (handle) async {
-      final shown = await handle.present();
-      await shown.fold(
-        (delivered) async {
-          if (!delivered) {
-            await handle.discard();
-          }
-        },
-        (failure) async {
-          await handle.discard();
-          if (context.mounted) {
-            showFailureSnack(
-              context,
-              failure,
-              onRetry: () => shareExport(context, ref, exportIds),
-            );
-          }
-        },
-      );
-    },
-    (failure) async => showFailureSnack(
-      context,
-      failure,
-      onRetry: () => shareExport(context, ref, exportIds),
-    ),
-  );
-}
 
 /// [all] — the entry as a whole (an ID's both sides, a single image);
 /// [chosen] — a document's picked pages, in strip order.
@@ -1018,7 +877,9 @@ class _ExportSheetState extends ConsumerState<_ExportSheet> {
       return;
     }
     setState(() => _sharing = true);
-    await shareExport(context, ref, [for (final r in results) r.id]);
+    await shareExport(context, ref, [
+      for (final r in results) r.id,
+    ], title: _fileTitle());
     if (mounted) {
       setState(() => _sharing = false);
     }
@@ -1066,6 +927,9 @@ class _ExportSheetState extends ConsumerState<_ExportSheet> {
       _saveFailure = failure;
       _saveUnavailable = unavailable;
     });
+    if (names != null) {
+      playSound(context, DokkiSound.done);
+    }
   }
 
   /// "Anita", or "Anita 200x230" for a form size: the Downloads name.
@@ -1094,17 +958,17 @@ class _ExportSheetState extends ConsumerState<_ExportSheet> {
           _QuickChoice(
             icon: _formIcon(size),
             title: l.formSizeName(size.id),
-            hint: '${size.pixelLabel} · ${size.sizeLabel} · JPG',
+            hint: '${size.pixelLabel} · ${size.limitLabel(l)} · JPG',
             onTap: () => _runForm(entry, size),
           ),
         _QuickChoice(
-          icon: Icons.photo_size_select_actual_outlined,
+          icon: Icons.photo_rounded,
           title: l.exportQuickOriginal,
           hint: l.exportQuickOriginalHint,
           onTap: () => _runPreset(entry, 'full'),
         ),
         _QuickChoice(
-          icon: Icons.print_outlined,
+          icon: Icons.print_rounded,
           title: l.exportQuickPdf,
           hint: l.exportQuickPrintHint,
           onTap: () => _runPreset(entry, 'a4pdf'),
@@ -1112,21 +976,21 @@ class _ExportSheetState extends ConsumerState<_ExportSheet> {
       ],
       EntryType.id => <_QuickChoice>[
         _QuickChoice(
-          icon: Icons.picture_as_pdf_outlined,
+          icon: Icons.picture_as_pdf_rounded,
           title: l.exportQuickPdf,
           hint: pages > 1 ? l.exportQuickIdPdfHint : l.exportQuickPrintHint,
           onTap: () => _runPreset(entry, 'a4pdf'),
         ),
         if (pages > 1)
           _QuickChoice(
-            icon: Icons.collections_outlined,
+            icon: Icons.photo_library_rounded,
             title: l.exportImagesTitle,
             hint: l.exportImagesHintSides,
             onTap: () => _runSeparateImages(entry),
           )
         else
           _QuickChoice(
-            icon: Icons.photo_size_select_actual_outlined,
+            icon: Icons.photo_rounded,
             title: l.exportQuickOriginal,
             hint: l.exportQuickOriginalHint,
             onTap: () => _runPreset(entry, 'full'),
@@ -1134,21 +998,21 @@ class _ExportSheetState extends ConsumerState<_ExportSheet> {
       ],
       EntryType.document => <_QuickChoice>[
         _QuickChoice(
-          icon: Icons.picture_as_pdf_outlined,
+          icon: Icons.picture_as_pdf_rounded,
           title: l.exportQuickPdf,
           hint: l.exportQuickDocPdfHint(pages),
           onTap: () => _runPreset(entry, 'a4pdf'),
         ),
         if (pages > 1)
           _QuickChoice(
-            icon: Icons.collections_outlined,
+            icon: Icons.photo_library_rounded,
             title: l.exportImagesTitle,
             hint: l.exportImagesHintPages(pages),
             onTap: () => _runSeparateImages(entry),
           )
         else
           _QuickChoice(
-            icon: Icons.photo_size_select_actual_outlined,
+            icon: Icons.photo_rounded,
             title: l.exportQuickOriginal,
             hint: l.exportQuickOriginalHint,
             onTap: () => _runPreset(entry, 'full'),
@@ -1157,7 +1021,7 @@ class _ExportSheetState extends ConsumerState<_ExportSheet> {
           _QuickChoice(
             icon: _formIcon(size),
             title: l.formSizeName(size.id),
-            hint: '${size.pixelLabel} · ${size.sizeLabel} · JPG',
+            hint: '${size.pixelLabel} · ${size.limitLabel(l)} · JPG',
             onTap: () => _runForm(entry, size),
           ),
       ],
@@ -1171,24 +1035,26 @@ class _ExportSheetState extends ConsumerState<_ExportSheet> {
     ];
   }
 
-  static IconData _formIcon(FormSize size) => switch (size.id) {
-    'formSignature' => Icons.draw_outlined,
-    'formThumb' => Icons.fingerprint,
-    'formDeclaration' => Icons.edit_note_outlined,
-    _ => Icons.account_box_outlined,
-  };
+  static IconData _formIcon(FormSize size) => size.id == 'declaration'
+      ? Icons.edit_note_rounded
+      : size.id.startsWith('sign')
+      ? Icons.draw_rounded
+      : size.id.startsWith('thumb')
+      ? Icons.fingerprint_rounded
+      : Icons.portrait_rounded;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final entry = widget.entry;
+    final foot = DokkiSpace.xl + sheetBottomInset(context);
+    Widget page(Key key, Widget child) => Padding(
+      key: key,
+      padding: EdgeInsets.only(bottom: foot),
+      child: child,
+    );
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        DokkiSpace.lg,
-        0,
-        DokkiSpace.lg,
-        DokkiSpace.xl + sheetBottomInset(context),
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.gutter),
       child: AnimatedSize(
         duration: DokkiDuration.normal,
         curve: DokkiCurves.standard,
@@ -1202,45 +1068,52 @@ class _ExportSheetState extends ConsumerState<_ExportSheet> {
             children: [...previous, ?current],
           ),
           child: switch ((_busy, _results, _failure)) {
-            (true, _, _) => _Progress(
-              key: const ValueKey('busy'),
-              stage: _stage,
-              stages: _stages,
-              item: _item,
-              onCancel: () => _cancel?.cancel(),
+            (true, _, _) => page(
+              const ValueKey('busy'),
+              _Progress(
+                stage: _stage,
+                stages: _stages,
+                item: _item,
+                onCancel: () => _cancel?.cancel(),
+              ),
             ),
-            (_, final List<ExportResult> results, _) => _Summary(
-              key: const ValueKey('done'),
-              results: results,
-              kept: _keep,
-              sharing: _sharing,
-              saving: _saving,
-              savedNames: _savedNames,
-              saveFailure: _saveFailure,
-              saveUnavailable: _saveUnavailable,
-              onShare: _share,
-              onRetrySave: _saveToDownloads,
-              onDone: () => Navigator.of(context).pop(),
+            (_, final List<ExportResult> results, _) => page(
+              const ValueKey('done'),
+              _Summary(
+                results: results,
+                kept: _keep,
+                sharing: _sharing,
+                saving: _saving,
+                savedNames: _savedNames,
+                saveFailure: _saveFailure,
+                saveUnavailable: _saveUnavailable,
+                onShare: _share,
+                onRetrySave: _saveToDownloads,
+                onDone: () => Navigator.of(context).pop(),
+              ),
             ),
-            (_, _, final VaultFailure failure) => _Failed(
-              key: const ValueKey('failed'),
-              failure: failure,
-              onRetry: _retry ?? _run,
-              onClose: () => Navigator.of(context).pop(),
+            (_, _, final VaultFailure failure) => page(
+              const ValueKey('failed'),
+              _Failed(
+                failure: failure,
+                onRetry: _retry ?? _run,
+                onClose: () => Navigator.of(context).pop(),
+              ),
             ),
             // A long document's page chips can outgrow the screen: the
             // form scrolls within the sheet instead of overflowing it.
             _ => ConstrainedBox(
               key: const ValueKey('form'),
               constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(context).height * 0.82,
+                maxHeight: MediaQuery.sizeOf(context).height * 0.82 + foot,
               ),
               child: SingleChildScrollView(
+                padding: EdgeInsets.only(bottom: foot),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(context.l10n.exportTitle, style: text.titleLarge),
+                    Text(context.l10n.exportTitle, style: text.headlineSmall),
                     const SizedBox(height: DokkiSpace.xs),
                     Text(
                       context.l10n.exportSavesToDownloads,
@@ -1404,14 +1277,9 @@ class _PagePicker extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          context.l10n.exportPages,
-          style: text.labelLarge?.copyWith(color: scheme.onSurfaceVariant),
-        ),
+        _Name(context.l10n.exportPages),
         const SizedBox(height: DokkiSpace.xs),
-        Wrap(
-          spacing: DokkiSpace.xs,
-          runSpacing: DokkiSpace.xs,
+        ChipRows(
           children: [
             FilterChip(
               label: Text(context.l10n.exportAllPages),
@@ -1438,10 +1306,67 @@ class _PagePicker extends StatelessWidget {
   }
 }
 
-/// Paper, orientation and images-per-page for a PDF export. Compact:
-/// three rows of segmented buttons, defaults from the preset. An ID's
-/// per-page choices are the ways two sides can share a page — card size
-/// from the corner (the default), side by side, stacked — or one each.
+/// The name of a choice on this sheet.
+class _Name extends StatelessWidget {
+  const _Name(this.text);
+
+  final String text;
+
+  static TextStyle? style(BuildContext context) => Theme.of(context)
+      .textTheme
+      .labelLarge
+      ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
+
+  @override
+  Widget build(BuildContext context) => Text(text, style: style(context));
+}
+
+/// A choice with its name before it — or above it, where the phone's text
+/// is large or a name would break in the middle of a word.
+class _Named extends StatelessWidget {
+  const _Named(this.name, this.control);
+
+  final String name;
+  final Widget control;
+
+  static const _room = 72.0;
+
+  /// Asked of every name this sheet can show, so that its rows all stand
+  /// the same way.
+  static bool _above(BuildContext context) {
+    final l = context.l10n;
+    final style = _Name.style(context);
+    return largeText(MediaQuery.textScalerOf(context)) ||
+        [
+          l.exportPaper,
+          l.exportLayout,
+          l.exportCopies,
+        ].any((name) => longestWord(context, name, style) > _room);
+  }
+
+  @override
+  Widget build(BuildContext context) => _above(context)
+      ? Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Name(name),
+            const SizedBox(height: DokkiSpace.xs),
+            control,
+          ],
+        )
+      : Row(
+          children: [
+            SizedBox(width: _room, child: _Name(name)),
+            Expanded(child: control),
+          ],
+        );
+}
+
+/// Paper, orientation and images-per-page for a PDF export; defaults from
+/// the preset. An ID's per-page choices are the ways two sides can share a
+/// page — card size from the corner (the default), side by side, stacked —
+/// or one each. Those are phrases in most languages, so they are chips,
+/// which wrap, and not parts of one bar.
 class _PaperControls extends StatelessWidget {
   const _PaperControls({
     required this.entryType,
@@ -1455,24 +1380,26 @@ class _PaperControls extends StatelessWidget {
   final bool showPerPage;
   final ValueChanged<_PageChoice> onChanged;
 
+  List<(_PerPage, String)> _ways(AppLocalizations l) => [
+    if (entryType == EntryType.id) ...[
+      (_PerPage.cardSize, l.exportPerPageCard),
+      (_PerPage.sideBySide, l.exportPerPageSide),
+      (_PerPage.stacked, l.exportPerPageStack),
+      (_PerPage.one, '1'),
+    ] else ...[
+      (_PerPage.one, '1'),
+      (_PerPage.sideBySide, l.exportPerPageSide),
+      (_PerPage.stacked, l.exportPerPageStack),
+      (_PerPage.four, '4'),
+      (_PerPage.eight, '8'),
+    ],
+  ];
+
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
     Widget row(String label, Widget control) => Padding(
       padding: const EdgeInsets.only(bottom: DokkiSpace.sm),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 72,
-            child: Text(
-              label,
-              style: text.labelLarge?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-          ),
-          Expanded(child: control),
-        ],
-      ),
+      child: _Named(label, control),
     );
     const dense = ButtonStyle(
       visualDensity: VisualDensity.compact,
@@ -1497,7 +1424,7 @@ class _PaperControls extends StatelessWidget {
                 ])
                   ButtonSegment(
                     value: paper,
-                    label: Text(context.l10n.exportPaperName(key)),
+                    label: SegmentLabel(context.l10n.exportPaperName(key)),
                   ),
               ],
               selected: {choice.paper},
@@ -1513,11 +1440,11 @@ class _PaperControls extends StatelessWidget {
               segments: [
                 ButtonSegment(
                   value: Orientation.portrait,
-                  label: Text(context.l10n.exportPortrait),
+                  label: SegmentLabel(context.l10n.exportPortrait),
                 ),
                 ButtonSegment(
                   value: Orientation.landscape,
-                  label: Text(context.l10n.exportLandscape),
+                  label: SegmentLabel(context.l10n.exportLandscape),
                 ),
               ],
               selected: {choice.orientation},
@@ -1525,58 +1452,21 @@ class _PaperControls extends StatelessWidget {
                   onChanged(choice.copyWith(orientation: v.single)),
             ),
           ),
-          if (showPerPage)
-            row(
-              context.l10n.exportPerPage,
-              SegmentedButton<_PerPage>(
-                style: dense,
-                showSelectedIcon: false,
-                segments: entryType == EntryType.id
-                    ? [
-                        ButtonSegment(
-                          value: _PerPage.cardSize,
-                          label: Text(context.l10n.exportPerPageCard),
-                        ),
-                        ButtonSegment(
-                          value: _PerPage.sideBySide,
-                          label: Text(context.l10n.exportPerPageSide),
-                        ),
-                        ButtonSegment(
-                          value: _PerPage.stacked,
-                          label: Text(context.l10n.exportPerPageStack),
-                        ),
-                        const ButtonSegment(
-                          value: _PerPage.one,
-                          label: Text('1'),
-                        ),
-                      ]
-                    : [
-                        const ButtonSegment(
-                          value: _PerPage.one,
-                          label: Text('1'),
-                        ),
-                        ButtonSegment(
-                          value: _PerPage.sideBySide,
-                          label: Text(context.l10n.exportPerPageSide),
-                        ),
-                        ButtonSegment(
-                          value: _PerPage.stacked,
-                          label: Text(context.l10n.exportPerPageStack),
-                        ),
-                        const ButtonSegment(
-                          value: _PerPage.four,
-                          label: Text('4'),
-                        ),
-                        const ButtonSegment(
-                          value: _PerPage.eight,
-                          label: Text('8'),
-                        ),
-                      ],
-                selected: {choice.perPage},
-                onSelectionChanged: (v) =>
-                    onChanged(choice.copyWith(perPage: v.single)),
-              ),
+          if (showPerPage) ...[
+            const SizedBox(height: DokkiSpace.xs),
+            _Name(context.l10n.exportPerPage),
+            const SizedBox(height: DokkiSpace.xs),
+            ChipRows(
+              children: [
+                for (final (way, name) in _ways(context.l10n))
+                  ChoiceChip(
+                    label: Text(name),
+                    selected: choice.perPage == way,
+                    onSelected: (_) => onChanged(choice.copyWith(perPage: way)),
+                  ),
+              ],
             ),
+          ],
         ],
       ),
     );
@@ -1635,14 +1525,9 @@ class _PrintSizeControls extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            context.l10n.exportPrintSize,
-            style: text.labelLarge?.copyWith(color: scheme.onSurfaceVariant),
-          ),
+          _Name(context.l10n.exportPrintSize),
           const SizedBox(height: DokkiSpace.xs),
-          Wrap(
-            spacing: DokkiSpace.xs,
-            runSpacing: DokkiSpace.xs,
+          ChipRows(
             children: [
               for (final option in printSizesFor(entry.type))
                 ChoiceChip(
@@ -1659,33 +1544,21 @@ class _PrintSizeControls extends StatelessWidget {
           ),
           if (chosen != null) ...[
             const SizedBox(height: DokkiSpace.sm),
-            Row(
-              children: [
-                SizedBox(
-                  width: 72,
-                  child: Text(
-                    context.l10n.exportCopies,
-                    style: text.labelLarge?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: SegmentedButton<int>(
-                    style: dense,
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: 1, label: Text('1')),
-                      ButtonSegment(value: 2, label: Text('2')),
-                      ButtonSegment(value: 4, label: Text('4')),
-                      ButtonSegment(value: 6, label: Text('6')),
-                      ButtonSegment(value: 8, label: Text('8')),
-                    ],
-                    selected: {copies},
-                    onSelectionChanged: (v) => onCopies(v.single),
-                  ),
-                ),
-              ],
+            _Named(
+              context.l10n.exportCopies,
+              SegmentedButton<int>(
+                style: dense,
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: 1, label: Text('1')),
+                  ButtonSegment(value: 2, label: Text('2')),
+                  ButtonSegment(value: 4, label: Text('4')),
+                  ButtonSegment(value: 6, label: Text('6')),
+                  ButtonSegment(value: 8, label: Text('8')),
+                ],
+                selected: {copies},
+                onSelectionChanged: (v) => onCopies(v.single),
+              ),
             ),
             const SizedBox(height: DokkiSpace.xs),
             Text(
@@ -1756,7 +1629,7 @@ class _DimensionControlsState extends State<_DimensionControls> {
       child: TextField(
         controller: controller,
         keyboardType: TextInputType.number,
-        decoration: InputDecoration(labelText: label, isDense: true),
+        decoration: InputDecoration(label: FieldLabel(label), isDense: true),
         onChanged: onChanged,
       ),
     );
@@ -1766,14 +1639,9 @@ class _DimensionControlsState extends State<_DimensionControls> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            context.l10n.exportDimensions,
-            style: text.labelLarge?.copyWith(color: scheme.onSurfaceVariant),
-          ),
+          _Name(context.l10n.exportDimensions),
           const SizedBox(height: DokkiSpace.xs),
-          Wrap(
-            spacing: DokkiSpace.xs,
-            runSpacing: DokkiSpace.xs,
+          ChipRows(
             children: [
               for (final mode in _DimensionMode.values)
                 if (mode != _DimensionMode.common || sizes.isNotEmpty)
@@ -1790,9 +1658,7 @@ class _DimensionControlsState extends State<_DimensionControls> {
           ),
           if (choice.mode == _DimensionMode.common) ...[
             const SizedBox(height: DokkiSpace.sm),
-            Wrap(
-              spacing: DokkiSpace.xs,
-              runSpacing: DokkiSpace.xs,
+            ChipRows(
               children: [
                 for (final size in sizes)
                   ChoiceChip(
@@ -1817,9 +1683,7 @@ class _DimensionControlsState extends State<_DimensionControls> {
             ),
           ] else if (choice.mode == _DimensionMode.ratio) ...[
             const SizedBox(height: DokkiSpace.sm),
-            Wrap(
-              spacing: DokkiSpace.xs,
-              runSpacing: DokkiSpace.xs,
+            ChipRows(
               children: [
                 for (final preset in _ratioPresets)
                   ChoiceChip(
@@ -1928,10 +1792,7 @@ class _SizeRangeControlsState extends State<_SizeRangeControls> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            context.l10n.exportSizeRange,
-            style: text.labelLarge?.copyWith(color: scheme.onSurfaceVariant),
-          ),
+          _Name(context.l10n.exportSizeRange),
           const SizedBox(height: DokkiSpace.xs),
           Row(
             children: [
@@ -1940,7 +1801,7 @@ class _SizeRangeControlsState extends State<_SizeRangeControls> {
                   controller: _min,
                   keyboardType: TextInputType.number,
                   decoration: InputDecoration(
-                    labelText: context.l10n.exportMinKb,
+                    label: FieldLabel(context.l10n.exportMinKb),
                     hintText: context.l10n.exportNoFloor,
                     isDense: true,
                   ),
@@ -1954,7 +1815,7 @@ class _SizeRangeControlsState extends State<_SizeRangeControls> {
                   controller: _max,
                   keyboardType: TextInputType.number,
                   decoration: InputDecoration(
-                    labelText: context.l10n.exportMaxKb,
+                    label: FieldLabel(context.l10n.exportMaxKb),
                     hintText: context.l10n.exportNoCeiling,
                     isDense: true,
                   ),
@@ -2069,7 +1930,7 @@ class _PresetTile extends StatelessWidget {
     final name = context.l10n.presetName(preset.id);
     return _ChoiceTile(
       icon: preset.id == 'a4pdf'
-          ? Icons.picture_as_pdf_outlined
+          ? Icons.picture_as_pdf_rounded
           : Icons.high_quality_outlined,
       title: name.isEmpty ? preset.displayName : name,
       hint: context.l10n.presetHint(preset.id),
@@ -2093,7 +1954,7 @@ class _ImagesTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _ChoiceTile(
-    icon: Icons.collections_outlined,
+    icon: Icons.photo_library_rounded,
     title: context.l10n.exportImagesTitle,
     hint: hint,
     selected: selected,
@@ -2161,6 +2022,7 @@ class _ChoiceTile extends StatelessWidget {
                       ],
                     ),
                   ),
+                  const SizedBox(width: DokkiSpace.sm),
                   AnimatedOpacity(
                     duration: DokkiDuration.fast,
                     opacity: selected ? 1 : 0,
@@ -2182,7 +2044,6 @@ class _Progress extends StatelessWidget {
     required this.stages,
     required this.onCancel,
     this.item,
-    super.key,
   });
 
   final int stage;
@@ -2260,7 +2121,6 @@ class _Summary extends StatelessWidget {
     required this.onShare,
     required this.onRetrySave,
     required this.onDone,
-    super.key,
   });
 
   /// One export, or one per side / page for separate images.
@@ -2320,40 +2180,43 @@ class _Summary extends StatelessWidget {
       children: [
         Row(
           children: [
-            SizedBox.square(
-              dimension: 48,
-              child: AnimatedSwitcher(
-                duration: DokkiDuration.normal,
-                switchInCurve: DokkiCurves.pop,
-                transitionBuilder: (child, animation) =>
-                    ScaleTransition(scale: animation, child: child),
-                child: saving
-                    ? const Padding(
-                        key: ValueKey('saving'),
-                        padding: EdgeInsets.all(12),
-                        child: CircularProgressIndicator(strokeWidth: 3),
-                      )
-                    : DecoratedBox(
-                        key: ValueKey(saveFailure != null),
-                        decoration: BoxDecoration(
-                          color: saveFailure != null
-                              ? scheme.errorContainer
-                              : scheme.primaryContainer,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Center(
-                          child: Icon(
-                            saveFailure != null
-                                ? Icons.priority_high_rounded
-                                : names != null
-                                ? Icons.download_done_rounded
-                                : Icons.check_rounded,
+            Sparkle(
+              trigger: names,
+              child: SizedBox.square(
+                dimension: 48,
+                child: AnimatedSwitcher(
+                  duration: DokkiDuration.normal,
+                  switchInCurve: DokkiCurves.pop,
+                  transitionBuilder: (child, animation) =>
+                      ScaleTransition(scale: animation, child: child),
+                  child: saving
+                      ? const Padding(
+                          key: ValueKey('saving'),
+                          padding: EdgeInsets.all(12),
+                          child: CircularProgressIndicator(strokeWidth: 3),
+                        )
+                      : DecoratedBox(
+                          key: ValueKey(saveFailure != null),
+                          decoration: BoxDecoration(
                             color: saveFailure != null
-                                ? scheme.onErrorContainer
-                                : scheme.onPrimaryContainer,
+                                ? scheme.errorContainer
+                                : scheme.primaryContainer,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Center(
+                            child: Icon(
+                              saveFailure != null
+                                  ? Icons.priority_high_rounded
+                                  : names != null
+                                  ? Icons.download_done_rounded
+                                  : Icons.check_rounded,
+                              color: saveFailure != null
+                                  ? scheme.onErrorContainer
+                                  : scheme.onPrimaryContainer,
+                            ),
                           ),
                         ),
-                      ),
+                ),
               ),
             ),
             const SizedBox(width: DokkiSpace.md),
@@ -2432,17 +2295,14 @@ class _Summary extends StatelessWidget {
             // The plain copy goes to Downloads by itself, so that is
             // said from the moment it starts; "when shared" only when
             // nothing reached Downloads.
-            SecurityChip(
+            FactChip(
               saving || names != null
                   ? l.exportInDownloadsUnencrypted
                   : l.exportLeavesUnencrypted,
               icon: Icons.lock_open_outlined,
             ),
             if (kept)
-              SecurityChip(
-                l.exportKeptSevenDays,
-                icon: Icons.inventory_2_outlined,
-              ),
+              FactChip(l.exportKeptSevenDays, icon: Icons.inventory_2_outlined),
           ],
         ),
         const SizedBox(height: DokkiSpace.lg),
@@ -2471,7 +2331,7 @@ class _Summary extends StatelessWidget {
                         dimension: 18,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(Icons.share_outlined),
+                    : const Icon(Icons.ios_share_rounded),
                 label: Text(l.commonShare),
               ),
             ),
@@ -2598,7 +2458,6 @@ class _Failed extends StatelessWidget {
     required this.failure,
     required this.onRetry,
     required this.onClose,
-    super.key,
   });
 
   final VaultFailure failure;

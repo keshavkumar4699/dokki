@@ -95,21 +95,26 @@ class ThumbnailImage extends ConsumerWidget {
 
     return ClipRRect(
       borderRadius: borderRadius ?? BorderRadius.zero,
-      child: AnimatedSwitcher(
-        duration: reduceMotion(context) ? Duration.zero : DokkiDuration.slow,
-        switchInCurve: Curves.easeOut,
-        switchOutCurve: Curves.easeIn,
-        // The default layout loosens the constraints, and a cover-fit
-        // image under loose constraints shrinks to its own aspect ratio
-        // instead of filling a tile. Pass the parent's through.
-        layoutBuilder: (current, previous) => Stack(
-          fit: StackFit.passthrough,
-          alignment: Alignment.center,
-          children: [...previous, ?current],
-        ),
-        child: KeyedSubtree(
-          key: ValueKey(bytes.hasValue || standInBytes != null),
-          child: child,
+      // A layer of its own, always. The fade's layer comes and goes, and when
+      // it does so on a page that is covered, the frame around the picture is
+      // not told: the picture would be painted past its corners and lean.
+      child: RepaintBoundary(
+        child: AnimatedSwitcher(
+          duration: reduceMotion(context) ? Duration.zero : DokkiDuration.slow,
+          switchInCurve: Curves.easeOut,
+          switchOutCurve: Curves.easeIn,
+          // The default layout loosens the constraints, and a cover-fit
+          // image under loose constraints shrinks to its own aspect ratio
+          // instead of filling a tile. Pass the parent's through.
+          layoutBuilder: (current, previous) => Stack(
+            fit: StackFit.passthrough,
+            alignment: Alignment.center,
+            children: [...previous, ?current],
+          ),
+          child: KeyedSubtree(
+            key: ValueKey(bytes.hasValue || standInBytes != null),
+            child: child,
+          ),
         ),
       ),
     );

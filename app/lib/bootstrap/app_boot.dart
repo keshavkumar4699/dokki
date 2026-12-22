@@ -10,18 +10,20 @@ import 'package:vault_domain/vault_domain.dart';
 import '../core_ui/clipboard.dart';
 import 'app_graph.dart';
 import 'scanner.dart';
+import 'sounds.dart';
 
 final class AppBoot {
   AppBoot({
     required this.session,
     required this.keyManager,
-    required this.random,
     required this.cryptoBackend,
     required this.securitySignals,
     required this.openVault,
     required this.closeVault,
     required this.sweepShareCacheSoon,
+    required this.createVault,
     required this.restoreFromDrive,
+    required this.recoverWithAccount,
     required this.findCloudBackup,
     required this.accountKinds,
     required this.signIn,
@@ -32,6 +34,8 @@ final class AppBoot {
     required this.scanner,
     this.devLocalOnly = false,
     this.openSystemSettings = _noSystemSettings,
+    this.shareText = _noShareText,
+    this.sounds = const SilentSounds(),
   });
 
   /// dokki's own camera: preview, live page corners, stills straight into
@@ -44,9 +48,6 @@ final class AppBoot {
   /// The one logging facade (§12.4): failure codes only, never paths or
   /// content; causes only in debug builds.
   final VaultLog log;
-
-  /// Secure randomness for pre-unlock UI needs (the recovery passphrase).
-  final RandomSource random;
 
   final CryptoBackend cryptoBackend;
 
@@ -67,14 +68,29 @@ final class AppBoot {
   /// go — after a short grace, in case that receiver is still finishing.
   final Future<void> Function() sweepShareCacheSoon;
 
-  /// §9.9 bootstrap: sign in, download the keyring, unwrap MK with the
-  /// recovery passphrase and rewrap it under this device's keys. After
-  /// this succeeds, [openVault] opens the restored vault and the first
-  /// sync cycle replays the log.
+  /// Makes this phone's vault and leaves it open, behind the phone's own
+  /// lock. Nothing else is asked: dokki makes the recovery secret itself
+  /// and the first backup takes it to the user's Drive (ADR 0011).
+  final Future<Result<void, VaultFailure>> Function() createVault;
+
+  /// §9.9 bootstrap: download the keyring of the signed-in account, unwrap
+  /// MK and rewrap it under this device's keys. After this succeeds,
+  /// [openVault] opens the restored vault and the first sync cycle replays
+  /// the log.
+  ///
+  /// [recoveryPassphrase] is only for a backup from before 2026-12-22
+  /// ([CloudBackup.needsPassphrase]): its vault PIN, or its six words.
   final Future<Result<void, VaultFailure>> Function({
-    required String recoveryPassphrase,
+    String? recoveryPassphrase,
   })
   restoreFromDrive;
+
+  /// The phone's screen lock changed, so its key for this vault is gone:
+  /// sets the phone up again with what the user's Drive holds, asking for
+  /// the Google account if it is not signed in. [AuthenticationFailed]
+  /// when that backup still opens with a PIN or words, [RemoteObjectMissing]
+  /// when the account holds none.
+  final Future<Result<void, VaultFailure>> Function() recoverWithAccount;
 
   /// The identity providers this build signs in with, in the order the
   /// welcome screen offers them: Google on Android; Apple joins on iOS.
@@ -86,7 +102,13 @@ final class AppBoot {
   /// later Drive call uses, because `google_sign_in` hands the same
   /// account's token to the Drive client (§9.2). Backing out is
   /// [OperationCancelled], not a failure to shout about.
-  final Future<Result<CloudAccount, VaultFailure>> Function(AccountKind kind)
+  ///
+  /// With `another` the account in use is let go first, so the chooser
+  /// opens instead of handing back the same one.
+  final Future<Result<CloudAccount, VaultFailure>> Function(
+    AccountKind kind, {
+    bool another,
+  })
   signIn;
 
   /// Debug/profile builds started with `DOKKI_DEV_LOCAL=true` only: the
@@ -98,9 +120,8 @@ final class AppBoot {
   /// Google account already on the device (silent sign-in — no prompt,
   /// no new consent) and the keyring it holds in Drive, if any. `Ok(null)`
   /// when there is no account, no grant, or no vault; a failure only for
-  /// a real error (offline, Drive down). Finding it is all this does —
-  /// the keyring is sealed under the recovery passphrase, so restoring
-  /// still goes through [restoreFromDrive] with the six words.
+  /// a real error (offline, Drive down). Finding it is all this does;
+  /// bringing it back is [restoreFromDrive].
   final Future<Result<CloudBackup?, VaultFailure>> Function() findCloudBackup;
 
   /// Fires when the phone's own lock comes on — the one moment the vault
@@ -124,6 +145,14 @@ final class AppBoot {
   /// nothing could open (no platform plugin).
   final Future<bool> Function(SystemSettingsPage page) openSystemSettings;
 
+  /// Opens the share sheet on words alone — telling someone about dokki.
+  /// `true` when the user picked an app to send them with.
+  final Future<Result<bool, VaultFailure>> Function(String text) shareText;
+
+  /// The app's few short sounds. Through `playSound`, which asks the
+  /// user's switch first.
+  final SoundPlayer sounds;
+
   /// Set by onboarding when the user signed in before the vault
   /// existed: the opening screen connects sync (publish the keyring,
   /// announce the device) the moment the graph exists, then clears it.
@@ -133,6 +162,9 @@ final class AppBoot {
 }
 
 Future<bool> _noSystemSettings(SystemSettingsPage page) async => false;
+
+Future<Result<bool, VaultFailure>> _noShareText(String text) async =>
+    const Ok(false);
 
 /// The phone settings pages a failure can send the user to.
 enum SystemSettingsPage {
@@ -153,6 +185,7 @@ final class CloudBackup {
     required this.account,
     required this.createdAt,
     required this.epochs,
+    this.needsPassphrase = false,
   });
 
   /// The Google account's email — shown so the user knows which vault.
@@ -161,4 +194,9 @@ final class CloudBackup {
 
   /// Key epochs in the keyring (≥1; more after rotations).
   final int epochs;
+
+  /// Made before 2026-12-22 and not backed up since: it opens with the
+  /// vault PIN or the six recovery words its owner chose, not with the
+  /// account alone.
+  final bool needsPassphrase;
 }

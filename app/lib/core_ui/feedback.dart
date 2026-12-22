@@ -38,6 +38,31 @@ typedef OpenSettings = Future<bool> Function(SystemSettingsPage page);
 bool _persist(ScaffoldMessengerState messenger) =>
     MediaQuery.maybeAccessibleNavigationOf(messenger.context) ?? false;
 
+/// A message with at most one button. The button stands beside the words;
+/// with large text it goes under them, or neither would have room.
+SnackBar _snack(
+  ScaffoldMessengerState messenger, {
+  required Widget content,
+  required Duration duration,
+  String? label,
+  VoidCallback? onPressed,
+}) {
+  final act = label != null && onPressed != null;
+  final under = largeText(
+    MediaQuery.maybeTextScalerOf(messenger.context) ?? TextScaler.noScaling,
+  );
+  return SnackBar(
+    content: act && under
+        ? _Stacked(label: label, onPressed: onPressed, child: content)
+        : content,
+    action: act && !under
+        ? SnackBarAction(label: label, onPressed: onPressed)
+        : null,
+    duration: duration,
+    persist: _persist(messenger),
+  );
+}
+
 /// It worked: [message], and the next step as the one action when there
 /// is an obvious one ([nextLabel] + [onNext]).
 void showDone(
@@ -51,13 +76,12 @@ void showDone(
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
-      SnackBar(
+      _snack(
+        messenger,
         content: _Line(icon: icon, text: message),
-        action: next
-            ? SnackBarAction(label: nextLabel, onPressed: onNext)
-            : null,
+        label: next ? nextLabel : null,
+        onPressed: onNext,
         duration: next ? undoWindow : const Duration(seconds: 4),
-        persist: _persist(messenger),
       ),
     );
 }
@@ -81,17 +105,15 @@ void showRemoved({
   // The removal showing now (if any) settles as this one replaces it.
   messenger.hideCurrentSnackBar();
   final shown = messenger.showSnackBar(
-    SnackBar(
+    _snack(
+      messenger,
       content: _Line(icon: Icons.delete_outline_rounded, text: message),
-      action: SnackBarAction(
-        label: l.commonUndo,
-        onPressed: () {
-          removals.restore(id);
-          onUndo?.call();
-        },
-      ),
+      label: l.commonUndo,
+      onPressed: () {
+        removals.restore(id);
+        onUndo?.call();
+      },
       duration: undoWindow,
-      persist: _persist(messenger),
     ),
   );
   unawaited(
@@ -165,14 +187,13 @@ void showFailure(
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
-      SnackBar(
+      _snack(
+        messenger,
         content: FailureMessage(copy),
-        action: act != null && copy.action != null
-            ? SnackBarAction(label: copy.action!, onPressed: act)
-            : null,
+        label: copy.action,
+        onPressed: act,
         // Long enough to read three lines, longer with a button to reach.
         duration: Duration(seconds: act == null ? 6 : 8),
-        persist: _persist(messenger),
       ),
     );
 }
@@ -253,6 +274,57 @@ class FailureMessage extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A message with its button on a line of its own.
+class _Stacked extends StatefulWidget {
+  const _Stacked({
+    required this.child,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final Widget child;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  State<_Stacked> createState() => _StackedState();
+}
+
+class _StackedState extends State<_Stacked> {
+  bool _pressed = false;
+
+  /// Once, and the message goes, as with a [SnackBarAction].
+  void _act() {
+    if (_pressed) {
+      return;
+    }
+    _pressed = true;
+    widget.onPressed();
+    ScaffoldMessenger.of(
+      context,
+    ).hideCurrentSnackBar(reason: SnackBarClosedReason.action);
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      widget.child,
+      Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: TextButton(
+          onPressed: _act,
+          style: TextButton.styleFrom(
+            foregroundColor: Theme.of(context).colorScheme.inversePrimary,
+          ),
+          child: Text(widget.label),
+        ),
+      ),
+    ],
+  );
 }
 
 /// An icon and a line, in the snackbar's own colours.

@@ -17,3 +17,4 @@ export 'src/platform_android.dart';
 export 'src/scanner.dart';
 export 'src/security.dart';
 export 'src/share.dart';
+export 'src/sounds.dart';

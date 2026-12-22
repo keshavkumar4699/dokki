@@ -23,6 +23,7 @@ import 'package:cryptography/cryptography.dart';
 import 'package:vault_domain/vault_domain.dart';
 
 import '../error_boundary.dart';
+import '../key_manager/recovery_sources.dart';
 import 'dart_envelope_primitive.dart';
 
 /// Argon2id costs for the recovery wrap. Pure-Dart Argon2 is ~50× slower
@@ -152,15 +153,16 @@ final class DartKeyManager implements KeyManager {
   @override
   Future<Result<void, VaultFailure>> recoverOnThisDevice({
     required String recoveryPassphrase,
+    RecoveryKeyringBlob? keyring,
   }) => guardCrypto('recoverOnThisDevice', () async {
     if (!_restored) {
       await restoreState();
     }
-    final active = _activeEpochOrThrow();
+    final sources = recoverySources(_epochs, keyring);
     await _importEpochs(
-      _epochs,
+      sources,
       recoveryPassphrase: recoveryPassphrase,
-      activeEpoch: active.epoch,
+      activeEpoch: sources.firstWhere((e) => e.isActive).epoch,
     );
     _unlocked = true;
   });

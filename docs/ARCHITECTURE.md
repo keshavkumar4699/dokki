@@ -13,7 +13,7 @@ I have made the following assumptions. Each one is a lever that materially chang
 |---|---|---|---|
 | A1 | `minSdk = 26` (Android 8.0), `targetSdk` current | Keystore AES-GCM, `StrongBox` at 28, `setUserAuthenticationParameters` at 30 | Below 26 forces a weaker key story and a fallback path |
 | A2 | Multi-device sync is a **v1.x** goal, not v1.0 | Conflict machinery is ~30% of total complexity | If v1.0, Phase 7 moves earlier and Phases 4/8 slip |
-| A3 | A **recovery passphrase is mandatory** before sync can be enabled | Without it, device loss = permanent data loss | If optional, we must ship a very loud irreversible-loss warning |
+| A3 | A **recovery passphrase is mandatory** before sync can be enabled *(revised 2026-12-22: dokki makes the secret itself and keeps it with the backup, ADR 0011)* | Without it, device loss = permanent data loss | If optional, we must ship a very loud irreversible-loss warning |
 | A4 | Single user per vault (no sharing, no multi-tenant) in v1 | Removes key-sharing / re-encryption-for-recipient design | Sharing needs per-object key wrapping from day one |
 | A5 | APK size budget allows OpenCV **only** from Phase 8, via ABI-split App Bundle | OpenCV adds ~20–40 MB per ABI | If budget is tight, Phase 8 needs a smaller CV kernel set written by hand |
 | A6 | Drive scope will be `drive.appdata` (see §9.2) | Invisible, opaque, minimal privilege | `drive.file` if you want user-visible backup folders |
@@ -822,6 +822,12 @@ A `StorageBudget` service reports: originals, derived versions, thumbnails, reta
 > invalidated gets back in (`KeyManager.recoverOnThisDevice`). V1 keyrings
 > read as invalidated and are recovered the same way. See README
 > "Deviations".
+>
+> **Revised 2026-12-22 — the Google account opens the backup (ADR 0011).**
+> The recovery passphrase below is a random 32-byte secret that dokki makes
+> itself and keeps in `v1/keyring.bin`, next to the keys it opens. Google
+> sign-in is all a restore needs, and the backup is as safe as that
+> account. Backups made earlier still open with their PIN or six words.
 
 ```
                     ┌───────────────────────────────────────┐
@@ -867,6 +873,8 @@ A `StorageBudget` service reports: originals, derived versions, thumbnails, reta
 **The recovery passphrase is a genuine password**, enforced at ≥ 6 Diceware words or equivalent, run through Argon2id with a memory cost high enough (256 MiB) to make offline cracking expensive. It is the only thing standing between a stolen Drive dataset and plaintext, so it cannot be a PIN.
 
 > **Superseded by product decision (2026-10-16):** the recovery secret is now a user-chosen 6-digit vault PIN (same Argon2id parameters). The Drive keyring is therefore crackable offline by whoever holds the account's app folder — see THREAT_MODEL §4. Vaults made with six words keep them.
+>
+> **Superseded again (2026-12-22):** the recovery secret is random, made by dokki and stored in the same Drive file (ADR 0011). It is not a line of defence any more: the Google account is.
 
 **Per-file DEKs make rotation cheap.** Rotating MK means: generate MK', unwrap each DEK with the old `K_files`, rewrap with the new one, update `blobs.wrapped_dek` and file headers. That is a metadata-only pass over a few thousand short rows. Rotating without per-file DEKs would mean re-encrypting and re-uploading every blob, which nobody ever actually does, which means rotation never happens.
 
@@ -944,12 +952,12 @@ Old epochs stay readable until the rewrap completes, so rotation is never a clif
 | T2 | **Stolen phone, unlocked and app open** | **No** | Nothing can protect an unlocked vault on an unlocked device. Mitigated by lock on screen-off *(revised 2026-10-12: no background timer — the vault stays open while the phone stays unlocked; revised 2026-12-22: lock when the phone locks, not at screen-off)*, `FLAG_SECURE` |
 | T3 | **Malicious app, no root** | **Yes** | Android sandbox isolates `/data/data/<pkg>`. No exported components, no content provider, no external storage, `allowBackup=false`. Share intents use a scoped `FileProvider` with per-URI grants |
 | T4 | **Malicious app with root / compromised OS** | **No** | Out of scope. Root can read our memory while unlocked. We do add root/emulator/debugger *detection* as a warning signal in Phase 9, not as a defence |
-| T5 | **Stolen Google Drive files** | **Yes** | Every blob is AES-256-GCM sealed under a key never sent to Google. Filenames opaque, `appProperties` carry no semantics. Residual leak: object count, sizes, timestamps, activity pattern |
-| T6 | **Compromised Google account** | **Yes (confidentiality)** / **Partial (availability + freshness)** | Attacker gets ciphertext only. They *can* delete blobs (denial of service) and *can* withhold newer segments (freshness attack, see below). They cannot forge a valid blob without a key |
+| T5 | **Stolen Google Drive files** | **Only without the keyring** | Every blob is AES-256-GCM sealed; filenames opaque, `appProperties` carry no semantics. *(Revised 2026-12-22: `v1/keyring.bin` carries the secret that opens it, ADR 0011.)* Residual leak without it: object count, sizes, timestamps, activity pattern |
+| T6 | **Compromised Google account** | **No** *(revised 2026-12-22)* | The account opens the backup (ADR 0011): an attacker can read it, delete it, withhold newer segments and forge valid blobs. Mitigated only by the account's own protection. The vault on the phone is unaffected |
 | T7 | **Database extraction (adb, backup, forensics)** | **Yes** | SQLCipher full-file encryption; key not in the DB or in `SharedPreferences`. Leaks: row counts and file sizes, via the file's length |
 | T8 | **Local blob file extraction** | **Yes** | Envelope v1 AEAD; header authenticated; no filename semantics |
-| T9 | **Lost encryption key (Keystore wiped, biometric re-enrolled, app data cleared)** | **Yes, if enrolled** | Recovery passphrase unwraps MK from the recovery blob stored locally + in Drive. **If neither the device key nor the passphrase survives, the data is permanently unrecoverable and we will not pretend otherwise** |
-| T10 | **Device replacement** | **Yes** | New device: sign in to Drive → download keyring blob → enter recovery passphrase → unwrap MK → rewrap under the new device's Keystore → replay log segments → lazily fetch blobs |
+| T9 | **Lost encryption key (Keystore wiped, biometric re-enrolled, app data cleared)** | **Yes, once backed up** | Continue with Google: the keyring in Drive opens with its own secret *(revised 2026-12-22)*. **A vault that was never backed up, or whose Google account is lost, is permanently unrecoverable and we will not pretend otherwise** |
+| T10 | **Device replacement** | **Yes** | New device: sign in to Google → download the keyring → open it with its own secret *(revised 2026-12-22; nothing is typed)* → rewrap under the new device's Keystore → replay log segments → lazily fetch blobs |
 | T11 | **Sync conflict / concurrent edits** | **Yes** | Immutable blobs + HLC causality + `conflicts` table. Nothing is overwritten or discarded silently (§9.5) |
 | T12 | **Maliciously modified cloud blob** | **Yes (detect)** | GCM tag fails → `DecryptionFailed`, object marked `TAMPERED`, never surfaced as content. Chunk counter + final flag block reorder and truncation. `ciphertext_sha256` cross-check before decrypt |
 | T13 | **Rollback / freshness attack** (serving an older *valid* segment, or withholding a new one) | **Partial** | We store `last_applied_seq` per device locally and refuse to go backwards, so replaying old segments is rejected. We **cannot** detect pure withholding by a hostile cloud. Documented limitation; a signed monotonic head would need a server we do not have |
@@ -1011,7 +1019,7 @@ I recommend `appdata` because invisibility is the privacy-preserving default, an
 ```
 appDataFolder/
 ├── v1/
-│   ├── keyring.bin                  MK wrapped under KEK_recovery + epoch metadata
+│   ├── keyring.bin                  MK wrapped under KEK_recovery + epoch metadata + the recovery secret (ADR 0011)
 │   ├── manifest.bin                 (optional bootstrap hint; opaque)
 │   ├── blobs/
 │   │   ├── b_3f2a...c91.bin         Envelope v1, byte-identical to local file
@@ -1175,7 +1183,8 @@ Error classification drives behaviour:
 ```
 1. Sign in to Google, grant drive.appdata.
 2. list('v1/') → find keyring.bin. If absent, this is a fresh vault.
-3. Download keyring.bin → prompt for recovery passphrase → Argon2id → unwrap MK.
+3. Download keyring.bin → its own recovery secret (ADR 0011; a PIN or words
+   for a backup made before 2026-12-22) → Argon2id → unwrap MK.
 4. Generate a device Keystore KEK; rewrap MK under it; write key_epochs locally.
 5. Register this device (new deviceId) and append a DeviceJoinedOp.
 6. list('v1/logs/') → download ALL segments → replay in HLC order → full metadata.
@@ -2002,7 +2011,7 @@ Scored L (likelihood) × I (impact), each 1–5. Anything at 12+ needs a mitigat
 
 | ID | Risk | L | I | Score | Mitigation | Phase |
 |---|---|---|---|---|---|---|
-| R1 | **Key loss → permanent data loss.** Keystore invalidated by biometric re-enrolment, factory reset, or app data clear | 4 | 5 | **20** | Mandatory recovery passphrase before any data is stored; enrolment is blocking, not a prompt. Recovery blob stored locally *and* in Drive. Periodic "verify your passphrase" reminder. Explicit irreversibility copy | 2 |
+| R1 | **Key loss → permanent data loss.** Keystore invalidated by biometric re-enrolment, factory reset, or app data clear | 4 | 5 | **20** | Mandatory recovery passphrase before any data is stored; enrolment is blocking, not a prompt *(revised 2026-12-22: a secret dokki makes itself, ADR 0011)*. Recovery blob stored locally *and* in Drive. Periodic "verify your passphrase" reminder. Explicit irreversibility copy | 2 |
 | R2 | **OOM on large images on low-end devices.** A 108 MP capture at 4 bytes/px is ~430 MB decoded | 4 | 4 | **16** | Native decode with `inSampleSize`; a hard ceiling on decoded pixels (default 40 MP, configurable down); streaming chunked crypto; no full-res bitmap ever in the Dart heap; test on a 2 GB API 26 device from Phase 4 | 4 |
 | R3 | **Sync data loss from a merge bug.** Silent, discovered weeks later, unrecoverable | 3 | 5 | **15** | Immutable blobs (nothing to overwrite); append-only per-device logs; property tests P5/P6 (commutativity + idempotence); the simulation harness built before the first real sync; ship sync behind a flag to internal devices for 4 weeks | 7 |
 | R4 | **Google OAuth verification delay.** `drive.appdata` is a sensitive scope needing review | 4 | 3 | **12** | Start verification 8 weeks before Phase 7 ships. Prepare the privacy policy, demo video, and scope justification in Phase 0. Fallback: ship v1.0 offline-only, sync in v1.1 | 0 |
@@ -2126,7 +2135,7 @@ Each phase lists goals, modules, dependencies, tests, acceptance criteria, and a
 
 The release mechanics live in `docs/RELEASE.md`: upload key and signing config, the App Bundle build and its tags-only CI job, the Play listing and data-safety answers, the OAuth clients one per signing certificate, and the consent-screen verification that removes the 100-test-user cap — that cap, not any API quota, is what bounds how many people can sign in.
 
-**Onboarding now opens on sign-in (§9.9 read forwards).** First launch asks for the Google account before the vault exists: the email it answers with is the Drive every later upload goes to, and signing in re-runs the keyring look-up with that grant, so a reinstall is offered its own vault to restore instead of quietly creating a second one. A vault created while signed in publishes its keyring on first open rather than waiting for a trip to Settings. "Use without an account" still creates a local-only vault — the §1 promise that nothing leaves the device unless sync is on survives, because sign-in by itself uploads nothing.
+**Onboarding now opens on sign-in (§9.9 read forwards).** First launch asks for the Google account before the vault exists: the email it answers with is the Drive every later upload goes to, and signing in re-runs the keyring look-up with that grant, so a reinstall gets its own vault back (since 2026-12-22 at once, with nothing to type) instead of quietly creating a second one. A vault created while signed in publishes its keyring on first open rather than waiting for a trip to Settings. "Use without an account" still creates a local-only vault — the §1 promise that nothing leaves the device unless sync is on survives, because sign-in by itself uploads nothing.
 
 ---
 

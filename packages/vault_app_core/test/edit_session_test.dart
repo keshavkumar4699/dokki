@@ -116,6 +116,30 @@ void main() {
     },
   );
 
+  test(
+    'setOps puts a whole new list in place and leaves the sliders',
+    () async {
+      final session = unwrap(await start.execute(asset.id))
+        ..addAll(DocumentFilterOps.lighten)
+        ..add(const RotateOp(1))
+        ..setAdjustments(const AdjustOp(shadows: 0.2))
+        // Another look takes the first one's place, behind the turn.
+        ..setOps(const [RotateOp(1), ...DocumentFilterOps.grayscale]);
+      expect(session.ops, const [
+        RotateOp(1),
+        FilterOp('grayscale'),
+        AdjustOp(shadows: 0.2),
+      ]);
+      // From its own list too: nothing is lost on the way.
+      session.setOps(session.ops.take(1));
+      expect(session.ops, const [RotateOp(1), AdjustOp(shadows: 0.2)]);
+      session
+        ..setOps(const [])
+        ..setAdjustments(const AdjustOp());
+      expect(session.isDirty, isFalse);
+    },
+  );
+
   test('a re-render purges the previous scratch: at most base + one', () async {
     final session = unwrap(await start.execute(asset.id));
     final before = store.blobs.length;

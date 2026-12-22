@@ -20,6 +20,7 @@ import 'package:vault_domain/vault_domain.dart';
 
 import '../../core_ui/insets.dart';
 import '../../core_ui/tokens.dart';
+import '../../core_ui/widgets/common.dart' show ChipStrip;
 import '../../l10n/l10n.dart';
 
 /// A shape the crop can be locked to. `null` [aspectRatio] is "Free".
@@ -182,9 +183,9 @@ class _CropEditorScreenState extends State<_CropEditorScreen> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(
-                DokkiSpace.lg,
+                DokkiSpace.gutter,
                 0,
-                DokkiSpace.lg,
+                DokkiSpace.gutter,
                 DokkiSpace.lg,
               ),
               child: Column(
@@ -210,29 +211,20 @@ class _CropEditorScreenState extends State<_CropEditorScreen> {
                     ],
                   ),
                   const SizedBox(height: DokkiSpace.md),
-                  SizedBox(
-                    height: 40,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: widget.shapes.length + 1,
-                      separatorBuilder: (_, _) =>
-                          const SizedBox(width: DokkiSpace.xs),
-                      itemBuilder: (context, i) {
-                        if (i == 0) {
-                          return ChoiceChip(
-                            label: Text(context.l10n.cropFree),
-                            selected: shape == null,
-                            onSelected: (_) => _pick(null),
-                          );
-                        }
-                        final option = widget.shapes[i - 1];
-                        return ChoiceChip(
+                  ChipStrip(
+                    children: [
+                      ChoiceChip(
+                        label: Text(l.cropFree),
+                        selected: shape == null,
+                        onSelected: (_) => _pick(null),
+                      ),
+                      for (final option in widget.shapes)
+                        ChoiceChip(
                           label: Text(option.label),
                           selected: identical(shape, option),
                           onSelected: (_) => _pick(option),
-                        );
-                      },
-                    ),
+                        ),
+                    ],
                   ),
                   const SizedBox(height: DokkiSpace.sm),
                   Text(

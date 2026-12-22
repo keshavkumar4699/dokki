@@ -15,6 +15,7 @@ export 'src/exporting/export_use_cases.dart';
 export 'src/exporting/form_sizes.dart';
 export 'src/exporting/print_sizes.dart';
 export 'src/folders/folder_use_cases.dart';
+export 'src/kit/form_kit.dart';
 export 'src/recents/recents_use_cases.dart';
 export 'src/security/key_rotation_job.dart';
 export 'src/security/unlock_session.dart';

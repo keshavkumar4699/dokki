@@ -4,68 +4,95 @@ _Last updated: 2026-12-22 · Applies to the dokki Android application._
 
 ## The short version
 
-**dokki is designed so that we cannot read your documents, and neither can
-anyone who hosts your backups.** Your documents are encrypted on your
-device with keys that never leave it. We run no servers, collect no
-analytics, and show no ads.
+**We cannot see your documents.** dokki has no server, collects no
+analytics and shows no ads. Your documents are encrypted on your phone and
+open only with your phone's own lock. The backup is encrypted too and goes
+to your own Google Drive, not to us.
 
-## What dokki stores on your device
+**Your Google account opens that backup.** So that signing in is all you
+need on a new phone, the key to the backup is kept in the same hidden Drive
+folder. Anyone who gets into your Google account can open the backup, and
+Google, who stores it, could. Protect the account with a strong password
+and 2-Step Verification.
 
-- Documents you import (photos, IDs, signatures, thumbprints, document
-  pages), stored encrypted with AES-256-GCM.
-- A SQLCipher-encrypted database of document metadata (titles, notes,
-  tags — themselves additionally encrypted inside it).
+## What dokki stores on your phone
+
+- Documents you import (photos, IDs, signatures, thumb impressions,
+  document pages), stored encrypted with AES-256-GCM.
+- A SQLCipher-encrypted database of document details (names, notes, tags,
+  the people they belong to, and the sizes you last picked).
 - Encryption keys, held by the Android Keystore (hardware-backed on
-  supported devices; opened only after your phone's own fingerprint, face
-  or screen lock) and by your vault PIN.
+  supported phones; opened only after your phone's own fingerprint, face
+  or screen lock).
 
-## What leaves your device, and when
+## What leaves your phone, and when
 
-**Only if you explicitly enable Google Drive sync**, dokki stores a backup
-in your own Google Drive, in the hidden `appDataFolder`:
+### The backup
 
-- Encrypted blobs (AES-256-GCM). Google sees ciphertext, never content.
-- Encrypted operation logs describing your edits. Also ciphertext.
-- An encrypted keyring, openable only with your vault PIN.
-- Opaque random filenames. No titles, types, or semantics in file names,
-  properties, or MIME types.
+dokki asks you to sign in with Google when you first start it. From then
+on it keeps a backup in that account's Google Drive, in a hidden folder
+that only dokki can open (`appDataFolder`):
 
-Residual information Google necessarily sees as the storage provider:
-file counts, sizes, and timestamps — never contents or metadata.
+- your documents and their details, encrypted with AES-256-GCM;
+- a record of your changes, encrypted the same way, so that a second phone
+  can follow them;
+- the keys that open the two, together with the secret that unlocks those
+  keys. This is what makes signing in enough to restore, and why the
+  account needs protecting;
+- random file names. No names or kinds of documents can be read from them.
 
-**If you export or share a document**, an unencrypted copy (JPEG or PDF)
-leaves the vault. Export saves that copy to your phone's Downloads folder,
-where it stays until you delete it and where other apps you allow to read
-your files can see it. Share hands the copy to the app you choose through
-Android's share sheet. These are the only ways document content leaves the
-vault in the clear, and they happen only when you ask for them.
+Google, as the storage provider, sees file counts, sizes and times.
+
+You can move the backup to another Google account in Settings. The backup
+left in the old account stays there until you delete it (see Deletion).
+
+### Files you download or share
+
+When you tap Download or Share, an unencrypted copy (JPG or PDF) leaves the
+vault:
+
+- **Download** saves it to your phone's Downloads folder, where it stays
+  until you delete it and where other apps you allow to read your files can
+  see it.
+- **Share** hands it to the app you choose.
+- The file carries **the name you gave the item**, so whoever gets it sees
+  that name.
+- A shared file comes with a line of text and a link to dokki in the Play
+  Store. In most apps you can change or delete that line before you send.
+
+These are the only ways a document leaves the vault unencrypted, and they
+happen only when you ask for them.
 
 ## What dokki never collects
 
-- No analytics, telemetry, or crash reporting SDKs.
+- No analytics, telemetry or crash reporting.
 - No advertising identifiers.
-- No accounts other than your own Google sign-in for Drive sync.
-- No location, contacts, or clipboard contents (clipboard values are
-  cleared after 30 seconds).
+- No account with us. Your Google sign-in is used for your backup only, and
+  your email address is shown on your phone and never sent to us.
+- No location, contacts or clipboard contents.
 
 ## Permissions
 
-- **Camera / Photos** — to capture and import documents you choose. dokki
+- **Camera / Photos** — to take and import the documents you choose. dokki
   has its own camera screen: pictures go straight into the encrypted vault
   and are never saved to the phone's gallery.
-- **Storage (Android 8 and 9 only)** — to save your exports to Downloads.
+- **Storage (Android 8 and 9 only)** — to save your files to Downloads.
 - **Keep the phone awake** — for a few seconds after the screen turns off,
   so dokki can lock when the phone does.
-- **Google account (drive.appdata scope)** — only if you enable sync;
-  grants access solely to the hidden app folder in your Drive.
+- **Google account (drive.appdata scope)** — for the backup; it reaches only
+  dokki's own hidden folder, never the rest of your Drive.
 
 ## Deletion
 
-Deleting an entry removes it locally (after a safety delay) and from
-Drive when your other devices have caught up. Removing the app deletes
-all local data. Your vault PIN is the only way to restore a
-Drive backup onto a new device; if you lose it, the backup is
-unrecoverable by anyone, including us.
+- Deleting an item takes it off every list at once. Its encrypted files are
+  removed from the phone after 180 days. **Their encrypted copies in the
+  Drive backup stay there** until you delete the backup.
+- Removing the app deletes everything on the phone. The backup in Drive
+  stays, so that you can come back to it.
+- To delete the backup, open Google Drive on the web, then Settings →
+  Manage apps → dokki → Options → Delete hidden app data. After that nobody
+  can bring it back, including us.
+- If you lose the Google account, the backup in it is lost with it.
 
 ## Contact
 

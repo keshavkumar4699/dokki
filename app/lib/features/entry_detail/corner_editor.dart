@@ -148,7 +148,10 @@ class _CornerEditorScreenState extends State<_CornerEditorScreen> {
     final proper = _quad.isProper();
     return Scaffold(
       appBar: AppBar(
-        title: Text(context.l10n.cornerTitle),
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(context.l10n.cornerTitle),
+        ),
         actions: [
           TextButton.icon(
             onPressed: _detecting ? null : _auto,
@@ -186,9 +189,9 @@ class _CornerEditorScreenState extends State<_CornerEditorScreen> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(
-                DokkiSpace.lg,
+                DokkiSpace.gutter,
                 0,
-                DokkiSpace.lg,
+                DokkiSpace.gutter,
                 DokkiSpace.lg,
               ),
               child: Column(

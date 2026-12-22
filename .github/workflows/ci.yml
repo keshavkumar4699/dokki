@@ -14,15 +14,17 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.38.5'
+          flutter-version: '3.47.9'
           channel: stable
           cache: true
 
-      - name: Verify formatting
-        run: dart format --output=none --set-exit-if-changed .
-
       - name: Resolve workspace
         run: flutter pub get
+
+      # After pub get: the formatter reads each package's language version
+      # from the resolved workspace, and formats differently without it.
+      - name: Verify formatting
+        run: dart format --output=none --set-exit-if-changed .
 
       - name: Analyze (fatal-infos)
         run: flutter analyze --fatal-infos
@@ -59,7 +61,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.38.5'
+          flutter-version: '3.47.9'
           channel: stable
           cache: true
 
@@ -92,12 +94,17 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.38.5'
+          flutter-version: '3.47.9'
           channel: stable
           cache: true
 
       - name: Resolve workspace
         run: flutter pub get
+
+      # gradlew and its jar are git-ignored (Flutter's own template does
+      # that); this writes them without building anything.
+      - name: Write the Gradle wrapper
+        run: (cd app && flutter build apk --config-only)
 
       - name: Kotlin JVM tests (crypto envelope KATs, pixel + CV kernels)
         run: (cd app/android && ./gradlew :platform_android:testDebugUnitTest)
@@ -119,8 +126,9 @@ jobs:
       - uses: actions/checkout@v4
 
       # pubspec.lock is committed (T15); OSV knows the pub ecosystem.
+      # The action has no moving v2 tag, only full versions.
       - name: OSV scan of the pub lockfile
-        uses: google/osv-scanner-action/osv-scanner-action@v2
+        uses: google/osv-scanner-action/osv-scanner-action@v2.7.1
         with:
           scan-args: |-
             --lockfile=pubspec.lock

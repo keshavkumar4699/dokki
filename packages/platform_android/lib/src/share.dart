@@ -41,19 +41,43 @@ final class NativeShare {
   Future<ShareOutcome> shareFile({
     required String path,
     required String mimeType,
-  }) => shareFiles(paths: [path], mimeType: mimeType);
+    String? text,
+    String? subject,
+  }) => shareFiles(
+    paths: [path],
+    mimeType: mimeType,
+    text: text,
+    subject: subject,
+  );
 
   /// [shareFile] for several files at once (`ACTION_SEND_MULTIPLE`) —
   /// an ID's two sides, a document's pages as images. One file goes as
   /// a plain `ACTION_SEND`, which more apps accept.
+  ///
+  /// [text] goes along as the caption or the mail's body, [subject] as
+  /// the mail's subject; an app that takes only files ignores both.
   Future<ShareOutcome> shareFiles({
     required List<String> paths,
     required String mimeType,
+    String? text,
+    String? subject,
   }) async {
     final result = await guardChannel(
       () => _channel.invokeMethod<Map<Object?, Object?>>('shareFile', {
         'paths': paths,
         'mimeType': mimeType,
+        'text': ?text,
+        'subject': ?subject,
+      }),
+    );
+    return ShareOutcome(chosenComponent: result?['chosen'] as String?);
+  }
+
+  /// Words alone, through the same chooser: telling someone about the app.
+  Future<ShareOutcome> shareText(String text) async {
+    final result = await guardChannel(
+      () => _channel.invokeMethod<Map<Object?, Object?>>('shareText', {
+        'text': text,
       }),
     );
     return ShareOutcome(chosenComponent: result?['chosen'] as String?);

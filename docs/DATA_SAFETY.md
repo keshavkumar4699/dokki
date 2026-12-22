@@ -1,40 +1,61 @@
 # Play Store Data Safety — draft answers
 
 _Source: the implementation itself (docs/ARCHITECTURE.md §8.7, §15.9;
-PRIVACY.md). Every answer below is verifiable in code._
+PRIVACY.md; ADR 0011). Every answer below can be checked in the code. Read
+the form's own wording before you submit: Google changes it, and the
+developer answers for it._
+
+## Changed on 2026-12-22: the backup now counts as collected data
+
+Until now every answer was "not collected", because the backup was
+end-to-end encrypted, which Play exempts. That exemption holds only when
+nobody but the user has the key. Since ADR 0011 the key lies in the same
+Google Drive folder as the backup, so Google could read it, and **the
+careful answer is to declare the backup**: photos, files and the details
+typed about them leave the phone, to the user's own Drive.
+
+dokki's developer still receives nothing. Play's guidance does not say how a
+backup to the user's own Drive counts; if in doubt, ask Play's policy
+support, and keep the more open answer.
 
 ## Data collection and security
 
 | Question | Answer | Grounding |
 |---|---|---|
-| Does the app collect user data? | **No.** No analytics, no telemetry, no crash reporting SDK (§15.9). | `AnalyticsPort` is a no-op; no Firebase/Amplitude/Mixpanel dependency exists. |
-| Is data shared with third parties? | **No**, except storage on the user's *own* Google Drive **if the user explicitly enables sync**, and only as AES-256-GCM ciphertext with opaque names. | `vault_drive` writes sealed blobs only; the plaintext-assertion test (`RecordingCloudProvider`) guards it. |
-| Is data encrypted in transit? | **Yes.** Sync payloads are ciphertext (client-side encryption); transport additionally uses HTTPS with certificate pinning to the GTS roots. | Envelope v1; `network_security_config.xml`. |
-| Is data encrypted at rest? | **Yes.** SQLCipher database + AES-256-GCM sealed files; keys are hardware-bound where available. | Phase 2 (§8). |
-| Can users request deletion? | **Yes.** In-app delete (two-stage, then purge); uninstall removes all local data. | §6.5 two-stage deletion. |
+| Does the app collect or share any of the required user data types? | **Yes, collected** (the backup below). Nothing goes to the developer: there is no server, analytics, telemetry or crash reporting SDK (§15.9). | `AnalyticsPort` is a no-op; no Firebase/Amplitude/Mixpanel dependency exists. The only network code is Google sign-in and `vault_drive`. |
+| Is data shared with third parties? | **No.** Files the user sends through Android's share sheet are the user's own action, which Play does not count as sharing. | `deliver.dart`; the share sheet is Android's. |
+| Is the data encrypted in transit? | **Yes.** HTTPS with certificate pinning to the GTS roots, around content that is already encrypted. | `network_security_config.xml`, `pinned_client.dart`. |
+| Is the data encrypted at rest? | **Yes.** SQLCipher database and AES-256-GCM files; the phone's key is hardware-bound where available. | Phase 2 (§8). |
+| Can users ask for deletion? | **Yes, by themselves.** Uninstalling removes everything on the phone; Google Drive → Settings → Manage apps → dokki → Delete hidden app data removes the backup. Deleting one item removes it from the phone after 180 days; its encrypted copy stays in the backup until the backup is deleted. | §6.5 two-stage deletion; `TombstoneGc` (nothing remote is deleted yet). |
 
 ## Data types (Play form)
 
-- **Photos and videos** — "Collected? No (stored on-device only; optionally
-  backed up to the user's own Google Drive as ciphertext, user-enabled)."
-- **Documents** — same as above.
-- **Personal info (titles/notes the user types)** — same as above; those
-  fields carry an extra encryption layer even inside the database.
-- **App activity** — not collected.
-- **Email address** — not collected: signing in with Google is required, and the
-  app shows the account's email on the device (Settings → Sync), but it is never
-  sent to the developer or any server of ours.
-- **Device or other IDs** — not collected; the sync device id is a random
-  UUID kept on-device and inside encrypted logs only.
+For each type marked "collected": purpose **App functionality** (backup and
+restore), **not** shared, **not** processed ephemerally, and **required**:
+signing in with Google comes first, and there is no switch that turns the
+backup off (product decision of 2026-10-12).
+
+| Type | Collected? | What it is |
+|---|---|---|
+| Photos | Yes | Passport photos, IDs, signatures, thumb impressions |
+| Files and docs | Yes | Marksheets, certificates and other document pages |
+| Personal info → Name | Yes | Names of people and items the user types |
+| Personal info → Other info | Yes | Notes and tags the user types |
+| Email address | No | The Google account's address is shown on the phone (Settings) and never sent to the developer or a server of ours |
+| App activity | No | — |
+| Device or other IDs | No | The backup's device id is a random UUID, kept on the phone and inside the encrypted logs |
 
 ## Notes for review
 
-- The Google sign-in (`drive.appdata`) is used solely to write the user's
-  own encrypted backup to their own hidden app folder; the scope is the
-  narrowest available and needs OAuth app verification before release (R4).
+- The Google sign-in (`drive.appdata`) is used only to write the user's own
+  encrypted backup to their own hidden app folder and to read it back. The
+  scope is the narrowest there is, and needs OAuth app verification before
+  release (R4).
 - The camera permission is used only by dokki's own scanner screen, while it
   is open; pictures go straight into the encrypted vault and never into the
-  phone's gallery. Nothing captured is collected or sent anywhere.
-- Exported files leave the vault only at the user's explicit action: Export
-  saves an unencrypted copy to the phone's Downloads folder, and Share hands
-  one to the app the user picks. The UI says the copy is not encrypted (A8).
+  phone's gallery.
+- Files leave the vault unencrypted only when the user asks: Download saves
+  a copy to the phone's Downloads folder, and Share hands one to the app the
+  user picks. The app says the copy is not encrypted (A8).
+- Since 2026-12-22 those files carry the name the user gave the item, and a
+  share comes with a line of text and dokki's Play Store link.

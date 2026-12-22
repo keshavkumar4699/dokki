@@ -23,7 +23,7 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get bootFailureDevVaultBody =>
-      'આ ફોન પરનું વૉલ્ટ dokkiના ડેવલપમેન્ટ વર્ઝનથી બન્યું હતું, જે સુરક્ષિત હાર્ડવેરનો ઉપયોગ કરતું નથી. રિલીઝ થયેલી ઍપ તેને ખોલશે નહીં. નવેસરથી શરૂ કરવા Android સેટિંગ્સમાં dokkiનો સ્ટોરેજ સાફ કરો, અથવા તમારા વૉલ્ટ પિન સાથે Google Drive બેકઅપમાંથી રિસ્ટોર કરો.';
+      'આ ફોન પરનું વૉલ્ટ dokkiના ડેવલપમેન્ટ વર્ઝનથી બન્યું હતું, જે સુરક્ષિત હાર્ડવેરનો ઉપયોગ કરતું નથી. રિલીઝ થયેલી ઍપ તેને ખોલશે નહીં. નવેસરથી શરૂ કરવા Android સેટિંગ્સમાં dokkiનો સ્ટોરેજ સાફ કરો, અથવા તમારા Google Drive બૅકઅપમાંથી રિસ્ટોર કરો.';
 
   @override
   String get bootFailureUnexpectedTitle => 'dokki શરૂ થયું નહીં';
@@ -57,49 +57,23 @@ class AppLocalizationsGu extends AppLocalizations {
   String get commonCopy => 'કૉપિ કરો';
 
   @override
-  String get onboardingTagline =>
-      'એવા દસ્તાવેજો માટે વૉલ્ટ જે તમે ગુમાવી કે લીક કરી શકતા નથી.';
-
-  @override
-  String get onboardingPointEncrypted =>
-      'સ્ટોરેજ સુધી પહોંચે તે પહેલાં જ બધું એન્ક્રિપ્ટ થાય છે.';
-
-  @override
-  String get onboardingPointBackup =>
-      'એન્ક્રિપ્ટેડ બેકઅપ તમારા પોતાના Google Driveમાં જાય છે.';
-
-  @override
-  String get onboardingPointKeys =>
-      'તમારી કી તમારી છે. dokki તમારું વૉલ્ટ વાંચી શકતું નથી.';
-
-  @override
   String get onboardingLookingForBackup =>
       'Google Drive પર બેકઅપ શોધી રહ્યા છીએ…';
 
   @override
-  String get onboardingRestoreMyVault => 'મારું વૉલ્ટ રિસ્ટોર કરો';
+  String get onboardingRestoreMyVault => 'મારી ફાઇલો પાછી લાવો';
 
   @override
   String get onboardingContinueWithGoogle => 'Google સાથે આગળ વધો';
 
   @override
-  String get onboardingRestoreNote =>
-      'તેને ફક્ત તમારો વૉલ્ટ પિન જ ખોલે છે, બીજું કંઈ નહીં.';
-
-  @override
   String get onboardingGoogleNote =>
-      'એન્ક્રિપ્ટેડ બેકઅપ ક્યાં જશે તે તમારું Google એકાઉન્ટ નક્કી કરે છે. dokki અને Googleને ફક્ત એન્ક્રિપ્ટેડ ડેટા જ દેખાય છે.';
-
-  @override
-  String get onboardingBackupFoundTitle => 'બેકઅપ મળ્યું';
+      'બધું એન્ક્રિપ્ટ થઈને તમારા પોતાના Google Driveમાં બૅકઅપ થાય છે. એ જ એકાઉન્ટ કોઈ પણ ફોન પર બધું પાછું લાવે છે, તેથી તે એકાઉન્ટને સુરક્ષિત રાખો.';
 
   @override
   String onboardingBackupFoundBody(String account, String date) {
-    return '$account · વૉલ્ટ $dateના રોજ બન્યું. તમારો વૉલ્ટ પિન તેને ખોલે છે.';
+    return 'તમારી ફાઇલોનો બૅકઅપ $account માં છે, $date થી.';
   }
-
-  @override
-  String get restoreChip => 'Google Driveમાંથી રિસ્ટોર કરો';
 
   @override
   String get restoreWordsLabel => 'છ શબ્દો, ક્રમમાં';
@@ -122,12 +96,6 @@ class AppLocalizationsGu extends AppLocalizations {
   @override
   String get restoringSubtitle =>
       'સાઇન ઇન કરી રહ્યા છીએ, સીલ કરેલી કીરિંગ લાવી રહ્યા છીએ અને તમારી કી ખોલી રહ્યા છીએ.';
-
-  @override
-  String get passphraseChip => 'વૉલ્ટ પિન';
-
-  @override
-  String get passphraseCreateVault => 'વૉલ્ટ બનાવો';
 
   @override
   String get failureInvalidAssetTitle => 'તે કામ ન કર્યું';
@@ -209,14 +177,14 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get failureKeystoreInvalidatedDetail =>
-      'ઍક્સેસ પાછો મેળવવા તમારો વૉલ્ટ પિન દાખલ કરો.';
+      'તમારું વૉલ્ટ ફરી ખોલવા Google સાથે આગળ વધો.';
 
   @override
   String get failureBiometricChangedTitle => 'બાયોમેટ્રિક બદલાયું';
 
   @override
   String get failureBiometricChangedDetail =>
-      'આ ફોનની સુરક્ષા સેટિંગ્સ બદલાઈ, જેથી dokkiની કી દૂર થઈ. તમારો વૉલ્ટ પિન દાખલ કરો.';
+      'આ ફોનની સુરક્ષા સેટિંગ્સ બદલાઈ, જેથી dokkiની કી દૂર થઈ. ફરી સેટ કરવા Google સાથે આગળ વધો.';
 
   @override
   String get failureNoDeviceLockTitle => 'પહેલાં સ્ક્રીન લૉક સેટ કરો';
@@ -244,7 +212,7 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get failureKeyEpochUnknownDetail =>
-      'આ ફોનની કી અપડેટ કરવા સેટિંગ્સ → સિંકમાં તમારો વૉલ્ટ પિન દાખલ કરો.';
+      'બીજા ફોન પરના જૂના dokkiએ કી બદલી છે. આગળ વધવા સેટિંગ્સમાં તે વૉલ્ટનો પિન દાખલ કરો.';
 
   @override
   String get failureInsufficientStorageTitle => 'પૂરતી જગ્યા નથી';
@@ -312,7 +280,7 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get failureSwitchFilesDetail =>
-      'હમણાં સિંક કરો દબાવો અને તેમને આ ફોન પર ડાઉનલોડ થવા દો, પછી એકાઉન્ટ બદલો.';
+      'હમણાં બૅકઅપ લો દબાવો અને તેમને આ ફોન પર ડાઉનલોડ થવા દો, પછી એકાઉન્ટ બદલો.';
 
   @override
   String get failureSwitchOtherVaultTitle => 'તે એકાઉન્ટમાં બીજું વૉલ્ટ છે';
@@ -457,19 +425,6 @@ class AppLocalizationsGu extends AppLocalizations {
   }
 
   @override
-  String untitledEntry(String type) {
-    String _temp0 = intl.Intl.selectLogic(type, {
-      'photo': 'નામ વગરનો ફોટો',
-      'id': 'નામ વગરનું ID કાર્ડ',
-      'signature': 'નામ વગરની સહી',
-      'thumbprint': 'નામ વગરની અંગૂઠાની છાપ',
-      'document': 'નામ વગરનો દસ્તાવેજ',
-      'other': 'નામ વગરનું',
-    });
-    return '$_temp0';
-  }
-
-  @override
   String entryUntitled(String type) {
     String _temp0 = intl.Intl.selectLogic(type, {
       'photo': 'નામ વગરનો ફોટો',
@@ -540,7 +495,7 @@ class AppLocalizationsGu extends AppLocalizations {
   String get homeNoMatchesMessage => 'બીજું કંઈક શોધી જુઓ.';
 
   @override
-  String get homeSearchHint => 'શીર્ષકો અને લોકો શોધો';
+  String get homeSearchHint => 'નામ, પ્રકાર અને લોકો શોધો';
 
   @override
   String get homeFilterAll => 'બધું';
@@ -558,9 +513,6 @@ class AppLocalizationsGu extends AppLocalizations {
   String get sourceGallery => 'ગૅલરી';
 
   @override
-  String get unlockEncryptedChip => 'આ ડિવાઇસ પર એન્ક્રિપ્ટેડ';
-
-  @override
   String get unlockTitle => 'dokki લૉક છે';
 
   @override
@@ -575,7 +527,7 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get unlockKeyInvalidated =>
-      'આ ફોનનો સ્ક્રીન લૉક બદલાયો, તેથી dokkiની કી દૂર કરવામાં આવી. ફરી સેટ કરવા તમારો વૉલ્ટ પિન દાખલ કરો.';
+      'આ ફોનનો સ્ક્રીન લૉક બદલાયો, તેથી Androidએ dokkiની કી દૂર કરી. જે Google એકાઉન્ટમાં તમારો બૅકઅપ છે તેનાથી આગળ વધો, એટલે બધું ફરી ખૂલી જશે.';
 
   @override
   String get unlockReasonUser =>
@@ -663,9 +615,6 @@ class AppLocalizationsGu extends AppLocalizations {
   String get detailActionHistory => 'ઇતિહાસ';
 
   @override
-  String get detailActionExport => 'એક્સપોર્ટ';
-
-  @override
   String get detailSectionDetails => 'વિગતો';
 
   @override
@@ -673,11 +622,6 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get detailSectionRecentExports => 'તાજેતરના એક્સપોર્ટ';
-
-  @override
-  String detailAddedUpdated(String added, String updated) {
-    return 'ઉમેરાયું $added · અપડેટ થયું $updated';
-  }
 
   @override
   String get slotFront => 'આગળ';
@@ -872,7 +816,7 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get editBackdropSubtitle =>
-      'વ્યક્તિને શોધે છે, તેમની પાછળનું બધું દૂર કરે છે, અને ત્યાં તમે પસંદ કરેલો રંગ ભરે છે — ભીડવાળો રૂમ પણ દૂર થાય છે. આ ફોન પર જ ચાલે છે; ફોટો ક્યાંય અપલોડ થતો નથી.';
+      'વ્યક્તિને શોધે છે, તેમની પાછળનું બધું દૂર કરે છે, અને ત્યાં તમે પસંદ કરેલો રંગ ભરે છે. આ ફોન પર જ ચાલે છે; ફોટો ક્યાંય અપલોડ થતો નથી.';
 
   @override
   String backdropColor(String color) {
@@ -886,9 +830,6 @@ class AppLocalizationsGu extends AppLocalizations {
     });
     return '$_temp0';
   }
-
-  @override
-  String get editReplaceBackground => 'બૅકગ્રાઉન્ડ બદલો';
 
   @override
   String get editChipRotated => 'ફેરવ્યું';
@@ -997,7 +938,7 @@ class AppLocalizationsGu extends AppLocalizations {
       'formBox': 'ફોર્મ બૉક્સ 35 × 15',
       'wide': 'પહોળું 50 × 20',
       'cheque': 'ચેક 60 × 15',
-      'impression': 'છાપ 25 × 25',
+      'impression': 'છાપ 30 × 30',
       'small': 'નાનું 20 × 20',
       'box': 'બૉક્સ 35 × 35',
       'card': 'કાર્ડ 85.6 × 54',
@@ -1132,15 +1073,14 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get exportImagesHintSides =>
-      'આગળ અને પાછળ બે JPEG ફાઇલો તરીકે, કૉમ્પ્રેસ કરેલી, મૂળ સાઇઝમાં.';
+      'આગળ અને પાછળ બે JPG ફાઇલો તરીકે, કૉમ્પ્રેસ કરેલી, મૂળ સાઇઝમાં.';
 
   @override
   String exportImagesHintPages(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other:
-          '$count પેજ $count JPEG ફાઇલો તરીકે, કૉમ્પ્રેસ કરેલી, મૂળ સાઇઝમાં.',
+      other: '$count પેજ $count JPG ફાઇલો તરીકે, કૉમ્પ્રેસ કરેલી, મૂળ સાઇઝમાં.',
     );
     return '$_temp0';
   }
@@ -1173,7 +1113,7 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String exportPagesOne(int total) {
-    return '$totalમાંથી 1 પેજ · JPEG, PNG અથવા PDF';
+    return '$totalમાંથી 1 પેજ · JPG અથવા PDF';
   }
 
   @override
@@ -1370,14 +1310,14 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get settingsDevKeysBody =>
-      'કી સૉફ્ટવેરમાં તમારા PINમાંથી બને છે. ડેટા એન્ક્રિપ્ટેડ છે, પણ ચોરાયેલો ડેટાબેઝ ઑફલાઇન તોડી શકાય છે. Keystore આધારિત બિલ્ડ આ જોખમ દૂર કરે છે.';
+      'કી ફોનના સુરક્ષિત હાર્ડવેરમાં નહીં, સૉફ્ટવેરમાં રાખવામાં આવે છે. આ બિલ્ડ પરીક્ષણ માટે છે, સાચા દસ્તાવેજો માટે નહીં.';
 
   @override
   String get settingsHardwareKeysTitle => 'હાર્ડવેર સુરક્ષા કી';
 
   @override
   String get settingsHardwareKeysBody =>
-      'તમારી માસ્ટર કી આ ડિવાઇસના સુરક્ષિત હાર્ડવેર અને તમારા PIN સાથે બંધાયેલી છે.';
+      'આ ફોન પર તમારી ફાઇલોની કી તેના સુરક્ષિત હાર્ડવેરમાં રહે છે અને ફક્ત તમારી ફિંગરપ્રિન્ટ, ચહેરા અથવા સ્ક્રીન લૉકથી જ ખૂલે છે.';
 
   @override
   String get settingsRotateKeys => 'એન્ક્રિપ્શન કી બદલો';
@@ -1410,7 +1350,7 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get settingsPrivacyNote =>
-      'dokki કોઈ સર્વર ચલાવતું નથી અને કોઈ ડેટા એકઠો કરતું નથી. તમે Google Drive કનેક્ટ ન કરો ત્યાં સુધી કંઈ આ ફોનની બહાર જતું નથી, અને ત્યારે પણ ફક્ત એન્ક્રિપ્ટેડ રૂપમાં.';
+      'dokki કોઈ સર્વર ચલાવતું નથી: અમારી પાસે કંઈ આવતું નથી. તમે શેર કે સેવ કરો ત્યારે જ ફાઇલો આ ફોનની બહાર જાય છે, અથવા એન્ક્રિપ્ટ થઈને તમારા પોતાના Google Driveમાં.';
 
   @override
   String get storageMeasuring => 'માપી રહ્યા છીએ…';
@@ -1443,14 +1383,11 @@ class AppLocalizationsGu extends AppLocalizations {
       'સ્ટોરેજ લગભગ ભરાઈ ગયો છે. પહેલાં થંબનેઇલ નાના થાય છે; જગ્યા ન મળે ત્યાં સુધી નવા ઇમ્પોર્ટ અટકે છે.';
 
   @override
-  String get syncTitle => 'સિંક';
-
-  @override
-  String get syncConnect => 'Google Drive કનેક્ટ કરો';
+  String get syncConnect => 'Google Driveમાં બૅકઅપ લો';
 
   @override
   String get syncConnectBody =>
-      'તમારા પોતાના Driveમાં એન્ક્રિપ્ટેડ સિંક. બધું આ ડિવાઇસમાંથી પહેલેથી સીલ થઈને જ નીકળે છે — Googleને ફક્ત એન્ક્રિપ્ટેડ ડેટા દેખાય છે, સામગ્રી ક્યારેય નહીં.';
+      'દરેક વસ્તુની એન્ક્રિપ્ટેડ નકલ તમારા પોતાના Driveમાં જાય છે. એ જ Google એકાઉન્ટ કોઈ પણ ફોન પર બધું પાછું લાવે છે.';
 
   @override
   String get syncConnected => 'Google Drive કનેક્ટ થયું';
@@ -1494,13 +1431,10 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get syncKeysRotatedBody =>
-      'આ ફોનની કી અપડેટ કરવા તમારો વૉલ્ટ પિન દાખલ કરો. ત્યાં સુધી સિંક રાહ જુએ છે.';
+      'બીજા ફોન પરના જૂના dokkiએ તે બદલી છે. તે વૉલ્ટનો પિન દાખલ કરો; ત્યાં સુધી બૅકઅપ રાહ જુએ છે.';
 
   @override
-  String get syncNow => 'હમણાં સિંક કરો';
-
-  @override
-  String get syncNowBody => 'દરેક ફેરફાર તરત અપલોડ કરે છે.';
+  String get syncNow => 'હમણાં બૅકઅપ લો';
 
   @override
   String get syncDisconnect => 'ડિસ્કનેક્ટ';
@@ -1510,23 +1444,17 @@ class AppLocalizationsGu extends AppLocalizations {
       'સીલ કરેલો ડેટા Drive પર રહે છે; આ ડિવાઇસ સિંક કરવાનું બંધ કરે છે.';
 
   @override
-  String get keysFieldPassphrase => 'વૉલ્ટ પિન (અથવા રિકવરી શબ્દો)';
-
-  @override
   String get mergeKeysTitle => 'એન્ક્રિપ્શન કી અપડેટ કરો';
 
   @override
   String get mergeKeysBody =>
-      'બીજા ડિવાઇસે વૉલ્ટની કી બદલી. તમારો વૉલ્ટ પિન Driveમાંથી નવી કી ખોલે છે, અને તમારા ફોનનો લૉક તેને આ ફોન પર સીલ કરે છે. ત્યાં સુધી કંઈ ડાઉનલોડ કે બદલાયું નથી.';
+      'બીજા ફોને જૂના dokkiથી વૉલ્ટની કી બદલી. તે વૉલ્ટનો પિન નવી કી ખોલે છે, અને તમારા ફોનનો લૉક તેને આ ફોન પર સીલ કરે છે.';
 
   @override
   String get mergeKeysUpToDate => 'કી પહેલેથી અપ ટુ ડેટ હતી.';
 
   @override
   String get mergeKeysUpdated => 'કી અપડેટ થઈ. સિંક ફરી શરૂ થઈ રહ્યું છે.';
-
-  @override
-  String get mergeKeysUpdating => 'અપડેટ થઈ રહ્યું છે…';
 
   @override
   String get mergeKeysUpdate => 'કી અપડેટ કરો';
@@ -1536,7 +1464,7 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get rotateKeysBody =>
-      'એક નવી માસ્ટર કી બને છે અને વૉલ્ટ તરત તેના પર ખસે છે. પછી તમારી ફાઇલો બૅકગ્રાઉન્ડમાં તેમાં ફરી લપેટાય છે (તેમની સામગ્રી ફરી એન્ક્રિપ્ટ થતી નથી); તે પૂરું ન થાય ત્યાં સુધી જૂની કી કામ કરે છે. પહેલાં તમારો વૉલ્ટ પિન તપાસવામાં આવે છે.';
+      'એક નવી માસ્ટર કી બને છે અને વૉલ્ટ તરત તેના પર ખસે છે. પછી તમારી ફાઇલો બૅકગ્રાઉન્ડમાં તેમાં ફરી લપેટાય છે (તેમની સામગ્રી ફરી એન્ક્રિપ્ટ થતી નથી); તે પૂરું ન થાય ત્યાં સુધી જૂની કી કામ કરે છે. પહેલાં તમારો ફોન તેનો લૉક ખોલવા કહે છે.';
 
   @override
   String get rotateKeysDone =>
@@ -1570,10 +1498,10 @@ class AppLocalizationsGu extends AppLocalizations {
   @override
   String scanHintFor(String type) {
     String _temp0 = intl.Intl.selectLogic(type, {
-      'photo': 'ફોટોને ફ્રેમમાં લો, પછી શટર દબાવો.',
-      'id': 'કાર્ડથી આખી ફ્રેમ ભરો. પાછળની બાજુ પછી ઉમેરી શકો છો.',
-      'signature': 'સાદા કાગળ પરની સહીથી ફ્રેમ ભરો.',
-      'thumbprint': 'શાહીવાળી અંગૂઠાની છાપને નજીક અને સ્પષ્ટ ફોકસમાં રાખો.',
+      'photo': 'ચહેરાને ફ્રેમની અંદર લો, પછી શટર દબાવો.',
+      'id': 'કાર્ડને ફ્રેમની અંદર લો. પાછળની બાજુ આના પછી ઉમેરી શકો છો.',
+      'signature': 'સહીને પહોળી ફ્રેમની અંદર લો.',
+      'thumbprint': 'અંગૂઠાની છાપને પહોળી ફ્રેમની અંદર લો.',
       'document': 'કૅમેરા પેજ તરફ રાખો',
       'other': 'તૈયાર હો ત્યારે શટર દબાવો.',
     });
@@ -1783,40 +1711,6 @@ class AppLocalizationsGu extends AppLocalizations {
   String get detailMoveToFolder => 'ફોલ્ડરમાં ખસેડો';
 
   @override
-  String get pinChooseTitle => 'તમારો વૉલ્ટ પિન પસંદ કરો';
-
-  @override
-  String get pinChooseBody =>
-      'છ અંક, જે તમને યાદ રહે. નવા ફોન પર અથવા dokki ફરી ઇન્સ્ટોલ કર્યા પછી વૉલ્ટ પાછું મેળવવા આ પિન જોઈશે. રોજ તેને તમારી ફિંગરપ્રિન્ટ, ચહેરો કે સ્ક્રીન લૉક ખોલે છે.';
-
-  @override
-  String get pinConfirmTitle => 'એ જ પિન ફરી દાખલ કરો';
-
-  @override
-  String get pinConfirmBody => 'જેથી ખાતરી થાય કે તમે આ જ પિન ઇચ્છતા હતા.';
-
-  @override
-  String get pinMismatch => 'બંને પિન મળ્યા નહીં. તમારો પિન ફરી પસંદ કરો.';
-
-  @override
-  String get pinTooEasy => 'આ પિનનો અંદાજ સહેલાઈથી લગાવી શકાય. બીજો પસંદ કરો.';
-
-  @override
-  String get pinWarningTitle => 'તમારો પિન ભૂલશો નહીં';
-
-  @override
-  String get pinWarningBody =>
-      'તેને કોઈ રીસેટ કરી શકતું નથી — ન dokki, ન Google. તેના વિના તમારું બૅકઅપ નવા ફોન પર કે ફરી ઇન્સ્ટોલ પછી ખૂલશે નહીં, અને તેમાંનું બધું હંમેશ માટે ખોવાઈ જશે.';
-
-  @override
-  String get pinWarningTip =>
-      'જન્મદિવસ અને ફોન નંબર ટાળો. જરૂર હોય તો લખીને સુરક્ષિત જગ્યાએ રાખો.';
-
-  @override
-  String get pinRemember =>
-      'પિન મને યાદ રહેશે. મને ખબર છે કે તેને રીસેટ કરી શકાતો નથી.';
-
-  @override
   String get restorePinTitle => 'તમારો વૉલ્ટ પિન દાખલ કરો';
 
   @override
@@ -1857,9 +1751,6 @@ class AppLocalizationsGu extends AppLocalizations {
   }
 
   @override
-  String get homeVaultTitle => 'તમારું વૉલ્ટ';
-
-  @override
   String homeStatusPeople(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -1879,17 +1770,10 @@ class AppLocalizationsGu extends AppLocalizations {
   }
 
   @override
-  String get peopleSeeAll => 'બધા જુઓ';
-
-  @override
   String get searchItems => 'આઇટમ';
 
   @override
-  String get searchStartHint => 'કોઈ શીર્ષક અથવા વ્યક્તિનું નામ લખો.';
-
-  @override
-  String get homeWelcomeMessage =>
-      'નીચેથી પસંદ કરો કે શું ઉમેરવું છે. કૅમેરા તરત ખૂલે છે, અને સેવ થતાં જ બધું એન્ક્રિપ્ટ થઈ જાય છે.';
+  String get searchStartHint => 'કોઈ નામ, પ્રકાર અથવા વ્યક્તિ લખો.';
 
   @override
   String get failureSafeNothingChanged => 'તમારા વૉલ્ટમાં કંઈ બદલાયું નથી.';
@@ -1931,9 +1815,6 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get savedNextAddPerson => 'કોઈ વ્યક્તિમાં ઉમેરો';
-
-  @override
-  String get savedNextExport => 'એક્સપોર્ટ કરો';
 
   @override
   String get editorNoEdges =>
@@ -2015,11 +1896,20 @@ class AppLocalizationsGu extends AppLocalizations {
   @override
   String formSizeName(String id) {
     String _temp0 = intl.Intl.selectLogic(id, {
-      'formPhoto': 'ઑનલાઇન ફૉર્મ માટે ફોટો',
-      'formSignature': 'ઑનલાઇન ફૉર્મ માટે સહી',
-      'formThumb': 'ઑનલાઇન ફૉર્મ માટે અંગૂઠાની છાપ',
-      'formDeclaration': 'ઑનલાઇન ફૉર્મ માટે ઘોષણાપત્ર',
-      'other': 'ફૉર્મનું માપ',
+      'photoPassport': 'પાસપોર્ટ સાઇઝ, મોટા ભાગનાં ફૉર્મ',
+      'photoBank': 'બૅન્ક પરીક્ષાઓ',
+      'photoPan': 'પૅન કાર્ડ',
+      'photoVisa': 'વિઝા, 2 × 2 ઇંચ',
+      'photoPostcard': 'પોસ્ટકાર્ડ, 4 × 6 ઇંચ',
+      'signBox': 'મોટા ભાગનાં ફૉર્મ',
+      'signBank': 'બૅન્ક પરીક્ષાઓ',
+      'signWide': 'SSC',
+      'signPan': 'પૅન કાર્ડ',
+      'thumbBox': 'મોટા ભાગનાં ફૉર્મ',
+      'thumbBank': 'બૅન્ક પરીક્ષાઓ',
+      'declaration': 'હાથે લખેલું ઘોષણાપત્ર',
+      'custom': 'મારી પોતાની સાઇઝ',
+      'other': 'ફૉર્મની સાઇઝ',
     });
     return '$_temp0';
   }
@@ -2087,12 +1977,6 @@ class AppLocalizationsGu extends AppLocalizations {
   String get tabFiles => 'ફાઇલો';
 
   @override
-  String get homeRecentlyOpened => 'તાજેતરમાં ખોલેલા';
-
-  @override
-  String get homeRecentlyAdded => 'તાજેતરમાં ઉમેરેલા';
-
-  @override
   String get filesSortByName => 'નામ મુજબ ગોઠવો';
 
   @override
@@ -2115,4 +1999,340 @@ class AppLocalizationsGu extends AppLocalizations {
   @override
   String get settingsLockRuleBody =>
       'ઍપ બદલવાથી કે dokki બંધ કરવાથી તે ખુલ્લું રહે છે. વહેલું લૉક કરવા હોમ પર હમણાં લૉક કરો પર ટૅપ કરો.';
+
+  @override
+  String get onboardingHeadline => 'દરેક ફૉર્મ તૈયાર,\nબસ એક ટૅપમાં';
+
+  @override
+  String get onboardingPitch =>
+      'તમારો ફોટો, સહી, અંગૂઠાની છાપ, ID કાર્ડ અને માર્કશીટ, દરેક ફૉર્મ માગે એ જ સાઇઝમાં.';
+
+  @override
+  String get onboardingWelcomeBack => 'ફરી સ્વાગત છે';
+
+  @override
+  String get onboardingSigningIn => 'સાઇન ઇન થઈ રહ્યું છે…';
+
+  @override
+  String get onboardingPreparing => 'dokki તૈયાર થઈ રહ્યું છે…';
+
+  @override
+  String get onboardingRestoring => 'તમારી ફાઇલો પાછી આવી રહી છે…';
+
+  @override
+  String get onboardingOldBackupNote =>
+      'આ બૅકઅપ જૂના dokkiથી બન્યો હતો. ત્યારે તમે પસંદ કરેલો પિન તેને ખોલે છે.';
+
+  @override
+  String get onboardingOtherAccount => 'બીજું Google એકાઉન્ટ પસંદ કરો';
+
+  @override
+  String get unlockNoBackup =>
+      'તે એકાઉન્ટમાં dokkiનો કોઈ બૅકઅપ નથી. જે Google એકાઉન્ટમાં તમારો બૅકઅપ છે તે પસંદ કરો.';
+
+  @override
+  String get settingsApp => 'ઍપ';
+
+  @override
+  String get settingsSounds => 'અવાજ';
+
+  @override
+  String get settingsSoundsBody =>
+      'ટૂંકા અને હળવા. ફોન સાઇલન્ટ હોય ત્યારે તે પણ શાંત રહે છે.';
+
+  @override
+  String get settingsShareApp => 'dokki શેર કરો';
+
+  @override
+  String get settingsShareAppBody => 'કોઈ મિત્રને ઍપની લિંક મોકલો';
+
+  @override
+  String get syncRestoreNote =>
+      'નવા ફોન પર બધું પાછું મેળવવા આ જ Google એકાઉન્ટથી સાઇન ઇન કરો. બીજું કંઈ જોઈતું નથી, તેથી આ એકાઉન્ટને સુરક્ષિત રાખો.';
+
+  @override
+  String get homeSearch => 'શોધો';
+
+  @override
+  String homeHello(String name) {
+    return 'નમસ્તે, $name';
+  }
+
+  @override
+  String get homeQuestion => 'આજે કયું ફૉર્મ ભરો છો?';
+
+  @override
+  String get homeMe => 'મારું પેજ';
+
+  @override
+  String get homeAddFamily => 'પરિવારના કાગળો પણ અહીં જ રાખો';
+
+  @override
+  String get homeRecent => 'તાજેતરનું';
+
+  @override
+  String get homeAllFiles => 'બધી ફાઇલો';
+
+  @override
+  String get homeBackupTitle => 'બૅકઅપ';
+
+  @override
+  String get homeBackupTurnOn =>
+      'બંધ છે. તમારા Google Driveમાં નકલ રાખવા ટૅપ કરો.';
+
+  @override
+  String get kitTitle => 'ફૉર્મ કિટ';
+
+  @override
+  String kitSlotName(String slot) {
+    String _temp0 = intl.Intl.selectLogic(slot, {
+      'photo': 'પાસપોર્ટ ફોટો',
+      'signature': 'સહી',
+      'thumb': 'અંગૂઠાની છાપ',
+      'id': 'ID કાર્ડ',
+      'marks10': 'ધોરણ 10ની માર્કશીટ',
+      'marks12': 'ધોરણ 12ની માર્કશીટ',
+      'certificate': 'પ્રમાણપત્ર',
+      'other': 'આઇટમ',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String kitSlotShort(String slot) {
+    String _temp0 = intl.Intl.selectLogic(slot, {
+      'photo': 'ફોટો',
+      'signature': 'સહી',
+      'thumb': 'અંગૂઠો',
+      'id': 'ID',
+      'marks10': 'ધોરણ 10',
+      'marks12': 'ધોરણ 12',
+      'certificate': 'પ્રમાણપત્ર',
+      'other': 'આઇટમ',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String kitSlotTip(String slot) {
+    String _temp0 = intl.Intl.selectLogic(slot, {
+      'photo': 'સાદી, આછી દીવાલ સામે, સરખા પ્રકાશમાં ઊભા રહો.',
+      'signature': 'સાદા સફેદ કાગળ પર ઘાટી પેનથી સહી કરો.',
+      'thumb': 'ડાબા અંગૂઠે શાહી લગાવી સફેદ કાગળ પર દબાવો.',
+      'id': 'આધાર, પૅન અથવા ચૂંટણી કાર્ડ, આગળ અને પાછળ.',
+      'marks10': 'સપાટ મૂકો. ધાર dokki શોધી લે છે.',
+      'marks12': 'સપાટ મૂકો. ધાર dokki શોધી લે છે.',
+      'certificate': 'ડિગ્રી, જાતિ, આવક અથવા રહેઠાણનું પ્રમાણપત્ર.',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String kitBarReady(String name) {
+    return '$name: તૈયાર';
+  }
+
+  @override
+  String kitBarMissing(String name) {
+    return '$name: હજુ ઉમેર્યું નથી';
+  }
+
+  @override
+  String kitProgress(int ready, int total, String next) {
+    return '$total માંથી $ready તૈયાર. હવે: $next';
+  }
+
+  @override
+  String kitReady(int ready, int total) {
+    return '$total માંથી $ready તૈયાર';
+  }
+
+  @override
+  String get kitComplete => 'ફૉર્મ માટે જોઈતું બધું તૈયાર છે';
+
+  @override
+  String get kitPrevious => 'પાછલું';
+
+  @override
+  String get kitNext => 'આગલું';
+
+  @override
+  String get kitScan => 'હમણાં સ્કેન કરો';
+
+  @override
+  String kitScanNext(String name) {
+    return '$name ઉમેરો';
+  }
+
+  @override
+  String get kitDownload => 'ડાઉનલોડ';
+
+  @override
+  String get kitDownloaded => 'ડાઉનલોડ થયું';
+
+  @override
+  String kitDownloadAll(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'તૈયાર બધી $count ફાઇલો ડાઉનલોડ કરો',
+      one: 'તૈયાર એક ફાઇલ ડાઉનલોડ કરો',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get kitLimit => 'ફાઇલ સાઇઝ';
+
+  @override
+  String get kitSizeTitle => 'સાઇઝ';
+
+  @override
+  String kitSizeBody(String name) {
+    return '$name: તમારું ફૉર્મ માગે તે પસંદ કરો. dokki તે યાદ રાખે છે.';
+  }
+
+  @override
+  String get kitSizeChange => 'સાઇઝ બદલો';
+
+  @override
+  String get kitSizeOwn => 'મારી પોતાની સાઇઝ';
+
+  @override
+  String get kitSizeOwnHint => 'કોઈ પણ પહોળાઈ, ઊંચાઈ અને ફાઇલ સાઇઝ';
+
+  @override
+  String get kitSizeUse => 'આ સાઇઝ વાપરો';
+
+  @override
+  String get kitSizeCheck => 'આ આંકડો તપાસો';
+
+  @override
+  String get kitSizeImages => 'JPG, દરેક પેજની એક';
+
+  @override
+  String get kitSizeImagesShort => 'JPG';
+
+  @override
+  String shareCaption(String url) {
+    return 'dokkiથી શેર કર્યું: દરેક ફૉર્મ માટે ફોટો, સહી અને દસ્તાવેજો તૈયાર. ઍપ અહીંથી મેળવો: $url';
+  }
+
+  @override
+  String shareAppText(String url) {
+    return 'મારો ફોટો, સહી, અંગૂઠાની છાપ અને માર્કશીટ dokkiમાં છે, દરેક ફૉર્મ માગે તે સાઇઝમાં તૈયાર. તમે પણ અહીંથી મેળવો: $url';
+  }
+
+  @override
+  String get nameTitle => 'આ શું છે?';
+
+  @override
+  String get nameBody => 'તે આ જ નામથી સેવ, ડાઉનલોડ અને શેર થશે.';
+
+  @override
+  String get nameField => 'નામ';
+
+  @override
+  String nameIdea(String id) {
+    String _temp0 = intl.Intl.selectLogic(id, {
+      'passportPhoto': 'પાસપોર્ટ ફોટો',
+      'signature': 'સહી',
+      'leftThumb': 'ડાબો અંગૂઠો',
+      'rightThumb': 'જમણો અંગૂઠો',
+      'guardianSignature': 'વાલીની સહી',
+      'aadhaar': 'આધાર',
+      'pan': 'પૅન કાર્ડ',
+      'voterId': 'ચૂંટણી કાર્ડ',
+      'drivingLicence': 'ડ્રાઇવિંગ લાઇસન્સ',
+      'passport': 'પાસપોર્ટ',
+      'studentId': 'વિદ્યાર્થી ID',
+      'rationCard': 'રેશન કાર્ડ',
+      'marks10': 'ધોરણ 10ની માર્કશીટ',
+      'marks12': 'ધોરણ 12ની માર્કશીટ',
+      'degree': 'ડિગ્રી',
+      'casteCertificate': 'જાતિનું પ્રમાણપત્ર',
+      'incomeCertificate': 'આવકનું પ્રમાણપત્ર',
+      'domicile': 'રહેઠાણનું પ્રમાણપત્ર',
+      'birthCertificate': 'જન્મનું પ્રમાણપત્ર',
+      'experience': 'અનુભવનું પ્રમાણપત્ર',
+      'bankPassbook': 'બૅન્ક પાસબુક',
+      'admitCard': 'ઍડમિટ કાર્ડ',
+      'declaration': 'ઘોષણાપત્ર',
+      'resume': 'રેઝ્યૂમે',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get scanFrame => 'ફ્રેમ';
+
+  @override
+  String shotFrameName(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'photo': 'ફોટો',
+      'signature': 'સહી',
+      'thumbprint': 'અંગૂઠો',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get filesPanelTitle => 'મારી ફાઇલો';
+
+  @override
+  String get filesGrid => 'ગ્રિડ';
+
+  @override
+  String get filesList => 'યાદી';
+
+  @override
+  String get peopleBody => 'દરેકના કાગળો, પોતપોતાની જગ્યાએ.';
+
+  @override
+  String get peopleAddHint => 'પરિવાર, મિત્રો, કોઈ પણ';
+
+  @override
+  String get commonMore => 'વધુ';
+
+  @override
+  String get statPicture => 'છબી';
+
+  @override
+  String get statSides => 'બાજુ';
+
+  @override
+  String get statKind => 'પ્રકાર';
+
+  @override
+  String get statAdded => 'ઉમેર્યું';
+
+  @override
+  String get detailForForms => 'ફૉર્મ માટે તૈયાર';
+
+  @override
+  String get detailNotes => 'મારી નોંધ';
+
+  @override
+  String get detailAddNote => 'નોંધ ઉમેરો';
+
+  @override
+  String get detailNotesHint =>
+      'રોલ નંબર, મુદત પૂરી થવાની તારીખ, કયા ફૉર્મમાં વાપર્યું: અહીં લખી રાખો.';
+
+  @override
+  String kitUpTo(String size) {
+    return '$size સુધી';
+  }
+
+  @override
+  String folderAddFor(String name) {
+    return '$name માટે ઉમેરો';
+  }
+
+  @override
+  String get failureOfflineDetail =>
+      'તમારું ઇન્ટરનેટ કનેક્શન તપાસો, પછી ફરી પ્રયાસ કરો.';
 }

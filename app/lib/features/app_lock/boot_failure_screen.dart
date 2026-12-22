@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../bootstrap/boot_failure.dart';
 import '../../core_ui/theme.dart';
 import '../../core_ui/tokens.dart';
+import '../../core_ui/widgets/surfaces.dart';
 import '../../l10n/l10n.dart';
 
 class BootFailureApp extends StatelessWidget {
@@ -20,8 +21,8 @@ class BootFailureApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     onGenerateTitle: (context) => context.l10n.appTitle,
     debugShowCheckedModeBanner: false,
-    theme: DokkiTheme.light(),
-    darkTheme: DokkiTheme.dark(),
+    // One look, day and night (docs/DESIGN.md, "Visual design").
+    theme: DokkiTheme.dark(),
     locale: locale,
     supportedLocales: appSupportedLocales,
     localizationsDelegates: appLocalizationsDelegates,
@@ -56,22 +57,27 @@ class BootFailureScreen extends StatelessWidget {
       ),
     };
     return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(DokkiSpace.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.gpp_bad_outlined, size: 48, color: scheme.error),
-              const SizedBox(height: DokkiSpace.md),
-              Text(title, style: text.headlineSmall),
-              const SizedBox(height: DokkiSpace.sm),
-              Text(
-                body,
-                style: text.bodyLarge?.copyWith(color: scheme.onSurfaceVariant),
+      body: DokkiGround(
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(DokkiSpace.gutter),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.gpp_bad_rounded, size: 48, color: scheme.error),
+                  const SizedBox(height: DokkiSpace.md),
+                  Text(title, style: text.headlineMedium),
+                  const SizedBox(height: DokkiSpace.sm),
+                  Text(
+                    body,
+                    style: text.bodyLarge?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

@@ -13,6 +13,8 @@ import 'bootstrap/composition_root.dart';
 import 'bootstrap/error_boundary.dart';
 import 'bootstrap/language_preference.dart';
 import 'bootstrap/providers.dart';
+import 'bootstrap/sounds.dart';
+import 'core_ui/sounds.dart';
 import 'core_ui/theme.dart';
 import 'features/app_lock/boot_failure_screen.dart';
 import 'features/app_lock/lock_gate.dart';
@@ -26,6 +28,8 @@ Future<void> main() async {
   // The language first: even the "couldn't start" screen should speak it.
   final languages = (await guardBoot(LanguagePreference.open)).value;
   final languageTag = await languages?.read();
+  final sounds = (await guardBoot(SoundPreference.open)).value;
+  final soundsOn = await sounds?.isOn() ?? true;
   final booted = await guardBoot(composeBoot);
   final boot = booted.value;
   if (boot == null) {
@@ -43,6 +47,8 @@ Future<void> main() async {
         appBootProvider.overrideWithValue(boot),
         languagePreferenceProvider.overrideWithValue(languages),
         initialLanguageTagProvider.overrideWithValue(languageTag),
+        soundPreferenceProvider.overrideWithValue(sounds),
+        initialSoundsOnProvider.overrideWithValue(soundsOn),
       ],
       child: const DokkiApp(),
     ),
@@ -85,8 +91,8 @@ class DokkiApp extends ConsumerWidget {
     restorationScopeId: 'dokki',
     onGenerateTitle: (context) => context.l10n.appTitle,
     debugShowCheckedModeBanner: false,
-    theme: DokkiTheme.light(),
-    darkTheme: DokkiTheme.dark(),
+    // One look, day and night (docs/DESIGN.md, "Visual design").
+    theme: DokkiTheme.dark(),
     locale: ref.watch(appLocaleProvider),
     supportedLocales: appSupportedLocales,
     localizationsDelegates: appLocalizationsDelegates,

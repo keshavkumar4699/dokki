@@ -30,7 +30,8 @@ enum FailureFix {
   /// The vault is locked.
   unlock,
 
-  /// The phone's screen lock changed: the vault PIN sets the key up again.
+  /// The phone's screen lock changed: the Google account the vault backs
+  /// up to sets the key up again.
   recover,
 
   /// Two devices disagreed: look at both.
@@ -277,13 +278,23 @@ FailureCopy describeFailure(AppLocalizations l, VaultFailure failure) =>
         fix: FailureFix.retry,
         safe: l.failureSafeNothingChanged,
       ),
-      // There is no app PIN: the only secret dokki checks itself is the
-      // recovery passphrase (the phone checks its own lock).
+      // The phone checks its own lock; the only secret dokki ever checks
+      // is the PIN (or words) of a backup made before 2026-12-22.
       AuthenticationFailed() => FailureCopy(
         title: l.failureWrongPassphraseTitle,
         detail: l.restoreWrongPin,
       ),
     };
+
+/// [describeFailure] for signing in and looking for the backup: there is no
+/// backup running that would "go on by itself" yet, so being offline is
+/// said plainly.
+FailureCopy describeSignInFailure(AppLocalizations l, VaultFailure failure) {
+  final copy = describeFailure(l, failure);
+  return failure is SyncTransportFailure
+      ? FailureCopy(title: copy.title, detail: l.failureOfflineDetail)
+      : copy;
+}
 
 /// Unwraps Riverpod's `AsyncError` back into copy.
 FailureCopy describeError(AppLocalizations l, Object error) => switch (error) {

@@ -436,13 +436,16 @@ final class SyncStateRepositoryImpl implements SyncStateRepository {
       });
 
   @override
-  Future<Result<void, VaultFailure>> setKeyringCloudEpoch(int epoch) => guardDb(
-    'setKeyringCloudEpoch',
-    () => _devices.appMetaSet(
-      keyringCloudEpochKey,
-      Uint8List.fromList('$epoch'.codeUnits),
-    ),
-  );
+  Future<Result<void, VaultFailure>> setKeyringCloudEpoch(int? epoch) =>
+      guardDb(
+        'setKeyringCloudEpoch',
+        () => epoch == null
+            ? _devices.appMetaDelete(keyringCloudEpochKey)
+            : _devices.appMetaSet(
+                keyringCloudEpochKey,
+                Uint8List.fromList('$epoch'.codeUnits),
+              ),
+      );
 
   // ── Moving to another account ───────────────────────────────────────────
 

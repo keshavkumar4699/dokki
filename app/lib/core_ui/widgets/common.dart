@@ -1,6 +1,8 @@
-/// Small shared widgets: type badge, empty state, section header, grouped
-/// list, page dots and the security-affordance chip.
+/// Small shared widgets: type badge, empty state, section header, rows of
+/// chips, grouped list, page dots and the security-affordance chip.
 library;
+
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:vault_domain/vault_domain.dart';
@@ -8,6 +10,7 @@ import 'package:vault_domain/vault_domain.dart';
 import '../../l10n/l10n.dart';
 import '../motion.dart';
 import '../tokens.dart';
+import 'tight_label.dart';
 
 /// A compact pill naming the entry type with its icon and hue.
 class EntryTypeBadge extends StatelessWidget {
@@ -189,8 +192,8 @@ class SectionTitle extends StatelessWidget {
         DokkiSpace.sm,
         DokkiSpace.sm,
       ),
-      child: SizedBox(
-        height: 36,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 36),
         child: Row(
           children: [
             // The title and its note take all the room the action leaves,
@@ -271,6 +274,207 @@ class SectionHeader extends StatelessWidget {
   }
 }
 
+/// Whether the phone's text is set well above the usual size (Android goes
+/// to twice): what stands side by side then goes one under the other, and
+/// names get a second line.
+bool largeText(TextScaler scaler) => scaler.scale(1) > 1.3;
+
+/// As far as the words on a card two across a phone grow with the phone's
+/// text size: any larger and "10th marksheet" is cut off. The page behind
+/// the card has them as large as the phone asks for.
+const cardTextScale = 1.6;
+
+/// The lines a card gives the name on it: a second one as soon as the
+/// phone's text is larger than usual.
+int cardNameLines(TextScaler scaler) => scaler.scale(1) > 1.1 ? 2 : 1;
+
+/// The name on a card two across a phone.
+class CardName extends StatelessWidget {
+  const CardName(this.name, {super.key});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => FittingText(
+    name,
+    maxLines: cardNameLines(MediaQuery.textScalerOf(context)),
+    style: Theme.of(context).textTheme.titleSmall!,
+  );
+}
+
+/// Chips in as many rows as they need. At an ordinary text size the touch
+/// height around each chip already keeps the rows apart; larger text fills
+/// that height, so then they get a gap of their own.
+class ChipRows extends StatelessWidget {
+  const ChipRows({
+    required this.children,
+    this.alignment = WrapAlignment.start,
+    super.key,
+  });
+
+  final List<Widget> children;
+  final WrapAlignment alignment;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    alignment: alignment,
+    spacing: DokkiSpace.sm,
+    runSpacing: largeText(MediaQuery.textScalerOf(context)) ? DokkiSpace.sm : 0,
+    children: children,
+  );
+}
+
+/// A question over the page, its answers under it. Material cuts a dialog's
+/// margins to a third at Android's largest text; with corners as round as
+/// these the words would run into them, so the margins are its own.
+class QuestionDialog extends StatelessWidget {
+  const QuestionDialog({
+    required this.title,
+    required this.message,
+    required this.answers,
+    super.key,
+  });
+
+  final String title;
+  final String message;
+  final List<Widget> answers;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    // Long words in large letters on a small phone.
+    scrollable: true,
+    titlePadding: EdgeInsets.zero,
+    contentPadding: EdgeInsets.zero,
+    title: Padding(
+      padding: const EdgeInsets.fromLTRB(
+        DokkiSpace.xl,
+        DokkiSpace.xl,
+        DokkiSpace.xl,
+        0,
+      ),
+      child: Text(title),
+    ),
+    content: Padding(
+      padding: const EdgeInsets.fromLTRB(
+        DokkiSpace.xl,
+        DokkiSpace.lg,
+        DokkiSpace.xl,
+        DokkiSpace.xl,
+      ),
+      child: Text(message),
+    ),
+    actions: answers,
+  );
+}
+
+/// Chips in a single line that scrolls sideways: as high as its words need,
+/// and running on to the edge of the screen instead of stopping dead at
+/// the margin it stands in. It fades out on the side where there is more.
+class ChipStrip extends StatefulWidget {
+  const ChipStrip({required this.children, super.key});
+
+  final List<Widget> children;
+
+  @override
+  State<ChipStrip> createState() => _ChipStripState();
+}
+
+class _ChipStripState extends State<ChipStrip> {
+  static const _margin = DokkiSpace.gutter;
+
+  bool _before = false;
+  bool _after = false;
+
+  bool _look(ScrollMetrics at) {
+    final before = at.extentBefore > 1;
+    final after = at.extentAfter > 1;
+    if (before != _before || after != _after) {
+      setState(() {
+        _before = before;
+        _after = after;
+      });
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 20 + 20 * math.max(1, MediaQuery.textScalerOf(context).scale(1)),
+    child: LayoutBuilder(
+      builder: (context, box) {
+        final width = box.maxWidth + 2 * _margin;
+        return OverflowBox(
+          minWidth: width,
+          maxWidth: width,
+          child: NotificationListener<Notification>(
+            onNotification: (n) => switch (n) {
+              ScrollMetricsNotification(:final metrics) => _look(metrics),
+              ScrollUpdateNotification(:final metrics) => _look(metrics),
+              _ => false,
+            },
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (rect) => LinearGradient(
+                colors: [
+                  if (_before) Colors.transparent else Colors.black,
+                  Colors.black,
+                  Colors.black,
+                  if (_after) Colors.transparent else Colors.black,
+                ],
+                stops: [0, 1.5 * _margin / width, 1 - 1.5 * _margin / width, 1],
+              ).createShader(rect),
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
+                padding: const EdgeInsets.symmetric(horizontal: _margin),
+                itemCount: widget.children.length,
+                separatorBuilder: (_, _) =>
+                    const SizedBox(width: DokkiSpace.sm),
+                itemBuilder: (_, i) => widget.children[i],
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  );
+}
+
+/// A page's name: always one line, smaller where the language and the
+/// phone's text size together leave it no room. Broken in the middle of
+/// the word it would be no name.
+class PageTitle extends StatelessWidget {
+  const PageTitle(this.text, {this.style, super.key});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: AlignmentDirectional.centerStart,
+    child: Text(
+      text,
+      maxLines: 1,
+      style: style ?? Theme.of(context).textTheme.headlineMedium,
+    ),
+  );
+}
+
+/// The words on one part of a `SegmentedButton`: one line, smaller where
+/// its share of the width is too little for them.
+class SegmentLabel extends StatelessWidget {
+  const SegmentLabel(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Text(text, maxLines: 1, softWrap: false),
+  );
+}
+
 /// Rows grouped on one rounded card, separated by hairlines — the inset
 /// list every settings-like screen uses.
 class ListGroup extends StatelessWidget {
@@ -282,7 +486,7 @@ class ListGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final visible = children;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.lg),
+      padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.gutter),
       child: Card(
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -360,9 +564,9 @@ class PageDots extends StatelessWidget {
   }
 }
 
-/// The brass "this is about your keys" chip.
-class SecurityChip extends StatelessWidget {
-  const SecurityChip(this.label, {this.icon = Icons.lock_outline, super.key});
+/// A short fact beside a heading: "Current", "Kept until 3 August".
+class FactChip extends StatelessWidget {
+  const FactChip(this.label, {this.icon = Icons.lock_outline, super.key});
 
   final String label;
   final IconData icon;

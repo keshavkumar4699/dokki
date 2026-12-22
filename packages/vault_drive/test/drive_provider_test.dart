@@ -12,8 +12,9 @@ import 'package:vault_domain/vault_domain.dart';
 import 'package:vault_drive/vault_drive.dart';
 
 /// A minimal in-memory Drive v3 backend: files keyed by id, upload via
-/// multipart or resumable, list with `name contains` / `name =` filters,
-/// alt=media download, delete, and scripted error responses.
+/// multipart or resumable, new content for an existing file (PATCH), list
+/// with `name contains` / `name =` filters, alt=media download, delete,
+/// and scripted error responses.
 final class FakeDriveBackend extends http.BaseClient {
   final Map<String, ({String name, List<int> bytes})> files = {};
   final List<int Function()> statusScript = [];
@@ -52,6 +53,18 @@ final class FakeDriveBackend extends http.BaseClient {
       // multipart: metadata part + media part; we keep the whole body.
       final body = await request.finalize().toBytes();
       return _created(body, name: _nameFromMultipart(body));
+    }
+    if (request.method == 'PATCH' &&
+        path.startsWith('/upload/drive/v3/files/')) {
+      final id = path.split('/').last;
+      final file = files[id];
+      if (file == null) {
+        return _json(404, {
+          'error': {'code': 404, 'message': 'not found'},
+        });
+      }
+      files[id] = (name: file.name, bytes: await request.finalize().toBytes());
+      return _json(200, _fileJson(id, files[id]!));
     }
     if (request.method == 'PUT' && url.host == 'upload.example') {
       final ticket = url.pathSegments.last;
@@ -188,6 +201,26 @@ void main() {
     )).okOrNull!;
     expect(second.remoteId, first.remoteId);
     expect(backend.files, hasLength(1));
+  });
+
+  test('replace creates the object, then changes what it holds', () async {
+    final first = (await provider.replace('v1/keyring.bin', [
+      1,
+      2,
+      3,
+    ])).okOrNull!;
+    final second = (await provider.replace('v1/keyring.bin', [
+      9,
+      8,
+      7,
+    ])).okOrNull!;
+    // The same object, never a second one beside it.
+    expect(second.remoteId, first.remoteId);
+    expect(backend.files, hasLength(1));
+    final stored = backend.files.values.single;
+    expect(stored.name, 'v1/keyring.bin');
+    // Base64 inside the multipart framing: [9,8,7] is 'CQgH'.
+    expect(utf8.decode(stored.bytes, allowMalformed: true), contains('CQgH'));
   });
 
   test('get downloads the stored bytes', () async {
