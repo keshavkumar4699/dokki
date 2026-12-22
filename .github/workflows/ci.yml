@@ -14,7 +14,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.38.5'
+          flutter-version: '3.47.9'
           channel: stable
           cache: true
 
@@ -59,7 +59,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.38.5'
+          flutter-version: '3.47.9'
           channel: stable
           cache: true
 
@@ -92,12 +92,17 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.38.5'
+          flutter-version: '3.47.9'
           channel: stable
           cache: true
 
       - name: Resolve workspace
         run: flutter pub get
+
+      # gradlew and its jar are git-ignored (Flutter's own template does
+      # that); this writes them without building anything.
+      - name: Write the Gradle wrapper
+        run: (cd app && flutter build apk --config-only)
 
       - name: Kotlin JVM tests (crypto envelope KATs, pixel + CV kernels)
         run: (cd app/android && ./gradlew :platform_android:testDebugUnitTest)
