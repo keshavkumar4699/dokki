@@ -85,7 +85,7 @@ The composition root probes `dokki/vault_imaging` at boot and falls back to the 
   - **Languages and large text.** 539 messages in each of ten languages. Labels break or shrink before they are cut off (`tight_label.dart`), up to Android's largest text. `contrast_test.dart` and `large_text_test.dart` hold that.
   - **Search** finds the spellings people use: "aadhar", "adhaar", "mark sheet".
   - **Removed files.** `add_pill.dart`, `untitled.dart`, `people_strip.dart` and `type_filter_bar.dart`.
-  - **CI** runs again: on Flutter 3.47.9, with the format check after the workspace is resolved and the Gradle wrapper written before the Kotlin tests. The vulnerability scan still fails, because `google/osv-scanner-action` has no tag `v2`.
+  - **CI** runs again: on Flutter 3.47.9, with the format check after the workspace is resolved and the Gradle wrapper written before the Kotlin tests. The vulnerability scan had never run, because `google/osv-scanner-action` has no tag `v2`. It now names v2.7.1, and finds nothing in the 151 packages of `pubspec.lock`.
   - **Verified** by 212 app tests, 587 package tests and 88 Kotlin JVM tests, and by CI's release build (arm64 APK about 102 MiB, budget 111 MiB). Not yet tried on a real phone.
 - **Three tabs, a camera-first Add, one Crop tool, JPG straight to Downloads, and a vault that locks with the phone (2026-12-22).** The reasoning, tap counts and production checklist are in [docs/DESIGN.md](docs/DESIGN.md).
   - **Tabs.** A `StatefulShellRoute` holds three branches under a floating, blurred bar with Add beside it (`features/shell/app_shell.dart`):
