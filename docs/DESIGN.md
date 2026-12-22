@@ -404,12 +404,12 @@ The redesign is ready for a test on a real phone; production needs the open rows
 | --- | --- | --- | --- |
 | Try it on a real phone: sign in, back up and restore; update over 1.0.2 with a vault in it; lock by power button, by lock delay and by Smart Lock; download on Android 8 or 9 and on 15 or later; auto-capture; the four sounds | To do | Developer | Covered by automated tests, never on a device |
 | Drive backup and sync on a real Google account | To do | Developer | Never run against a live account |
-| Raise the version, for example to 1.2.0 with version code 9 | To do | Developer | The code still says 1.1.0, version code 8; the store's "What's new" text for 9 is written |
 | New store screenshots | To do | Developer | The present ones show the old look; they need a phone or an emulator |
 | Update the public privacy policy page and the Data safety form | To do | Developer | The careful answer is now that the backup collects data ([source](https://support.google.com/googleplay/android-developer/answer/10787469)); drafts in docs/DATA_SAFETY.md and docs/PRIVACY.md |
 | Native-speaker review of the nine translations | To do | Developer | Written without a native speaker |
 | Release bundle signed with the upload key | To do | Developer | Steps in docs/RELEASE.md; the build takes about 12 minutes |
 | Closed test with 12 testers opted in for 14 days in a row | To do | Developer | For personal accounts made after 13 November 2023 ([source](https://support.google.com/googleplay/android-developer/answer/14151465)) |
+| Raise the version to 1.2.0 with version code 9 | Done | Claude Code | The store's "What's new" text for 9 is written in all ten languages; every later upload needs a higher code |
 | Contrast of every text colour pair against 4.5:1, and every screen at the largest font size | Done | Claude Code | [Android accessibility guide](https://developer.android.com/guide/topics/ui/accessibility/apps); checked in the test harness |
 | Store text that leads with the value proposition | Done | Claude Code | In all ten languages |
 | Target Android 16, API level 36 | Done | Claude Code | Required for new apps and updates from 31 August 2026 ([source](https://developer.android.com/google/play/requirements/target-sdk)) |
