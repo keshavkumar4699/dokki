@@ -196,7 +196,7 @@ The editor has four tools in a row at the bottom, Undo at the top and one large 
 | Tool | What it holds | Shown for |
 | --- | --- | --- |
 | Crop | Shapes and sizes, Rotate, Straighten, Reset, Done | Every kind |
-| Filter | Magic color, Lighten, Grayscale, Black & white, Sharpen | Every kind |
+| Filter | Magic color, Lighten, Grayscale, Black & white; a thumb impression has Sharpen in place of Magic color | Every kind |
 | Adjust | Brightness, Contrast, Exposure, Highlights, Shadows, Color, Warmth, Sharpness, one slider each | Every kind |
 | Backdrop | Five plain colours to paint behind the person, one tap each, on the phone | Photos |
 
