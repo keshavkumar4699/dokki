@@ -18,11 +18,13 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Verify formatting
-        run: dart format --output=none --set-exit-if-changed .
-
       - name: Resolve workspace
         run: flutter pub get
+
+      # After pub get: the formatter reads each package's language version
+      # from the resolved workspace, and formats differently without it.
+      - name: Verify formatting
+        run: dart format --output=none --set-exit-if-changed .
 
       - name: Analyze (fatal-infos)
         run: flutter analyze --fatal-infos
