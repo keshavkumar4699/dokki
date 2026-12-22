@@ -1,4 +1,12 @@
+Every form, ready in one tap
+
 dokki keeps the documents life keeps asking for — passport photos, ID cards, signatures, certificates, agreements — in one private vault on your phone, ready to send in exactly the size and format each form wants.
+
+YOUR FORM KIT
+• Photo, signature, thumb impression, ID, 10th and 12th marksheets and certificate on one screen, each in the size forms ask for.
+• Download or share any of them in one tap, or download the whole kit at once.
+• Set the file limit with a slider, or type your own size in pixels or centimetres.
+• Files keep the name you give them.
 
 EVERYDAY JOBS, DONE IN SECONDS
 • Exam and job forms: export a photo or signature within a size range like 10–20 KB, at the exact pixel or centimetre size the portal asks for.
@@ -11,9 +19,8 @@ EVERYDAY JOBS, DONE IN SECONDS
 PRIVATE BY DESIGN
 • Everything is encrypted on your phone (AES-256) before it is stored.
 • Opens only with your phone's fingerprint, face or screen lock, and locks when your phone locks.
-• Encrypted backup to your own Google Drive — Google sees only encrypted data, never your documents.
-• Your vault PIN brings your vault back on a new phone. Only you know it.
-• No ads, no tracking, no analytics. dokki runs no server and collects no data.
+• Everything is encrypted, then backed up to your own Google Drive. The same account brings it back on any phone, so keep that account safe.
+• No ads, no tracking, no analytics. dokki runs no server: nothing is sent to us.
 • Screenshots of the vault are blocked.
 
 MADE FOR INDIA
