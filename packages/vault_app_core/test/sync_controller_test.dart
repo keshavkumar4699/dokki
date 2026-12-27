@@ -37,14 +37,19 @@ final class _FakeRunner implements SyncRunner {
 
 final class _FakeSyncState implements SyncStateRepository {
   int pending = 0;
+
+  /// Copies in the cloud that wait to be deleted.
+  int deletions = 0;
   List<Conflict> conflicts = [];
 
   @override
   Future<Result<List<SyncQueueItem>, VaultFailure>> pendingOps() async => Ok([
-    for (var i = 0; i < pending; i++)
+    for (var i = 0; i < pending + deletions; i++)
       SyncQueueItem(
         id: i,
-        opType: SyncQueueOpType.uploadBlob,
+        opType: i < pending
+            ? SyncQueueOpType.uploadBlob
+            : SyncQueueOpType.deleteRemote,
         targetKind: 'BLOB',
         targetId: 'b$i',
         idempotencyKey: 'k$i',
@@ -153,6 +158,16 @@ void main() {
     expect(runner.calls, 1, reason: 'kick ignored while paused');
   });
 
+  test('a cycle that left files waiting is followed by the next one, until '
+      'none are left', () async {
+    runner.outcome = SyncCycleOutcome.more;
+    await controller.syncNow();
+    expect(runner.calls, 1);
+    runner.outcome = SyncCycleOutcome.done;
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(runner.calls, 2);
+  });
+
   test('resume re-enables scheduling', () async {
     await controller.pause(const Duration(days: 1));
     await controller.resume();
@@ -218,5 +233,14 @@ void main() {
   test('pendingCount reads the queue length', () async {
     syncState.pending = 7;
     expect((await controller.pendingCount()).okOrNull, 7);
+  });
+
+  test('a copy waiting to be deleted in the cloud is no change waiting to be '
+      'backed up', () async {
+    syncState
+      ..pending = 2
+      ..deletions = 5;
+    expect((await controller.pendingCount()).okOrNull, 2);
+    expect((await controller.watchStatus().first).pendingOps, 2);
   });
 }

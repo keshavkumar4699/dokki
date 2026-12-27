@@ -1,7 +1,8 @@
-/// Two full `SyncEngine` instances over one `FakeCloudProvider` (§13.5
-/// lite): real crypto, real sealer/reducer/executor, two devices. The
-/// capstone of Phase 7: offline divergence, convergence, deterministic
-/// conflict winner, and nothing lost.
+/// Several full `SyncEngine` instances over one `FakeCloudProvider` (§13.5
+/// lite): real crypto, real sealer/reducer/executor. The capstone of
+/// Phase 7: offline divergence, convergence, deterministic conflict
+/// winner, and nothing lost — and the one thing that may be lost, the
+/// cloud's copy of a file that no phone needs any more (§9.8).
 library;
 
 import 'dart:convert';
@@ -133,8 +134,8 @@ final class _Device {
   _Device(this.id, this.crypto, this.cloud) {
     clock = FakeClock();
     final ids = SequenceIds();
-    syncState = InMemorySyncState();
     apply = InMemoryApplyPort();
+    syncState = InMemorySyncState(apply);
     blobStore = _SealedMemBlobStore(crypto, ids);
     engine = SyncEngine(
       deviceId: id,
@@ -146,6 +147,7 @@ final class _Device {
       ids: ids,
       clock: clock,
       random: SeededRandom(),
+      nextHlc: nextHlc,
     );
   }
 
@@ -161,6 +163,24 @@ final class _Device {
   int _hlcCounter = 0;
 
   Hlc nextHlc() => Hlc(clock.now().millisecondsSinceEpoch, _hlcCounter++, id);
+
+  /// What `EntryRepositoryImpl` does in one transaction: the op goes to
+  /// the log and this device's own state moves too. Replaying the op
+  /// through the reducer is the cheapest faithful stand-in for the latter.
+  Future<void> _commit(List<SyncOp> ops) async {
+    for (final op in ops) {
+      await syncState.appendLogOp(op, now: clock.now());
+      if (op is AddVersionOp) {
+        syncState.presentBlobs.add(op.blobId!);
+      }
+    }
+    await MergeReducer(
+      apply: apply,
+      syncState: syncState,
+      ids: SequenceIds(),
+      clock: clock,
+    ).replay(ops);
+  }
 
   /// Emits the create-entry op set into the local log (what
   /// `EntryRepositoryImpl` does in production). With [withBlob], the
@@ -196,7 +216,7 @@ final class _Device {
         now: clock.now(),
       );
     }
-    for (final op in <SyncOp>[
+    await _commit([
       UpsertEntryOp(
         hlc: hlc,
         origin: id,
@@ -247,30 +267,50 @@ final class _Device {
         assetId: assetId,
         versionId: 'v0-$assetId',
       ),
-    ]) {
-      await syncState.appendLogOp(op, now: clock.now());
-    }
+    ]);
   }
 
   /// Emits a retention eviction of [versionId] (§10.3 replicated).
-  Future<void> evict(String versionId) async {
-    await syncState.appendLogOp(
-      EvictVersionOp(hlc: nextHlc(), origin: id, versionId: versionId),
-      now: clock.now(),
-    );
+  Future<void> evict(String versionId) => _commit([
+    EvictVersionOp(hlc: nextHlc(), origin: id, versionId: versionId),
+  ]);
+
+  Future<void> rename(String entryId, String title) async {
+    final hlc = nextHlc();
+    await _commit([
+      UpsertEntryOp(
+        hlc: hlc,
+        origin: id,
+        id: entryId,
+        type: 'PHOTO',
+        sealedTitleBase64: sealedField(title),
+        sealedNoteBase64: null,
+        sealedTagsBase64: null,
+        createdAtMillis: hlc.physicalMillis,
+        deletedAtMillis: null,
+      ),
+    ]);
   }
 
-  /// What `EntryRepositoryImpl` does alongside emitting: the device's own
-  /// state moves too. Replaying its own ops through the reducer is the
-  /// cheapest faithful stand-in.
-  Future<void> applyOwnLog() async {
-    final ops = (await syncState.openSegmentOps(id)).okOrNull!;
-    await MergeReducer(
-      apply: apply,
-      syncState: syncState,
-      ids: SequenceIds(),
-      clock: clock,
-    ).replay(ops);
+  Future<void> deleteEntry(String entryId) => _commit([
+    TombstoneOp(
+      hlc: nextHlc(),
+      origin: id,
+      entityKind: TombstoneEntityKind.entry,
+      entityId: entryId,
+    ),
+  ]);
+
+  /// What the purge leaves of a deleted entry's page (§6.5 stage two): the
+  /// note that the cloud may still hold its file.
+  void purge(String entryId, String assetId) {
+    final blobId = 'blob-v0-$assetId';
+    apply.purgedAssets.add(assetId);
+    syncState.garbage[blobId] = (
+      assetId: assetId,
+      entryId: entryId,
+      remoteId: syncState.cloudObjects[blobId]?.remoteId,
+    );
   }
 
   /// Seals whatever is in the open segment right now.
@@ -287,7 +327,7 @@ final class _Device {
   /// Emits an edit (new version + pointer move), the §9.5 v7/v8 shape.
   Future<void> edit(String assetId, String versionId, String parentId) async {
     final hlc = nextHlc();
-    for (final op in <SyncOp>[
+    await _commit([
       AddVersionOp(
         hlc: hlc,
         origin: id,
@@ -318,14 +358,16 @@ final class _Device {
         assetId: assetId,
         versionId: versionId,
       ),
-    ]) {
-      await syncState.appendLogOp(op, now: clock.now());
-    }
+    ]);
   }
 
-  Future<SyncCycleReport> sync() => engine.syncNow().then(
-    (r) => r.fold((v) => v, (f) => throw StateError('$f')),
-  );
+  /// One cycle. [now] uploads what was just written, too.
+  Future<SyncCycleReport> sync({bool now = false}) => engine
+      .syncNow(sealNow: now)
+      .then((r) => r.fold((v) => v, (f) => throw StateError('$f')));
+
+  Future<List<SyncQueueItem>> pending() async =>
+      (await syncState.pendingOps()).okOrNull!;
 }
 
 String shaHex(List<int> bytes) => sha256
@@ -460,7 +502,6 @@ void main() {
     await b.sync();
     // B edits on top of A's v0, syncs; A applies it (fast-forward).
     await b.edit('asset-1', 'v8', 'v0-asset-1');
-    await b.applyOwnLog();
     await b.seal();
     await b.sync();
     await a.sync();
@@ -469,7 +510,6 @@ void main() {
     // next segment must be a no-op, not a conflict against v9.
     a.clock.advance(const Duration(minutes: 1));
     await a.edit('asset-1', 'v9', 'v8');
-    await a.applyOwnLog();
     await b.syncState.appendLogOp(
       SetCurrentOp(
         hlc: b.nextHlc(),
@@ -556,10 +596,322 @@ void main() {
         expect(d.apply.versions.keys, containsAll(['v7', 'v8']));
       }
       // Exactly one conflict, same provisional winner on both.
-      expect(
-        a.syncState.conflicts.values.single.provisionalWinner,
-        b.syncState.conflicts.values.single.provisionalWinner,
-      );
+      String winner(_Device device) {
+        final conflict = device.syncState.conflicts.values.single;
+        final state = conflict.provisionalWinner == ConflictWinner.local
+            ? conflict.localStateJson
+            : conflict.remoteStateJson;
+        return (jsonDecode(state) as Map)['versionId'] as String;
+      }
+
+      expect(winner(a), 'v7');
+      expect(winner(b), 'v7');
     },
   );
+
+  test('a phone that has written nothing says that it exists', () async {
+    a.syncState.devices[a.id] = DeviceRecord(
+      id: a.id,
+      label: 'Pixel 9',
+      isSelf: true,
+      createdAt: a.clock.now(),
+    );
+    await a.sync();
+    await b.sync();
+    expect(b.syncState.devices[a.id]?.label, 'Pixel 9');
+    // Once: the next cycles have nothing new to say.
+    final objects = cloud.objects.length;
+    await a.sync(now: true);
+    expect(cloud.objects, hasLength(objects));
+  });
+
+  test("a phone's own log is not replayed on it", () async {
+    // Back to v0, then on from there: a line on this phone, although the
+    // versions alone look like a fork.
+    await a.createEntry('entry-1', 'asset-1');
+    await a.edit('asset-1', 'v1', 'v0-asset-1');
+    await a.edit('asset-1', 'v2', 'v0-asset-1');
+    await a.sync(now: true);
+    await a.sync(now: true);
+    expect(a.syncState.conflicts, isEmpty);
+    expect(a.apply.assets['asset-1']!.currentVersionId, 'v2');
+    // Nor on a phone that restores it: one writer never forks.
+    await b.sync();
+    expect(b.syncState.conflicts, isEmpty);
+    expect(b.apply.assets['asset-1']!.currentVersionId, 'v2');
+  });
+
+  test('a segment that arrives late is still read', () async {
+    await a.createEntry('entry-1', 'asset-1');
+    await a.sync(now: true);
+    await a.edit('asset-1', 'v1', 'v0-asset-1');
+    await a.sync(now: true);
+    final first = cloud.takeAway(segmentRemoteName(a.id, 1));
+    final early = await b.sync();
+    // What the second one builds on is missing: it waits, quietly.
+    expect(early.segmentsApplied, 0);
+    expect(b.apply.versions, isEmpty);
+
+    cloud.putBack(first);
+    final late = await b.sync();
+    expect(late.segmentsApplied, 2);
+    expect(b.apply.assets['asset-1']!.currentVersionId, 'v1');
+  });
+
+  test("a phone's log may build on one that sorts after it", () async {
+    // device-a edits what device-b created.
+    await b.createEntry('entry-1', 'asset-1');
+    await b.sync(now: true);
+    await a.sync();
+    a.clock.advance(const Duration(minutes: 1));
+    await a.edit('asset-1', 'v1', 'v0-asset-1');
+    await a.sync(now: true);
+
+    final c = _Device('device-c', crypto, cloud);
+    final report = await c.sync();
+    expect(report.segmentsApplied, 3);
+    expect(c.apply.assets['asset-1']!.currentVersionId, 'v1');
+    expect(c.syncState.conflicts, isEmpty);
+  });
+
+  test('a segment that does not open holds up no other', () async {
+    await a.createEntry('entry-1', 'asset-1');
+    await a.sync(now: true);
+    await b.sync();
+    final c = _Device('device-c', crypto, cloud);
+    final broken = cloud.takeAway(segmentRemoteName(a.id, 1));
+    cloud.objects['broken'] = (
+      name: broken.name,
+      bytes: [...broken.bytes]..last ^= 1,
+    );
+    final failed = await c.engine.syncNow();
+    expect(failed.errOrNull, isA<DecryptionFailed>());
+    expect(c.syncState.devices, contains(b.id));
+    expect(c.apply.entries, isEmpty);
+    // The copy here is not kept: the next cycle fetches the whole one.
+    cloud.objects.remove('broken');
+    cloud.putBack(broken);
+    await c.sync();
+    expect(c.apply.entries, contains('entry-1'));
+  });
+
+  test('missing keys are the failure a cycle reports first', () async {
+    await a.createEntry('entry-1', 'asset-1');
+    await a.sync(now: true);
+    b.apply.knownEpochs.clear();
+    final result = await b.engine.syncNow();
+    expect(result.errOrNull, isA<KeyEpochUnknown>());
+    b.apply.knownEpochs.add(1);
+    await b.sync();
+    expect(b.apply.entries, contains('entry-1'));
+  });
+
+  test('a cycle with more files than it moves asks for another', () async {
+    for (var i = 0; i < 130; i++) {
+      await a.createEntry('entry-$i', 'asset-$i', withBlob: true);
+    }
+    expect((await a.sync(now: true)).more, isTrue);
+    expect((await a.sync(now: true)).more, isFalse);
+    expect(await a.pending(), isEmpty);
+  });
+
+  group('deletions in the cloud (§9.8)', () {
+    const file = 'blob-v0-asset-1';
+    bool cloudHasFile() =>
+        cloud.objects.values.any((o) => o.name == blobRemoteName(file));
+
+    /// `asset-1` with its file, on [a] and in the cloud.
+    Future<void> backUp() async {
+      await a.createEntry('entry-1', 'asset-1', withBlob: true);
+      await a.sync(now: true);
+      expect(cloudHasFile(), isTrue);
+    }
+
+    test('one phone: the file goes once the item is purged', () async {
+      await backUp();
+      await a.deleteEntry('entry-1');
+      await a.sync(now: true);
+      expect(cloudHasFile(), isTrue, reason: 'deleted, but not purged yet');
+
+      a.purge('entry-1', 'asset-1');
+      final report = await a.sync();
+      expect(report.remoteDeletions, 1);
+      expect(cloudHasFile(), isFalse);
+      // Only the file: the log is what a restore reads.
+      expect(cloud.objects.values.map((o) => o.name), [
+        startsWith('l_device-a'),
+        startsWith('l_device-a'),
+      ]);
+      expect(a.syncState.garbage, isEmpty);
+      expect(await a.pending(), isEmpty);
+    });
+
+    test('a deletion the cloud has not heard of keeps the file', () async {
+      await backUp();
+      await a.deleteEntry('entry-1');
+      a.purge('entry-1', 'asset-1');
+      // Still in the open segment: too young to be sent by itself.
+      await a.sync();
+      expect(cloudHasFile(), isTrue);
+      await a.sync(now: true);
+      expect(cloudHasFile(), isFalse);
+    });
+
+    test('a second phone has to have the deletion too', () async {
+      await backUp();
+      await b.sync();
+      await a.deleteEntry('entry-1');
+      await a.sync(now: true);
+      a.purge('entry-1', 'asset-1');
+      await a.sync();
+      expect(cloudHasFile(), isTrue, reason: 'b may still need it');
+
+      // b learns of the deletion, and says so in the same cycle.
+      await b.sync();
+      expect(b.apply.entries['entry-1']!.deletedAt, isNotNull);
+      expect(cloudHasFile(), isTrue, reason: 'b itself deletes nothing');
+      await a.sync();
+      expect(cloudHasFile(), isFalse);
+    });
+
+    test('a phone that kept the item keeps the file', () async {
+      await backUp();
+      await b.sync();
+      await a.deleteEntry('entry-1');
+      b.clock.advance(const Duration(minutes: 1));
+      await b.rename('entry-1', 'Still needed');
+      await a.sync(now: true);
+      a.purge('entry-1', 'asset-1');
+
+      await b.sync(now: true);
+      expect(b.apply.entries['entry-1']!.deletedAt, isNull);
+      await a.sync();
+      expect(cloudHasFile(), isTrue);
+
+      // Until it lets go of it as well.
+      await b.deleteEntry('entry-1');
+      await b.sync(now: true);
+      await a.sync();
+      expect(cloudHasFile(), isFalse);
+    });
+
+    test('a phone the user removed has no say, until it writes', () async {
+      await backUp();
+      await b.sync();
+      await a.sync();
+      await a.deleteEntry('entry-1');
+      await a.sync(now: true);
+      a.purge('entry-1', 'asset-1');
+      await a.syncState.forgetDevice(b.id, now: a.clock.now());
+      // It is in use after all: it writes again. (Its acknowledgement is
+      // held back, to see that any new segment counts.)
+      await b.createEntry('entry-2', 'asset-2');
+      await b.syncState.recordTombstoneAcks(b.id, [
+        (kind: TombstoneEntityKind.entry, id: 'entry-1'),
+      ]);
+      await b.sync(now: true);
+      await a.sync();
+      expect(a.syncState.devices[b.id]!.isForgotten, isFalse);
+      expect(cloudHasFile(), isTrue);
+
+      await a.syncState.forgetDevice(b.id, now: a.clock.now());
+      await a.sync();
+      expect(cloudHasFile(), isFalse);
+    });
+
+    test("a hole in another phone's log keeps every file", () async {
+      await backUp();
+      await b.sync();
+      await b.createEntry('entry-2', 'asset-2');
+      await b.sync(now: true);
+      final second = cloud.takeAway(segmentRemoteName(b.id, 2));
+      await a.deleteEntry('entry-1');
+      await a.sync(now: true);
+      a.purge('entry-1', 'asset-1');
+      await b.sync(); // agrees, in its third segment
+
+      await a.sync();
+      expect(cloudHasFile(), isTrue, reason: 'what does the second one say?');
+      cloud.putBack(second);
+      await a.sync();
+      expect(cloudHasFile(), isFalse);
+    });
+
+    test('a cycle that could not read everything deletes nothing', () async {
+      await backUp();
+      await b.sync();
+      await a.deleteEntry('entry-1');
+      await a.sync(now: true);
+      await b.sync();
+      a.purge('entry-1', 'asset-1');
+      final c = _Device('device-c', crypto, cloud);
+      await c.sync();
+      final broken = cloud.takeAway(segmentRemoteName(c.id, 1));
+      cloud.objects['broken'] = (
+        name: broken.name,
+        bytes: [...broken.bytes]..last ^= 1,
+      );
+      expect((await a.engine.syncNow()).isErr, isTrue);
+      expect(cloudHasFile(), isTrue);
+    });
+
+    test('a deletion that fails is tried again', () async {
+      await backUp();
+      await a.deleteEntry('entry-1');
+      await a.sync(now: true);
+      a.purge('entry-1', 'asset-1');
+      cloud.script.add(const SyncTransportFailure(httpStatus: 500));
+      final failed = await a.sync();
+      expect(failed.remoteDeletions, 0);
+      expect(cloudHasFile(), isTrue);
+      expect((await a.pending()).single.opType, SyncQueueOpType.deleteRemote);
+
+      a.clock.advance(const Duration(hours: 1));
+      expect((await a.sync()).remoteDeletions, 1);
+      expect(cloudHasFile(), isFalse);
+    });
+
+    test('a file that is there twice goes twice', () async {
+      await backUp();
+      cloud.objects['twin'] = (name: blobRemoteName(file), bytes: [1]);
+      await a.deleteEntry('entry-1');
+      await a.sync(now: true);
+      a.purge('entry-1', 'asset-1');
+      expect((await a.sync()).remoteDeletions, 2);
+      expect(cloudHasFile(), isFalse);
+    });
+
+    test('a restore after a deletion shows nothing wrong', () async {
+      await backUp();
+      await a.createEntry('entry-2', 'asset-2', withBlob: true);
+      await a.deleteEntry('entry-1');
+      await a.sync(now: true);
+      a.purge('entry-1', 'asset-1');
+      await a.sync();
+      expect(cloudHasFile(), isFalse);
+
+      // The log still says that the file exists, and then that it does not
+      // matter any more.
+      final c = _Device('device-c', crypto, cloud);
+      final report = await c.sync();
+      expect(report.downloads, 1);
+      expect(c.blobStore.blobs, contains('blob-v0-asset-2'));
+      expect(c.apply.entries['entry-1']!.deletedAt, isNotNull);
+      expect(c.apply.entries['entry-2']!.deletedAt, isNull);
+      expect(await c.pending(), isEmpty, reason: 'nothing to try again');
+    });
+
+    test('a download still waiting when its file goes is dropped', () async {
+      await backUp();
+      final stashed = cloud.takeAway(blobRemoteName(file));
+      await b.sync();
+      expect((await b.pending()).single.opType, SyncQueueOpType.downloadBlob);
+      expect(stashed.name, blobRemoteName(file));
+      await a.deleteEntry('entry-1');
+      await a.sync(now: true);
+      b.clock.advance(const Duration(hours: 1));
+      await b.sync();
+      expect(await b.pending(), isEmpty);
+    });
+  });
 }

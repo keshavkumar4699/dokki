@@ -26,6 +26,8 @@ Future<Result<T, VaultFailure>> guardIo<T>(
     return Err(e.failure);
   } on OperationCancelledException catch (e, s) {
     return Err(OperationCancelled(cause: e, trace: s));
+  } on TransferInterruptedException catch (e) {
+    return Err(e.failure);
   } on TagVerificationFailed catch (e, s) {
     return Err(
       DecryptionFailed(

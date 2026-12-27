@@ -59,6 +59,7 @@ export 'src/security/lock_state.dart';
 export 'src/security/sensitive_value.dart';
 export 'src/sync/conflict.dart';
 export 'src/sync/hlc.dart';
+export 'src/sync/remote_deletion.dart';
 export 'src/sync/retry_policy.dart';
 export 'src/sync/sync_op.dart';
 export 'src/sync/tombstone.dart';

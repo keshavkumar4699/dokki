@@ -63,6 +63,14 @@ final List<SyncOp> _allOps = [
     assetIds: ['a2', 'a1'],
   ),
   const EvictVersionOp(hlc: _hlc, origin: _origin, versionId: 'v0'),
+  const AckTombstonesOp(
+    hlc: _hlc,
+    origin: _origin,
+    entities: [
+      (kind: TombstoneEntityKind.entry, id: 'e1'),
+      (kind: TombstoneEntityKind.asset, id: 'a1'),
+    ],
+  ),
   const TombstoneOp(
     hlc: _hlc,
     origin: _origin,
@@ -111,6 +119,7 @@ void main() {
       'setCurrent',
       'reorderPages',
       'evictVersion',
+      'ackTombstones',
       'tombstone',
       'resolveConflict',
       'deviceJoined',
@@ -202,5 +211,24 @@ void main() {
     final decoded = decodeSyncOp(encodeSyncOp(op)) as AddVersionOp;
     expect(decoded.blobId, isNull);
     expect(decoded.evictedAtMillis, 1700000100000);
+  });
+
+  test('AckTombstonesOp says what is deleted; a kind this app does not know '
+      'is never taken for another one', () {
+    final decoded =
+        decodeSyncOp(
+              encodeSyncOp(
+                const AckTombstonesOp(
+                  hlc: _hlc,
+                  origin: _origin,
+                  entities: [(kind: TombstoneEntityKind.asset, id: 'a1')],
+                ),
+              ).replaceFirst(
+                '"entities":[',
+                '"entities":[{"entityKind":"ALBUM","entityId":"x"},',
+              ),
+            )
+            as AckTombstonesOp;
+    expect(decoded.entities, [(kind: TombstoneEntityKind.asset, id: 'a1')]);
   });
 }

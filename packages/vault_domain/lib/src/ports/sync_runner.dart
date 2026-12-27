@@ -12,6 +12,10 @@ enum SyncCycleOutcome {
   /// Everything drained and replayed.
   done,
 
+  /// Replayed, but one cycle moves only so many files and more are
+  /// waiting: run the next one right away.
+  more,
+
   /// The cloud asked us to back off (429/auth): resume on the next kick
   /// or the scheduler's own cadence, not immediately (§9.7).
   paused,
@@ -19,7 +23,8 @@ enum SyncCycleOutcome {
 
 abstract interface class SyncRunner {
   /// Runs one full cycle: seal due segments → drain uploads → fetch and
-  /// replay remote segments → queue and drain downloads.
+  /// replay remote segments → queue downloads, and the deletions every
+  /// phone agrees to → drain those.
   ///
   /// [sealNow] seals the open segment regardless of its age or size — a
   /// manual "Sync now" or the first cycle after connecting means "upload

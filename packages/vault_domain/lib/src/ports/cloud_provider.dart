@@ -9,6 +9,7 @@
 library;
 
 import '../failures/vault_failure.dart';
+import '../ids.dart';
 import '../result.dart';
 import 'blob_store.dart';
 
@@ -55,6 +56,22 @@ final class ByteRange {
   bool get isEmpty => end != null && start != null && end! <= start!;
 }
 
+/// The name a vault file has in the cloud (§9.2): opaque, and the same on
+/// every phone.
+String blobRemoteName(BlobId id) => 'b_$id.bin';
+
+/// The name of a phone's [seq]-th log segment in the cloud (§9.2).
+String segmentRemoteName(DeviceId deviceId, int seq) =>
+    'l_${shortDeviceId(deviceId)}_${seq.toString().padLeft(7, '0')}.bin';
+
+/// Thrown into a download's stream when the connection breaks off halfway:
+/// it brings the failure to whoever reads the bytes.
+final class TransferInterruptedException implements Exception {
+  const TransferInterruptedException(this.failure);
+
+  final VaultFailure failure;
+}
+
 abstract interface class CloudProvider {
   /// Stable identifier, e.g. `google_drive`.
   String get providerId;
@@ -86,16 +103,16 @@ abstract interface class CloudProvider {
     List<int> bytes,
   );
 
-  /// Downloads the object's bytes.
+  /// Downloads the object's bytes. A connection that is lost while they
+  /// arrive ends the stream with a [TransferInterruptedException].
   Future<Result<Stream<List<int>>, VaultFailure>> get(
     String remoteId, {
     ByteRange? range,
   });
 
-  Future<Result<List<RemoteObject>, VaultFailure>> list({
-    String? namePrefix,
-    String? pageToken,
-  });
+  /// Every object whose name starts with [namePrefix], however many there
+  /// are. Never a part of them: what is missing here counts as gone.
+  Future<Result<List<RemoteObject>, VaultFailure>> list({String? namePrefix});
 
   Future<Result<void, VaultFailure>> delete(String remoteId);
 

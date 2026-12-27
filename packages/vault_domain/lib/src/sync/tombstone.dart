@@ -21,8 +21,11 @@ enum TombstoneEntityKind {
       );
 }
 
-/// How long a tombstone is retained before the purge job may hard-delete.
+/// How long a tombstone waits before the purge job may hard-delete.
 const Duration tombstoneTtl = Duration(days: 180);
+
+/// Something a phone deleted, named the way every phone names it.
+typedef DeletedEntity = ({TombstoneEntityKind kind, String id});
 
 final class Tombstone {
   const Tombstone({
@@ -55,4 +58,6 @@ final class Tombstone {
 
   /// `deletedAt + TOMBSTONE_TTL`.
   final DateTime purgeAfter;
+
+  DeletedEntity get entity => (kind: entityKind, id: entityId);
 }

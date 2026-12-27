@@ -77,6 +77,12 @@ sealed class SyncOp {
         json,
       ),
       'tombstone' => TombstoneOp.fromJson(hlc, origin, opSchemaVersion, json),
+      'ackTombstones' => AckTombstonesOp.fromJson(
+        hlc,
+        origin,
+        opSchemaVersion,
+        json,
+      ),
       'resolveConflict' => ResolveConflictOp.fromJson(
         hlc,
         origin,
@@ -561,6 +567,57 @@ final class TombstoneOp extends SyncOp {
     opSchemaVersion: opSchemaVersion,
     entityKind: TombstoneEntityKind.fromDbValue(json['entityKind'] as String),
     entityId: json['entityId'] as String,
+  );
+}
+
+/// The phone that writes this has these deletions too: the items are gone
+/// there as well, and nothing on it needs their files any more. A copy in
+/// the cloud may go only when every phone has said so (§9.8).
+///
+/// Only a phone where the deletion really holds writes one. A phone that
+/// kept the item because of a newer edit (`TOMBSTONE_VS_EDIT`, §9.5) stays
+/// silent, and so does an app version that does not know this op: both
+/// keep the files where they are.
+final class AckTombstonesOp extends SyncOp {
+  const AckTombstonesOp({
+    required super.hlc,
+    required super.origin,
+    super.opSchemaVersion,
+    required this.entities,
+  });
+
+  @override
+  String get opType => 'ackTombstones';
+
+  final List<DeletedEntity> entities;
+
+  @override
+  Map<String, Object?> toJson() => {
+    ...super.toJson(),
+    'entities': [
+      for (final entity in entities)
+        {'entityKind': entity.kind.dbValue, 'entityId': entity.id},
+    ],
+  };
+
+  static AckTombstonesOp fromJson(
+    Hlc hlc,
+    DeviceId origin,
+    int opSchemaVersion,
+    Map<String, Object?> json,
+  ) => AckTombstonesOp(
+    hlc: hlc,
+    origin: origin,
+    opSchemaVersion: opSchemaVersion,
+    entities: [
+      for (final entity
+          in (json['entities']! as List<Object?>).cast<Map<Object?, Object?>>())
+        // A kind from a newer app is left out, never read as another one:
+        // this list lets files go.
+        for (final kind in TombstoneEntityKind.values)
+          if (kind.dbValue == entity['entityKind'])
+            (kind: kind, id: entity['entityId']! as String),
+    ],
   );
 }
 

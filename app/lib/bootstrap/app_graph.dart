@@ -109,6 +109,7 @@ final class AppGraph {
     required this.sync,
     required this.syncSetup,
     required this.syncLink,
+    required this.backupPhones,
     required this.rotateKeys,
     required this.rotation,
     required this.mergeCloudKeyring,
@@ -171,6 +172,9 @@ final class AppGraph {
 
   /// The Google Drive connect/disconnect surface.
   final SyncLink syncLink;
+
+  /// The other phones that share this backup, and letting one go (§9.8).
+  final BackupPhones backupPhones;
 
   /// §8.6 key rotation: new master key, database rekeyed at once, the
   /// cloud keyring republished, then every blob header rewrapped in the

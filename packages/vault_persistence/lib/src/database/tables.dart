@@ -40,6 +40,11 @@ class Devices extends Table {
   IntColumn get lastSyncedAt =>
       integer().map(const MillisConverter()).nullable()();
 
+  /// ADDED in schema v3: when the user removed this phone from the backup.
+  /// It has no say any more in what may be deleted from the cloud (§9.8).
+  IntColumn get forgottenAt =>
+      integer().map(const MillisConverter()).nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -241,6 +246,12 @@ class Blobs extends Table {
   IntColumn get createdAt => integer().map(const MillisConverter())();
   IntColumn get lastVerifiedAt =>
       integer().map(const MillisConverter()).nullable()();
+
+  /// ADDED in schema v3: the asset an `ASSET` blob was made for. An evicted
+  /// version no longer names its blob, but the cloud still holds the file:
+  /// this is how the purge finds it. No `REFERENCES`, for the reason
+  /// `assets.current_version_id` has none.
+  TextColumn get assetId => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -463,8 +474,56 @@ class Tombstones extends Table {
       text().references(Devices, #id, onDelete: KeyAction.restrict)();
   IntColumn get purgeAfter => integer().map(const MillisConverter())();
 
+  /// ADDED in schema v3: when stage two removed the rows and files. The
+  /// tombstone outlives them, so a peer's late op cannot bring the item
+  /// back.
+  IntColumn get purgedAt => integer().map(const MillisConverter()).nullable()();
+
   @override
   Set<Column> get primaryKey => {entityKind, entityId};
+}
+
+/// ADDED in schema v3: the phones that have a deletion too, because they
+/// made it or said so in their log (`AckTombstonesOp`). A copy in the cloud
+/// may go only when every phone has (§9.8). No `REFERENCES`: a deletion may
+/// be known before the item it names, or outlive it.
+@DataClassName('TombstoneAckData')
+class TombstoneAcks extends Table {
+  TextColumn get entityKind => text()();
+  TextColumn get entityId => text()();
+  TextColumn get deviceId => text()();
+
+  @override
+  Set<Column> get primaryKey => {entityKind, entityId, deviceId};
+}
+
+/// ADDED in schema v3: the assets whose rows stage two removed, each with
+/// the entry it belonged to (null when that never arrived here). A peer
+/// that had not heard of the deletion may still add to such an asset.
+@DataClassName('PurgedAssetData')
+class PurgedAssets extends Table {
+  TextColumn get assetId => text()();
+  TextColumn get entryId => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {assetId};
+}
+
+/// ADDED in schema v3: the files of purged assets the cloud may still hold.
+/// A row goes when the deletion of its file is queued (§9.8).
+@DataClassName('RemoteGarbageData')
+class RemoteGarbageBlobs extends Table {
+  TextColumn get blobId => text()();
+  TextColumn get assetId => text()();
+
+  /// The file's id in the cloud, when it was known at the purge.
+  TextColumn get remoteId => text().nullable()();
+
+  @override
+  String get tableName => 'remote_garbage';
+
+  @override
+  Set<Column> get primaryKey => {blobId};
 }
 
 /// ADDED table (documented deviation): the durable buffer of unsealed ops.

@@ -19,6 +19,7 @@ export 'src/kit/form_kit.dart';
 export 'src/recents/recents_use_cases.dart';
 export 'src/security/key_rotation_job.dart';
 export 'src/security/unlock_session.dart';
+export 'src/sync/backup_phones.dart';
 export 'src/sync/sync_controller.dart';
 export 'src/sync/sync_setup.dart';
 export 'src/sync/tombstone_gc.dart';

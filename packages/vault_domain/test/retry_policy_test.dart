@@ -58,6 +58,13 @@ void main() {
       expect(policy.hasAttemptsLeft(11), isTrue);
       expect(policy.hasAttemptsLeft(12), isFalse);
     });
+
+    test('after maxAttempts it goes on, once a day', () {
+      final random = _SeededRandom(1);
+      expect(policy.delayAfterFailure(11, random), lessThan(policy.cap));
+      expect(policy.delayAfterFailure(12, random), const Duration(days: 1));
+      expect(policy.delayAfterFailure(500, random), const Duration(days: 1));
+    });
   });
 
   group('Tombstone', () {

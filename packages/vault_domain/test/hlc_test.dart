@@ -45,6 +45,12 @@ void main() {
     });
   });
 
+  test('isBySameDeviceAs holds for the shortened id of the text form', () {
+    const hlc = Hlc(100, 0, '7f0d6f9e-5a55-4c1b-9d55-000000000001');
+    expect(hlc.isBySameDeviceAs(Hlc.parse(hlc.toSortableString())), isTrue);
+    expect(hlc.isBySameDeviceAs(const Hlc(100, 0, '7f0d6f9f')), isFalse);
+  });
+
   group('sortable text form', () {
     test('round-trips', () {
       for (final hlc in [

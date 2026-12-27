@@ -150,6 +150,11 @@ final class Fixtures {
 /// satisfiable — exactly what vault creation does in the real app.
 Future<AppDatabase> openTestDb() async {
   final db = AppDatabase.inMemory();
+  await registerTestVault(db);
+  return db;
+}
+
+Future<void> registerTestVault(AppDatabase db) async {
   await SyncStateRepositoryImpl(db).ensureSelfDevice(
     id: deviceA,
     label: 'Test device',
@@ -165,7 +170,6 @@ Future<AppDatabase> openTestDb() async {
       strongbox: false,
     ),
   );
-  return db;
 }
 
 T unwrap<T>(Result<T, VaultFailure> result) => result.fold(

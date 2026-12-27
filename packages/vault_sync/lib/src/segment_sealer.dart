@@ -36,8 +36,8 @@ final class SegmentSealer {
 
   /// Seals the device's open segment when it is due — or right away when
   /// [force] is set (a manual sync, the first cycle after connecting) —
-  /// and queues the upload. Returns the sealed record, or null when there
-  /// is nothing to seal (or it is not due yet).
+  /// which queues its upload too. Returns the sealed record, or null when
+  /// there is nothing to seal (or it is not due yet).
   Future<Result<LogSegmentRecord?, VaultFailure>> sealIfDue(
     DeviceId deviceId, {
     bool force = false,
@@ -71,7 +71,9 @@ final class SegmentSealer {
         expectedSize: payload.length,
       ),
     );
-    final sealed = unwrapSync(
+    // Ops can have been added since they were read above. The count says
+    // which are in the file; the others start the next segment.
+    return unwrapSync(
       await syncState.sealSegment(
         deviceId: deviceId,
         blob: written,
@@ -81,16 +83,5 @@ final class SegmentSealer {
         now: clock.now(),
       ),
     );
-    // Upload is a queue op, idempotent by the segment's identity.
-    unwrapSync(
-      await syncState.enqueueUploadBlob(
-        blobId: written.id,
-        remoteName: sealed.remoteName,
-        idempotencyKey: 'segment:$deviceId:${sealed.seq}',
-        priority: 50, // segments outrank blob bodies: metadata first
-        now: clock.now(),
-      ),
-    );
-    return sealed;
   });
 }

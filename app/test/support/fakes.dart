@@ -368,8 +368,25 @@ final class FakeSyncRunner implements SyncRunner {
   }
 }
 
-/// Only the status reads are real; everything else throws if reached.
+/// Only the status and the list of phones are real; everything else throws
+/// if reached.
 final class FakeSyncStateRepository implements SyncStateRepository {
+  /// The phones of this backup, this one left out.
+  List<DeviceRecord> phones = [];
+
+  @override
+  Future<Result<List<DeviceRecord>, VaultFailure>> listDevices() async =>
+      Ok([...phones]);
+
+  @override
+  Future<Result<void, VaultFailure>> forgetDevice(
+    DeviceId id, {
+    required DateTime now,
+  }) async {
+    phones.removeWhere((phone) => phone.id == id);
+    return const Ok(null);
+  }
+
   @override
   Future<Result<List<SyncQueueItem>, VaultFailure>> pendingOps() async =>
       const Ok([]);

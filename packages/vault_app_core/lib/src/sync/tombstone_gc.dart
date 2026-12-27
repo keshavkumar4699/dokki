@@ -1,16 +1,16 @@
 /// `TombstoneGc` — stage two of two-stage deletion (§6.5, §9.8).
 ///
-/// A delete is a tombstone first (immediate, reversible, synced). Only
-/// after `purge_after` (180 days: long enough for any device that will
-/// ever come back) are the rows hard-deleted and the files reclaimed.
-/// Runs on every vault open; each expired tombstone is one transaction,
-/// so a kill mid-sweep just continues next time.
+/// A delete is a tombstone first (immediate, synced). Only after
+/// `purge_after` (180 days: long enough for any device that will ever
+/// come back) are the rows hard-deleted and the files reclaimed. Runs on
+/// every vault open; each expired tombstone is one transaction, so a kill
+/// mid-sweep just continues next time.
 ///
-/// Nothing remote is deleted here. §9.8 allows a Drive blob to go only
-/// when every device's cursor has passed the tombstone, and v1 does not
-/// publish cursors — so the bytes stay on Drive (sealed, opaque) and the
-/// device merely forgets them. Space on Drive over an unrecoverable
-/// deletion, every time.
+/// Nothing remote is deleted here. The purge only notes which files the
+/// cloud may still hold, in the transaction that removes their rows and
+/// with them everything else that is known about them. The sync engine
+/// deletes those once every other phone has said that the item is gone
+/// there too ([SharedLogView]); a vault without a backup keeps the note.
 library;
 
 import 'package:vault_domain/vault_domain.dart';
@@ -37,6 +37,7 @@ final class TombstoneGc {
           final released = await syncState.purgeTombstonedEntity(
             tombstone.entityKind,
             tombstone.entityId,
+            now: context.now(),
           );
           if (released.isErr) {
             continue; // next open retries this one; the rest proceed

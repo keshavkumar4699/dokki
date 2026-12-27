@@ -125,6 +125,51 @@ void main() {
     },
   );
 
+  test('a deletion that keeps failing is tried again and again: after the '
+      'last quick attempt once a day', () async {
+    cloud.objects['remote-1'] = (name: 'b_blob-1.bin', bytes: [1]);
+    await syncState.enqueueDeleteRemote(
+      remoteId: 'remote-1',
+      idempotencyKey: 'del:1',
+      now: clock.now(),
+    );
+    var wait = Duration.zero;
+    for (var attempt = 1; attempt <= 40; attempt++) {
+      cloud.script.add(const SyncTransportFailure(httpStatus: 500));
+      final report = (await executor.drain()).okOrNull!;
+      expect(report.rescheduled, 1, reason: 'attempt $attempt');
+      expect(report.paused, isFalse);
+      final row = (await syncState.pendingOps()).okOrNull!.single;
+      wait = row.nextAttemptAt.difference(clock.now());
+      expect(
+        wait,
+        attempt < 12
+            ? lessThanOrEqualTo(const Duration(minutes: 1))
+            : const Duration(days: 1),
+        reason: 'attempt $attempt',
+      );
+      clock.advance(wait);
+    }
+    expect(cloud.objects, contains('remote-1'));
+    final report = (await executor.drain()).okOrNull!;
+    expect(report.done, {SyncQueueOpType.deleteRemote: 1});
+    expect(cloud.objects, isEmpty);
+    expect((await syncState.pendingOps()).okOrNull, isEmpty);
+  });
+
+  test(
+    'a full pass says that there can be more; the last one does not',
+    () async {
+      for (var i = 0; i < 5; i++) {
+        await enqueueUpload('blob-$i');
+      }
+      final first = (await executor.drain(maxOps: 3)).okOrNull!;
+      expect((first.completed, first.more), (3, true));
+      final second = (await executor.drain(maxOps: 3)).okOrNull!;
+      expect((second.completed, second.more), (2, false));
+    },
+  );
+
   test('a download verifies the ciphertext hash and flips state', () async {
     final bytes = [9, 8, 7, 6];
     cloud.objects['remote-1'] = (name: 'b_blob-9.bin', bytes: bytes);

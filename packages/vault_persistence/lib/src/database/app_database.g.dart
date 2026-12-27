@@ -69,6 +69,15 @@ class $DevicesTable extends Devices with TableInfo<$DevicesTable, DeviceData> {
         requiredDuringInsert: false,
       ).withConverter<DateTime?>($DevicesTable.$converterlastSyncedAtn);
   @override
+  late final GeneratedColumnWithTypeConverter<DateTime?, int> forgottenAt =
+      GeneratedColumn<int>(
+        'forgotten_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.int,
+        requiredDuringInsert: false,
+      ).withConverter<DateTime?>($DevicesTable.$converterforgottenAtn);
+  @override
   List<GeneratedColumn> get $columns => [
     id,
     label,
@@ -76,6 +85,7 @@ class $DevicesTable extends Devices with TableInfo<$DevicesTable, DeviceData> {
     createdAt,
     lastSeenHlc,
     lastSyncedAt,
+    forgottenAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -152,6 +162,12 @@ class $DevicesTable extends Devices with TableInfo<$DevicesTable, DeviceData> {
           data['${effectivePrefix}last_synced_at'],
         ),
       ),
+      forgottenAt: $DevicesTable.$converterforgottenAtn.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.int,
+          data['${effectivePrefix}forgotten_at'],
+        ),
+      ),
     );
   }
 
@@ -166,6 +182,10 @@ class $DevicesTable extends Devices with TableInfo<$DevicesTable, DeviceData> {
       const MillisConverter();
   static TypeConverter<DateTime?, int?> $converterlastSyncedAtn =
       NullAwareTypeConverter.wrap($converterlastSyncedAt);
+  static TypeConverter<DateTime, int> $converterforgottenAt =
+      const MillisConverter();
+  static TypeConverter<DateTime?, int?> $converterforgottenAtn =
+      NullAwareTypeConverter.wrap($converterforgottenAt);
 }
 
 class DeviceData extends DataClass implements Insertable<DeviceData> {
@@ -175,6 +195,10 @@ class DeviceData extends DataClass implements Insertable<DeviceData> {
   final DateTime createdAt;
   final String? lastSeenHlc;
   final DateTime? lastSyncedAt;
+
+  /// ADDED in schema v3: when the user removed this phone from the backup.
+  /// It has no say any more in what may be deleted from the cloud (§9.8).
+  final DateTime? forgottenAt;
   const DeviceData({
     required this.id,
     this.label,
@@ -182,6 +206,7 @@ class DeviceData extends DataClass implements Insertable<DeviceData> {
     required this.createdAt,
     this.lastSeenHlc,
     this.lastSyncedAt,
+    this.forgottenAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -204,6 +229,11 @@ class DeviceData extends DataClass implements Insertable<DeviceData> {
         $DevicesTable.$converterlastSyncedAtn.toSql(lastSyncedAt),
       );
     }
+    if (!nullToAbsent || forgottenAt != null) {
+      map['forgotten_at'] = Variable<int>(
+        $DevicesTable.$converterforgottenAtn.toSql(forgottenAt),
+      );
+    }
     return map;
   }
 
@@ -221,6 +251,9 @@ class DeviceData extends DataClass implements Insertable<DeviceData> {
       lastSyncedAt: lastSyncedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(lastSyncedAt),
+      forgottenAt: forgottenAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(forgottenAt),
     );
   }
 
@@ -236,6 +269,7 @@ class DeviceData extends DataClass implements Insertable<DeviceData> {
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       lastSeenHlc: serializer.fromJson<String?>(json['lastSeenHlc']),
       lastSyncedAt: serializer.fromJson<DateTime?>(json['lastSyncedAt']),
+      forgottenAt: serializer.fromJson<DateTime?>(json['forgottenAt']),
     );
   }
   @override
@@ -248,6 +282,7 @@ class DeviceData extends DataClass implements Insertable<DeviceData> {
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'lastSeenHlc': serializer.toJson<String?>(lastSeenHlc),
       'lastSyncedAt': serializer.toJson<DateTime?>(lastSyncedAt),
+      'forgottenAt': serializer.toJson<DateTime?>(forgottenAt),
     };
   }
 
@@ -258,6 +293,7 @@ class DeviceData extends DataClass implements Insertable<DeviceData> {
     DateTime? createdAt,
     Value<String?> lastSeenHlc = const Value.absent(),
     Value<DateTime?> lastSyncedAt = const Value.absent(),
+    Value<DateTime?> forgottenAt = const Value.absent(),
   }) => DeviceData(
     id: id ?? this.id,
     label: label.present ? label.value : this.label,
@@ -265,6 +301,7 @@ class DeviceData extends DataClass implements Insertable<DeviceData> {
     createdAt: createdAt ?? this.createdAt,
     lastSeenHlc: lastSeenHlc.present ? lastSeenHlc.value : this.lastSeenHlc,
     lastSyncedAt: lastSyncedAt.present ? lastSyncedAt.value : this.lastSyncedAt,
+    forgottenAt: forgottenAt.present ? forgottenAt.value : this.forgottenAt,
   );
   DeviceData copyWithCompanion(DevicesCompanion data) {
     return DeviceData(
@@ -278,6 +315,9 @@ class DeviceData extends DataClass implements Insertable<DeviceData> {
       lastSyncedAt: data.lastSyncedAt.present
           ? data.lastSyncedAt.value
           : this.lastSyncedAt,
+      forgottenAt: data.forgottenAt.present
+          ? data.forgottenAt.value
+          : this.forgottenAt,
     );
   }
 
@@ -289,14 +329,22 @@ class DeviceData extends DataClass implements Insertable<DeviceData> {
           ..write('isSelf: $isSelf, ')
           ..write('createdAt: $createdAt, ')
           ..write('lastSeenHlc: $lastSeenHlc, ')
-          ..write('lastSyncedAt: $lastSyncedAt')
+          ..write('lastSyncedAt: $lastSyncedAt, ')
+          ..write('forgottenAt: $forgottenAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, label, isSelf, createdAt, lastSeenHlc, lastSyncedAt);
+  int get hashCode => Object.hash(
+    id,
+    label,
+    isSelf,
+    createdAt,
+    lastSeenHlc,
+    lastSyncedAt,
+    forgottenAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -306,7 +354,8 @@ class DeviceData extends DataClass implements Insertable<DeviceData> {
           other.isSelf == this.isSelf &&
           other.createdAt == this.createdAt &&
           other.lastSeenHlc == this.lastSeenHlc &&
-          other.lastSyncedAt == this.lastSyncedAt);
+          other.lastSyncedAt == this.lastSyncedAt &&
+          other.forgottenAt == this.forgottenAt);
 }
 
 class DevicesCompanion extends UpdateCompanion<DeviceData> {
@@ -316,6 +365,7 @@ class DevicesCompanion extends UpdateCompanion<DeviceData> {
   final Value<DateTime> createdAt;
   final Value<String?> lastSeenHlc;
   final Value<DateTime?> lastSyncedAt;
+  final Value<DateTime?> forgottenAt;
   final Value<int> rowid;
   const DevicesCompanion({
     this.id = const Value.absent(),
@@ -324,6 +374,7 @@ class DevicesCompanion extends UpdateCompanion<DeviceData> {
     this.createdAt = const Value.absent(),
     this.lastSeenHlc = const Value.absent(),
     this.lastSyncedAt = const Value.absent(),
+    this.forgottenAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   DevicesCompanion.insert({
@@ -333,6 +384,7 @@ class DevicesCompanion extends UpdateCompanion<DeviceData> {
     required DateTime createdAt,
     this.lastSeenHlc = const Value.absent(),
     this.lastSyncedAt = const Value.absent(),
+    this.forgottenAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        createdAt = Value(createdAt);
@@ -343,6 +395,7 @@ class DevicesCompanion extends UpdateCompanion<DeviceData> {
     Expression<int>? createdAt,
     Expression<String>? lastSeenHlc,
     Expression<int>? lastSyncedAt,
+    Expression<int>? forgottenAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -352,6 +405,7 @@ class DevicesCompanion extends UpdateCompanion<DeviceData> {
       if (createdAt != null) 'created_at': createdAt,
       if (lastSeenHlc != null) 'last_seen_hlc': lastSeenHlc,
       if (lastSyncedAt != null) 'last_synced_at': lastSyncedAt,
+      if (forgottenAt != null) 'forgotten_at': forgottenAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -363,6 +417,7 @@ class DevicesCompanion extends UpdateCompanion<DeviceData> {
     Value<DateTime>? createdAt,
     Value<String?>? lastSeenHlc,
     Value<DateTime?>? lastSyncedAt,
+    Value<DateTime?>? forgottenAt,
     Value<int>? rowid,
   }) {
     return DevicesCompanion(
@@ -372,6 +427,7 @@ class DevicesCompanion extends UpdateCompanion<DeviceData> {
       createdAt: createdAt ?? this.createdAt,
       lastSeenHlc: lastSeenHlc ?? this.lastSeenHlc,
       lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
+      forgottenAt: forgottenAt ?? this.forgottenAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -401,6 +457,11 @@ class DevicesCompanion extends UpdateCompanion<DeviceData> {
         $DevicesTable.$converterlastSyncedAtn.toSql(lastSyncedAt.value),
       );
     }
+    if (forgottenAt.present) {
+      map['forgotten_at'] = Variable<int>(
+        $DevicesTable.$converterforgottenAtn.toSql(forgottenAt.value),
+      );
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -416,6 +477,7 @@ class DevicesCompanion extends UpdateCompanion<DeviceData> {
           ..write('createdAt: $createdAt, ')
           ..write('lastSeenHlc: $lastSeenHlc, ')
           ..write('lastSyncedAt: $lastSyncedAt, ')
+          ..write('forgottenAt: $forgottenAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2717,6 +2779,17 @@ class $BlobsTable extends Blobs with TableInfo<$BlobsTable, BlobData> {
         type: DriftSqlType.int,
         requiredDuringInsert: false,
       ).withConverter<DateTime?>($BlobsTable.$converterlastVerifiedAtn);
+  static const VerificationMeta _assetIdMeta = const VerificationMeta(
+    'assetId',
+  );
+  @override
+  late final GeneratedColumn<String> assetId = GeneratedColumn<String>(
+    'asset_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -2731,6 +2804,7 @@ class $BlobsTable extends Blobs with TableInfo<$BlobsTable, BlobData> {
     localState,
     createdAt,
     lastVerifiedAt,
+    assetId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2834,6 +2908,12 @@ class $BlobsTable extends Blobs with TableInfo<$BlobsTable, BlobData> {
     } else if (isInserting) {
       context.missing(_localStateMeta);
     }
+    if (data.containsKey('asset_id')) {
+      context.handle(
+        _assetIdMeta,
+        assetId.isAcceptableOrUnknown(data['asset_id']!, _assetIdMeta),
+      );
+    }
     return context;
   }
 
@@ -2899,6 +2979,10 @@ class $BlobsTable extends Blobs with TableInfo<$BlobsTable, BlobData> {
           data['${effectivePrefix}last_verified_at'],
         ),
       ),
+      assetId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}asset_id'],
+      ),
     );
   }
 
@@ -2928,6 +3012,12 @@ class BlobData extends DataClass implements Insertable<BlobData> {
   final String localState;
   final DateTime createdAt;
   final DateTime? lastVerifiedAt;
+
+  /// ADDED in schema v3: the asset an `ASSET` blob was made for. An evicted
+  /// version no longer names its blob, but the cloud still holds the file:
+  /// this is how the purge finds it. No `REFERENCES`, for the reason
+  /// `assets.current_version_id` has none.
+  final String? assetId;
   const BlobData({
     required this.id,
     required this.storageClass,
@@ -2941,6 +3031,7 @@ class BlobData extends DataClass implements Insertable<BlobData> {
     required this.localState,
     required this.createdAt,
     this.lastVerifiedAt,
+    this.assetId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2965,6 +3056,9 @@ class BlobData extends DataClass implements Insertable<BlobData> {
         $BlobsTable.$converterlastVerifiedAtn.toSql(lastVerifiedAt),
       );
     }
+    if (!nullToAbsent || assetId != null) {
+      map['asset_id'] = Variable<String>(assetId);
+    }
     return map;
   }
 
@@ -2984,6 +3078,9 @@ class BlobData extends DataClass implements Insertable<BlobData> {
       lastVerifiedAt: lastVerifiedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(lastVerifiedAt),
+      assetId: assetId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(assetId),
     );
   }
 
@@ -3007,6 +3104,7 @@ class BlobData extends DataClass implements Insertable<BlobData> {
       localState: serializer.fromJson<String>(json['localState']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       lastVerifiedAt: serializer.fromJson<DateTime?>(json['lastVerifiedAt']),
+      assetId: serializer.fromJson<String?>(json['assetId']),
     );
   }
   @override
@@ -3025,6 +3123,7 @@ class BlobData extends DataClass implements Insertable<BlobData> {
       'localState': serializer.toJson<String>(localState),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'lastVerifiedAt': serializer.toJson<DateTime?>(lastVerifiedAt),
+      'assetId': serializer.toJson<String?>(assetId),
     };
   }
 
@@ -3041,6 +3140,7 @@ class BlobData extends DataClass implements Insertable<BlobData> {
     String? localState,
     DateTime? createdAt,
     Value<DateTime?> lastVerifiedAt = const Value.absent(),
+    Value<String?> assetId = const Value.absent(),
   }) => BlobData(
     id: id ?? this.id,
     storageClass: storageClass ?? this.storageClass,
@@ -3056,6 +3156,7 @@ class BlobData extends DataClass implements Insertable<BlobData> {
     lastVerifiedAt: lastVerifiedAt.present
         ? lastVerifiedAt.value
         : this.lastVerifiedAt,
+    assetId: assetId.present ? assetId.value : this.assetId,
   );
   BlobData copyWithCompanion(BlobsCompanion data) {
     return BlobData(
@@ -3087,6 +3188,7 @@ class BlobData extends DataClass implements Insertable<BlobData> {
       lastVerifiedAt: data.lastVerifiedAt.present
           ? data.lastVerifiedAt.value
           : this.lastVerifiedAt,
+      assetId: data.assetId.present ? data.assetId.value : this.assetId,
     );
   }
 
@@ -3104,7 +3206,8 @@ class BlobData extends DataClass implements Insertable<BlobData> {
           ..write('ciphertextSha256: $ciphertextSha256, ')
           ..write('localState: $localState, ')
           ..write('createdAt: $createdAt, ')
-          ..write('lastVerifiedAt: $lastVerifiedAt')
+          ..write('lastVerifiedAt: $lastVerifiedAt, ')
+          ..write('assetId: $assetId')
           ..write(')'))
         .toString();
   }
@@ -3123,6 +3226,7 @@ class BlobData extends DataClass implements Insertable<BlobData> {
     localState,
     createdAt,
     lastVerifiedAt,
+    assetId,
   );
   @override
   bool operator ==(Object other) =>
@@ -3142,7 +3246,8 @@ class BlobData extends DataClass implements Insertable<BlobData> {
           ) &&
           other.localState == this.localState &&
           other.createdAt == this.createdAt &&
-          other.lastVerifiedAt == this.lastVerifiedAt);
+          other.lastVerifiedAt == this.lastVerifiedAt &&
+          other.assetId == this.assetId);
 }
 
 class BlobsCompanion extends UpdateCompanion<BlobData> {
@@ -3158,6 +3263,7 @@ class BlobsCompanion extends UpdateCompanion<BlobData> {
   final Value<String> localState;
   final Value<DateTime> createdAt;
   final Value<DateTime?> lastVerifiedAt;
+  final Value<String?> assetId;
   final Value<int> rowid;
   const BlobsCompanion({
     this.id = const Value.absent(),
@@ -3172,6 +3278,7 @@ class BlobsCompanion extends UpdateCompanion<BlobData> {
     this.localState = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.lastVerifiedAt = const Value.absent(),
+    this.assetId = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   BlobsCompanion.insert({
@@ -3187,6 +3294,7 @@ class BlobsCompanion extends UpdateCompanion<BlobData> {
     required String localState,
     required DateTime createdAt,
     this.lastVerifiedAt = const Value.absent(),
+    this.assetId = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        storageClass = Value(storageClass),
@@ -3211,6 +3319,7 @@ class BlobsCompanion extends UpdateCompanion<BlobData> {
     Expression<String>? localState,
     Expression<int>? createdAt,
     Expression<int>? lastVerifiedAt,
+    Expression<String>? assetId,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3226,6 +3335,7 @@ class BlobsCompanion extends UpdateCompanion<BlobData> {
       if (localState != null) 'local_state': localState,
       if (createdAt != null) 'created_at': createdAt,
       if (lastVerifiedAt != null) 'last_verified_at': lastVerifiedAt,
+      if (assetId != null) 'asset_id': assetId,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3243,6 +3353,7 @@ class BlobsCompanion extends UpdateCompanion<BlobData> {
     Value<String>? localState,
     Value<DateTime>? createdAt,
     Value<DateTime?>? lastVerifiedAt,
+    Value<String?>? assetId,
     Value<int>? rowid,
   }) {
     return BlobsCompanion(
@@ -3258,6 +3369,7 @@ class BlobsCompanion extends UpdateCompanion<BlobData> {
       localState: localState ?? this.localState,
       createdAt: createdAt ?? this.createdAt,
       lastVerifiedAt: lastVerifiedAt ?? this.lastVerifiedAt,
+      assetId: assetId ?? this.assetId,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3305,6 +3417,9 @@ class BlobsCompanion extends UpdateCompanion<BlobData> {
         $BlobsTable.$converterlastVerifiedAtn.toSql(lastVerifiedAt.value),
       );
     }
+    if (assetId.present) {
+      map['asset_id'] = Variable<String>(assetId.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3326,6 +3441,7 @@ class BlobsCompanion extends UpdateCompanion<BlobData> {
           ..write('localState: $localState, ')
           ..write('createdAt: $createdAt, ')
           ..write('lastVerifiedAt: $lastVerifiedAt, ')
+          ..write('assetId: $assetId, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -11177,12 +11293,22 @@ class $TombstonesTable extends Tombstones
         requiredDuringInsert: true,
       ).withConverter<DateTime>($TombstonesTable.$converterpurgeAfter);
   @override
+  late final GeneratedColumnWithTypeConverter<DateTime?, int> purgedAt =
+      GeneratedColumn<int>(
+        'purged_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.int,
+        requiredDuringInsert: false,
+      ).withConverter<DateTime?>($TombstonesTable.$converterpurgedAtn);
+  @override
   List<GeneratedColumn> get $columns => [
     entityKind,
     entityId,
     deletedHlc,
     originDevice,
     purgeAfter,
+    purgedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -11262,6 +11388,12 @@ class $TombstonesTable extends Tombstones
           data['${effectivePrefix}purge_after'],
         )!,
       ),
+      purgedAt: $TombstonesTable.$converterpurgedAtn.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.int,
+          data['${effectivePrefix}purged_at'],
+        ),
+      ),
     );
   }
 
@@ -11272,6 +11404,10 @@ class $TombstonesTable extends Tombstones
 
   static TypeConverter<DateTime, int> $converterpurgeAfter =
       const MillisConverter();
+  static TypeConverter<DateTime, int> $converterpurgedAt =
+      const MillisConverter();
+  static TypeConverter<DateTime?, int?> $converterpurgedAtn =
+      NullAwareTypeConverter.wrap($converterpurgedAt);
 }
 
 class TombstoneData extends DataClass implements Insertable<TombstoneData> {
@@ -11280,12 +11416,18 @@ class TombstoneData extends DataClass implements Insertable<TombstoneData> {
   final String deletedHlc;
   final String originDevice;
   final DateTime purgeAfter;
+
+  /// ADDED in schema v3: when stage two removed the rows and files. The
+  /// tombstone outlives them, so a peer's late op cannot bring the item
+  /// back.
+  final DateTime? purgedAt;
   const TombstoneData({
     required this.entityKind,
     required this.entityId,
     required this.deletedHlc,
     required this.originDevice,
     required this.purgeAfter,
+    this.purgedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -11299,6 +11441,11 @@ class TombstoneData extends DataClass implements Insertable<TombstoneData> {
         $TombstonesTable.$converterpurgeAfter.toSql(purgeAfter),
       );
     }
+    if (!nullToAbsent || purgedAt != null) {
+      map['purged_at'] = Variable<int>(
+        $TombstonesTable.$converterpurgedAtn.toSql(purgedAt),
+      );
+    }
     return map;
   }
 
@@ -11309,6 +11456,9 @@ class TombstoneData extends DataClass implements Insertable<TombstoneData> {
       deletedHlc: Value(deletedHlc),
       originDevice: Value(originDevice),
       purgeAfter: Value(purgeAfter),
+      purgedAt: purgedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(purgedAt),
     );
   }
 
@@ -11323,6 +11473,7 @@ class TombstoneData extends DataClass implements Insertable<TombstoneData> {
       deletedHlc: serializer.fromJson<String>(json['deletedHlc']),
       originDevice: serializer.fromJson<String>(json['originDevice']),
       purgeAfter: serializer.fromJson<DateTime>(json['purgeAfter']),
+      purgedAt: serializer.fromJson<DateTime?>(json['purgedAt']),
     );
   }
   @override
@@ -11334,6 +11485,7 @@ class TombstoneData extends DataClass implements Insertable<TombstoneData> {
       'deletedHlc': serializer.toJson<String>(deletedHlc),
       'originDevice': serializer.toJson<String>(originDevice),
       'purgeAfter': serializer.toJson<DateTime>(purgeAfter),
+      'purgedAt': serializer.toJson<DateTime?>(purgedAt),
     };
   }
 
@@ -11343,12 +11495,14 @@ class TombstoneData extends DataClass implements Insertable<TombstoneData> {
     String? deletedHlc,
     String? originDevice,
     DateTime? purgeAfter,
+    Value<DateTime?> purgedAt = const Value.absent(),
   }) => TombstoneData(
     entityKind: entityKind ?? this.entityKind,
     entityId: entityId ?? this.entityId,
     deletedHlc: deletedHlc ?? this.deletedHlc,
     originDevice: originDevice ?? this.originDevice,
     purgeAfter: purgeAfter ?? this.purgeAfter,
+    purgedAt: purgedAt.present ? purgedAt.value : this.purgedAt,
   );
   TombstoneData copyWithCompanion(TombstonesCompanion data) {
     return TombstoneData(
@@ -11365,6 +11519,7 @@ class TombstoneData extends DataClass implements Insertable<TombstoneData> {
       purgeAfter: data.purgeAfter.present
           ? data.purgeAfter.value
           : this.purgeAfter,
+      purgedAt: data.purgedAt.present ? data.purgedAt.value : this.purgedAt,
     );
   }
 
@@ -11375,14 +11530,21 @@ class TombstoneData extends DataClass implements Insertable<TombstoneData> {
           ..write('entityId: $entityId, ')
           ..write('deletedHlc: $deletedHlc, ')
           ..write('originDevice: $originDevice, ')
-          ..write('purgeAfter: $purgeAfter')
+          ..write('purgeAfter: $purgeAfter, ')
+          ..write('purgedAt: $purgedAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(entityKind, entityId, deletedHlc, originDevice, purgeAfter);
+  int get hashCode => Object.hash(
+    entityKind,
+    entityId,
+    deletedHlc,
+    originDevice,
+    purgeAfter,
+    purgedAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -11391,7 +11553,8 @@ class TombstoneData extends DataClass implements Insertable<TombstoneData> {
           other.entityId == this.entityId &&
           other.deletedHlc == this.deletedHlc &&
           other.originDevice == this.originDevice &&
-          other.purgeAfter == this.purgeAfter);
+          other.purgeAfter == this.purgeAfter &&
+          other.purgedAt == this.purgedAt);
 }
 
 class TombstonesCompanion extends UpdateCompanion<TombstoneData> {
@@ -11400,6 +11563,7 @@ class TombstonesCompanion extends UpdateCompanion<TombstoneData> {
   final Value<String> deletedHlc;
   final Value<String> originDevice;
   final Value<DateTime> purgeAfter;
+  final Value<DateTime?> purgedAt;
   final Value<int> rowid;
   const TombstonesCompanion({
     this.entityKind = const Value.absent(),
@@ -11407,6 +11571,7 @@ class TombstonesCompanion extends UpdateCompanion<TombstoneData> {
     this.deletedHlc = const Value.absent(),
     this.originDevice = const Value.absent(),
     this.purgeAfter = const Value.absent(),
+    this.purgedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   TombstonesCompanion.insert({
@@ -11415,6 +11580,7 @@ class TombstonesCompanion extends UpdateCompanion<TombstoneData> {
     required String deletedHlc,
     required String originDevice,
     required DateTime purgeAfter,
+    this.purgedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : entityKind = Value(entityKind),
        entityId = Value(entityId),
@@ -11427,6 +11593,7 @@ class TombstonesCompanion extends UpdateCompanion<TombstoneData> {
     Expression<String>? deletedHlc,
     Expression<String>? originDevice,
     Expression<int>? purgeAfter,
+    Expression<int>? purgedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -11435,6 +11602,7 @@ class TombstonesCompanion extends UpdateCompanion<TombstoneData> {
       if (deletedHlc != null) 'deleted_hlc': deletedHlc,
       if (originDevice != null) 'origin_device': originDevice,
       if (purgeAfter != null) 'purge_after': purgeAfter,
+      if (purgedAt != null) 'purged_at': purgedAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -11445,6 +11613,7 @@ class TombstonesCompanion extends UpdateCompanion<TombstoneData> {
     Value<String>? deletedHlc,
     Value<String>? originDevice,
     Value<DateTime>? purgeAfter,
+    Value<DateTime?>? purgedAt,
     Value<int>? rowid,
   }) {
     return TombstonesCompanion(
@@ -11453,6 +11622,7 @@ class TombstonesCompanion extends UpdateCompanion<TombstoneData> {
       deletedHlc: deletedHlc ?? this.deletedHlc,
       originDevice: originDevice ?? this.originDevice,
       purgeAfter: purgeAfter ?? this.purgeAfter,
+      purgedAt: purgedAt ?? this.purgedAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -11477,6 +11647,11 @@ class TombstonesCompanion extends UpdateCompanion<TombstoneData> {
         $TombstonesTable.$converterpurgeAfter.toSql(purgeAfter.value),
       );
     }
+    if (purgedAt.present) {
+      map['purged_at'] = Variable<int>(
+        $TombstonesTable.$converterpurgedAtn.toSql(purgedAt.value),
+      );
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -11491,6 +11666,771 @@ class TombstonesCompanion extends UpdateCompanion<TombstoneData> {
           ..write('deletedHlc: $deletedHlc, ')
           ..write('originDevice: $originDevice, ')
           ..write('purgeAfter: $purgeAfter, ')
+          ..write('purgedAt: $purgedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $TombstoneAcksTable extends TombstoneAcks
+    with TableInfo<$TombstoneAcksTable, TombstoneAckData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TombstoneAcksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _entityKindMeta = const VerificationMeta(
+    'entityKind',
+  );
+  @override
+  late final GeneratedColumn<String> entityKind = GeneratedColumn<String>(
+    'entity_kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _entityIdMeta = const VerificationMeta(
+    'entityId',
+  );
+  @override
+  late final GeneratedColumn<String> entityId = GeneratedColumn<String>(
+    'entity_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deviceIdMeta = const VerificationMeta(
+    'deviceId',
+  );
+  @override
+  late final GeneratedColumn<String> deviceId = GeneratedColumn<String>(
+    'device_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [entityKind, entityId, deviceId];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'tombstone_acks';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TombstoneAckData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('entity_kind')) {
+      context.handle(
+        _entityKindMeta,
+        entityKind.isAcceptableOrUnknown(data['entity_kind']!, _entityKindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_entityKindMeta);
+    }
+    if (data.containsKey('entity_id')) {
+      context.handle(
+        _entityIdMeta,
+        entityId.isAcceptableOrUnknown(data['entity_id']!, _entityIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_entityIdMeta);
+    }
+    if (data.containsKey('device_id')) {
+      context.handle(
+        _deviceIdMeta,
+        deviceId.isAcceptableOrUnknown(data['device_id']!, _deviceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_deviceIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {entityKind, entityId, deviceId};
+  @override
+  TombstoneAckData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TombstoneAckData(
+      entityKind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}entity_kind'],
+      )!,
+      entityId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}entity_id'],
+      )!,
+      deviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_id'],
+      )!,
+    );
+  }
+
+  @override
+  $TombstoneAcksTable createAlias(String alias) {
+    return $TombstoneAcksTable(attachedDatabase, alias);
+  }
+}
+
+class TombstoneAckData extends DataClass
+    implements Insertable<TombstoneAckData> {
+  final String entityKind;
+  final String entityId;
+  final String deviceId;
+  const TombstoneAckData({
+    required this.entityKind,
+    required this.entityId,
+    required this.deviceId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['entity_kind'] = Variable<String>(entityKind);
+    map['entity_id'] = Variable<String>(entityId);
+    map['device_id'] = Variable<String>(deviceId);
+    return map;
+  }
+
+  TombstoneAcksCompanion toCompanion(bool nullToAbsent) {
+    return TombstoneAcksCompanion(
+      entityKind: Value(entityKind),
+      entityId: Value(entityId),
+      deviceId: Value(deviceId),
+    );
+  }
+
+  factory TombstoneAckData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TombstoneAckData(
+      entityKind: serializer.fromJson<String>(json['entityKind']),
+      entityId: serializer.fromJson<String>(json['entityId']),
+      deviceId: serializer.fromJson<String>(json['deviceId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'entityKind': serializer.toJson<String>(entityKind),
+      'entityId': serializer.toJson<String>(entityId),
+      'deviceId': serializer.toJson<String>(deviceId),
+    };
+  }
+
+  TombstoneAckData copyWith({
+    String? entityKind,
+    String? entityId,
+    String? deviceId,
+  }) => TombstoneAckData(
+    entityKind: entityKind ?? this.entityKind,
+    entityId: entityId ?? this.entityId,
+    deviceId: deviceId ?? this.deviceId,
+  );
+  TombstoneAckData copyWithCompanion(TombstoneAcksCompanion data) {
+    return TombstoneAckData(
+      entityKind: data.entityKind.present
+          ? data.entityKind.value
+          : this.entityKind,
+      entityId: data.entityId.present ? data.entityId.value : this.entityId,
+      deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TombstoneAckData(')
+          ..write('entityKind: $entityKind, ')
+          ..write('entityId: $entityId, ')
+          ..write('deviceId: $deviceId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(entityKind, entityId, deviceId);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TombstoneAckData &&
+          other.entityKind == this.entityKind &&
+          other.entityId == this.entityId &&
+          other.deviceId == this.deviceId);
+}
+
+class TombstoneAcksCompanion extends UpdateCompanion<TombstoneAckData> {
+  final Value<String> entityKind;
+  final Value<String> entityId;
+  final Value<String> deviceId;
+  final Value<int> rowid;
+  const TombstoneAcksCompanion({
+    this.entityKind = const Value.absent(),
+    this.entityId = const Value.absent(),
+    this.deviceId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  TombstoneAcksCompanion.insert({
+    required String entityKind,
+    required String entityId,
+    required String deviceId,
+    this.rowid = const Value.absent(),
+  }) : entityKind = Value(entityKind),
+       entityId = Value(entityId),
+       deviceId = Value(deviceId);
+  static Insertable<TombstoneAckData> custom({
+    Expression<String>? entityKind,
+    Expression<String>? entityId,
+    Expression<String>? deviceId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (entityKind != null) 'entity_kind': entityKind,
+      if (entityId != null) 'entity_id': entityId,
+      if (deviceId != null) 'device_id': deviceId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  TombstoneAcksCompanion copyWith({
+    Value<String>? entityKind,
+    Value<String>? entityId,
+    Value<String>? deviceId,
+    Value<int>? rowid,
+  }) {
+    return TombstoneAcksCompanion(
+      entityKind: entityKind ?? this.entityKind,
+      entityId: entityId ?? this.entityId,
+      deviceId: deviceId ?? this.deviceId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (entityKind.present) {
+      map['entity_kind'] = Variable<String>(entityKind.value);
+    }
+    if (entityId.present) {
+      map['entity_id'] = Variable<String>(entityId.value);
+    }
+    if (deviceId.present) {
+      map['device_id'] = Variable<String>(deviceId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TombstoneAcksCompanion(')
+          ..write('entityKind: $entityKind, ')
+          ..write('entityId: $entityId, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $PurgedAssetsTable extends PurgedAssets
+    with TableInfo<$PurgedAssetsTable, PurgedAssetData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PurgedAssetsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _assetIdMeta = const VerificationMeta(
+    'assetId',
+  );
+  @override
+  late final GeneratedColumn<String> assetId = GeneratedColumn<String>(
+    'asset_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _entryIdMeta = const VerificationMeta(
+    'entryId',
+  );
+  @override
+  late final GeneratedColumn<String> entryId = GeneratedColumn<String>(
+    'entry_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [assetId, entryId];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'purged_assets';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PurgedAssetData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('asset_id')) {
+      context.handle(
+        _assetIdMeta,
+        assetId.isAcceptableOrUnknown(data['asset_id']!, _assetIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_assetIdMeta);
+    }
+    if (data.containsKey('entry_id')) {
+      context.handle(
+        _entryIdMeta,
+        entryId.isAcceptableOrUnknown(data['entry_id']!, _entryIdMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {assetId};
+  @override
+  PurgedAssetData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PurgedAssetData(
+      assetId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}asset_id'],
+      )!,
+      entryId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}entry_id'],
+      ),
+    );
+  }
+
+  @override
+  $PurgedAssetsTable createAlias(String alias) {
+    return $PurgedAssetsTable(attachedDatabase, alias);
+  }
+}
+
+class PurgedAssetData extends DataClass implements Insertable<PurgedAssetData> {
+  final String assetId;
+  final String? entryId;
+  const PurgedAssetData({required this.assetId, this.entryId});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['asset_id'] = Variable<String>(assetId);
+    if (!nullToAbsent || entryId != null) {
+      map['entry_id'] = Variable<String>(entryId);
+    }
+    return map;
+  }
+
+  PurgedAssetsCompanion toCompanion(bool nullToAbsent) {
+    return PurgedAssetsCompanion(
+      assetId: Value(assetId),
+      entryId: entryId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(entryId),
+    );
+  }
+
+  factory PurgedAssetData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PurgedAssetData(
+      assetId: serializer.fromJson<String>(json['assetId']),
+      entryId: serializer.fromJson<String?>(json['entryId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'assetId': serializer.toJson<String>(assetId),
+      'entryId': serializer.toJson<String?>(entryId),
+    };
+  }
+
+  PurgedAssetData copyWith({
+    String? assetId,
+    Value<String?> entryId = const Value.absent(),
+  }) => PurgedAssetData(
+    assetId: assetId ?? this.assetId,
+    entryId: entryId.present ? entryId.value : this.entryId,
+  );
+  PurgedAssetData copyWithCompanion(PurgedAssetsCompanion data) {
+    return PurgedAssetData(
+      assetId: data.assetId.present ? data.assetId.value : this.assetId,
+      entryId: data.entryId.present ? data.entryId.value : this.entryId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PurgedAssetData(')
+          ..write('assetId: $assetId, ')
+          ..write('entryId: $entryId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(assetId, entryId);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PurgedAssetData &&
+          other.assetId == this.assetId &&
+          other.entryId == this.entryId);
+}
+
+class PurgedAssetsCompanion extends UpdateCompanion<PurgedAssetData> {
+  final Value<String> assetId;
+  final Value<String?> entryId;
+  final Value<int> rowid;
+  const PurgedAssetsCompanion({
+    this.assetId = const Value.absent(),
+    this.entryId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PurgedAssetsCompanion.insert({
+    required String assetId,
+    this.entryId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : assetId = Value(assetId);
+  static Insertable<PurgedAssetData> custom({
+    Expression<String>? assetId,
+    Expression<String>? entryId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (assetId != null) 'asset_id': assetId,
+      if (entryId != null) 'entry_id': entryId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PurgedAssetsCompanion copyWith({
+    Value<String>? assetId,
+    Value<String?>? entryId,
+    Value<int>? rowid,
+  }) {
+    return PurgedAssetsCompanion(
+      assetId: assetId ?? this.assetId,
+      entryId: entryId ?? this.entryId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (assetId.present) {
+      map['asset_id'] = Variable<String>(assetId.value);
+    }
+    if (entryId.present) {
+      map['entry_id'] = Variable<String>(entryId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PurgedAssetsCompanion(')
+          ..write('assetId: $assetId, ')
+          ..write('entryId: $entryId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $RemoteGarbageBlobsTable extends RemoteGarbageBlobs
+    with TableInfo<$RemoteGarbageBlobsTable, RemoteGarbageData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RemoteGarbageBlobsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _blobIdMeta = const VerificationMeta('blobId');
+  @override
+  late final GeneratedColumn<String> blobId = GeneratedColumn<String>(
+    'blob_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _assetIdMeta = const VerificationMeta(
+    'assetId',
+  );
+  @override
+  late final GeneratedColumn<String> assetId = GeneratedColumn<String>(
+    'asset_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _remoteIdMeta = const VerificationMeta(
+    'remoteId',
+  );
+  @override
+  late final GeneratedColumn<String> remoteId = GeneratedColumn<String>(
+    'remote_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [blobId, assetId, remoteId];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'remote_garbage';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<RemoteGarbageData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('blob_id')) {
+      context.handle(
+        _blobIdMeta,
+        blobId.isAcceptableOrUnknown(data['blob_id']!, _blobIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_blobIdMeta);
+    }
+    if (data.containsKey('asset_id')) {
+      context.handle(
+        _assetIdMeta,
+        assetId.isAcceptableOrUnknown(data['asset_id']!, _assetIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_assetIdMeta);
+    }
+    if (data.containsKey('remote_id')) {
+      context.handle(
+        _remoteIdMeta,
+        remoteId.isAcceptableOrUnknown(data['remote_id']!, _remoteIdMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {blobId};
+  @override
+  RemoteGarbageData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RemoteGarbageData(
+      blobId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}blob_id'],
+      )!,
+      assetId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}asset_id'],
+      )!,
+      remoteId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}remote_id'],
+      ),
+    );
+  }
+
+  @override
+  $RemoteGarbageBlobsTable createAlias(String alias) {
+    return $RemoteGarbageBlobsTable(attachedDatabase, alias);
+  }
+}
+
+class RemoteGarbageData extends DataClass
+    implements Insertable<RemoteGarbageData> {
+  final String blobId;
+  final String assetId;
+
+  /// The file's id in the cloud, when it was known at the purge.
+  final String? remoteId;
+  const RemoteGarbageData({
+    required this.blobId,
+    required this.assetId,
+    this.remoteId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['blob_id'] = Variable<String>(blobId);
+    map['asset_id'] = Variable<String>(assetId);
+    if (!nullToAbsent || remoteId != null) {
+      map['remote_id'] = Variable<String>(remoteId);
+    }
+    return map;
+  }
+
+  RemoteGarbageBlobsCompanion toCompanion(bool nullToAbsent) {
+    return RemoteGarbageBlobsCompanion(
+      blobId: Value(blobId),
+      assetId: Value(assetId),
+      remoteId: remoteId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(remoteId),
+    );
+  }
+
+  factory RemoteGarbageData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RemoteGarbageData(
+      blobId: serializer.fromJson<String>(json['blobId']),
+      assetId: serializer.fromJson<String>(json['assetId']),
+      remoteId: serializer.fromJson<String?>(json['remoteId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'blobId': serializer.toJson<String>(blobId),
+      'assetId': serializer.toJson<String>(assetId),
+      'remoteId': serializer.toJson<String?>(remoteId),
+    };
+  }
+
+  RemoteGarbageData copyWith({
+    String? blobId,
+    String? assetId,
+    Value<String?> remoteId = const Value.absent(),
+  }) => RemoteGarbageData(
+    blobId: blobId ?? this.blobId,
+    assetId: assetId ?? this.assetId,
+    remoteId: remoteId.present ? remoteId.value : this.remoteId,
+  );
+  RemoteGarbageData copyWithCompanion(RemoteGarbageBlobsCompanion data) {
+    return RemoteGarbageData(
+      blobId: data.blobId.present ? data.blobId.value : this.blobId,
+      assetId: data.assetId.present ? data.assetId.value : this.assetId,
+      remoteId: data.remoteId.present ? data.remoteId.value : this.remoteId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RemoteGarbageData(')
+          ..write('blobId: $blobId, ')
+          ..write('assetId: $assetId, ')
+          ..write('remoteId: $remoteId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(blobId, assetId, remoteId);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RemoteGarbageData &&
+          other.blobId == this.blobId &&
+          other.assetId == this.assetId &&
+          other.remoteId == this.remoteId);
+}
+
+class RemoteGarbageBlobsCompanion extends UpdateCompanion<RemoteGarbageData> {
+  final Value<String> blobId;
+  final Value<String> assetId;
+  final Value<String?> remoteId;
+  final Value<int> rowid;
+  const RemoteGarbageBlobsCompanion({
+    this.blobId = const Value.absent(),
+    this.assetId = const Value.absent(),
+    this.remoteId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  RemoteGarbageBlobsCompanion.insert({
+    required String blobId,
+    required String assetId,
+    this.remoteId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : blobId = Value(blobId),
+       assetId = Value(assetId);
+  static Insertable<RemoteGarbageData> custom({
+    Expression<String>? blobId,
+    Expression<String>? assetId,
+    Expression<String>? remoteId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (blobId != null) 'blob_id': blobId,
+      if (assetId != null) 'asset_id': assetId,
+      if (remoteId != null) 'remote_id': remoteId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  RemoteGarbageBlobsCompanion copyWith({
+    Value<String>? blobId,
+    Value<String>? assetId,
+    Value<String?>? remoteId,
+    Value<int>? rowid,
+  }) {
+    return RemoteGarbageBlobsCompanion(
+      blobId: blobId ?? this.blobId,
+      assetId: assetId ?? this.assetId,
+      remoteId: remoteId ?? this.remoteId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (blobId.present) {
+      map['blob_id'] = Variable<String>(blobId.value);
+    }
+    if (assetId.present) {
+      map['asset_id'] = Variable<String>(assetId.value);
+    }
+    if (remoteId.present) {
+      map['remote_id'] = Variable<String>(remoteId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RemoteGarbageBlobsCompanion(')
+          ..write('blobId: $blobId, ')
+          ..write('assetId: $assetId, ')
+          ..write('remoteId: $remoteId, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -11522,6 +12462,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $SyncCursorTable syncCursor = $SyncCursorTable(this);
   late final $ConflictsTable conflicts = $ConflictsTable(this);
   late final $TombstonesTable tombstones = $TombstonesTable(this);
+  late final $TombstoneAcksTable tombstoneAcks = $TombstoneAcksTable(this);
+  late final $PurgedAssetsTable purgedAssets = $PurgedAssetsTable(this);
+  late final $RemoteGarbageBlobsTable remoteGarbageBlobs =
+      $RemoteGarbageBlobsTable(this);
   late final DevicesDao devicesDao = DevicesDao(this as AppDatabase);
   late final EntriesDao entriesDao = EntriesDao(this as AppDatabase);
   late final EpochsDao epochsDao = EpochsDao(this as AppDatabase);
@@ -11552,6 +12496,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     syncCursor,
     conflicts,
     tombstones,
+    tombstoneAcks,
+    purgedAssets,
+    remoteGarbageBlobs,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -11622,6 +12569,7 @@ typedef $$DevicesTableCreateCompanionBuilder =
       required DateTime createdAt,
       Value<String?> lastSeenHlc,
       Value<DateTime?> lastSyncedAt,
+      Value<DateTime?> forgottenAt,
       Value<int> rowid,
     });
 typedef $$DevicesTableUpdateCompanionBuilder =
@@ -11632,6 +12580,7 @@ typedef $$DevicesTableUpdateCompanionBuilder =
       Value<DateTime> createdAt,
       Value<String?> lastSeenHlc,
       Value<DateTime?> lastSyncedAt,
+      Value<DateTime?> forgottenAt,
       Value<int> rowid,
     });
 
@@ -11836,6 +12785,12 @@ class $$DevicesTableFilterComposer
   ColumnWithTypeConverterFilters<DateTime?, DateTime, int> get lastSyncedAt =>
       $composableBuilder(
         column: $table.lastSyncedAt,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnWithTypeConverterFilters<DateTime?, DateTime, int> get forgottenAt =>
+      $composableBuilder(
+        column: $table.forgottenAt,
         builder: (column) => ColumnWithTypeConverterFilters(column),
       );
 
@@ -12078,6 +13033,11 @@ class $$DevicesTableOrderingComposer
     column: $table.lastSyncedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get forgottenAt => $composableBuilder(
+    column: $table.forgottenAt,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$DevicesTableAnnotationComposer
@@ -12109,6 +13069,12 @@ class $$DevicesTableAnnotationComposer
   GeneratedColumnWithTypeConverter<DateTime?, int> get lastSyncedAt =>
       $composableBuilder(
         column: $table.lastSyncedAt,
+        builder: (column) => column,
+      );
+
+  GeneratedColumnWithTypeConverter<DateTime?, int> get forgottenAt =>
+      $composableBuilder(
+        column: $table.forgottenAt,
         builder: (column) => column,
       );
 
@@ -12356,6 +13322,7 @@ class $$DevicesTableTableManager
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<String?> lastSeenHlc = const Value.absent(),
                 Value<DateTime?> lastSyncedAt = const Value.absent(),
+                Value<DateTime?> forgottenAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => DevicesCompanion(
                 id: id,
@@ -12364,6 +13331,7 @@ class $$DevicesTableTableManager
                 createdAt: createdAt,
                 lastSeenHlc: lastSeenHlc,
                 lastSyncedAt: lastSyncedAt,
+                forgottenAt: forgottenAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -12374,6 +13342,7 @@ class $$DevicesTableTableManager
                 required DateTime createdAt,
                 Value<String?> lastSeenHlc = const Value.absent(),
                 Value<DateTime?> lastSyncedAt = const Value.absent(),
+                Value<DateTime?> forgottenAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => DevicesCompanion.insert(
                 id: id,
@@ -12382,6 +13351,7 @@ class $$DevicesTableTableManager
                 createdAt: createdAt,
                 lastSeenHlc: lastSeenHlc,
                 lastSyncedAt: lastSyncedAt,
+                forgottenAt: forgottenAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -14105,6 +15075,7 @@ typedef $$BlobsTableCreateCompanionBuilder =
       required String localState,
       required DateTime createdAt,
       Value<DateTime?> lastVerifiedAt,
+      Value<String?> assetId,
       Value<int> rowid,
     });
 typedef $$BlobsTableUpdateCompanionBuilder =
@@ -14121,6 +15092,7 @@ typedef $$BlobsTableUpdateCompanionBuilder =
       Value<String> localState,
       Value<DateTime> createdAt,
       Value<DateTime?> lastVerifiedAt,
+      Value<String?> assetId,
       Value<int> rowid,
     });
 
@@ -14305,6 +15277,11 @@ class $$BlobsTableFilterComposer extends Composer<_$AppDatabase, $BlobsTable> {
         column: $table.lastVerifiedAt,
         builder: (column) => ColumnWithTypeConverterFilters(column),
       );
+
+  ColumnFilters<String> get assetId => $composableBuilder(
+    column: $table.assetId,
+    builder: (column) => ColumnFilters(column),
+  );
 
   $$KeyEpochsTableFilterComposer get keyEpoch {
     final $$KeyEpochsTableFilterComposer composer = $composerBuilder(
@@ -14519,6 +15496,11 @@ class $$BlobsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get assetId => $composableBuilder(
+    column: $table.assetId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$KeyEpochsTableOrderingComposer get keyEpoch {
     final $$KeyEpochsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -14601,6 +15583,9 @@ class $$BlobsTableAnnotationComposer
         column: $table.lastVerifiedAt,
         builder: (column) => column,
       );
+
+  GeneratedColumn<String> get assetId =>
+      $composableBuilder(column: $table.assetId, builder: (column) => column);
 
   $$KeyEpochsTableAnnotationComposer get keyEpoch {
     final $$KeyEpochsTableAnnotationComposer composer = $composerBuilder(
@@ -14798,6 +15783,7 @@ class $$BlobsTableTableManager
                 Value<String> localState = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> lastVerifiedAt = const Value.absent(),
+                Value<String?> assetId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => BlobsCompanion(
                 id: id,
@@ -14812,6 +15798,7 @@ class $$BlobsTableTableManager
                 localState: localState,
                 createdAt: createdAt,
                 lastVerifiedAt: lastVerifiedAt,
+                assetId: assetId,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -14828,6 +15815,7 @@ class $$BlobsTableTableManager
                 required String localState,
                 required DateTime createdAt,
                 Value<DateTime?> lastVerifiedAt = const Value.absent(),
+                Value<String?> assetId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => BlobsCompanion.insert(
                 id: id,
@@ -14842,6 +15830,7 @@ class $$BlobsTableTableManager
                 localState: localState,
                 createdAt: createdAt,
                 lastVerifiedAt: lastVerifiedAt,
+                assetId: assetId,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -21342,6 +22331,7 @@ typedef $$TombstonesTableCreateCompanionBuilder =
       required String deletedHlc,
       required String originDevice,
       required DateTime purgeAfter,
+      Value<DateTime?> purgedAt,
       Value<int> rowid,
     });
 typedef $$TombstonesTableUpdateCompanionBuilder =
@@ -21351,6 +22341,7 @@ typedef $$TombstonesTableUpdateCompanionBuilder =
       Value<String> deletedHlc,
       Value<String> originDevice,
       Value<DateTime> purgeAfter,
+      Value<DateTime?> purgedAt,
       Value<int> rowid,
     });
 
@@ -21408,6 +22399,12 @@ class $$TombstonesTableFilterComposer
         builder: (column) => ColumnWithTypeConverterFilters(column),
       );
 
+  ColumnWithTypeConverterFilters<DateTime?, DateTime, int> get purgedAt =>
+      $composableBuilder(
+        column: $table.purgedAt,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
   $$DevicesTableFilterComposer get originDevice {
     final $$DevicesTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -21458,6 +22455,11 @@ class $$TombstonesTableOrderingComposer
 
   ColumnOrderings<int> get purgeAfter => $composableBuilder(
     column: $table.purgeAfter,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get purgedAt => $composableBuilder(
+    column: $table.purgedAt,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -21512,6 +22514,9 @@ class $$TombstonesTableAnnotationComposer
         column: $table.purgeAfter,
         builder: (column) => column,
       );
+
+  GeneratedColumnWithTypeConverter<DateTime?, int> get purgedAt =>
+      $composableBuilder(column: $table.purgedAt, builder: (column) => column);
 
   $$DevicesTableAnnotationComposer get originDevice {
     final $$DevicesTableAnnotationComposer composer = $composerBuilder(
@@ -21570,6 +22575,7 @@ class $$TombstonesTableTableManager
                 Value<String> deletedHlc = const Value.absent(),
                 Value<String> originDevice = const Value.absent(),
                 Value<DateTime> purgeAfter = const Value.absent(),
+                Value<DateTime?> purgedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TombstonesCompanion(
                 entityKind: entityKind,
@@ -21577,6 +22583,7 @@ class $$TombstonesTableTableManager
                 deletedHlc: deletedHlc,
                 originDevice: originDevice,
                 purgeAfter: purgeAfter,
+                purgedAt: purgedAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -21586,6 +22593,7 @@ class $$TombstonesTableTableManager
                 required String deletedHlc,
                 required String originDevice,
                 required DateTime purgeAfter,
+                Value<DateTime?> purgedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TombstonesCompanion.insert(
                 entityKind: entityKind,
@@ -21593,6 +22601,7 @@ class $$TombstonesTableTableManager
                 deletedHlc: deletedHlc,
                 originDevice: originDevice,
                 purgeAfter: purgeAfter,
+                purgedAt: purgedAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -21662,6 +22671,492 @@ typedef $$TombstonesTableProcessedTableManager =
       TombstoneData,
       PrefetchHooks Function({bool originDevice})
     >;
+typedef $$TombstoneAcksTableCreateCompanionBuilder =
+    TombstoneAcksCompanion Function({
+      required String entityKind,
+      required String entityId,
+      required String deviceId,
+      Value<int> rowid,
+    });
+typedef $$TombstoneAcksTableUpdateCompanionBuilder =
+    TombstoneAcksCompanion Function({
+      Value<String> entityKind,
+      Value<String> entityId,
+      Value<String> deviceId,
+      Value<int> rowid,
+    });
+
+class $$TombstoneAcksTableFilterComposer
+    extends Composer<_$AppDatabase, $TombstoneAcksTable> {
+  $$TombstoneAcksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get entityKind => $composableBuilder(
+    column: $table.entityKind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get entityId => $composableBuilder(
+    column: $table.entityId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$TombstoneAcksTableOrderingComposer
+    extends Composer<_$AppDatabase, $TombstoneAcksTable> {
+  $$TombstoneAcksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get entityKind => $composableBuilder(
+    column: $table.entityKind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get entityId => $composableBuilder(
+    column: $table.entityId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$TombstoneAcksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TombstoneAcksTable> {
+  $$TombstoneAcksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get entityKind => $composableBuilder(
+    column: $table.entityKind,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get entityId =>
+      $composableBuilder(column: $table.entityId, builder: (column) => column);
+
+  GeneratedColumn<String> get deviceId =>
+      $composableBuilder(column: $table.deviceId, builder: (column) => column);
+}
+
+class $$TombstoneAcksTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $TombstoneAcksTable,
+          TombstoneAckData,
+          $$TombstoneAcksTableFilterComposer,
+          $$TombstoneAcksTableOrderingComposer,
+          $$TombstoneAcksTableAnnotationComposer,
+          $$TombstoneAcksTableCreateCompanionBuilder,
+          $$TombstoneAcksTableUpdateCompanionBuilder,
+          (
+            TombstoneAckData,
+            BaseReferences<
+              _$AppDatabase,
+              $TombstoneAcksTable,
+              TombstoneAckData
+            >,
+          ),
+          TombstoneAckData,
+          PrefetchHooks Function()
+        > {
+  $$TombstoneAcksTableTableManager(_$AppDatabase db, $TombstoneAcksTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TombstoneAcksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$TombstoneAcksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$TombstoneAcksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> entityKind = const Value.absent(),
+                Value<String> entityId = const Value.absent(),
+                Value<String> deviceId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TombstoneAcksCompanion(
+                entityKind: entityKind,
+                entityId: entityId,
+                deviceId: deviceId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String entityKind,
+                required String entityId,
+                required String deviceId,
+                Value<int> rowid = const Value.absent(),
+              }) => TombstoneAcksCompanion.insert(
+                entityKind: entityKind,
+                entityId: entityId,
+                deviceId: deviceId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$TombstoneAcksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $TombstoneAcksTable,
+      TombstoneAckData,
+      $$TombstoneAcksTableFilterComposer,
+      $$TombstoneAcksTableOrderingComposer,
+      $$TombstoneAcksTableAnnotationComposer,
+      $$TombstoneAcksTableCreateCompanionBuilder,
+      $$TombstoneAcksTableUpdateCompanionBuilder,
+      (
+        TombstoneAckData,
+        BaseReferences<_$AppDatabase, $TombstoneAcksTable, TombstoneAckData>,
+      ),
+      TombstoneAckData,
+      PrefetchHooks Function()
+    >;
+typedef $$PurgedAssetsTableCreateCompanionBuilder =
+    PurgedAssetsCompanion Function({
+      required String assetId,
+      Value<String?> entryId,
+      Value<int> rowid,
+    });
+typedef $$PurgedAssetsTableUpdateCompanionBuilder =
+    PurgedAssetsCompanion Function({
+      Value<String> assetId,
+      Value<String?> entryId,
+      Value<int> rowid,
+    });
+
+class $$PurgedAssetsTableFilterComposer
+    extends Composer<_$AppDatabase, $PurgedAssetsTable> {
+  $$PurgedAssetsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get assetId => $composableBuilder(
+    column: $table.assetId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get entryId => $composableBuilder(
+    column: $table.entryId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PurgedAssetsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PurgedAssetsTable> {
+  $$PurgedAssetsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get assetId => $composableBuilder(
+    column: $table.assetId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get entryId => $composableBuilder(
+    column: $table.entryId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PurgedAssetsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PurgedAssetsTable> {
+  $$PurgedAssetsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get assetId =>
+      $composableBuilder(column: $table.assetId, builder: (column) => column);
+
+  GeneratedColumn<String> get entryId =>
+      $composableBuilder(column: $table.entryId, builder: (column) => column);
+}
+
+class $$PurgedAssetsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PurgedAssetsTable,
+          PurgedAssetData,
+          $$PurgedAssetsTableFilterComposer,
+          $$PurgedAssetsTableOrderingComposer,
+          $$PurgedAssetsTableAnnotationComposer,
+          $$PurgedAssetsTableCreateCompanionBuilder,
+          $$PurgedAssetsTableUpdateCompanionBuilder,
+          (
+            PurgedAssetData,
+            BaseReferences<_$AppDatabase, $PurgedAssetsTable, PurgedAssetData>,
+          ),
+          PurgedAssetData,
+          PrefetchHooks Function()
+        > {
+  $$PurgedAssetsTableTableManager(_$AppDatabase db, $PurgedAssetsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PurgedAssetsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PurgedAssetsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PurgedAssetsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> assetId = const Value.absent(),
+                Value<String?> entryId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PurgedAssetsCompanion(
+                assetId: assetId,
+                entryId: entryId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String assetId,
+                Value<String?> entryId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PurgedAssetsCompanion.insert(
+                assetId: assetId,
+                entryId: entryId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PurgedAssetsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PurgedAssetsTable,
+      PurgedAssetData,
+      $$PurgedAssetsTableFilterComposer,
+      $$PurgedAssetsTableOrderingComposer,
+      $$PurgedAssetsTableAnnotationComposer,
+      $$PurgedAssetsTableCreateCompanionBuilder,
+      $$PurgedAssetsTableUpdateCompanionBuilder,
+      (
+        PurgedAssetData,
+        BaseReferences<_$AppDatabase, $PurgedAssetsTable, PurgedAssetData>,
+      ),
+      PurgedAssetData,
+      PrefetchHooks Function()
+    >;
+typedef $$RemoteGarbageBlobsTableCreateCompanionBuilder =
+    RemoteGarbageBlobsCompanion Function({
+      required String blobId,
+      required String assetId,
+      Value<String?> remoteId,
+      Value<int> rowid,
+    });
+typedef $$RemoteGarbageBlobsTableUpdateCompanionBuilder =
+    RemoteGarbageBlobsCompanion Function({
+      Value<String> blobId,
+      Value<String> assetId,
+      Value<String?> remoteId,
+      Value<int> rowid,
+    });
+
+class $$RemoteGarbageBlobsTableFilterComposer
+    extends Composer<_$AppDatabase, $RemoteGarbageBlobsTable> {
+  $$RemoteGarbageBlobsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get blobId => $composableBuilder(
+    column: $table.blobId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get assetId => $composableBuilder(
+    column: $table.assetId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get remoteId => $composableBuilder(
+    column: $table.remoteId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$RemoteGarbageBlobsTableOrderingComposer
+    extends Composer<_$AppDatabase, $RemoteGarbageBlobsTable> {
+  $$RemoteGarbageBlobsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get blobId => $composableBuilder(
+    column: $table.blobId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get assetId => $composableBuilder(
+    column: $table.assetId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get remoteId => $composableBuilder(
+    column: $table.remoteId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$RemoteGarbageBlobsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $RemoteGarbageBlobsTable> {
+  $$RemoteGarbageBlobsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get blobId =>
+      $composableBuilder(column: $table.blobId, builder: (column) => column);
+
+  GeneratedColumn<String> get assetId =>
+      $composableBuilder(column: $table.assetId, builder: (column) => column);
+
+  GeneratedColumn<String> get remoteId =>
+      $composableBuilder(column: $table.remoteId, builder: (column) => column);
+}
+
+class $$RemoteGarbageBlobsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $RemoteGarbageBlobsTable,
+          RemoteGarbageData,
+          $$RemoteGarbageBlobsTableFilterComposer,
+          $$RemoteGarbageBlobsTableOrderingComposer,
+          $$RemoteGarbageBlobsTableAnnotationComposer,
+          $$RemoteGarbageBlobsTableCreateCompanionBuilder,
+          $$RemoteGarbageBlobsTableUpdateCompanionBuilder,
+          (
+            RemoteGarbageData,
+            BaseReferences<
+              _$AppDatabase,
+              $RemoteGarbageBlobsTable,
+              RemoteGarbageData
+            >,
+          ),
+          RemoteGarbageData,
+          PrefetchHooks Function()
+        > {
+  $$RemoteGarbageBlobsTableTableManager(
+    _$AppDatabase db,
+    $RemoteGarbageBlobsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$RemoteGarbageBlobsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$RemoteGarbageBlobsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$RemoteGarbageBlobsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> blobId = const Value.absent(),
+                Value<String> assetId = const Value.absent(),
+                Value<String?> remoteId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RemoteGarbageBlobsCompanion(
+                blobId: blobId,
+                assetId: assetId,
+                remoteId: remoteId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String blobId,
+                required String assetId,
+                Value<String?> remoteId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RemoteGarbageBlobsCompanion.insert(
+                blobId: blobId,
+                assetId: assetId,
+                remoteId: remoteId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$RemoteGarbageBlobsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $RemoteGarbageBlobsTable,
+      RemoteGarbageData,
+      $$RemoteGarbageBlobsTableFilterComposer,
+      $$RemoteGarbageBlobsTableOrderingComposer,
+      $$RemoteGarbageBlobsTableAnnotationComposer,
+      $$RemoteGarbageBlobsTableCreateCompanionBuilder,
+      $$RemoteGarbageBlobsTableUpdateCompanionBuilder,
+      (
+        RemoteGarbageData,
+        BaseReferences<
+          _$AppDatabase,
+          $RemoteGarbageBlobsTable,
+          RemoteGarbageData
+        >,
+      ),
+      RemoteGarbageData,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -21704,4 +23199,10 @@ class $AppDatabaseManager {
       $$ConflictsTableTableManager(_db, _db.conflicts);
   $$TombstonesTableTableManager get tombstones =>
       $$TombstonesTableTableManager(_db, _db.tombstones);
+  $$TombstoneAcksTableTableManager get tombstoneAcks =>
+      $$TombstoneAcksTableTableManager(_db, _db.tombstoneAcks);
+  $$PurgedAssetsTableTableManager get purgedAssets =>
+      $$PurgedAssetsTableTableManager(_db, _db.purgedAssets);
+  $$RemoteGarbageBlobsTableTableManager get remoteGarbageBlobs =>
+      $$RemoteGarbageBlobsTableTableManager(_db, _db.remoteGarbageBlobs);
 }

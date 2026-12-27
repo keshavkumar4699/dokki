@@ -130,31 +130,39 @@ final class GoogleDriveCloudProvider implements CloudProvider {
               downloadOptions: drive.DownloadOptions.fullMedia,
             )
             as drive.Media;
-    return media.stream;
+    return guardDriveStream(media.stream);
   });
 
   @override
-  Future<Result<List<RemoteObject>, VaultFailure>> list({
-    String? namePrefix,
-    String? pageToken,
-  }) => guardDrive(() async {
-    final api = await _api();
-    final query = StringBuffer('trashed = false');
-    if (namePrefix != null && namePrefix.isNotEmpty) {
-      query.write(" and name contains '${_escape(namePrefix)}'");
-    }
-    final result = await api.files.list(
-      spaces: _folder,
-      q: query.toString(),
-      pageSize: 1000,
-      pageToken: pageToken,
-      $fields: 'files($_fileFields),nextPageToken',
-    );
-    return [
-      for (final file in result.files ?? const <drive.File>[])
-        _remoteObject(file, ''),
-    ];
-  });
+  Future<Result<List<RemoteObject>, VaultFailure>> list({String? namePrefix}) =>
+      guardDrive(() async {
+        final api = await _api();
+        final prefix = namePrefix ?? '';
+        final query = StringBuffer('trashed = false');
+        if (prefix.isNotEmpty) {
+          query.write(" and name contains '${_escape(prefix)}'");
+        }
+        // Drive hands out 1000 files at a time; a vault has more.
+        final objects = <RemoteObject>[];
+        String? pageToken;
+        do {
+          final page = await api.files.list(
+            spaces: _folder,
+            q: query.toString(),
+            pageSize: 1000,
+            pageToken: pageToken,
+            $fields: 'files($_fileFields),nextPageToken',
+          );
+          // `contains` looks at the start of every word in a name, not only at
+          // the start of the name.
+          objects.addAll([
+            for (final file in page.files ?? const <drive.File>[])
+              if ((file.name ?? '').startsWith(prefix)) _remoteObject(file, ''),
+          ]);
+          pageToken = page.nextPageToken;
+        } while (pageToken != null);
+        return objects;
+      });
 
   @override
   Future<Result<void, VaultFailure>> delete(String remoteId) =>

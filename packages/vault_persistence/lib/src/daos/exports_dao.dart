@@ -87,6 +87,14 @@ class ExportsDao extends DatabaseAccessor<AppDatabase> with _$ExportsDaoMixin {
   Future<List<ExportRecordData>> exportRowsForEntry(String entryId) =>
       (select(exportRecords)..where((t) => t.entryId.equals(entryId))).get();
 
+  /// Stage-two purge of a page (§6.5): the export history no longer names
+  /// its versions.
+  Future<void> deleteSourcesOf(List<String> versionIds) => versionIds.isEmpty
+      ? Future.value()
+      : (delete(
+          exportRecordSources,
+        )..where((t) => t.versionId.isIn(versionIds))).go();
+
   /// Hard delete (stage-two purge of the entry, §6.5); sources cascade.
   Future<void> deleteExportRow(String exportId) =>
       (delete(exportRecords)..where((t) => t.id.equals(exportId))).go();
