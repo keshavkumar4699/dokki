@@ -1,6 +1,6 @@
 # dokki design document
 
-As of 2026-12-22. This file is a copy of the shared design document; change both together.
+As of 2026-12-27. This file is a copy of the shared design document; change both together.
 
 ## Summary
 
@@ -243,10 +243,13 @@ Signing in with Google is the only sign-in, and it is all a new phone needs to g
 | Opening dokki | The phone's own fingerprint, face or screen lock. dokki has no PIN |
 | While it is used | Changes are encrypted and copied to a hidden folder in the user's own Google Drive |
 | Another account | Settings moves the backup to another Google account. It cannot be turned off |
+| Another phone in the same backup | Settings lists it with the date of its last change. Remove takes off one that is no longer used |
 | A backup from an older dokki | Asks for its PIN or recovery words once, then needs only Google |
 | The phone's screen lock is removed | Android destroys dokki's key. The lock screen then offers to bring everything back from the Google account |
 
 **What this costs.** The key to the backup now lies in the same Drive folder as the backup itself. Anyone who gets into the Google account can open it, and so could Google. Until this release a 6-digit PIN stood in between. The app, the store text and the privacy policy all tell people to keep the account safe. The reasoning is in docs/adr/0011-google-account-opens-the-backup.md.
+
+**What a deletion does.** The item leaves every list at once. Its files leave the phone after 180 days, and Google Drive right after that, but only when every phone in the backup has deleted the item too. A phone that is gone for good would hold them back for ever, so Settings can remove it. dokki never does that by itself, because a phone in a drawer looks the same. The reasoning is in docs/adr/0012-every-phone-confirms-a-deletion.md.
 
 ## Locking
 
@@ -394,7 +397,7 @@ An error offers Retry when its own button has left the screen. In a sheet whose 
 
 ### Languages
 
-English, Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Punjabi, Tamil and Telugu each carry all 539 messages. A check script flags any message a language lacks, and the first screen and Settings change the language.
+English, Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Punjabi, Tamil and Telugu each carry all 545 messages. A check script flags any message a language lacks, and the first screen and Settings change the language.
 
 ## Production checklist
 
@@ -403,7 +406,7 @@ The redesign is ready for a test on a real phone; production needs the open rows
 | Item | Status | Owner | Notes |
 | --- | --- | --- | --- |
 | Try it on a real phone: sign in, back up and restore; update over 1.0.2 with a vault in it; lock by power button, by lock delay and by Smart Lock; download on Android 8 or 9 and on 15 or later; auto-capture; the four sounds | To do | Developer | Covered by automated tests, never on a device |
-| Drive backup and sync on a real Google account | To do | Developer | Never run against a live account |
+| Drive backup and sync on a real Google account | To do | Developer | Never run against a live account. Try it with two phones: restore, delete on one, edit on the other, remove one in Settings |
 | New store screenshots | To do | Developer | The present ones show the old look; they need a phone or an emulator |
 | Update the public privacy policy page and the Data safety form | To do | Developer | The careful answer is now that the backup collects data ([source](https://support.google.com/googleplay/android-developer/answer/10787469)); drafts in docs/DATA_SAFETY.md and docs/PRIVACY.md |
 | Native-speaker review of the nine translations | To do | Developer | Written without a native speaker |
@@ -413,12 +416,15 @@ The redesign is ready for a test on a real phone; production needs the open rows
 | Contrast of every text colour pair against 4.5:1, and every screen at the largest font size | Done | Claude Code | [Android accessibility guide](https://developer.android.com/guide/topics/ui/accessibility/apps); checked in the test harness |
 | Store text that leads with the value proposition | Done | Claude Code | In all ten languages |
 | Target Android 16, API level 36 | Done | Claude Code | Required for new apps and updates from 31 August 2026 ([source](https://developer.android.com/google/play/requirements/target-sdk)) |
-| Automated checks: 212 app tests, 587 package tests, 88 Kotlin tests, analysis, format, boundaries, translations | Done | Claude Code | All passing on 2026-12-22 |
+| Automated checks: 226 app tests, 676 package tests, 88 Kotlin tests, analysis, format, boundaries, translations | Done | Claude Code | All passing on 2026-12-27; the Kotlin tests last ran on 2026-12-22, and no Kotlin code has changed since |
 
 ### Risks to decide on
 
 - **The Google account opens the backup.** This was chosen so that signing in is enough. Two-step verification on the account is the protection that is left. docs/adr/0011-google-account-opens-the-backup.md records the choice and how to go back.
-- **Deleted items stay in the Drive backup.** They leave the phone after 180 days, but their encrypted copies stay in Drive until the user deletes the whole backup.
+- **Deleted files still wait 180 days before they leave Drive.** The wait was made for a phone that has been offline for a long time. Each phone now confirms a deletion itself, so that phone is safe whatever the wait is. dokki has no trash either: once Undo is gone, nothing brings an item back. So on a single phone the 180 days protect nothing, and for that long whoever gets into the Google account can still read the file.
+  - Proposed: 30 days, on the phone and in Drive, as in Google Drive's own trash ([source](https://support.google.com/drive/answer/2375102)). It leaves room for a "Recently deleted" list later.
+  - Or: keep 180 days and offer "Also delete from the backup now" with each deletion. It is quicker, but it adds a question where there is none today.
+- **The names of deleted items stay in the Drive backup.** The encrypted record of changes keeps names, notes and tags, and the details and small photos of deleted people, until the user deletes the whole backup. Taking them out means rewriting that record, which is not built.
 - **A vault that was never backed up can be lost.** If the phone's screen lock is removed, Android destroys dokki's key, and only a backup brings the files back.
 - **The download is large.** The arm64 APK measures about 102 MiB, mostly the background model and OpenCV. Fetching the model on first use of Backdrop would shrink the install.
 - **Ratings need asking.** Play's in-app review prompt after a successful download would support a rating above 4.0. It is not built.
