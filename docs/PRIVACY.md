@@ -87,9 +87,9 @@ happen only when you ask for them.
 - Deleting an item takes it off every list at once. The first time you open
   dokki after 180 days, its encrypted files are removed from the phone, and
   with the next backup from Drive too.
-- If several phones share the backup, the copies in Drive wait until every
-  one of them has deleted the item as well. Settings lists the other phones,
-  and you can remove one you no longer use.
+- If other phones share the backup, the copies in Drive wait until every one
+  of them has deleted the item as well. A phone you have replaced still
+  counts, until you remove it from the list in Settings.
 - **The record of your changes stays in the backup** until you delete all of
   it. It still holds, encrypted, the names, notes and tags of items you
   deleted, and the details and small photos of people you deleted.

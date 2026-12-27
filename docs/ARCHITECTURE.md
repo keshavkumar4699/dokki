@@ -1221,7 +1221,7 @@ Error classification drives behaviour:
 A copy in the cloud goes only when all of this holds (`SharedLogView.mayDelete`):
 
 1. This phone has purged the item.
-2. Every other phone in `devices` has the deletion too, and its own log says so: with the `TombstoneOp` it wrote, or with an `AckTombstonesOp` for one it received (`tombstone_acks`).
+2. Every other phone in `devices`, unless the user removed it, has the deletion too, and its own log says so: with the `TombstoneOp` it wrote, or with an `AckTombstonesOp` for one it received (`tombstone_acks`).
 3. This phone has read every log to its end. The cycle ran without a failure, its listing names exactly the segments held here, all of them are replayed, and each phone's numbers run from 1 without a gap.
 4. Its own deletion is in the cloud's log already. Otherwise a phone restored from that log would show the item without its files.
 
@@ -1229,7 +1229,7 @@ Deleting a blob a peer still references is unrecoverable; waiting is free. So ev
 
 *Acknowledgements, not cursors.* This section used to ask for every device's `sync_cursor` to have passed the tombstone. A cursor says that a phone has read a deletion, not that it carried it out: one that kept the item because of a newer edit (§9.5) has read it as well, and still needs the file. An acknowledgement is written only where the deletion holds, and it stays true, because a deleted item never comes back. App versions that do not know the op never write it, and beside such a phone nothing is deleted.
 
-*A phone that is gone for good* would hold back every deletion it has not confirmed. Settings lists the other phones with the date of their last change, and the user can remove one (`devices.forgotten_at`). dokki never does that by itself. A removed phone that writes again is back on the list.
+*A phone that is gone for good* (replaced, sold, or left behind on an old Google account) would hold back every deletion it has not confirmed. Settings lists the other phones with the date of their last change, and the user can remove one (`devices.forgotten_at`). dokki never does that by itself. A removed phone that writes again is back on the list.
 
 *What stays in the cloud:*
 
