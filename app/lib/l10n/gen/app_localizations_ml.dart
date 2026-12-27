@@ -2068,6 +2068,29 @@ class AppLocalizationsMl extends AppLocalizations {
       'പുതിയ ഫോണിൽ എല്ലാം തിരികെ കിട്ടാൻ ഇതേ Google അക്കൗണ്ട് ഉപയോഗിച്ച് സൈൻ ഇൻ ചെയ്യുക. മറ്റൊന്നും വേണ്ട, അതിനാൽ ഈ അക്കൗണ്ട് സുരക്ഷിതമായി സൂക്ഷിക്കുക.';
 
   @override
+  String get backupPhonesTitle => 'ഈ ബാക്കപ്പിലെ മറ്റ് ഫോണുകൾ';
+
+  @override
+  String backupPhonesNote(int days) {
+    return 'നിങ്ങൾ ഇല്ലാതാക്കുന്ന ഫയലുകൾ $days ദിവസം കഴിഞ്ഞ് Google Drive-ൽ നിന്നും ഇല്ലാതാകും, പക്ഷേ ഇവിടെ കാണുന്ന എല്ലാ ഫോണിൽ നിന്നും അവ ഇല്ലാതായ ശേഷം മാത്രം. നിങ്ങൾ ഇനി ഉപയോഗിക്കാത്ത ഫോൺ നീക്കം ചെയ്യുക.';
+  }
+
+  @override
+  String backupPhoneLast(String when) {
+    return 'അവസാന മാറ്റം: $when';
+  }
+
+  @override
+  String get backupPhoneRemoveTitle => 'ഈ ഫോൺ നീക്കം ചെയ്യണോ?';
+
+  @override
+  String get backupPhoneRemoveBody =>
+      'നിങ്ങൾ ഇനി ഉപയോഗിക്കാത്ത ഫോൺ മാത്രം നീക്കം ചെയ്യുക. പിന്നെ നിങ്ങൾ ഇല്ലാതാക്കുന്ന ഫയലുകൾ അതിനായി കാത്തിരിക്കാതെ Google Drive-ൽ നിന്ന് ഇല്ലാതാകും. ആ ഫോണിൽ ഒന്നും ഇല്ലാതാകില്ല, അത് വീണ്ടും ബാക്കപ്പ് ചെയ്താൽ ഈ പട്ടികയിൽ തിരികെ വരും.';
+
+  @override
+  String get backupPhoneRemoved => 'ഫോൺ നീക്കം ചെയ്തു';
+
+  @override
   String get homeSearch => 'തിരയുക';
 
   @override

@@ -2993,6 +2993,42 @@ abstract class AppLocalizations {
   /// **'To get everything back on a new phone, sign in with this Google account. Nothing else is needed, so keep the account safe.'**
   String get syncRestoreNote;
 
+  /// Settings: heading over the other phones that share this Google Drive backup. Shown only when there are any.
+  ///
+  /// In en, this message translates to:
+  /// **'Other phones in this backup'**
+  String get backupPhonesTitle;
+
+  /// Settings, under the list of the other phones: when a deleted item also leaves Google Drive, and what the Remove button beside each phone is for.
+  ///
+  /// In en, this message translates to:
+  /// **'Files you delete leave Google Drive after {days} days, but only once every phone here has deleted them too. Remove a phone you no longer use.'**
+  String backupPhonesNote(int days);
+
+  /// Settings, under another phone in the backup: when that phone last changed something ({when} like '2 h ago', 'Yesterday' or '12/3/2026').
+  ///
+  /// In en, this message translates to:
+  /// **'Last change: {when}'**
+  String backupPhoneLast(String when);
+
+  /// Dialog title before another phone is taken off the list of the backup.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this phone?'**
+  String get backupPhoneRemoveTitle;
+
+  /// Dialog body: for a lost, sold or replaced phone. Deleting from Google Drive then no longer waits for it; the phone itself is not touched.
+  ///
+  /// In en, this message translates to:
+  /// **'Only remove a phone you no longer use. Files you delete then leave Google Drive without waiting for it. Nothing is deleted on that phone, and if it backs up again it returns to this list.'**
+  String get backupPhoneRemoveBody;
+
+  /// Snack after another phone was taken off the list of the backup.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone removed'**
+  String get backupPhoneRemoved;
+
   /// Button in the bottom bar.
   ///
   /// In en, this message translates to:

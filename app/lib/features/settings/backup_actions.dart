@@ -1,5 +1,6 @@
 /// Turning the backup on, getting a stuck one going, moving it to another
-/// account — the same few steps from Home and from Settings.
+/// account — the same few steps from Home and from Settings — and taking a
+/// phone off it.
 library;
 
 import 'dart:async';
@@ -103,6 +104,47 @@ Future<void> switchBackupAccount(
     // The new account starts empty: carry everything up now.
     unawaited(graph.sync.syncNow(sealNow: true));
   }, (failure) => _say(context, failure));
+}
+
+/// Asks first — only the user knows that a phone is not coming back —
+/// then takes it off the list: what is deleted here no longer waits for
+/// it before leaving Google Drive (§9.8).
+Future<void> removeBackupPhone(
+  BuildContext context,
+  WidgetRef ref,
+  DeviceRecord phone,
+) async {
+  final l = context.l10n;
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (context) => QuestionDialog(
+      title: l.backupPhoneRemoveTitle,
+      message: l.backupPhoneRemoveBody,
+      answers: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: Text(l.commonCancel),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+          onPressed: () => Navigator.pop(context, true),
+          child: Text(l.detailRemove),
+        ),
+      ],
+    ),
+  );
+  if (!(go ?? false) || !context.mounted) {
+    return;
+  }
+  final result = await ref.read(appGraphProvider).backupPhones.remove(phone.id);
+  if (!context.mounted) {
+    return;
+  }
+  ref.invalidate(backupPhonesProvider);
+  result.fold(
+    (_) => showDone(ScaffoldMessenger.of(context), l.backupPhoneRemoved),
+    (failure) => showFailureSnack(context, failure),
+  );
 }
 
 void _refresh(WidgetRef ref) => ref

@@ -2054,6 +2054,29 @@ class AppLocalizationsHi extends AppLocalizations {
       'नए फ़ोन पर सब कुछ वापस पाने के लिए इसी Google अकाउंट से साइन इन करें। और कुछ नहीं चाहिए, इसलिए इस अकाउंट को सुरक्षित रखें।';
 
   @override
+  String get backupPhonesTitle => 'इस बैकअप के दूसरे फ़ोन';
+
+  @override
+  String backupPhonesNote(int days) {
+    return 'आप जो फ़ाइलें हटाते हैं, वे $days दिन बाद Google Drive से भी हट जाती हैं, लेकिन तभी जब यहाँ दिख रहे हर फ़ोन से भी वे हट चुकी हों। जो फ़ोन आप अब इस्तेमाल नहीं करते, उसे हटा दें।';
+  }
+
+  @override
+  String backupPhoneLast(String when) {
+    return 'पिछला बदलाव: $when';
+  }
+
+  @override
+  String get backupPhoneRemoveTitle => 'यह फ़ोन हटाएँ?';
+
+  @override
+  String get backupPhoneRemoveBody =>
+      'सिर्फ़ वही फ़ोन हटाएँ जिसे आप अब इस्तेमाल नहीं करते। फिर आपकी हटाई फ़ाइलें उसका इंतज़ार किए बिना Google Drive से हट जाएँगी। उस फ़ोन पर कुछ नहीं हटेगा, और वह फिर से बैकअप करे तो इस सूची में लौट आएगा।';
+
+  @override
+  String get backupPhoneRemoved => 'फ़ोन हटा दिया गया';
+
+  @override
   String get homeSearch => 'खोजें';
 
   @override

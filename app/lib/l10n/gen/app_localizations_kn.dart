@@ -2061,6 +2061,29 @@ class AppLocalizationsKn extends AppLocalizations {
       'ಹೊಸ ಫೋನ್‌ನಲ್ಲಿ ಎಲ್ಲವನ್ನೂ ಮರಳಿ ಪಡೆಯಲು ಇದೇ Google ಖಾತೆಯಿಂದ ಸೈನ್ ಇನ್ ಮಾಡಿ. ಬೇರೇನೂ ಬೇಕಿಲ್ಲ, ಆದ್ದರಿಂದ ಈ ಖಾತೆಯನ್ನು ಸುರಕ್ಷಿತವಾಗಿಡಿ.';
 
   @override
+  String get backupPhonesTitle => 'ಈ ಬ್ಯಾಕಪ್‌ನಲ್ಲಿರುವ ಇತರ ಫೋನ್‌ಗಳು';
+
+  @override
+  String backupPhonesNote(int days) {
+    return 'ನೀವು ಅಳಿಸಿದ ಫೈಲ್‌ಗಳು $days ದಿನಗಳ ನಂತರ Google Drive ನಿಂದಲೂ ಅಳಿಸಲ್ಪಡುತ್ತವೆ, ಆದರೆ ಇಲ್ಲಿ ಕಾಣುವ ಪ್ರತಿ ಫೋನ್‌ನಲ್ಲೂ ಅವುಗಳನ್ನು ಅಳಿಸಿದ ನಂತರವೇ. ನೀವು ಈಗ ಬಳಸದ ಫೋನ್ ಅನ್ನು ತೆಗೆದುಹಾಕಿ.';
+  }
+
+  @override
+  String backupPhoneLast(String when) {
+    return 'ಕೊನೆಯ ಬದಲಾವಣೆ: $when';
+  }
+
+  @override
+  String get backupPhoneRemoveTitle => 'ಈ ಫೋನ್ ಅನ್ನು ತೆಗೆದುಹಾಕಬೇಕೇ?';
+
+  @override
+  String get backupPhoneRemoveBody =>
+      'ನೀವು ಈಗ ಬಳಸದ ಫೋನ್ ಅನ್ನು ಮಾತ್ರ ತೆಗೆದುಹಾಕಿ. ನಂತರ ನೀವು ಅಳಿಸಿದ ಫೈಲ್‌ಗಳು ಅದಕ್ಕಾಗಿ ಕಾಯದೆ Google Drive ನಿಂದ ಅಳಿಸಲ್ಪಡುತ್ತವೆ. ಆ ಫೋನ್‌ನಲ್ಲಿ ಏನೂ ಅಳಿಸುವುದಿಲ್ಲ, ಮತ್ತು ಅದು ಮತ್ತೆ ಬ್ಯಾಕಪ್ ಮಾಡಿದರೆ ಈ ಪಟ್ಟಿಗೆ ಮರಳುತ್ತದೆ.';
+
+  @override
+  String get backupPhoneRemoved => 'ಫೋನ್ ತೆಗೆದುಹಾಕಲಾಗಿದೆ';
+
+  @override
   String get homeSearch => 'ಹುಡುಕಿ';
 
   @override

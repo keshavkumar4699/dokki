@@ -19,6 +19,7 @@ import '../../core_ui/widgets/common.dart';
 import '../../core_ui/widgets/surfaces.dart';
 import '../../l10n/l10n.dart';
 import '../exporting/deliver.dart';
+import 'backup_phones_section.dart';
 import 'language_sheet.dart';
 import 'rotate_keys_sheet.dart';
 import 'sync_section.dart';
@@ -41,6 +42,7 @@ class SettingsScreen extends ConsumerWidget {
         _Warning(l.settingsModifiedDevice(signals.join(', ').toLowerCase())),
       if (isDev) _Warning(l.settingsDevKeysBody, title: l.settingsDevKeysTitle),
       const SyncSection(),
+      const BackupPhonesSection(),
       SectionHeader(l.settingsApp),
       ListGroup(
         children: [

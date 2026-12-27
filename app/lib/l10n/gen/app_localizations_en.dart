@@ -2051,6 +2051,29 @@ class AppLocalizationsEn extends AppLocalizations {
       'To get everything back on a new phone, sign in with this Google account. Nothing else is needed, so keep the account safe.';
 
   @override
+  String get backupPhonesTitle => 'Other phones in this backup';
+
+  @override
+  String backupPhonesNote(int days) {
+    return 'Files you delete leave Google Drive after $days days, but only once every phone here has deleted them too. Remove a phone you no longer use.';
+  }
+
+  @override
+  String backupPhoneLast(String when) {
+    return 'Last change: $when';
+  }
+
+  @override
+  String get backupPhoneRemoveTitle => 'Remove this phone?';
+
+  @override
+  String get backupPhoneRemoveBody =>
+      'Only remove a phone you no longer use. Files you delete then leave Google Drive without waiting for it. Nothing is deleted on that phone, and if it backs up again it returns to this list.';
+
+  @override
+  String get backupPhoneRemoved => 'Phone removed';
+
+  @override
   String get homeSearch => 'Search';
 
   @override

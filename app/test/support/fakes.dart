@@ -374,6 +374,9 @@ final class FakeSyncStateRepository implements SyncStateRepository {
   /// The phones of this backup, this one left out.
   List<DeviceRecord> phones = [];
 
+  /// What removing a phone fails with (`null`: it works).
+  VaultFailure? forgetFailure;
+
   @override
   Future<Result<List<DeviceRecord>, VaultFailure>> listDevices() async =>
       Ok([...phones]);
@@ -383,6 +386,9 @@ final class FakeSyncStateRepository implements SyncStateRepository {
     DeviceId id, {
     required DateTime now,
   }) async {
+    if (forgetFailure case final failure?) {
+      return Err(failure);
+    }
     phones.removeWhere((phone) => phone.id == id);
     return const Ok(null);
   }

@@ -191,6 +191,39 @@ void main() {
     expect(added, 0);
   });
 
+  testWidgets('another phone in the backup and its Remove both have room', (
+    tester,
+  ) async {
+    final g = TestGraph(unlocked: true, signedIn: true);
+    g.syncState.phones = [
+      DeviceRecord(
+        id: '1a2b3c4d-0000-4000-8000-000000000001',
+        label: '',
+        isSelf: false,
+        createdAt: g.clock.now().subtract(const Duration(days: 1)),
+      ),
+    ];
+    await smallPhone(tester, g);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Remove'), 100);
+    await tester.ensureVisible(find.text('Remove'));
+    await tester.pumpAndSettle();
+    final words = tester.getRect(find.text('Last change: Yesterday'));
+    final remove = tester.getRect(find.text('Remove'));
+    expect(remove.top, greaterThan(words.bottom));
+
+    // At the usual size it stands beside them. (The page got shorter.)
+    tester.platformDispatcher.textScaleFactorTestValue = 1;
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Remove'), -100);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.text('Remove')).left,
+      greaterThan(tester.getRect(find.text('Last change: Yesterday')).right),
+    );
+  });
+
   testWidgets('rows of chips stay apart', (tester) async {
     Future<double> gap(double text) async {
       await pump(

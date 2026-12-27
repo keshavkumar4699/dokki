@@ -2342,6 +2342,40 @@
   "@syncRestoreNote": {
     "description": "Settings, under the backup: what a restore needs. Also a warning: that account opens the backup."
   },
+  "backupPhonesTitle": "Other phones in this backup",
+  "@backupPhonesTitle": {
+    "description": "Settings: heading over the other phones that share this Google Drive backup. Shown only when there are any."
+  },
+  "backupPhonesNote": "Files you delete leave Google Drive after {days} days, but only once every phone here has deleted them too. Remove a phone you no longer use.",
+  "@backupPhonesNote": {
+    "description": "Settings, under the list of the other phones: when a deleted item also leaves Google Drive, and what the Remove button beside each phone is for.",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "backupPhoneLast": "Last change: {when}",
+  "@backupPhoneLast": {
+    "description": "Settings, under another phone in the backup: when that phone last changed something ({when} like '2 h ago', 'Yesterday' or '12/3/2026').",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "backupPhoneRemoveTitle": "Remove this phone?",
+  "@backupPhoneRemoveTitle": {
+    "description": "Dialog title before another phone is taken off the list of the backup."
+  },
+  "backupPhoneRemoveBody": "Only remove a phone you no longer use. Files you delete then leave Google Drive without waiting for it. Nothing is deleted on that phone, and if it backs up again it returns to this list.",
+  "@backupPhoneRemoveBody": {
+    "description": "Dialog body: for a lost, sold or replaced phone. Deleting from Google Drive then no longer waits for it; the phone itself is not touched."
+  },
+  "backupPhoneRemoved": "Phone removed",
+  "@backupPhoneRemoved": {
+    "description": "Snack after another phone was taken off the list of the backup."
+  },
   "homeSearch": "Search",
   "@homeSearch": {
     "description": "Button in the bottom bar."

@@ -2063,6 +2063,29 @@ class AppLocalizationsTe extends AppLocalizations {
       'కొత్త ఫోన్‌లో అన్నీ తిరిగి పొందడానికి ఇదే Google ఖాతాతో సైన్ ఇన్ చేయండి. ఇంకేమీ అవసరం లేదు, కాబట్టి ఈ ఖాతాను సురక్షితంగా ఉంచుకోండి.';
 
   @override
+  String get backupPhonesTitle => 'ఈ బ్యాకప్‌లోని ఇతర ఫోన్‌లు';
+
+  @override
+  String backupPhonesNote(int days) {
+    return 'మీరు తొలగించిన ఫైళ్లు $days రోజుల తర్వాత Google Drive నుండి కూడా తొలగిపోతాయి, కానీ ఇక్కడ కనిపించే ప్రతి ఫోన్‌లోనూ అవి తొలగిపోయిన తర్వాతే. మీరు ఇక వాడని ఫోన్‌ను తీసివేయండి.';
+  }
+
+  @override
+  String backupPhoneLast(String when) {
+    return 'చివరి మార్పు: $when';
+  }
+
+  @override
+  String get backupPhoneRemoveTitle => 'ఈ ఫోన్‌ను తీసివేయాలా?';
+
+  @override
+  String get backupPhoneRemoveBody =>
+      'మీరు ఇక వాడని ఫోన్‌ను మాత్రమే తీసివేయండి. అప్పుడు మీరు తొలగించిన ఫైళ్లు దాని కోసం వేచి ఉండకుండా Google Drive నుండి తొలగిపోతాయి. ఆ ఫోన్‌లో ఏదీ తొలగిపోదు, అది మళ్లీ బ్యాకప్ చేస్తే ఈ జాబితాలోకి తిరిగి వస్తుంది.';
+
+  @override
+  String get backupPhoneRemoved => 'ఫోన్‌ను తీసివేశాం';
+
+  @override
   String get homeSearch => 'వెతకండి';
 
   @override
