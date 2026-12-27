@@ -21,6 +21,10 @@ final class PointerState {
   final Hlc hlc;
 }
 
+/// What this phone has noted of the edits of an entry: the timestamps of
+/// its details, its pages and their versions, and the pages it holds.
+typedef EntryEdits = ({Set<AssetId> assets, List<Hlc> stamps});
+
 /// Where an entry or an asset stands on this phone when a peer's op about
 /// it arrives.
 enum EntityStanding {
@@ -43,6 +47,11 @@ abstract interface class SyncApplyPort {
 
   /// The entry's last-write HLC, or null if it does not exist locally.
   Future<Result<Hlc?, VaultFailure>> entryHlc(EntryId id);
+
+  /// Every edit of an entry noted here, whichever phone made it; nothing
+  /// when it does not exist locally. Not only its last write: that one
+  /// says nothing of a page another phone went on with.
+  Future<Result<EntryEdits, VaultFailure>> entryEdits(EntryId id);
 
   /// The asset's current pointer (version + when it was set), or null if
   /// the asset does not exist locally.

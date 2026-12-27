@@ -268,6 +268,37 @@ void main() {
     expect(await c.pictures(contract), ['Contract, page 1']);
   });
 
+  test('a third phone keeps it too, whichever of the two it hears of '
+      'first', () async {
+    final a = await firstPhone();
+    final contract = await a.add('Contract', pages: ['one', 'two']);
+    final lease = await a.add('Lease', pages: ['one', 'two']);
+    await a.sync();
+    final b = await newPhone('bbbbbbbb');
+    await b.sync();
+    final c = await newPhone('cccccccc');
+    await c.sync();
+
+    // Of the contract, C sees first that B went on with a page of it, and
+    // only then that it had been deleted on A.
+    await a.delete(contract);
+    await b.turn(contract, 0);
+    await b.sync();
+    await c.sync();
+    await a.sync();
+    await c.sync();
+    // Of the lease it hears both at once.
+    await a.delete(lease);
+    await a.sync();
+    await b.turn(lease, 0);
+    await b.sync();
+    await c.sync();
+
+    expect((await b.vault()).keys, unorderedEquals(['Contract', 'Lease']));
+    expect(await c.vault(), await b.vault());
+    expect(await a.vault(), isEmpty);
+  });
+
   test('a long history comes back whole', () async {
     final old = await firstPhone();
     // Far more than one pass moves, and a log far larger than one segment

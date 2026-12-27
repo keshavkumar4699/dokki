@@ -238,6 +238,46 @@ void main() {
     });
   });
 
+  test('every edit of an item is noted: of its details, its pages, their '
+      'versions, and what was taken out of it', () async {
+    Future<Iterable<Hlc>> editsSince(Hlc then) async => unwrap(
+      await apply.entryEdits('entry-1'),
+    ).stamps.where((at) => at.isAfter(then));
+    Future<Hlc> noted(String what, Future<void> Function() edit) async {
+      final before = fx.nextHlc();
+      await edit();
+      expect(await editsSince(before), isNotEmpty, reason: what);
+      return before;
+    }
+
+    await noted('its details', () => hearOfEntry('entry-1'));
+    await noted('a page', () => hearOfAsset('page-1', 'entry-1'));
+    await noted('a version', () => hearOfVersion('v0', 'page-1'));
+    await noted('the one in use', () => makeCurrent('page-1', 'v0'));
+    await hearOfNewAsset('page-2', 'entry-1', ordinal: 1);
+    await noted(
+      'the order',
+      () async => unwrap(
+        await apply.reorderPagesRemote(
+          entryId: 'entry-1',
+          order: const ['page-2', 'page-1'],
+          hlc: fx.nextHlc(),
+        ),
+      ),
+    );
+    final before = await noted(
+      'a page taken out',
+      () => hearOfDeletion(TombstoneEntityKind.asset, 'page-2'),
+    );
+    await purge(TombstoneEntityKind.asset, 'page-2');
+    expect(await editsSince(before), isNotEmpty, reason: 'and purged');
+    expect(unwrap(await apply.entryEdits('entry-1')).assets, {'page-1'});
+
+    final unknown = unwrap(await apply.entryEdits('entry-2'));
+    expect(unknown.assets, isEmpty);
+    expect(unknown.stamps, isEmpty);
+  });
+
   group('two phones filled the same place (I6)', () {
     test('a page goes to the end', () async {
       final doc = unwrap(

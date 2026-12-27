@@ -1019,6 +1019,24 @@ final class InMemoryApplyPort implements SyncApplyPort {
       Ok(entries[id]?.hlc);
 
   @override
+  Future<Result<EntryEdits, VaultFailure>> entryEdits(EntryId id) async {
+    final pages = {
+      for (final MapEntry(:key, :value) in assets.entries)
+        if (value.entryId == id) key,
+    };
+    return Ok((
+      assets: pages,
+      stamps: [
+        ?entries[id]?.hlc,
+        for (final page in pages) ...[
+          assets[page]!.hlc,
+          ?tombstones[(kind: TombstoneEntityKind.asset, id: page)]?.deletedHlc,
+        ],
+      ],
+    ));
+  }
+
+  @override
   Future<Result<PointerState?, VaultFailure>> currentPointer(AssetId id) async {
     final row = assets[id];
     final versionId = row?.currentVersionId;

@@ -500,6 +500,33 @@ void main() {
       expect(apply.assets['asset-1']!.currentVersionId, 'v2');
     });
 
+    test('also on a phone that had the page before, whether it hears of '
+        'the edit first or of both at once', () async {
+      await reducer.replay([
+        for (final n in [1, 2]) ...[
+          entryOp('entry-$n', 100),
+          assetOp('asset-$n', 'entry-$n', 100),
+          versionOp('v$n', 'asset-$n', null, 100),
+          currentOp('asset-$n', 'v$n', 100),
+        ],
+      ]);
+
+      await reducer.replay([
+        versionOp('v1-turned', 'asset-1', 'v1', 500),
+        currentOp('asset-1', 'v1-turned', 500),
+      ]);
+      await reducer.replay([deletion(400, 'dev-b')]);
+      expect(apply.entries['entry-1']!.deletedAt, isNull);
+
+      await reducer.replay([
+        deletion(400, 'dev-b', id: 'entry-2'),
+        versionOp('v2-turned', 'asset-2', 'v2', 500),
+        currentOp('asset-2', 'v2-turned', 500),
+      ]);
+      expect(apply.entries['entry-2']!.deletedAt, isNull);
+      expect(apply.tombstones, isEmpty);
+    });
+
     test('an edit by a phone that let go of the item later saves '
         'nothing', () async {
       final report = await reducer.replay([

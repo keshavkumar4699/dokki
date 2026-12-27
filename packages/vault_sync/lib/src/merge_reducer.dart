@@ -15,8 +15,8 @@
 ///   it went back to an older version, or edited one.
 /// - **Tombstones** lose to a newer edit by a phone that still has the
 ///   item: deleting someone's unseen edit silently is worse than an
-///   unexpected undelete (§9.5 `TOMBSTONE_VS_EDIT`). Every phone judges as
-///   the one that made the edit did, also when it replays both at once.
+///   unexpected undelete (§9.5 `TOMBSTONE_VS_EDIT`). A phone that hears of
+///   the edit first, or of both at once, judges as the one that made it.
 /// - **Purged items** stay gone: an op about one does nothing.
 /// - **Unknown ops** are skipped, preserved in the stored segment (§9.6).
 ///
@@ -454,7 +454,7 @@ final class MergeReducer {
       final edited = news.newestEdit(
         op.entityId,
         after: op.hlc,
-        here: unwrapSync(await apply.entryHlc(op.entityId)),
+        here: unwrapSync(await apply.entryEdits(op.entityId)),
       );
       if (edited != null) {
         unwrapSync(
@@ -560,6 +560,8 @@ final class _EntryNews {
       for (final op in ops)
         if (op is UpsertAssetOp) op.id: op.entryId,
     };
+    // A page that is not new in this batch is noted under its own id.
+    String ownerOf(AssetId page) => entryOf[page] ?? page;
     for (final op in ops) {
       // The same changes count that mark the entry as edited on the phone
       // that makes them.
@@ -568,9 +570,9 @@ final class _EntryNews {
         UpsertAssetOp(:final entryId) ||
         ReorderPagesOp(:final entryId) => entryId,
         AddVersionOp(:final assetId) ||
-        SetCurrentOp(:final assetId) => entryOf[assetId],
+        SetCurrentOp(:final assetId) => ownerOf(assetId),
         TombstoneOp(entityKind: TombstoneEntityKind.asset, :final entityId) =>
-          entryOf[entityId],
+          ownerOf(entityId),
         _ => null,
       };
       if (edited != null) {
@@ -592,15 +594,19 @@ final class _EntryNews {
     }
   }
 
-  final _edits = <EntryId, List<Hlc>>{};
+  /// By entry, or by page (see `ownerOf`).
+  final _edits = <String, List<Hlc>>{};
   final _letGoBy = <EntryId, Set<String>>{};
 
   /// The newest edit of [id] since a deletion at [after] by a phone that
-  /// has not let go of the entry; [here] is the last one this phone noted.
-  Hlc? newestEdit(EntryId id, {required Hlc after, required Hlc? here}) {
+  /// has not let go of the entry; [here] is what this phone noted before.
+  Hlc? newestEdit(EntryId id, {required Hlc after, required EntryEdits here}) {
     final letGo = {shortDeviceId(after.deviceId), ...?_letGoBy[id]};
     Hlc? newest;
-    for (final edit in [?here, ...?_edits[id]]) {
+    for (final edit in [
+      ...here.stamps,
+      for (final owner in [id, ...here.assets]) ...?_edits[owner],
+    ]) {
       if (edit.isAfter(newest ?? after) &&
           !letGo.contains(shortDeviceId(edit.deviceId))) {
         newest = edit;

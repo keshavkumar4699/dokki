@@ -47,6 +47,21 @@ final class SyncApplyRepositoryImpl implements SyncApplyPort {
       });
 
   @override
+  Future<Result<EntryEdits, VaultFailure>> entryEdits(EntryId id) => guardDb(
+    'entryEdits',
+    () async => (
+      assets: {
+        for (final asset in await _entries.assetsForEntry(
+          id,
+          includeDeleted: true,
+        ))
+          asset.id,
+      },
+      stamps: [for (final hlc in await _entries.editStamps(id)) Hlc.parse(hlc)],
+    ),
+  );
+
+  @override
   Future<Result<PointerState?, VaultFailure>> currentPointer(AssetId id) =>
       guardDb('currentPointer', () async {
         final row = await _entries.assetById(id);
