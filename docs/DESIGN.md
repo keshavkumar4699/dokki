@@ -416,7 +416,7 @@ The redesign is ready for a test on a real phone; production needs the open rows
 | Contrast of every text colour pair against 4.5:1, and every screen at the largest font size | Done | Claude Code | [Android accessibility guide](https://developer.android.com/guide/topics/ui/accessibility/apps); checked in the test harness |
 | Store text that leads with the value proposition | Done | Claude Code | In all ten languages |
 | Target Android 16, API level 36 | Done | Claude Code | Required for new apps and updates from 31 August 2026 ([source](https://developer.android.com/google/play/requirements/target-sdk)) |
-| Automated checks: 226 app tests, 676 package tests, 88 Kotlin tests, analysis, format, boundaries, translations | Done | Claude Code | All passing on 2026-12-27; the Kotlin tests last ran on 2026-12-22, and no Kotlin code has changed since |
+| Automated checks: 226 app tests, 676 package tests, 88 Kotlin tests, analysis, format, boundaries, translations | Done | Claude Code | All passing on 2026-12-27 |
 
 ### Risks to decide on
 

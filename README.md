@@ -80,7 +80,7 @@ The composition root probes `dokki/vault_imaging` at boot and falls back to the 
   - **Schema v3:** `tombstone_acks`, `purged_assets`, `remote_garbage`, `tombstones.purged_at`, `blobs.asset_id`, `devices.forgotten_at`.
   - **Strings.** Six new, 545 in each of the ten languages.
   - **Known limits.** The names, notes and tags of deleted items stay in the append-only log. The backup in an old account stays as it is.
-  - **Verified** by 226 app tests and 676 package tests. No Kotlin code changed. Not yet tried against a real Google account or on a real phone.
+  - **Verified** by 226 app tests, 676 package tests and 88 Kotlin JVM tests, and by CI's release build (arm64 APK about 102 MiB, budget 111 MiB). Not yet tried against a real Google account or on a real phone.
 - **A form kit on Home, Google alone for the backup, and a name on every file (2026-12-22).** The owner's redesign after a reference picture. Screens, sizes with their sources, tap counts and motion are in [docs/DESIGN.md](docs/DESIGN.md). It replaces the bar, the shelves and the look of the next entry, the vault PIN (2026-10-16), the "Untitled" names, and the neutral file names of shared files.
   - **Form kit.** `form_kit.dart` in `vault_app_core` names the seven things forms ask for (`KitSlot`), finds the newest item for each (`FormKit`), and holds the sizes forms want them in (`KitSizes`).
     - The front card on Home downloads or shares its item in one tap, in the size and under the KB limit chosen last. Every person's page has the same kit for that person.
