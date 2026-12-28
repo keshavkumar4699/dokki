@@ -1,10 +1,10 @@
 package dev.dokki.platform_android
 
 import dev.dokki.platform_android.imaging.Patch
-import org.junit.Test
+import kotlin.test.Test
 import kotlin.test.assertContentEquals
 
-/** Where a mark's area falls on the pixels. The Dart twin has the same cases (dart_raster_engine_test.dart). */
+/** Where a mark's area falls on the pixels. The Dart twin has the same cases (raster_marks_test.dart). */
 class PatchesTest {
     private fun at(l: Double, t: Double, r: Double, b: Double, w: Int, h: Int) =
         Patch.pixelsOf(l, t, r, b, w, h).toList()
