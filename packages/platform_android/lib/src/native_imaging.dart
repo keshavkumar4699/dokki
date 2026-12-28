@@ -43,10 +43,12 @@ abstract interface class ImagingBridge {
 
   /// Runs the document-quad detector (Phase 8). Returns a normalized quad
   /// or null when no confident edge is found — the caller falls back to
-  /// manual corners (§5.3).
+  /// manual corners (§5.3). [held] is the outline the scanner was holding
+  /// (`[x0, y0, … x3, y3]`, normalised), if there was one.
   Future<DetectedQuad?> detectDocument({
     required String inputPath,
     required int purpose,
+    List<double>? held,
   });
 
   Future<ProcessedImageResult> process({
@@ -135,11 +137,13 @@ final class NativeImagingBridge implements ImagingBridge {
   Future<DetectedQuad?> detectDocument({
     required String inputPath,
     required int purpose,
+    List<double>? held,
   }) async {
     final result = await guardChannel(
       () => _channel.invokeMapMethod<String, Object?>('detectDocument', {
         'inputPath': inputPath,
         'purpose': purpose,
+        'held': ?held,
       }),
     );
     if (result == null || result['found'] != true) {

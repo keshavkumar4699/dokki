@@ -1496,18 +1496,53 @@ class AppLocalizationsBn extends AppLocalizations {
   String get scanFindPage => 'ক্যামেরা পাতার দিকে ধরুন';
 
   @override
-  String get scanHoldSteady => 'পাতা পাওয়া গেছে। স্থির রাখুন ও শাটার টিপুন।';
+  String scanHoldSteady(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'id': 'কার্ড পাওয়া গেছে। স্থির রাখুন ও শাটার টিপুন।',
+      'other': 'পাতা পাওয়া গেছে। স্থির রাখুন ও শাটার টিপুন।',
+    });
+    return '$_temp0';
+  }
 
   @override
   String scanHintFor(String type) {
     String _temp0 = intl.Intl.selectLogic(type, {
       'photo': 'মুখটি ফ্রেমের ভিতরে আনুন, তারপর শাটার টিপুন।',
-      'id': 'কার্ডটি ফ্রেমের ভিতরে আনুন। পিছনের দিক এর পরে যোগ করতে পারবেন।',
+      'id': 'কার্ডটি ফ্রেমের ভিতরে আনুন।',
       'signature': 'স্বাক্ষরটি চওড়া ফ্রেমের ভিতরে আনুন।',
       'thumbprint': 'আঙুলের ছাপটি চওড়া ফ্রেমের ভিতরে আনুন।',
       'document': 'ক্যামেরা পাতার দিকে ধরুন',
       'other': 'তৈরি হলে শাটার টিপুন।',
     });
+    return '$_temp0';
+  }
+
+  @override
+  String get scanElse => 'অন্য কিছু? উপরে বেছে নিন।';
+
+  @override
+  String get scanFrontFirst => 'আগে সামনের দিক, তারপর পিছনের দিক।';
+
+  @override
+  String get scanBackTitle => 'এবার পিছনের দিক';
+
+  @override
+  String get scanBackHint => 'কার্ডটি উল্টে ফ্রেমের ভিতরে আনুন।';
+
+  @override
+  String get scanFrontOnly => 'শুধু সামনে';
+
+  @override
+  String get scanSeveral => 'অনেক পাতা';
+
+  @override
+  String scanNextPage(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countটি পাতা হয়েছে। এবার পরের পাতাটি ধরুন।',
+      one: '1টি পাতা হয়েছে। এবার পরের পাতাটি ধরুন।',
+    );
     return '$_temp0';
   }
 
@@ -1740,7 +1775,13 @@ class AppLocalizationsBn extends AppLocalizations {
   String get scanCapturingSoon => 'নড়াবেন না, ছবি তোলা হচ্ছে…';
 
   @override
-  String get scanKeepSteady => 'পাতা পাওয়া গেছে। ফোন স্থির রাখুন।';
+  String scanKeepSteady(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'id': 'কার্ড পাওয়া গেছে। ফোন স্থির রাখুন।',
+      'other': 'পাতা পাওয়া গেছে। ফোন স্থির রাখুন।',
+    });
+    return '$_temp0';
+  }
 
   @override
   String homeGreeting(String part) {

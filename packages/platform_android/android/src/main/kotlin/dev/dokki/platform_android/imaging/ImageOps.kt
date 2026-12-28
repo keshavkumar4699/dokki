@@ -45,7 +45,11 @@ object ImageOps {
             Color.WHITE,
         )
         "filter" -> filter(input, op.getString("id"))
-        "perspective" -> perspective(input, op.getJSONObject("quad"))
+        "perspective" -> perspective(
+            input,
+            op.getJSONObject("quad"),
+            op.optDouble("aspect").takeIf { it.isFinite() && it > 0 },
+        )
         "denoise" -> denoise(input, op.getString("strength"))
         "background" -> background(input, op.getJSONObject("spec"))
         "adjust" -> adjust(input, op)
@@ -58,9 +62,10 @@ object ImageOps {
      * Perspective correction: warp the normalised quad to a rectangle.
      * The homography maps quad corners → output frame; output size follows
      * the quad's own edge lengths at the decoded scale (§5.3 normalised
-     * coordinates hold at any decode size).
+     * coordinates hold at any decode size), in the sheet's true shape
+     * when the recipe knows it ([aspect], width ÷ height).
      */
-    fun perspective(input: Bitmap, quadJson: JSONObject): Bitmap {
+    fun perspective(input: Bitmap, quadJson: JSONObject, aspect: Double? = null): Bitmap {
         val w = input.width
         val h = input.height
         val quadPx = FloatArray(8)
@@ -69,7 +74,7 @@ object ImageOps {
             quadPx[i * 2] = (p.getDouble("x") * w).toFloat()
             quadPx[i * 2 + 1] = (p.getDouble("y") * h).toFloat()
         }
-        val (outW, outH) = CvOps.warpOutputSize(quadPx)
+        val (outW, outH) = CvOps.warpOutputSize(quadPx, aspect)
         val dst = floatArrayOf(
             0f, 0f,
             outW.toFloat(), 0f,

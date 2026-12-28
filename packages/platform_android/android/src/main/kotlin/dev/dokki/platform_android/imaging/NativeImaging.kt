@@ -245,28 +245,24 @@ class NativeImaging(session: KeySession, private val memoryCeilingPixels: () -> 
     // ── Edge detection (Phase 8, §5.3) ──────────────────────────────────────
 
     /**
-     * Finds the document quad in a sealed image. Decodes small on purpose
-     * (≤ 1 MP: detection does not need pixels the user will never see),
-     * runs the OpenCV detector ([DocDetector]; the hand-written one only
-     * if OpenCV failed to load), and returns corners normalised to
-     * 0..1 — or null when no confident quad exists (the caller falls back
-     * to manual corners).
+     * Finds the page in a sealed image ([PageFinder.inStill]) and returns
+     * its corners normalised to 0..1 — or null when there is none to be
+     * sure of (the caller falls back to manual corners). [held] is the
+     * outline the scanner was drawing when the shot was taken, normalised
+     * too.
      */
-    fun detectQuad(sealed: File, purpose: Int): FloatArray? {
-        val decoded = decode(sealed, purpose, 1024 * 1024L, 4 * 1024 * 1024L)
-        // The subsampled decode can still be up to 4 MP; the detector
-        // wants ~0.5 MP (a filtered downscale also smooths grain), and
-        // corners are normalised so the scale never leaves this method.
+    fun detectQuad(sealed: File, purpose: Int, held: FloatArray? = null): FloatArray? {
+        val decoded = decode(sealed, purpose, DETECT_MAX_EDGE * DETECT_MAX_EDGE * 3L / 4, 4 * 1024 * 1024L)
+        // Corners are normalised, so the scale never leaves this method.
         val bitmap = fitWithin(decoded.bitmap, DETECT_MAX_EDGE)
         try {
-            val src = IntArray(bitmap.width * bitmap.height)
-            bitmap.getPixels(src, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-            val quad = DocDetector.findQuad(src, bitmap.width, bitmap.height) ?: return null
-            // Pixels → normalised 0..1.
-            return FloatArray(8) { i ->
-                if (i % 2 == 0) (quad.corners[i] / bitmap.width).coerceIn(0f, 1f)
-                else (quad.corners[i] / bitmap.height).coerceIn(0f, 1f)
-            }
+            val w = bitmap.width
+            val h = bitmap.height
+            val src = IntArray(w * h)
+            bitmap.getPixels(src, 0, w, 0, 0, w, h)
+            val quad = PageFinder.inStill(src, w, h, held?.let { q -> FloatArray(8) { q[it] * (if (it % 2 == 0) w else h) } })
+                ?: return null
+            return FloatArray(8) { (quad[it] / (if (it % 2 == 0) w else h)).coerceIn(0f, 1f) }
         } finally {
             bitmap.recycle()
         }
@@ -424,8 +420,8 @@ class NativeImaging(session: KeySession, private val memoryCeilingPixels: () -> 
          * bitmaps live in native memory (API 26+), so a third of the
          * available RAM is the budget for both.
          */
-        /** Longest edge the document detector looks at (Phase 8). */
-        const val DETECT_MAX_EDGE = 800
+        /** Longest edge a page's corners are placed in: fine enough to cut along the paper. */
+        const val DETECT_MAX_EDGE = 1600
 
         fun memoryCeilingFor(availableBytes: Long): Long =
             max(4L * 1024 * 1024, availableBytes / 3 / 4 / 2)

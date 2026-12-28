@@ -1500,18 +1500,53 @@ class AppLocalizationsKn extends AppLocalizations {
   String get scanFindPage => 'ಕ್ಯಾಮೆರಾವನ್ನು ಪುಟದತ್ತ ಹಿಡಿಯಿರಿ';
 
   @override
-  String get scanHoldSteady => 'ಪುಟ ಸಿಕ್ಕಿದೆ. ಸ್ಥಿರವಾಗಿ ಹಿಡಿದು ಶಟರ್ ಒತ್ತಿ.';
+  String scanHoldSteady(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'id': 'ಚೀಟಿ ಸಿಕ್ಕಿದೆ. ಸ್ಥಿರವಾಗಿ ಹಿಡಿದು ಶಟರ್ ಒತ್ತಿ.',
+      'other': 'ಪುಟ ಸಿಕ್ಕಿದೆ. ಸ್ಥಿರವಾಗಿ ಹಿಡಿದು ಶಟರ್ ಒತ್ತಿ.',
+    });
+    return '$_temp0';
+  }
 
   @override
   String scanHintFor(String type) {
     String _temp0 = intl.Intl.selectLogic(type, {
       'photo': 'ಮುಖವನ್ನು ಚೌಕಟ್ಟಿನೊಳಗೆ ತಂದು ಶಟರ್ ಒತ್ತಿ.',
-      'id': 'ಚೀಟಿಯನ್ನು ಚೌಕಟ್ಟಿನೊಳಗೆ ತನ್ನಿ. ಹಿಂಭಾಗವನ್ನು ಇದರ ನಂತರ ಸೇರಿಸಬಹುದು.',
+      'id': 'ಚೀಟಿಯನ್ನು ಚೌಕಟ್ಟಿನೊಳಗೆ ತನ್ನಿ.',
       'signature': 'ಸಹಿಯನ್ನು ಅಗಲವಾದ ಚೌಕಟ್ಟಿನೊಳಗೆ ತನ್ನಿ.',
       'thumbprint': 'ಹೆಬ್ಬೆರಳ ಗುರುತನ್ನು ಅಗಲವಾದ ಚೌಕಟ್ಟಿನೊಳಗೆ ತನ್ನಿ.',
       'document': 'ಕ್ಯಾಮೆರಾವನ್ನು ಪುಟದತ್ತ ಹಿಡಿಯಿರಿ',
       'other': 'ಸಿದ್ಧವಾದಾಗ ಶಟರ್ ಒತ್ತಿ.',
     });
+    return '$_temp0';
+  }
+
+  @override
+  String get scanElse => 'ಬೇರೆ ಏನಾದರೂ? ಮೇಲೆ ಆಯ್ಕೆಮಾಡಿ.';
+
+  @override
+  String get scanFrontFirst => 'ಮೊದಲು ಮುಂಭಾಗ, ನಂತರ ಹಿಂಭಾಗ.';
+
+  @override
+  String get scanBackTitle => 'ಈಗ ಹಿಂಭಾಗ';
+
+  @override
+  String get scanBackHint => 'ಚೀಟಿಯನ್ನು ತಿರುಗಿಸಿ ಚೌಕಟ್ಟಿನೊಳಗೆ ತನ್ನಿ.';
+
+  @override
+  String get scanFrontOnly => 'ಮುಂಭಾಗ ಸಾಕು';
+
+  @override
+  String get scanSeveral => 'ಹಲವು ಪುಟ';
+
+  @override
+  String scanNextPage(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ಪುಟಗಳು ಆದವು. ಈಗ ಮುಂದಿನ ಪುಟ ತೋರಿಸಿ.',
+      one: '1 ಪುಟ ಆಯಿತು. ಈಗ ಮುಂದಿನ ಪುಟ ತೋರಿಸಿ.',
+    );
     return '$_temp0';
   }
 
@@ -1745,7 +1780,13 @@ class AppLocalizationsKn extends AppLocalizations {
   String get scanCapturingSoon => 'ಅಲುಗಾಡಿಸಬೇಡಿ, ಫೋಟೋ ತೆಗೆಯಲಾಗುತ್ತಿದೆ…';
 
   @override
-  String get scanKeepSteady => 'ಪುಟ ಸಿಕ್ಕಿದೆ. ಫೋನ್ ಸ್ಥಿರವಾಗಿ ಹಿಡಿಯಿರಿ.';
+  String scanKeepSteady(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'id': 'ಚೀಟಿ ಸಿಕ್ಕಿದೆ. ಫೋನ್ ಸ್ಥಿರವಾಗಿ ಹಿಡಿಯಿರಿ.',
+      'other': 'ಪುಟ ಸಿಕ್ಕಿದೆ. ಫೋನ್ ಸ್ಥಿರವಾಗಿ ಹಿಡಿಯಿರಿ.',
+    });
+    return '$_temp0';
+  }
 
   @override
   String homeGreeting(String part) {

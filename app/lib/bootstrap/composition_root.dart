@@ -1170,6 +1170,11 @@ final class _NativeDocumentScanner implements DocumentScanner {
   });
 
   @override
+  Future<void> trace({required bool on}) async {
+    await guardScanner(() => _native.trace(on: on));
+  }
+
+  @override
   Stream<ScanFrame> corners() => _native.corners().map(
     (quad) => ScanFrame(quad.points, steady: quad.steady),
   );
@@ -1207,6 +1212,9 @@ final class _NoScanner implements DocumentScanner {
   Future<Result<ScannerView, ScannerProblem>> start({
     required bool traceDocuments,
   }) async => const Err(ScannerProblem.noCamera);
+
+  @override
+  Future<void> trace({required bool on}) async {}
 
   @override
   Stream<ScanFrame> corners() => const Stream.empty();

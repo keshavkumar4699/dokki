@@ -106,6 +106,7 @@ final class FakeBridge implements ImagingBridge {
   Future<DetectedQuad?> detectDocument({
     required String inputPath,
     required int purpose,
+    List<double>? held,
   }) async {
     calls.add({'m': 'detectDocument', 'inputPath': inputPath});
     _maybeFail();

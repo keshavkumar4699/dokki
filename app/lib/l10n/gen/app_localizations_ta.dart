@@ -1508,23 +1508,57 @@ class AppLocalizationsTa extends AppLocalizations {
   }
 
   @override
-  String get scanFindPage => 'கேமராவைப் பக்கத்தை நோக்கிப் பிடி';
+  String get scanFindPage => 'கேமராவைப் பக்கத்தை நோக்கிப் பிடியுங்கள்';
 
   @override
-  String get scanHoldSteady =>
-      'பக்கம் கிடைத்தது. அசையாமல் பிடித்து ஷட்டரைத் தட்டு.';
+  String scanHoldSteady(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'id': 'அட்டை கிடைத்தது. அசையாமல் பிடித்து ஷட்டரைத் தட்டுங்கள்.',
+      'other': 'பக்கம் கிடைத்தது. அசையாமல் பிடித்து ஷட்டரைத் தட்டுங்கள்.',
+    });
+    return '$_temp0';
+  }
 
   @override
   String scanHintFor(String type) {
     String _temp0 = intl.Intl.selectLogic(type, {
-      'photo': 'முகத்தைச் சட்டகத்துக்குள் கொண்டுவந்து ஷட்டரைத் தட்டு.',
-      'id':
-          'அட்டையைச் சட்டகத்துக்குள் கொண்டுவா. பின்பக்கத்தை இதன் பிறகு சேர்க்கலாம்.',
-      'signature': 'கையொப்பத்தை அகலமான சட்டகத்துக்குள் கொண்டுவா.',
-      'thumbprint': 'பெருவிரல் ரேகையை அகலமான சட்டகத்துக்குள் கொண்டுவா.',
-      'document': 'கேமராவைப் பக்கத்தை நோக்கிப் பிடி',
-      'other': 'தயாரானதும் ஷட்டரைத் தட்டு.',
+      'photo': 'முகத்தைச் சட்டகத்துக்குள் கொண்டுவந்து ஷட்டரைத் தட்டுங்கள்.',
+      'id': 'அட்டையைச் சட்டகத்துக்குள் கொண்டுவாருங்கள்.',
+      'signature': 'கையொப்பத்தை அகலமான சட்டகத்துக்குள் கொண்டுவாருங்கள்.',
+      'thumbprint': 'பெருவிரல் ரேகையை அகலமான சட்டகத்துக்குள் கொண்டுவாருங்கள்.',
+      'document': 'கேமராவைப் பக்கத்தை நோக்கிப் பிடியுங்கள்',
+      'other': 'தயாரானதும் ஷட்டரைத் தட்டுங்கள்.',
     });
+    return '$_temp0';
+  }
+
+  @override
+  String get scanElse => 'வேறு ஏதாவதா? மேலே தேர்ந்தெடுங்கள்.';
+
+  @override
+  String get scanFrontFirst => 'முதலில் முன்பக்கம், பிறகு பின்பக்கம்.';
+
+  @override
+  String get scanBackTitle => 'இப்போது பின்பக்கம்';
+
+  @override
+  String get scanBackHint =>
+      'அட்டையைத் திருப்பி சட்டகத்துக்குள் கொண்டுவாருங்கள்.';
+
+  @override
+  String get scanFrontOnly => 'முன்பக்கம் போதும்';
+
+  @override
+  String get scanSeveral => 'பல பக்கங்கள்';
+
+  @override
+  String scanNextPage(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count பக்கங்கள் முடிந்தன. அடுத்த பக்கத்தைக் காட்டுங்கள்.',
+      one: '1 பக்கம் முடிந்தது. அடுத்த பக்கத்தைக் காட்டுங்கள்.',
+    );
     return '$_temp0';
   }
 
@@ -1761,7 +1795,13 @@ class AppLocalizationsTa extends AppLocalizations {
   String get scanCapturingSoon => 'அசைக்காதீர்கள், படம் எடுக்கப்படுகிறது…';
 
   @override
-  String get scanKeepSteady => 'பக்கம் கிடைத்தது. ஃபோனை அசையாமல் பிடியுங்கள்.';
+  String scanKeepSteady(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'id': 'அட்டை கிடைத்தது. ஃபோனை அசையாமல் பிடியுங்கள்.',
+      'other': 'பக்கம் கிடைத்தது. ஃபோனை அசையாமல் பிடியுங்கள்.',
+    });
+    return '$_temp0';
+  }
 
   @override
   String homeGreeting(String part) {

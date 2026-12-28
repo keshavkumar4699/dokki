@@ -15,9 +15,8 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Finds a document's four corners in a photo with OpenCV (2026-10-16):
- * the page dokki straightens on its own when a document is scanned, and
- * the outline the scanner traces live.
+ * Every four-sided outline a picture's edges allow, with OpenCV: the raw
+ * material the page is chosen from ([PageChoice]).
  *
  * Several ways of seeing the page, because no single one survives every
  * desk: edges on a closed (text-erased) grey image at three
@@ -27,16 +26,12 @@ import kotlin.math.roundToInt
  * (a light page on a dark desk, a dark card on a light one); an adaptive
  * threshold for uneven light; and straight lines crossed into quads (a
  * sheet touching another sheet, a page that nearly fills the frame).
- * Every candidate outline is then judged by [DocGeometry.choose].
  *
  * Detection is not part of any recipe — only the corners it finds are,
  * and the warp itself stays dokki's own deterministic code — so OpenCV
  * never decides a version's pixels.
  */
 internal object DocDetector {
-
-    /** The working size: long edge, px. */
-    private const val EDGE = 480
 
     @Volatile
     private var ready: Boolean? = null
@@ -57,76 +52,25 @@ internal object DocDetector {
     }
 
     /**
-     * The page's corners in [w] × [h] pixels: OpenCV's detector, or the
-     * hand-written one where OpenCV is missing (a device whose ABI the
-     * library does not ship for).
+     * The outlines in an upright BGR picture of about [PageFinder.EDGE]
+     * pixels, corners in its pixels (TL, TR, BR, BL), in no order.
      */
-    fun findQuad(argb: IntArray, w: Int, h: Int): CvOps.Quad? =
-        if (available()) {
-            detect(argb, w, h)?.let { CvOps.Quad(it) }
-        } else {
-            CvOps.detectDocumentQuad(argb, w, h)
-        }
-
-    /**
-     * Corners in [w] × [h] pixel coordinates (TL, TR, BR, BL), or null
-     * when no confident page is there. [argb] may be grey (the scanner's
-     * luma): the colour tests then simply see none.
-     */
-    fun detect(argb: IntArray, w: Int, h: Int): FloatArray? {
-        if (!available() || w < 32 || h < 32) return null
-        val bytes = ByteArray(w * h * 4)
-        for (i in argb.indices) {
-            val c = argb[i]
-            bytes[i * 4] = (c shr 16).toByte()
-            bytes[i * 4 + 1] = (c shr 8).toByte()
-            bytes[i * 4 + 2] = c.toByte()
-            bytes[i * 4 + 3] = -1
-        }
-        return detectRgba(bytes, w, h)
-    }
-
-    /**
-     * [detect] on a tightly packed RGBA frame (the live scanner's colour
-     * analysis frames), with the page found a moment ago as [prefer]
-     * (pixels of this frame) so the choice holds from frame to frame.
-     */
-    fun detectRgba(bytes: ByteArray, w: Int, h: Int, prefer: FloatArray? = null): FloatArray? {
-        if (!available() || w < 32 || h < 32) return null
+    fun outlines(bgr: Mat): List<FloatArray> {
         val mats = ArrayList<Mat>()
-        fun <T : Mat> keep(m: T): T = m.also { mats.add(it) }
         try {
-            val rgba = keep(Mat(h, w, CvType.CV_8UC4))
-            rgba.put(0, 0, bytes)
-            val bgrFull = keep(Mat())
-            Imgproc.cvtColor(rgba, bgrFull, Imgproc.COLOR_RGBA2BGR)
-            val scale = min(1.0, EDGE.toDouble() / max(w, h))
-            val sw = max(1, (w * scale).roundToInt())
-            val sh = max(1, (h * scale).roundToInt())
-            val small = if (scale < 1.0) {
-                keep(Mat()).also { Imgproc.resize(bgrFull, it, Size(sw.toDouble(), sh.toDouble()), 0.0, 0.0, Imgproc.INTER_AREA) }
-            } else {
-                bgrFull
-            }
-            val sx = sw.toFloat() / w
-            val sy = sh.toFloat() / h
-            val preferSmall = prefer?.let { q -> FloatArray(8) { i -> q[i] * (if (i % 2 == 0) sx else sy) } }
-            val quad = find(small, sw, sh, mats, preferSmall) ?: return null
-            // Back to the caller's pixels.
-            return FloatArray(8) { i -> (quad[i] / (if (i % 2 == 0) sw.toFloat() / w else sh.toFloat() / h)) }
+            return outlines(bgr, bgr.cols(), bgr.rows(), mats)
         } finally {
             for (m in mats) m.release()
         }
     }
 
-    private fun find(small: Mat, w: Int, h: Int, mats: MutableList<Mat>, prefer: FloatArray?): FloatArray? {
+    private fun outlines(small: Mat, w: Int, h: Int, mats: MutableList<Mat>): List<FloatArray> {
         fun <T : Mat> keep(m: T): T = m.also { mats.add(it) }
         // Kernels scale with the working size (the live scanner works
         // smaller than a still).
-        val k = (max(5, (9.0 * max(w, h) / EDGE).roundToInt())) or 1
+        val k = (max(5, (9.0 * max(w, h) / PageFinder.EDGE).roundToInt())) or 1
         val closeKernel = keep(Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(k.toDouble(), k.toDouble())))
         val k3 = keep(Mat.ones(3, 3, CvType.CV_8U))
-        val k5 = keep(Mat.ones(5, 5, CvType.CV_8U))
         val anchor = Point(-1.0, -1.0)
         val areaMin = 0.08f * w * h
 
@@ -183,22 +127,7 @@ internal object DocDetector {
         Imgproc.morphologyEx(adapt, adapt, Imgproc.MORPH_OPEN, k3, anchor, 2)
         candidates += quadsFrom(adapt, areaMin)
 
-        if (candidates.isEmpty()) return null
-        // Where the real edges are, a little thickened: a side of the true
-        // page runs along them nearly all the way; a side made up by a
-        // merge or a shadow does not.
-        val near = keep(Mat())
-        Imgproc.Canny(blur, near, 10.0, 30.0)
-        Core.bitwise_or(near, union, near)
-        Imgproc.dilate(near, near, k5)
-        val nearBytes = ByteArray(w * h)
-        near.get(0, 0, nearBytes)
-        val lab = keep(Mat())
-        Imgproc.cvtColor(small, lab, Imgproc.COLOR_BGR2Lab)
-        Imgproc.GaussianBlur(lab, lab, Size(5.0, 5.0), 0.0)
-        val labBytes = ByteArray(w * h * 3)
-        lab.get(0, 0, labBytes)
-        return DocGeometry.choose(candidates, w, h, nearBytes, labBytes, 3, prefer)
+        return candidates
     }
 
     /** Four-sided outlines among the largest regions of [binary]. */

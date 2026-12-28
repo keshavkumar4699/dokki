@@ -1500,20 +1500,53 @@ class AppLocalizationsTe extends AppLocalizations {
   String get scanFindPage => 'కెమెరాను పేజీ వైపు పెట్టండి';
 
   @override
-  String get scanHoldSteady =>
-      'పేజీ దొరికింది. కదలకుండా పట్టుకుని షట్టర్ నొక్కండి.';
+  String scanHoldSteady(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'id': 'కార్డు దొరికింది. కదలకుండా పట్టుకుని షట్టర్ నొక్కండి.',
+      'other': 'పేజీ దొరికింది. కదలకుండా పట్టుకుని షట్టర్ నొక్కండి.',
+    });
+    return '$_temp0';
+  }
 
   @override
   String scanHintFor(String type) {
     String _temp0 = intl.Intl.selectLogic(type, {
       'photo': 'ముఖాన్ని ఫ్రేమ్‌లోకి తెచ్చి, షట్టర్ నొక్కండి.',
-      'id':
-          'కార్డును ఫ్రేమ్‌లోకి తీసుకురండి. వెనుక భాగాన్ని దీని తర్వాత జోడించవచ్చు.',
+      'id': 'కార్డును ఫ్రేమ్‌లోకి తీసుకురండి.',
       'signature': 'సంతకాన్ని వెడల్పు ఫ్రేమ్‌లోకి తీసుకురండి.',
       'thumbprint': 'బొటనవేలి ముద్రను వెడల్పు ఫ్రేమ్‌లోకి తీసుకురండి.',
       'document': 'కెమెరాను పేజీ వైపు పెట్టండి',
       'other': 'సిద్ధమైనప్పుడు షట్టర్ నొక్కండి.',
     });
+    return '$_temp0';
+  }
+
+  @override
+  String get scanElse => 'వేరే ఏదైనా? పైన ఎంచుకోండి.';
+
+  @override
+  String get scanFrontFirst => 'ముందుగా ముందు వైపు, తర్వాత వెనుక వైపు.';
+
+  @override
+  String get scanBackTitle => 'ఇప్పుడు వెనుక వైపు';
+
+  @override
+  String get scanBackHint => 'కార్డును తిప్పి ఫ్రేమ్‌లోకి తీసుకురండి.';
+
+  @override
+  String get scanFrontOnly => 'ముందు చాలు';
+
+  @override
+  String get scanSeveral => 'చాలా పేజీలు';
+
+  @override
+  String scanNextPage(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count పేజీలు అయ్యాయి. ఇప్పుడు తర్వాతి పేజీ చూపించండి.',
+      one: '1 పేజీ అయింది. ఇప్పుడు తర్వాతి పేజీ చూపించండి.',
+    );
     return '$_temp0';
   }
 
@@ -1747,7 +1780,13 @@ class AppLocalizationsTe extends AppLocalizations {
   String get scanCapturingSoon => 'కదపకండి, ఫోటో తీస్తోంది…';
 
   @override
-  String get scanKeepSteady => 'పేజీ దొరికింది. ఫోన్‌ను స్థిరంగా పట్టుకోండి.';
+  String scanKeepSteady(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'id': 'కార్డు దొరికింది. ఫోన్‌ను స్థిరంగా పట్టుకోండి.',
+      'other': 'పేజీ దొరికింది. ఫోన్‌ను స్థిరంగా పట్టుకోండి.',
+    });
+    return '$_temp0';
+  }
 
   @override
   String homeGreeting(String part) {

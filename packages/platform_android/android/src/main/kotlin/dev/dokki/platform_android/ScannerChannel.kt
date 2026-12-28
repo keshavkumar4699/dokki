@@ -17,6 +17,7 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCase
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
@@ -27,35 +28,43 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.Observer
-import dev.dokki.platform_android.imaging.CvOps
 import dev.dokki.platform_android.imaging.DocDetector
-import dev.dokki.platform_android.imaging.QuadTracker
+import dev.dokki.platform_android.imaging.ModelAsset
+import dev.dokki.platform_android.imaging.PageChoice
+import dev.dokki.platform_android.imaging.PageFinder
+import dev.dokki.platform_android.imaging.PageWatch
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.PluginRegistry
 import io.flutter.view.TextureRegistry
+import org.opencv.core.CvType
+import org.opencv.core.Mat
 import java.io.File
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import kotlin.math.max
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * `dokki/scanner` — dokki's own camera (2026-10-15). A CameraX preview
- * drawn into a Flutter texture, a low-resolution analysis stream that
- * runs the document detector ([DocDetector], OpenCV) on colour frames
- * every ~100 ms, steadies its answers ([QuadTracker]) and sends only the
- * four corners — and whether the page is holding still — to Dart
- * (`dokki/scanner/events`), and a full-resolution still written to
- * `cache/scan_tmp` for the vault to seal at once.
+ * drawn into a Flutter texture, a low-resolution analysis stream in which
+ * the page is watched ([PageWatch]) — its four corners, and whether it is
+ * holding still, go to Dart with every frame (`dokki/scanner/events`) —
+ * and a full-resolution still written to `cache/scan_tmp` for the vault to
+ * seal at once.
  *
  * Why not the system camera app: the shot would pass through another
  * app, which may keep its own copy in the gallery. Here the frames never
  * leave the process, and the only plaintext file is the one the Dart side
  * seals and deletes the moment it arrives (leftovers are swept on start).
  *
- * All camera calls happen on the main thread; analysis runs on its own.
+ * All camera calls happen on the main thread. Every analysis frame moves
+ * the outline on one thread of its own; now and then one is searched for
+ * the page on another ([PageFinder]), which takes several frames' time
+ * and never holds up the outline.
  */
 class ScannerChannel(
     private val context: Context,
@@ -67,6 +76,7 @@ class ScannerChannel(
     private val main = Handler(Looper.getMainLooper())
     private val mainExecutor = ContextCompat.getMainExecutor(context)
     private val analysisExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val finderExecutor: ExecutorService = Executors.newSingleThreadExecutor()
 
     private var activity: Activity? = null
     private var binding: ActivityPluginBinding? = null
@@ -81,14 +91,25 @@ class ScannerChannel(
     private var camera: Camera? = null
     private var imageCapture: ImageCapture? = null
 
+    /** The page is being traced; off while something else is shot. */
     @Volatile private var detecting = false
-    @Volatile private var lastDetectAt = 0L
 
-    /** Analysis thread only. */
-    private val tracker = QuadTracker()
+    /** Analysis thread only: the outline, and which run of the camera it belongs to. */
+    private var watch: PageWatch? = null
+    private var round = 0
 
-    /** The last page found, in analysis-frame pixels; analysis thread only. */
-    private var lastRaw: FloatArray? = null
+    /** Something is drawn right now, as far as Dart knows; analysis thread only. */
+    private var drawn = false
+
+    /** What the finder saw in a frame, waiting for the analysis thread. */
+    private class Answer(val round: Int, val frame: Long, val found: PageChoice.Found?)
+
+    private val answers = ConcurrentLinkedQueue<Answer>()
+    private val searching = AtomicBoolean(false)
+
+    init {
+        ModelAsset.install(context.assets)
+    }
 
     fun attach(binding: ActivityPluginBinding) {
         activity = binding.activity
@@ -106,6 +127,7 @@ class ScannerChannel(
     fun shutdown() {
         stop()
         analysisExecutor.shutdown()
+        finderExecutor.shutdown()
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -114,6 +136,10 @@ class ScannerChannel(
             "capture" -> capture(result)
             "torch" -> {
                 camera?.cameraControl?.enableTorch(call.argument<Boolean>("on") ?: false)
+                result.success(null)
+            }
+            "trace" -> {
+                trace(call.argument<Boolean>("on") ?: false)
                 result.success(null)
             }
             "stop" -> {
@@ -212,48 +238,42 @@ class ScannerChannel(
                 .setTargetRotation(displayRotation())
                 .build()
             imageCapture = still
-            val useCases = mutableListOf(preview, still)
             detecting = detect
-            if (detect) {
-                val analysis = ImageAnalysis.Builder()
-                    .setResolutionSelector(
-                        ResolutionSelector.Builder()
-                            .setAspectRatioStrategy(fourByThree)
-                            .setResolutionStrategy(
-                                ResolutionStrategy(
-                                    Size(640, 480),
-                                    ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
-                                ),
-                            )
-                            .build(),
-                    )
-                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                    // Colour, not just luma: a white page on a beige table
-                    // differs in hue more than in brightness.
-                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
-                    .build()
-                analysis.setAnalyzer(analysisExecutor) { image ->
-                    try {
-                        analyze(image)
-                    } finally {
-                        image.close()
-                    }
+            // Bound even while a photo is shot: switching to a document
+            // then only has to say so ([trace]).
+            val analysis = ImageAnalysis.Builder()
+                .setResolutionSelector(
+                    ResolutionSelector.Builder()
+                        .setAspectRatioStrategy(fourByThree)
+                        .setResolutionStrategy(
+                            ResolutionStrategy(
+                                Size(640, 480),
+                                ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
+                            ),
+                        )
+                        .build(),
+                )
+                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                // Colour, not just luma: a white page on a beige table
+                // differs in hue more than in brightness.
+                .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                .build()
+            analysis.setAnalyzer(analysisExecutor) { image ->
+                try {
+                    analyze(image)
+                } finally {
+                    image.close()
                 }
-                useCases.add(analysis)
             }
             val owner = ScannerLifecycle()
             lifecycle = owner
-            try {
-                camera = provider.bindToLifecycle(
-                    owner,
-                    CameraSelector.DEFAULT_BACK_CAMERA,
-                    *useCases.toTypedArray(),
-                )
-            } catch (e: Exception) {
+            val bound = bindAll(provider, owner, preview, still, analysis) ?: bindAll(provider, owner, preview, still)
+            if (bound == null) {
                 stop()
-                result.error("NO_CAMERA", e.message, null)
+                result.error("NO_CAMERA", null, null)
                 return@addListener
             }
+            camera = bound
             owner.resume()
             val info = preview.resolutionInfo
             result.success(
@@ -269,51 +289,97 @@ class ScannerChannel(
         }, mainExecutor)
     }
 
+    /** Null when this phone's camera cannot run these streams together. */
+    private fun bindAll(provider: ProcessCameraProvider, owner: LifecycleOwner, vararg streams: UseCase): Camera? = try {
+        provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, *streams)
+    } catch (_: IllegalArgumentException) {
+        provider.unbindAll()
+        null
+    } catch (_: IllegalStateException) {
+        provider.unbindAll()
+        null
+    }
+
     /**
-     * The detector on the colour analysis frame, its answer steadied by
-     * the tracker: the outline Dart draws holds still, and `steady` says
-     * when the page has stopped moving long enough to shoot.
+     * One camera frame: the outline moves with the picture, answers the
+     * finder has ready are taken in, and if it is idle this frame is its
+     * next question.
      */
     private fun analyze(image: ImageProxy) {
-        if (!detecting) return
-        val now = SystemClock.uptimeMillis()
-        if (now - lastDetectAt < DETECT_EVERY_MS) return
-        lastDetectAt = now
+        if (!detecting || !DocDetector.available()) return
         val plane = image.planes[0]
-        val buffer = plane.buffer
-        val rowStride = plane.rowStride
-        val w = image.width
-        val h = image.height
-        val rgba = ByteArray(w * h * 4)
-        for (y in 0 until h) {
-            buffer.position(y * rowStride)
-            buffer.get(rgba, y * w * 4, w * 4)
-        }
-        buffer.rewind()
-        val raw = if (DocDetector.available()) {
-            DocDetector.detectRgba(rgba, w, h, lastRaw)
-        } else {
-            val argb = IntArray(w * h) { i ->
-                (0xFF shl 24) or ((rgba[i * 4].toInt() and 0xFF) shl 16) or
-                    ((rgba[i * 4 + 1].toInt() and 0xFF) shl 8) or (rgba[i * 4 + 2].toInt() and 0xFF)
+        // A view of the camera's own buffer: nothing is copied at full size.
+        val frame = Mat(image.height, image.width, CvType.CV_8UC4, plane.buffer, plane.rowStride.toLong())
+        try {
+            val page = watch ?: PageWatch().also { watch = it }
+            var outline = page.frame(frame, image.imageInfo.rotationDegrees, image.imageInfo.timestamp * 1e-9)
+            while (true) {
+                val answer = answers.poll() ?: break
+                if (answer.round == round) outline = page.answer(answer.frame, answer.found)
             }
-            CvOps.detectDocumentQuad(argb, w, h)?.corners
+            if (searching.compareAndSet(false, true)) search(page.aside(), round)
+            send(outline)
+        } catch (_: RuntimeException) {
+            // OpenCV refused a frame: the next one is a fresh start.
+            endWatch()
+        } finally {
+            frame.release()
         }
-        val rotation = image.imageInfo.rotationDegrees
-        val shown = tracker.update(raw?.let { upright(it, w, h, rotation).map(Double::toFloat).toFloatArray() })
-        // The page being held keeps its head start in the next frame.
-        lastRaw = if (shown == null) null else raw ?: lastRaw
-        val payload: Map<String, Any?> = if (shown == null) {
+    }
+
+    private fun search(aside: PageWatch.Aside, round: Int) {
+        try {
+            finderExecutor.execute {
+                try {
+                    answers.add(Answer(round, aside.id, PageFinder.look(aside.bgr, aside.prefer)))
+                } catch (_: RuntimeException) {
+                    // One frame without an answer; the outline holds on.
+                } finally {
+                    aside.bgr.release()
+                    searching.set(false)
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            aside.bgr.release()
+            searching.set(false)
+        }
+    }
+
+    private fun send(outline: PageWatch.Outline) {
+        val points = outline.points
+        // "Still nothing" is said once, not thirty times a second.
+        if (points == null && !drawn) return
+        drawn = points != null
+        val payload: Map<String, Any?> = if (points == null) {
             mapOf("type" to "quad", "found" to false, "steady" to false)
         } else {
             mapOf(
                 "type" to "quad",
                 "found" to true,
-                "points" to shown.map(Float::toDouble),
-                "steady" to tracker.steady,
+                "points" to points.map(Float::toDouble),
+                "steady" to outline.steady,
             )
         }
         main.post { events?.success(payload) }
+    }
+
+    /** Tracing on or off without touching the camera. */
+    private fun trace(on: Boolean) {
+        if (detecting == on) return
+        detecting = on
+        forget()
+    }
+
+    /** The outline and all that was seen go; the next frame starts anew. */
+    private fun forget() {
+        if (!analysisExecutor.isShutdown) analysisExecutor.execute { endWatch() }
+    }
+
+    private fun endWatch() {
+        watch?.release()
+        watch = null
+        round++
+        send(PageWatch.Outline(null, false))
     }
 
     // ── Capturing ────────────────────────────────────────────────────────────
@@ -345,12 +411,7 @@ class ScannerChannel(
 
     private fun stop() {
         detecting = false
-        if (!analysisExecutor.isShutdown) {
-            analysisExecutor.execute {
-                tracker.reset()
-                lastRaw = null
-            }
-        }
+        forget()
         val closing = camera
         val surface = producer
         producer = null
@@ -400,29 +461,6 @@ class ScannerChannel(
     companion object {
         const val SCAN_DIR = "scan_tmp"
         private const val REQUEST_CODE = 0xD0C2
-        private const val DETECT_EVERY_MS = 100L
-
-        /**
-         * Corners found in a sensor-oriented frame of [w] × [h], turned
-         * [rotation] degrees clockwise into the upright preview, as
-         * normalised `x0, y0, … x3, y3`.
-         */
-        fun upright(corners: FloatArray, w: Int, h: Int, rotation: Int): List<Double> {
-            val out = ArrayList<Double>(8)
-            for (i in 0 until 4) {
-                val x = (corners[i * 2].toDouble() / w).coerceIn(0.0, 1.0)
-                val y = (corners[i * 2 + 1].toDouble() / h).coerceIn(0.0, 1.0)
-                val (ux, uy) = when (((rotation % 360) + 360) % 360) {
-                    90 -> (1 - y) to x
-                    180 -> (1 - x) to (1 - y)
-                    270 -> y to (1 - x)
-                    else -> x to y
-                }
-                out.add(ux)
-                out.add(uy)
-            }
-            return out
-        }
     }
 }
 

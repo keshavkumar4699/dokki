@@ -1,8 +1,8 @@
-/// Adding with the camera: Add opens dokki's scanner at once (Photo, ID
-/// or Document one tap apart on its strip), the shot goes straight into
-/// the editor, Save asks what it is — that is also the name its files
-/// leave under — and the entry exists only once it has that name. Closing
-/// instead leaves nothing behind.
+/// Adding with the camera: Add opens dokki's scanner at once, which says
+/// what it is about to take and has Document, ID and Photo to change it.
+/// The shot goes straight into the editor, Save asks what it is — that is
+/// also the name its files leave under — and the entry exists only once it
+/// has that name. Closing instead leaves nothing behind.
 library;
 
 import 'package:dokki/bootstrap/app_boot.dart' show SystemSettingsPage;
@@ -23,6 +23,8 @@ void main() {
 
   setUp(() => g = TestGraph(unlocked: true));
 
+  const page = [0.12, 0.1, 0.88, 0.12, 0.9, 0.9, 0.1, 0.88];
+
   Future<List<VaultEntrySummary>> entries() async =>
       (await g.graph.queries.watchEntries().first).okOrNull!;
 
@@ -39,7 +41,7 @@ void main() {
   }
 
   /// Taps Add (the camera opens on a document, the kind added last on a
-  /// new phone), then [type] on the camera's strip.
+  /// new phone), then [type] above the picture.
   Future<void> openCamera(WidgetTester tester, {String type = 'Photo'}) async {
     await start(tester);
     await tester.tap(find.bySemanticsLabel('Add'));
@@ -305,8 +307,6 @@ void main() {
     expect((await entries()).single.title, 'Rent agreement');
   });
 
-  const page = [0.12, 0.1, 0.88, 0.12, 0.9, 0.9, 0.1, 0.88];
-
   testWidgets('a page held still takes itself, and its outline straightens '
       'the shot', (tester) async {
     g.scanner.shots.add((400, 560));
@@ -352,6 +352,185 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Take picture'));
     await tester.pumpAndSettle();
     expect(find.text('New document'), findsOneWidget);
+  });
+
+  testWidgets('the camera says what it is about to take, large, and how to '
+      'change it; then the picture is free', (tester) async {
+    await start(tester);
+    await tester.tap(find.bySemanticsLabel('Add'));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    // Twice: over the picture, and above it, where it stays.
+    expect(find.text('Scan a document'), findsNWidgets(2));
+    expect(find.text('Something else? Choose above.'), findsOneWidget);
+    // A page that is there already waits until that is read.
+    g.scanner.shots.add((400, 560));
+    g.scanner.cornerEvents.add(const ScanFrame(page, steady: true));
+    await tester.pump(const Duration(milliseconds: 1200));
+    expect(g.scanner.shots, hasLength(1));
+
+    // Another kind says itself, and no longer how to choose it.
+    await tester.tap(find.text('ID'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Scan an ID'), findsNWidgets(2));
+    expect(find.text('Front first, then the back.'), findsOneWidget);
+    expect(find.text('Something else? Choose above.'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.text('Scan an ID'), findsOneWidget);
+    expect(find.text('Front first, then the back.'), findsNothing);
+    expect(g.scanner.shots, hasLength(1));
+
+    // Read already: a tap sends it away at once.
+    await tester.tap(find.text('Photo'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Take a photo'), findsNWidgets(2));
+    await tester.tap(find.text('Take a photo').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Take a photo'), findsOneWidget);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('edges are looked for on pages and cards only', (tester) async {
+    await openCamera(tester, type: 'Document');
+    expect(g.scanner.tracing, isTrue);
+    await tester.tap(find.text('Photo'));
+    await tester.pumpAndSettle();
+    expect(g.scanner.tracing, isFalse);
+    // A frame from before the switch changes nothing.
+    g.scanner.cornerEvents.add(const ScanFrame(page, steady: true));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Fit the face inside the frame, then tap the shutter.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('ID'));
+    await tester.pumpAndSettle();
+    expect(g.scanner.tracing, isTrue);
+  });
+
+  group('a card has two sides', () {
+    // 7 wide and 3.4 high in an upright 3 : 4 picture: nearly a card.
+    const card = [0.15, 0.33, 0.85, 0.33, 0.85, 0.67, 0.15, 0.67];
+
+    testWidgets('the back follows the front, each takes itself, and both '
+        'are straightened', (tester) async {
+      g.scanner.shots.addAll([(1200, 1600), (1200, 1600)]);
+      await openCamera(tester, type: 'ID');
+      g.scanner.cornerEvents.add(const ScanFrame(card, steady: true));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Hold still, taking the photo…'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(g.scanner.shots, hasLength(1));
+      expect(find.text('Now the back'), findsOneWidget);
+      expect(
+        find.text('Turn the card over and fit it inside the frame.'),
+        findsOneWidget,
+      );
+      // The front still lies there: it is not taken again.
+      g.scanner.cornerEvents.add(const ScanFrame(card, steady: true));
+      await tester.pump(const Duration(seconds: 2));
+      expect(g.scanner.shots, hasLength(1));
+
+      // Turned over, the card lies a little elsewhere.
+      final back = [for (final v in card) v + 0.13];
+      g.scanner.cornerEvents.add(ScanFrame(back, steady: true));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(g.scanner.shots, isEmpty);
+      // Neither waited as a plain file.
+      expect(g.scanner.discarded, 2);
+      expect(find.text('New ID'), findsOneWidget);
+      expect(find.text('Front'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ActionChip, 'Aadhaar'));
+      await tester.pumpAndSettle();
+      final entry = unwrap(await g.repo.findEntry((await entries()).single.id));
+      expect(entry.type, EntryType.id);
+      expect(
+        [for (final side in entry.liveAssets) side.role],
+        [AssetRole.idFront, AssetRole.idBack],
+      );
+      // A bank card's shape, exactly.
+      for (final side in entry.liveAssets) {
+        final kept = side.currentVersion!.meta;
+        expect(kept.width / kept.height, closeTo(85.6 / 54, 0.01));
+      }
+    });
+
+    testWidgets('or the front alone', (tester) async {
+      g.scanner.shots.add((1200, 1600));
+      await openCamera(tester, type: 'ID');
+      await tester.tap(find.bySemanticsLabel('Take picture'));
+      await tester.pumpAndSettle();
+      expect(find.text('Now the back'), findsOneWidget);
+      // One kind per item: the others wait.
+      await tester.tap(find.text('Document'));
+      await tester.pumpAndSettle();
+      expect(find.text('Now the back'), findsOneWidget);
+      await tester.tap(find.byTooltip('Front only'));
+      await tester.pumpAndSettle();
+      expect(find.text('New ID'), findsOneWidget);
+      // No edges seen, neither live nor in the still: what was in the
+      // camera's frame is what is kept.
+      expect(find.text('Cropped'), findsOneWidget);
+    });
+
+    testWidgets('leaving after the front asks first', (tester) async {
+      g.scanner.shots.add((1200, 1600));
+      await openCamera(tester, type: 'ID');
+      await tester.tap(find.bySemanticsLabel('Take picture'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+      expect(find.text('Now the back'), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+      expect(find.byType(HomeTab), findsOneWidget);
+      expect(await entries(), isEmpty);
+      expect(g.store.blobs, isEmpty);
+    });
+  });
+
+  testWidgets('a document of many pages: one after the other, then Done', (
+    tester,
+  ) async {
+    g.scanner.shots.addAll([(400, 560), (400, 560), (400, 560)]);
+    await openCamera(tester, type: 'Document');
+    await tester.tap(find.byTooltip('Many pages'));
+    await tester.pumpAndSettle();
+    g.scanner.cornerEvents.add(const ScanFrame(page, steady: true));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('1 page taken. Point at the next one.'), findsOneWidget);
+    // The page is taken away, and the next one put in the same place.
+    g.scanner.cornerEvents.add(const ScanFrame(null));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 600)),
+    );
+    g.scanner.cornerEvents.add(const ScanFrame(page, steady: true));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('2 pages taken. Point at the next one.'), findsOneWidget);
+    expect(g.scanner.shots, hasLength(1));
+    await tester.tap(find.byTooltip('Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('New document'), findsOneWidget);
+    expect(find.text('Page 1 of 2'), findsOneWidget);
+    expect(g.scanner.discarded, 2);
   });
 
   testWidgets('closing a new entry\'s editor saves nothing and keeps nothing', (
@@ -406,7 +585,8 @@ void main() {
     expect(find.text('dokki needs the camera'), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
     // Both the problem's own button and the one beside the shutter.
-    expect(find.text('Gallery'), findsNWidgets(2));
+    expect(find.text('Gallery'), findsOneWidget);
+    expect(find.bySemanticsLabel('Take picture'), findsNothing);
   });
 
   testWidgets('refused again, Android asks no more: the way on is the phone\'s '

@@ -22,9 +22,9 @@ final lastAddKindProvider = StateProvider<EntryType>((_) => EntryType.document);
 /// from any tab to a shot — then the editor, then the new entry, filed
 /// under [folderId] if given.
 ///
-/// With no [kind], the camera opens on the kind added last, with Photo,
-/// ID and Document one tap apart on its strip (a signature and a thumb
-/// impression are two more frames under Photo). A [kind] the context
+/// With no [kind], the camera opens on the kind added last, and says so,
+/// with Document, ID and Photo to change it above the picture (a signature
+/// and a thumb impression are two more frames under Photo). A [kind] the context
 /// already settled — a place in the form kit ([slot]), a person's
 /// Signatures tab — opens on that kind alone.
 Future<void> addAnything(
@@ -41,7 +41,7 @@ Future<void> addAnything(
   final outcome = await showScanner(
     navigator,
     type: start,
-    pickMany: start == EntryType.document,
+    several: start == EntryType.document || start == EntryType.id,
     chooseKind: kind == null,
   );
   final chosen = outcome?.type ?? start;
@@ -69,7 +69,7 @@ Future<void> editAndOpen({
   FolderId? folderId,
   KitSlot? slot,
 }) async {
-  if (outcome == null || outcome.sources.isEmpty) {
+  if (outcome == null || outcome.shots.isEmpty) {
     return;
   }
   final saved = await showEntryEditor(

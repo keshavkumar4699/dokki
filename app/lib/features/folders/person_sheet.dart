@@ -123,15 +123,15 @@ class _PersonSheetState extends ConsumerState<_PersonSheet> {
     }
     final outcome = choice == 'camera'
         ? await showScanner(Navigator.of(context), type: EntryType.photo)
-        : await pickFromGallery(ref, many: false);
-    if (outcome == null || outcome.sources.isEmpty || !mounted) {
+        : await pickFromGallery(ref);
+    if (outcome == null || outcome.shots.isEmpty || !mounted) {
       return;
     }
     setState(() => _working = true);
     final made = await ref
         .read(appGraphProvider)
         .folders
-        .photoFrom(outcome.sources.first);
+        .photoFrom(outcome.shots.first.source);
     await outcome.discard?.call();
     if (!mounted) {
       return;

@@ -1114,14 +1114,17 @@ object CvOps {
      * edge lengths, so a recipe recorded at any decode scale produces a
      * proportional, uncropped rectangle.
      */
-    fun warpOutputSize(quadPx: FloatArray): Pair<Int, Int> {
+    fun warpOutputSize(quadPx: FloatArray, aspect: Double? = null): Pair<Int, Int> {
         fun dist(i: Int, j: Int): Double {
             val dx = (quadPx[j * 2] - quadPx[i * 2]).toDouble()
             val dy = (quadPx[j * 2 + 1] - quadPx[i * 2 + 1]).toDouble()
             return sqrt(dx * dx + dy * dy)
         }
-        val width = (dist(0, 1) + dist(3, 2)) / 2.0
-        val height = (dist(0, 3) + dist(1, 2)) / 2.0
+        var width = (dist(0, 1) + dist(3, 2)) / 2.0
+        var height = (dist(0, 3) + dist(1, 2)) / 2.0
+        if (aspect != null && aspect > 0) {
+            if (width < height * aspect) width = height * aspect else height = width / aspect
+        }
         return max(1, width.roundToInt()) to max(1, height.roundToInt())
     }
 

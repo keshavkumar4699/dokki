@@ -80,8 +80,12 @@ abstract interface class DocumentScanner {
     required bool traceDocuments,
   });
 
-  /// The page the camera sees, steadied: its corners and whether it is
-  /// holding still.
+  /// Starts or stops looking for a page while the camera runs: a face
+  /// needs none.
+  Future<void> trace({required bool on});
+
+  /// The page the camera sees, with every camera frame: its corners and
+  /// whether it is holding still.
   Stream<ScanFrame> corners();
 
   Future<Result<ScannedShot, ScannerProblem>> capture();

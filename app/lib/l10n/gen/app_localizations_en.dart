@@ -1495,18 +1495,53 @@ class AppLocalizationsEn extends AppLocalizations {
   String get scanFindPage => 'Point the camera at the page';
 
   @override
-  String get scanHoldSteady => 'Page found. Hold steady and tap the shutter.';
+  String scanHoldSteady(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'id': 'Card found. Hold steady and tap the shutter.',
+      'other': 'Page found. Hold steady and tap the shutter.',
+    });
+    return '$_temp0';
+  }
 
   @override
   String scanHintFor(String type) {
     String _temp0 = intl.Intl.selectLogic(type, {
       'photo': 'Fit the face inside the frame, then tap the shutter.',
-      'id': 'Fit the card inside the frame. You can add the back next.',
+      'id': 'Fit the card inside the frame.',
       'signature': 'Fit the signature inside the wide frame.',
       'thumbprint': 'Fit the thumb impression inside the wide frame.',
       'document': 'Point the camera at the page',
       'other': 'Tap the shutter when ready.',
     });
+    return '$_temp0';
+  }
+
+  @override
+  String get scanElse => 'Something else? Choose above.';
+
+  @override
+  String get scanFrontFirst => 'Front first, then the back.';
+
+  @override
+  String get scanBackTitle => 'Now the back';
+
+  @override
+  String get scanBackHint => 'Turn the card over and fit it inside the frame.';
+
+  @override
+  String get scanFrontOnly => 'Front only';
+
+  @override
+  String get scanSeveral => 'Many pages';
+
+  @override
+  String scanNextPage(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count pages taken. Point at the next one.',
+      one: '1 page taken. Point at the next one.',
+    );
     return '$_temp0';
   }
 
@@ -1739,7 +1774,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get scanCapturingSoon => 'Hold still, taking the photo…';
 
   @override
-  String get scanKeepSteady => 'Page found. Hold steady.';
+  String scanKeepSteady(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'id': 'Card found. Hold steady.',
+      'other': 'Page found. Hold steady.',
+    });
+    return '$_temp0';
+  }
 
   @override
   String homeGreeting(String part) {

@@ -1497,18 +1497,53 @@ class AppLocalizationsPa extends AppLocalizations {
   String get scanFindPage => 'ਕੈਮਰਾ ਪੰਨੇ ਵੱਲ ਕਰੋ';
 
   @override
-  String get scanHoldSteady => 'ਪੰਨਾ ਮਿਲ ਗਿਆ। ਸਥਿਰ ਰੱਖੋ ਅਤੇ ਸ਼ਟਰ ਦਬਾਓ।';
+  String scanHoldSteady(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'id': 'ਕਾਰਡ ਮਿਲ ਗਿਆ। ਸਥਿਰ ਰੱਖੋ ਅਤੇ ਸ਼ਟਰ ਦਬਾਓ।',
+      'other': 'ਪੰਨਾ ਮਿਲ ਗਿਆ। ਸਥਿਰ ਰੱਖੋ ਅਤੇ ਸ਼ਟਰ ਦਬਾਓ।',
+    });
+    return '$_temp0';
+  }
 
   @override
   String scanHintFor(String type) {
     String _temp0 = intl.Intl.selectLogic(type, {
       'photo': 'ਚਿਹਰੇ ਨੂੰ ਫ੍ਰੇਮ ਦੇ ਅੰਦਰ ਲਿਆਓ, ਫਿਰ ਸ਼ਟਰ ਦਬਾਓ।',
-      'id': 'ਕਾਰਡ ਨੂੰ ਫ੍ਰੇਮ ਦੇ ਅੰਦਰ ਲਿਆਓ। ਪਿਛਲਾ ਪਾਸਾ ਇਸ ਤੋਂ ਬਾਅਦ ਜੋੜ ਸਕਦੇ ਹੋ।',
+      'id': 'ਕਾਰਡ ਨੂੰ ਫ੍ਰੇਮ ਦੇ ਅੰਦਰ ਲਿਆਓ।',
       'signature': 'ਦਸਤਖ਼ਤ ਨੂੰ ਚੌੜੇ ਫ੍ਰੇਮ ਦੇ ਅੰਦਰ ਲਿਆਓ।',
       'thumbprint': 'ਅੰਗੂਠੇ ਦੇ ਨਿਸ਼ਾਨ ਨੂੰ ਚੌੜੇ ਫ੍ਰੇਮ ਦੇ ਅੰਦਰ ਲਿਆਓ।',
       'document': 'ਕੈਮਰਾ ਪੰਨੇ ਵੱਲ ਕਰੋ',
       'other': 'ਤਿਆਰ ਹੋਣ ਉੱਤੇ ਸ਼ਟਰ ਦਬਾਓ।',
     });
+    return '$_temp0';
+  }
+
+  @override
+  String get scanElse => 'ਕੁਝ ਹੋਰ ਹੈ? ਉੱਪਰੋਂ ਚੁਣੋ।';
+
+  @override
+  String get scanFrontFirst => 'ਪਹਿਲਾਂ ਅਗਲਾ ਪਾਸਾ, ਫਿਰ ਪਿਛਲਾ।';
+
+  @override
+  String get scanBackTitle => 'ਹੁਣ ਪਿਛਲਾ ਪਾਸਾ';
+
+  @override
+  String get scanBackHint => 'ਕਾਰਡ ਨੂੰ ਪਲਟੋ ਅਤੇ ਫ੍ਰੇਮ ਦੇ ਅੰਦਰ ਲਿਆਓ।';
+
+  @override
+  String get scanFrontOnly => 'ਸਿਰਫ਼ ਅਗਲਾ';
+
+  @override
+  String get scanSeveral => 'ਕਈ ਪੰਨੇ';
+
+  @override
+  String scanNextPage(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ਪੰਨੇ ਹੋ ਗਏ। ਹੁਣ ਅਗਲਾ ਪੰਨਾ ਦਿਖਾਓ।',
+      one: '1 ਪੰਨਾ ਹੋ ਗਿਆ। ਹੁਣ ਅਗਲਾ ਪੰਨਾ ਦਿਖਾਓ।',
+    );
     return '$_temp0';
   }
 
@@ -1742,7 +1777,13 @@ class AppLocalizationsPa extends AppLocalizations {
   String get scanCapturingSoon => 'ਹਿਲਾਓ ਨਾ, ਫ਼ੋਟੋ ਲਈ ਜਾ ਰਹੀ ਹੈ…';
 
   @override
-  String get scanKeepSteady => 'ਪੰਨਾ ਮਿਲ ਗਿਆ। ਫ਼ੋਨ ਸਥਿਰ ਰੱਖੋ।';
+  String scanKeepSteady(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'id': 'ਕਾਰਡ ਮਿਲ ਗਿਆ। ਫ਼ੋਨ ਸਥਿਰ ਰੱਖੋ।',
+      'other': 'ਪੰਨਾ ਮਿਲ ਗਿਆ। ਫ਼ੋਨ ਸਥਿਰ ਰੱਖੋ।',
+    });
+    return '$_temp0';
+  }
 
   @override
   String homeGreeting(String part) {

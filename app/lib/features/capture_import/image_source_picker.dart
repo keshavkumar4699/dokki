@@ -27,10 +27,18 @@ final class ImageSourcePicker {
     return file == null ? null : await toImportSource(file);
   }
 
-  /// Several at once (document pages).
-  Future<List<ImportSource>> pickMany() async {
-    final files = await _picker.pickMultiImage(requestFullMetadata: false);
-    return [for (final file in files) await toImportSource(file)];
+  /// Several at once: a document's pages, or [most] (two or more) such as
+  /// a card's two sides. Older phones let more be picked; the first ones
+  /// count then.
+  Future<List<ImportSource>> pickMany({int? most}) async {
+    final files = await _picker.pickMultiImage(
+      limit: most,
+      requestFullMetadata: false,
+    );
+    return [
+      for (final file in files.take(most ?? files.length))
+        await toImportSource(file),
+    ];
   }
 
   static Future<ImportSource> toImportSource(XFile file) async => ImportSource(

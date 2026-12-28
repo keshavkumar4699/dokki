@@ -329,9 +329,11 @@ class ImagingChannel(private val session: KeySession, private val context: Conte
      * becomes a `PerspectiveOp` in the recipe, so upgrading the detector
      * later never invalidates a stored recipe. */
     private fun detectDocument(call: MethodCall): Map<String, Any?> {
+        val held = call.argument<List<Double>>("held")?.takeIf { it.size == 8 }
         val quad = imaging.detectQuad(
             File(call.string("inputPath")),
             call.int("purpose"),
+            held?.let { q -> FloatArray(8) { q[it].toFloat() } },
         ) ?: return mapOf("found" to false)
         return mapOf(
             "found" to true,

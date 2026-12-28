@@ -79,9 +79,10 @@ android {
         // `litert-api` under one namespace, which AGP 9 rejects outright,
         // and 1.4 carries a single CPU runtime (no GPU accelerator to strip).
         implementation("com.google.ai.edge.litert:litert:1.4.2")
-        // Document corners (DocDetector): OpenCV's Android release, used for
-        // detection only — edges, contours, lines, thresholds. The warp that
-        // straightens a page stays dokki's own deterministic code.
+        // Finding and following a page (PageFinder, PageTracker): OpenCV's
+        // Android release — edges, lines, thresholds, feature points and the
+        // motion between two frames. The warp that straightens a page stays
+        // dokki's own deterministic code.
         implementation("org.opencv:opencv:4.14.0")
         // dokki's own scanner camera (ScannerChannel): CameraX, the
         // Jetpack camera library — preview, analysis and still capture

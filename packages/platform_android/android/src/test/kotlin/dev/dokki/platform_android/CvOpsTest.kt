@@ -294,6 +294,9 @@ class CvOpsTest {
         val (w, h) = CvOps.warpOutputSize(quad)
         assertEquals(40, w)
         assertEquals(30, h)
+        // In the sheet's true shape the edge too short for it grows.
+        assertEquals(60 to 30, CvOps.warpOutputSize(quad, 2.0))
+        assertEquals(40 to 40, CvOps.warpOutputSize(quad, 1.0))
     }
 
     // ── Fixture helpers ────────────────────────────────────────────────────

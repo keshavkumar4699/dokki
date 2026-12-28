@@ -9,7 +9,7 @@
 ///
 /// A document's pages get a **+** beside them — after the first page,
 /// on both sides of a middle page, on both sides of the last — and an ID
-/// one for its missing side. A new document page has its corners traced
+/// one for its missing side. A new page or card has its corners traced
 /// and is straightened by itself, the outline drawn before your eyes.
 /// Tools along the bottom work on the page in view: straighten, crop,
 /// rotate, filter (asking about the other pages), backdrop (a photo),
@@ -37,7 +37,6 @@ import '../../core_ui/widgets/tight_label.dart';
 import '../../l10n/l10n.dart';
 import '../capture_import/name_sheet.dart';
 import '../capture_import/scanner_screen.dart';
-import '../capture_import/shot_frame.dart';
 import 'corner_editor.dart';
 import 'crop_editor.dart';
 
@@ -134,14 +133,14 @@ final class _Edit {
 
 /// A page in the editor, with what the screen keeps about it.
 final class _Page {
-  _Page(this.page, {this.hint});
+  _Page(this.page, {this.shot});
 
   final EditorPage page;
 
-  /// The page's corners as the scanner held them when the shot was taken
-  /// (normalised `[x0, y0, … x3, y3]`), if it was a document scan: used
-  /// when the still itself gives no confident corners.
-  final List<double>? hint;
+  /// The picture as it came from the camera or the gallery, with what the
+  /// camera knew about it: the outline it was tracing, or the frame over
+  /// the picture. `null` for a page the vault had already.
+  final ScanShot? shot;
   Uint8List? preview;
   double aspect = 3 / 4;
   final List<_Edit> edits = [];
@@ -342,7 +341,7 @@ class _EditScreenState extends ConsumerState<EditScreen> {
         _index = startIndex.clamp(0, math.max(0, _pages.length - 1));
       case EditNew(:final outcome):
         _preparing = true;
-        _toPrepare = outcome.sources.length;
+        _toPrepare = outcome.shots.length;
     }
     _pager = PageController(initialPage: _index);
     WidgetsBinding.instance.addPostFrameCallback((_) => _boot());
@@ -421,14 +420,24 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     await _show(_index);
   }
 
-  /// A new entry: seal every image, then show the first. A document's
-  /// pages are straightened — the first with its outline traced on
-  /// screen, the rest quietly behind it.
+  /// A picture in the vault's storage; the camera seals those itself that
+  /// it takes one after the other.
+  Future<Result<ImportedBlob, VaultFailure>> _seal(ScanShot shot) async =>
+      shot.sealed == null
+      ? await ref.read(appGraphProvider).sealCapture(shot.source)
+      : Ok(shot.sealed!);
+
+  /// A new entry: seal every image, then show the first. Pages and cards
+  /// are straightened — the first with its outline traced on screen, the
+  /// rest quietly behind it.
   Future<void> _prepare(ScanOutcome outcome) async {
-    final graph = ref.read(appGraphProvider);
-    final role = firstRoleFor(_type);
-    for (final (i, source) in outcome.sources.indexed) {
-      final sealed = await graph.sealCapture(source);
+    final first = firstRoleFor(_type);
+    for (final (i, shot) in outcome.shots.indexed) {
+      // A card's second picture is its back.
+      final role = first == AssetRole.idFront && i > 0
+          ? AssetRole.idBack
+          : first;
+      final sealed = await _seal(shot);
       if (!mounted) {
         if (sealed.okOrNull case final imported?) {
           unawaited(
@@ -439,12 +448,7 @@ class _EditScreenState extends ConsumerState<EditScreen> {
       }
       switch (sealed) {
         case Ok(:final value):
-          _pages.add(
-            _Page(
-              EditorPage.capture(value, role: role),
-              hint: outcome.hints?.elementAtOrNull(i),
-            ),
-          );
+          _pages.add(_Page(EditorPage.capture(value, role: role), shot: shot));
         case Err(:final error):
           _failed(error);
       }
@@ -460,14 +464,20 @@ class _EditScreenState extends ConsumerState<EditScreen> {
       return;
     }
     setState(() => _preparing = false);
-    if (_type == EntryType.document) {
-      await _autoStraighten(_pages.first, animate: true);
-      for (final page in _pages.skip(1).toList()) {
-        await _autoStraighten(page, animate: false);
+    await _frame(_pages.toList());
+  }
+
+  /// Gives fresh pictures their frame: the edges of the page or card, or
+  /// what was in the camera's frame. The first is in view.
+  Future<void> _frame(List<_Page> fresh) async {
+    final sheets = _type == EntryType.document || _type == EntryType.id;
+    for (final page in fresh) {
+      if (sheets) {
+        await _autoStraighten(page, animate: identical(page, fresh.first));
+      } else {
+        await _cutToFrame(page);
+        await _show(_pages.indexOf(page));
       }
-    } else {
-      await _cutToFrame(_pages.first, outcome.frame);
-      await _show(0);
     }
   }
 
@@ -475,7 +485,8 @@ class _EditScreenState extends ConsumerState<EditScreen> {
   /// any other, so Undo brings the whole picture back. The still and the
   /// live picture show the same (ScannerChannel.kt); should a phone's not,
   /// the cut still has the frame's shape and its place in the middle.
-  Future<void> _cutToFrame(_Page page, ShotFrame? frame) async {
+  Future<void> _cutToFrame(_Page page) async {
+    final frame = page.shot?.frame;
     final session = frame == null ? null : await _open(page);
     if (session == null || !mounted) {
       return;
@@ -568,9 +579,10 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     }
   }
 
-  /// A new document page: find its corners and straighten it. In view,
-  /// the outline is traced on the photo first and the straightened page
-  /// follows; out of view it just happens.
+  /// A new page or card: find its corners and straighten it. In view, the
+  /// outline is traced on the photo first and the straightened page
+  /// follows; out of view it just happens. A card without edges to be
+  /// found (white on white) was still inside the camera's frame.
   Future<void> _autoStraighten(_Page page, {required bool animate}) async {
     final session = await _open(page);
     if (session == null) {
@@ -582,26 +594,65 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     if (!mounted) {
       return;
     }
-    // The still's own corners first (full detail); failing those, the
-    // outline the scanner was holding steady when the shot was taken.
-    final found = session.canDetect ? (await session.detect()).okOrNull : null;
-    final detected = found ?? _quadFrom(page.hint);
+    // The still's own corners (full detail), looked for with the outline
+    // the camera was tracing in mind; failing those, that outline.
+    final held = _quadFrom(page.shot?.outline);
+    final found = session.canDetect
+        ? (await session.detect(held: held)).okOrNull
+        : null;
+    final detected = found ?? held;
     if (!mounted) {
       return;
     }
     if (detected == null) {
-      setState(() => page.noEdges = true);
+      if (page.shot?.frame != null) {
+        await _cutToFrame(page);
+        await _render(page);
+      } else {
+        setState(() => page.noEdges = true);
+      }
       return;
     }
     if (animate && identical(page, _current)) {
       setState(() => page.tracing = detected);
       return;
     }
-    page.put(
-      _Edit.ops(context.l10n.editChipStraightened, [PerspectiveOp(detected)]),
-    );
+    page.put(_flattened(session, detected));
     await _render(page);
   }
+
+  /// The edit that lays the sheet at [quad] flat, in its true shape.
+  _Edit _flattened(EditSession session, Quad quad) =>
+      _Edit.ops(context.l10n.editChipStraightened, [_flatten(session, quad)]);
+
+  /// At a slant a sheet looks shorter than it is. How much, the picture
+  /// tells — as long as it is the whole one the camera took: a crop has
+  /// lost the middle the lens looked through.
+  PerspectiveOp _flatten(EditSession session, Quad quad) {
+    final frame = session.aspectRatio;
+    final long = math.max(frame, 1 / frame);
+    final whole =
+        ((long - 4 / 3).abs() < 0.02 || (long - 16 / 9).abs() < 0.03) &&
+        !session.ops.any((op) => op is CropOp || op is PerspectiveOp);
+    return PerspectiveOp(
+      quad,
+      aspect: whole
+          ? quad.sheetAspect(
+              frame,
+              likely: switch (_type) {
+                EntryType.document => const [_a4],
+                EntryType.id => const [_card, _passport],
+                _ => const [],
+              },
+            )
+          : null,
+    );
+  }
+
+  /// Width ÷ height of what most pages and cards are cut to.
+  static const _a4 = 210 / 297;
+  static const _card = 85.6 / 54;
+  static const _passport = 125 / 88;
 
   static Quad? _quadFrom(List<double>? p) {
     if (p == null || p.length != 8) {
@@ -615,15 +666,14 @@ class _EditScreenState extends ConsumerState<EditScreen> {
 
   void _finishTrace(_Page page) {
     final quad = page.tracing;
-    if (quad == null || page.page.session == null) {
+    final session = page.page.session;
+    if (quad == null || session == null) {
       return;
     }
     setState(() {
       page
         ..tracing = null
-        ..put(
-          _Edit.ops(context.l10n.editChipStraightened, [PerspectiveOp(quad)]),
-        );
+        ..put(_flattened(session, quad));
     });
     unawaited(_render(page));
   }
@@ -889,7 +939,7 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     }
     final ops = [
       if (result.turns > 0) RotateOp(result.turns),
-      if (!result.isFullFrame) PerspectiveOp(result.quad),
+      if (!result.isFullFrame) _flatten(session, result.quad),
     ];
     if (ops.isEmpty) {
       return;
@@ -938,30 +988,26 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     final outcome = await showScanner(
       Navigator.of(context),
       type: type,
-      pickMany: type == EntryType.document,
+      several: type == EntryType.document,
     );
     if (outcome == null || !mounted) {
       return;
     }
     setState(() => _adding = true);
-    final graph = ref.read(appGraphProvider);
     var at = switch (role) {
       AssetRole.idFront => 0,
       AssetRole.idBack => _pages.length,
       _ => before ? _index : _index + 1,
     };
     final added = <_Page>[];
-    for (final (i, source) in outcome.sources.indexed) {
-      final sealed = await graph.sealCapture(source);
+    for (final shot in outcome.shots) {
+      final sealed = await _seal(shot);
       if (!mounted) {
         return;
       }
       switch (sealed) {
         case Ok(:final value):
-          final page = _Page(
-            EditorPage.capture(value, role: role),
-            hint: outcome.hints?.elementAtOrNull(i),
-          );
+          final page = _Page(EditorPage.capture(value, role: role), shot: shot);
           _pages.insert(at++, page);
           added.add(page);
         case Err(:final error):
@@ -988,15 +1034,7 @@ class _EditScreenState extends ConsumerState<EditScreen> {
         curve: DokkiCurves.standard,
       );
     }
-    if (type == EntryType.document) {
-      await _autoStraighten(added.first, animate: true);
-      for (final page in added.skip(1)) {
-        await _autoStraighten(page, animate: false);
-      }
-    } else {
-      await _cutToFrame(added.first, outcome.frame);
-      await _show(target);
-    }
+    await _frame(added);
   }
 
   /// Takes a page added in this editor back out (nothing of it was ever
@@ -1043,7 +1081,7 @@ class _EditScreenState extends ConsumerState<EditScreen> {
       type: _type,
       slot: target.slot,
       folder: folders.where((f) => f.id == target.folderId).firstOrNull,
-      fileName: target.outcome.sources.firstOrNull?.displayName,
+      fileName: target.outcome.shots.firstOrNull?.source.displayName,
       preview: _pages.firstOrNull?.preview,
     );
   }

@@ -19,12 +19,18 @@ final class EdgeDetectorImpl implements EdgeDetector {
   @override
   Future<Result<Quad?, VaultFailure>> detect(
     BlobHandle source, {
+    Quad? held,
     ProgressSink? progress,
   }) => guardImaging('detect', () async {
     final input = await files.resolve(source);
     final quad = await bridge.detectDocument(
       inputPath: input.path,
       purpose: input.purpose,
+      held: held == null
+          ? null
+          : [
+              for (final p in held.corners) ...[p.x, p.y],
+            ],
     );
     progress?.call(1, 1);
     if (quad == null) {

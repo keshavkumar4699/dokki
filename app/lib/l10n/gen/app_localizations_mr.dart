@@ -1497,18 +1497,53 @@ class AppLocalizationsMr extends AppLocalizations {
   String get scanFindPage => 'कॅमेरा पानाकडे धरा';
 
   @override
-  String get scanHoldSteady => 'पान सापडले. स्थिर धरा आणि शटर दाबा.';
+  String scanHoldSteady(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'id': 'कार्ड सापडले. स्थिर धरा आणि शटर दाबा.',
+      'other': 'पान सापडले. स्थिर धरा आणि शटर दाबा.',
+    });
+    return '$_temp0';
+  }
 
   @override
   String scanHintFor(String type) {
     String _temp0 = intl.Intl.selectLogic(type, {
       'photo': 'चेहरा फ्रेमच्या आत घ्या, मग शटर दाबा.',
-      'id': 'कार्ड फ्रेमच्या आत घ्या. मागची बाजू यानंतर जोडता येईल.',
+      'id': 'कार्ड फ्रेमच्या आत घ्या.',
       'signature': 'सही रुंद फ्रेमच्या आत घ्या.',
       'thumbprint': 'अंगठ्याचा ठसा रुंद फ्रेमच्या आत घ्या.',
       'document': 'कॅमेरा पानाकडे धरा',
       'other': 'तयार झाल्यावर शटर दाबा.',
     });
+    return '$_temp0';
+  }
+
+  @override
+  String get scanElse => 'दुसरे काही आहे? वर निवडा.';
+
+  @override
+  String get scanFrontFirst => 'आधी पुढची बाजू, मग मागची.';
+
+  @override
+  String get scanBackTitle => 'आता मागची बाजू';
+
+  @override
+  String get scanBackHint => 'कार्ड उलटे करून फ्रेमच्या आत घ्या.';
+
+  @override
+  String get scanFrontOnly => 'फक्त पुढची';
+
+  @override
+  String get scanSeveral => 'अनेक पाने';
+
+  @override
+  String scanNextPage(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count पाने झाली. आता पुढचे पान दाखवा.',
+      one: '1 पान झाले. आता पुढचे पान दाखवा.',
+    );
     return '$_temp0';
   }
 
@@ -1742,7 +1777,13 @@ class AppLocalizationsMr extends AppLocalizations {
   String get scanCapturingSoon => 'हलवू नका, फोटो घेतला जात आहे…';
 
   @override
-  String get scanKeepSteady => 'पान सापडले. फोन स्थिर धरा.';
+  String scanKeepSteady(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'id': 'कार्ड सापडले. फोन स्थिर धरा.',
+      'other': 'पान सापडले. फोन स्थिर धरा.',
+    });
+    return '$_temp0';
+  }
 
   @override
   String homeGreeting(String part) {

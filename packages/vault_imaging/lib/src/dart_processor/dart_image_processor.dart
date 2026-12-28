@@ -182,9 +182,9 @@ final class DartImageProcessor implements ImageProcessor {
     // Phase 8 (§17): the deterministic CV ops have reference kernels
     // (`dart_cv.dart`); a quad the warp cannot accept is an op error,
     // not a solver crash.
-    PerspectiveOp(:final quad) =>
+    PerspectiveOp(:final quad, :final aspect) =>
       quad.isProper()
-          ? cv.perspective(image, quad)
+          ? cv.perspective(image, quad, aspect: aspect)
           : throw const ImagingException(
               ImageProcessingFailed('perspective: degenerate quad'),
             ),

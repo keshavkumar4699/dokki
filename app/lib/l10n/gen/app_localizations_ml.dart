@@ -1503,19 +1503,53 @@ class AppLocalizationsMl extends AppLocalizations {
   String get scanFindPage => 'ക്യാമറ പേജിലേക്ക് പിടിക്കുക';
 
   @override
-  String get scanHoldSteady =>
-      'പേജ് കണ്ടെത്തി. അനങ്ങാതെ പിടിച്ച് ഷട്ടർ അമർത്തുക.';
+  String scanHoldSteady(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'id': 'കാർഡ് കണ്ടെത്തി. അനങ്ങാതെ പിടിച്ച് ഷട്ടർ അമർത്തുക.',
+      'other': 'പേജ് കണ്ടെത്തി. അനങ്ങാതെ പിടിച്ച് ഷട്ടർ അമർത്തുക.',
+    });
+    return '$_temp0';
+  }
 
   @override
   String scanHintFor(String type) {
     String _temp0 = intl.Intl.selectLogic(type, {
       'photo': 'മുഖം ഫ്രെയിമിനുള്ളിലാക്കി ഷട്ടർ അമർത്തുക.',
-      'id': 'കാർഡ് ഫ്രെയിമിനുള്ളിലാക്കുക. പിൻഭാഗം ഇതിനു ശേഷം ചേർക്കാം.',
+      'id': 'കാർഡ് ഫ്രെയിമിനുള്ളിലാക്കുക.',
       'signature': 'ഒപ്പ് വീതിയുള്ള ഫ്രെയിമിനുള്ളിലാക്കുക.',
       'thumbprint': 'വിരലടയാളം വീതിയുള്ള ഫ്രെയിമിനുള്ളിലാക്കുക.',
       'document': 'ക്യാമറ പേജിലേക്ക് പിടിക്കുക',
       'other': 'തയ്യാറാകുമ്പോൾ ഷട്ടർ അമർത്തുക.',
     });
+    return '$_temp0';
+  }
+
+  @override
+  String get scanElse => 'മറ്റെന്തെങ്കിലുമാണോ? മുകളിൽ തിരഞ്ഞെടുക്കുക.';
+
+  @override
+  String get scanFrontFirst => 'ആദ്യം മുൻഭാഗം, പിന്നെ പിൻഭാഗം.';
+
+  @override
+  String get scanBackTitle => 'ഇനി പിൻഭാഗം';
+
+  @override
+  String get scanBackHint => 'കാർഡ് മറിച്ച് ഫ്രെയിമിനുള്ളിലാക്കുക.';
+
+  @override
+  String get scanFrontOnly => 'മുൻഭാഗം മതി';
+
+  @override
+  String get scanSeveral => 'പല പേജ്';
+
+  @override
+  String scanNextPage(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count പേജ് ആയി. ഇനി അടുത്ത പേജ് കാണിക്കുക.',
+      one: '1 പേജ് ആയി. ഇനി അടുത്ത പേജ് കാണിക്കുക.',
+    );
     return '$_temp0';
   }
 
@@ -1749,7 +1783,13 @@ class AppLocalizationsMl extends AppLocalizations {
   String get scanCapturingSoon => 'അനക്കരുത്, ഫോട്ടോ എടുക്കുന്നു…';
 
   @override
-  String get scanKeepSteady => 'പേജ് കണ്ടെത്തി. ഫോൺ അനങ്ങാതെ പിടിക്കുക.';
+  String scanKeepSteady(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'id': 'കാർഡ് കണ്ടെത്തി. ഫോൺ അനങ്ങാതെ പിടിക്കുക.',
+      'other': 'പേജ് കണ്ടെത്തി. ഫോൺ അനങ്ങാതെ പിടിക്കുക.',
+    });
+    return '$_temp0';
+  }
 
   @override
   String homeGreeting(String part) {

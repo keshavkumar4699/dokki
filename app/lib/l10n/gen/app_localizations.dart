@@ -2231,17 +2231,59 @@ abstract class AppLocalizations {
   /// **'Point the camera at the page'**
   String get scanFindPage;
 
-  /// Camera hint once a document page's edges are traced.
+  /// Camera hint once a page's (or an ID card's) edges are traced and the picture is not taken by itself.
   ///
   /// In en, this message translates to:
-  /// **'Page found. Hold steady and tap the shutter.'**
-  String get scanHoldSteady;
+  /// **'{type, select, id{Card found. Hold steady and tap the shutter.} other{Page found. Hold steady and tap the shutter.}}'**
+  String scanHoldSteady(String type);
 
-  /// One line over the camera's picture, telling how to hold it for this kind of thing. There is a frame on the screen for all but documents.
+  /// One line under the camera's picture, telling how to hold it for this kind of thing. There is a frame on the screen for all but documents.
   ///
   /// In en, this message translates to:
-  /// **'{type, select, photo{Fit the face inside the frame, then tap the shutter.} id{Fit the card inside the frame. You can add the back next.} signature{Fit the signature inside the wide frame.} thumbprint{Fit the thumb impression inside the wide frame.} document{Point the camera at the page} other{Tap the shutter when ready.}}'**
+  /// **'{type, select, photo{Fit the face inside the frame, then tap the shutter.} id{Fit the card inside the frame.} signature{Fit the signature inside the wide frame.} thumbprint{Fit the thumb impression inside the wide frame.} document{Point the camera at the page} other{Tap the shutter when ready.}}'**
   String scanHintFor(String type);
+
+  /// Shown for two seconds over the camera's picture when it opens, under "Scan a document": the kinds to choose from (Document, ID, Photo) are right above it.
+  ///
+  /// In en, this message translates to:
+  /// **'Something else? Choose above.'**
+  String get scanElse;
+
+  /// Camera, when an ID card is about to be scanned: both sides are taken, one after the other.
+  ///
+  /// In en, this message translates to:
+  /// **'Front first, then the back.'**
+  String get scanFrontFirst;
+
+  /// Camera title once an ID card's front is taken: its back is next.
+  ///
+  /// In en, this message translates to:
+  /// **'Now the back'**
+  String get scanBackTitle;
+
+  /// Camera hint once an ID card's front is taken.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn the card over and fit it inside the frame.'**
+  String get scanBackHint;
+
+  /// Small button beside the shutter once an ID card's front is taken: goes on without the back. As short as possible.
+  ///
+  /// In en, this message translates to:
+  /// **'Front only'**
+  String get scanFrontOnly;
+
+  /// Small switch beside the shutter for a document: several pages are taken one after the other. As short as possible.
+  ///
+  /// In en, this message translates to:
+  /// **'Many pages'**
+  String get scanSeveral;
+
+  /// Camera hint between the pages of one document, when several are taken one after the other.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 page taken. Point at the next one.} other{{count} pages taken. Point at the next one.}}'**
+  String scanNextPage(int count);
 
   /// Accessibility label of the camera's shutter button.
   ///
@@ -2585,11 +2627,11 @@ abstract class AppLocalizations {
   /// **'Hold still, taking the photo…'**
   String get scanCapturingSoon;
 
-  /// Camera: a page is found but still moving; auto capture waits for it to settle.
+  /// Camera: a page (or an ID card) is found but still moving; auto capture waits for it to settle.
   ///
   /// In en, this message translates to:
-  /// **'Page found. Hold steady.'**
-  String get scanKeepSteady;
+  /// **'{type, select, id{Card found. Hold steady.} other{Page found. Hold steady.}}'**
+  String scanKeepSteady(String type);
 
   /// Home: greeting by time of day.
   ///

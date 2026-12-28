@@ -17,6 +17,7 @@ final class _FakeEdgeDetector implements EdgeDetector {
   @override
   Future<Result<Quad?, VaultFailure>> detect(
     BlobHandle source, {
+    Quad? held,
     ProgressSink? progress,
   }) async {
     calls++;

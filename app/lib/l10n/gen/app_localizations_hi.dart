@@ -1495,19 +1495,53 @@ class AppLocalizationsHi extends AppLocalizations {
   String get scanFindPage => 'कैमरा पेज की ओर करें';
 
   @override
-  String get scanHoldSteady => 'पेज मिल गया। स्थिर रखें और शटर दबाएँ।';
+  String scanHoldSteady(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'id': 'कार्ड मिल गया। स्थिर रखें और शटर दबाएँ।',
+      'other': 'पेज मिल गया। स्थिर रखें और शटर दबाएँ।',
+    });
+    return '$_temp0';
+  }
 
   @override
   String scanHintFor(String type) {
     String _temp0 = intl.Intl.selectLogic(type, {
       'photo': 'चेहरे को फ़्रेम के अंदर लाएँ, फिर शटर दबाएँ।',
-      'id':
-          'कार्ड को फ़्रेम के अंदर लाएँ। पीछे का हिस्सा इसके बाद जोड़ सकते हैं।',
+      'id': 'कार्ड को फ़्रेम के अंदर लाएँ।',
       'signature': 'हस्ताक्षर को चौड़े फ़्रेम के अंदर लाएँ।',
       'thumbprint': 'अंगूठे के निशान को चौड़े फ़्रेम के अंदर लाएँ।',
       'document': 'कैमरा पेज की ओर करें',
       'other': 'तैयार होने पर शटर दबाएँ।',
     });
+    return '$_temp0';
+  }
+
+  @override
+  String get scanElse => 'कुछ और है? ऊपर से चुनें।';
+
+  @override
+  String get scanFrontFirst => 'पहले आगे का हिस्सा, फिर पीछे का।';
+
+  @override
+  String get scanBackTitle => 'अब पीछे का हिस्सा';
+
+  @override
+  String get scanBackHint => 'कार्ड को पलटें और फ़्रेम के अंदर लाएँ।';
+
+  @override
+  String get scanFrontOnly => 'सिर्फ़ आगे';
+
+  @override
+  String get scanSeveral => 'कई पेज';
+
+  @override
+  String scanNextPage(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count पेज हो गए। अब अगला पेज दिखाएँ।',
+      one: '1 पेज हो गया। अब अगला पेज दिखाएँ।',
+    );
     return '$_temp0';
   }
 
@@ -1740,7 +1774,13 @@ class AppLocalizationsHi extends AppLocalizations {
   String get scanCapturingSoon => 'हिलाएँ नहीं, फ़ोटो ली जा रही है…';
 
   @override
-  String get scanKeepSteady => 'पेज मिल गया। फ़ोन स्थिर रखें।';
+  String scanKeepSteady(String type) {
+    String _temp0 = intl.Intl.selectLogic(type, {
+      'id': 'कार्ड मिल गया। फ़ोन स्थिर रखें।',
+      'other': 'पेज मिल गया। फ़ोन स्थिर रखें।',
+    });
+    return '$_temp0';
+  }
 
   @override
   String homeGreeting(String part) {

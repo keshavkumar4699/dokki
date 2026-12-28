@@ -58,6 +58,7 @@ final class StartEditSessionUseCase {
             detector: detector,
             assetId: assetId,
             baseVersionId: current.id,
+            source: current.blobId!,
             basePreview: scratch.blobRef.id,
             baseMeta: scratch.meta,
           ),
@@ -130,6 +131,7 @@ final class StartEditSessionUseCase {
           detector: detector,
           assetId: null,
           baseVersionId: null,
+          source: capture.blob.id,
           basePreview: scratch.blobRef.id,
           baseMeta: scratch.meta,
           capture: capture,
@@ -168,11 +170,13 @@ final class EditSession {
     required EdgeDetector? detector,
     required this.assetId,
     required this.baseVersionId,
+    required BlobId source,
     required BlobId basePreview,
     required ImageMeta baseMeta,
     this.capture,
   }) : _services = services,
        _detector = detector,
+       _source = source,
        _basePreview = basePreview,
        _baseMeta = baseMeta;
 
@@ -193,6 +197,8 @@ final class EditSession {
 
   bool get isCapture => capture != null;
 
+  /// The picture at its full size, which the preview was made from.
+  final BlobId _source;
   final BlobId _basePreview;
   final ImageMeta _baseMeta;
 
@@ -288,32 +294,37 @@ final class EditSession {
     );
   });
 
-  /// Runs the edge detector over the preview as it stands — after the
+  /// Runs the edge detector over the picture as it stands — after the
   /// pending ops, so the quad it returns is in the frame the user sees
   /// and a `PerspectiveOp` of it lands where the corners were dragged.
-  /// `Ok(null)` is "nothing confident"; without a detector the session
-  /// says so as a failure, not a guess.
-  Future<Result<Quad?, VaultFailure>> detect({CancellationToken? cancel}) =>
-      guardUseCase(() async {
-        _assertOpen();
-        final detector = _detector;
-        if (detector == null) {
-          return const Err(
-            ImageProcessingFailed('detectDocument: no detector'),
-          );
-        }
-        final rendered = await _render(cancel: cancel);
-        return rendered.asyncFlatMap((blobId) async {
-          final opened = await _services.blobStore.openRead(blobId);
-          return opened.asyncFlatMap((handle) async {
-            cancel?.throwIfCancelled();
-            final detected = await detector.detect(handle);
-            return detected.map(
-              (quad) => quad != null && quad.isProper() ? quad : null,
-            );
-          });
-        });
+  /// While nothing is pending it reads the full-size picture, not the
+  /// preview: a page is then cut to within a pixel or two of its edge.
+  /// [held] is the outline the scanner was holding when this picture was
+  /// taken. `Ok(null)` is "nothing confident"; without a detector the
+  /// session says so as a failure, not a guess.
+  Future<Result<Quad?, VaultFailure>> detect({
+    Quad? held,
+    CancellationToken? cancel,
+  }) => guardUseCase(() async {
+    _assertOpen();
+    final detector = _detector;
+    if (detector == null) {
+      return const Err(ImageProcessingFailed('detectDocument: no detector'));
+    }
+    final picture = ops.isEmpty
+        ? Ok<BlobId, VaultFailure>(_source)
+        : await _render(cancel: cancel);
+    return picture.asyncFlatMap((blobId) async {
+      final opened = await _services.blobStore.openRead(blobId);
+      return opened.asyncFlatMap((handle) async {
+        cancel?.throwIfCancelled();
+        final detected = await detector.detect(handle, held: held);
+        return detected.map(
+          (quad) => quad != null && quad.isProper() ? quad : null,
+        );
       });
+    });
+  });
 
   /// Commits the pending ops as one derived version of [baseVersionId]
   /// and closes the session. An empty recipe is a no-op that still

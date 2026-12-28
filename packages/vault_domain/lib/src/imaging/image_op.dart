@@ -186,12 +186,17 @@ final class CropOp extends ImageOp {
 
 /// Perspective-corrects to the given quadrilateral.
 final class PerspectiveOp extends ImageOp {
-  const PerspectiveOp(this.quad);
+  const PerspectiveOp(this.quad, {this.aspect});
 
   @override
   String get opType => 'perspective';
 
   final Quad quad;
+
+  /// Width ÷ height of the picture that comes out ([Quad.sheetAspect]);
+  /// `null` takes the lengths of the quad's sides as they are, as every
+  /// recipe before 2026-12-28 did.
+  final double? aspect;
 
   @override
   Map<String, Object?> toJson() => {
@@ -200,6 +205,7 @@ final class PerspectiveOp extends ImageOp {
       for (var i = 0; i < 4; i++)
         'p$i': {'x': quad.corners[i].x, 'y': quad.corners[i].y},
     },
+    'aspect': ?aspect,
   };
 
   static PerspectiveOp fromJson(Map<String, Object?> json) {
@@ -212,15 +218,16 @@ final class PerspectiveOp extends ImageOp {
 
     return PerspectiveOp(
       Quad(point('p0'), point('p1'), point('p2'), point('p3')),
+      aspect: (json['aspect'] as num?)?.toDouble(),
     );
   }
 
   @override
   bool operator ==(Object other) =>
-      other is PerspectiveOp && other.quad == quad;
+      other is PerspectiveOp && other.quad == quad && other.aspect == aspect;
 
   @override
-  int get hashCode => Object.hash(opType, quad);
+  int get hashCode => Object.hash(opType, quad, aspect);
 }
 
 /// Rotates by a number of 90° turns, clockwise.

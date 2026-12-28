@@ -298,7 +298,7 @@ void main() {
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
       expect(find.text('Open settings').hitTestable(), findsOneWidget);
-      expect(find.text('Gallery').hitTestable(), findsNWidgets(2));
+      expect(find.text('Gallery').hitTestable(), findsOneWidget);
       expectWhole(tester, find.text('dokki needs the camera'));
     },
   );

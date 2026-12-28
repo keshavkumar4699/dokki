@@ -252,6 +252,21 @@ final class FakeImageProcessor implements ImageProcessor {
         if (op is CropOp) {
           (w, h) = ((w * op.rect.width).round(), (h * op.rect.height).round());
         }
+        if (op case PerspectiveOp(:final quad, :final aspect)) {
+          // As wide as the outline, in the shape the recipe gives it.
+          final width =
+              (quad.topRight.x + quad.bottomRight.x) / 2 -
+              (quad.topLeft.x + quad.bottomLeft.x) / 2;
+          final height =
+              (quad.bottomLeft.y + quad.bottomRight.y) / 2 -
+              (quad.topLeft.y + quad.topRight.y) / 2;
+          (w, h) = (
+            (w * width).round(),
+            aspect == null
+                ? (h * height).round()
+                : (w * width / aspect).round(),
+          );
+        }
         log = '$log${op.opType};';
       }
     }
@@ -725,6 +740,9 @@ final class FakeDocumentScanner implements DocumentScanner {
   int discarded = 0;
   bool? torchOn;
 
+  /// Whether the camera was last told to look for a page.
+  bool? tracing;
+
   // Lives as long as the test graph; nothing to close in a test.
   // ignore: close_sinks
   final StreamController<ScanFrame> cornerEvents =
@@ -735,8 +753,12 @@ final class FakeDocumentScanner implements DocumentScanner {
     required bool traceDocuments,
   }) async {
     starts++;
+    tracing = traceDocuments;
     return startResult;
   }
+
+  @override
+  Future<void> trace({required bool on}) async => tracing = on;
 
   @override
   Stream<ScanFrame> corners() => cornerEvents.stream;

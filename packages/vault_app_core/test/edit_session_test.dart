@@ -13,13 +13,16 @@ import 'support/in_memory_entry_repository.dart';
 final class _FakeEdgeDetector implements EdgeDetector {
   Quad? quad;
   final List<String> seen = [];
+  Quad? lastHeld;
 
   @override
   Future<Result<Quad?, VaultFailure>> detect(
     BlobHandle source, {
+    Quad? held,
     ProgressSink? progress,
   }) async {
     seen.add(source.token);
+    lastHeld = held;
     return Ok(quad);
   }
 }
@@ -350,6 +353,26 @@ void main() {
       await session.discard();
     },
   );
+
+  test('detect reads the full-size picture while nothing is pending, and '
+      'passes the scanner\'s outline on', () async {
+    detector.quad = _skewed;
+    final session = unwrap(await start.execute(asset.id));
+    const held = Quad(
+      PointN(0.12, 0.1),
+      PointN(0.88, 0.05),
+      PointN(0.93, 0.9),
+      PointN(0.06, 0.93),
+    );
+    expect(unwrap(await session.detect(held: held)), _skewed);
+    expect(detector.lastHeld, held);
+    expect(detector.seen.single, asset.currentVersion!.blobId);
+    session.add(const RotateOp(1));
+    expect(unwrap(await session.detect()), _skewed);
+    expect(detector.lastHeld, isNull);
+    expect(detector.seen.last, isNot(asset.currentVersion!.blobId));
+    await session.discard();
+  });
 
   test('without a detector, detect is an honest failure and canDetect is '
       'false', () async {

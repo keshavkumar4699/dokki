@@ -1,15 +1,19 @@
-/// dokki's own camera (2026-10-15): point it at the thing, tap the
-/// shutter. For a document the page's corners are traced live while the
-/// camera moves — steadied natively, so the outline holds still on the
-/// page instead of shivering — and once the page has held still the shot
-/// takes itself (Auto, on by default: no tap to shake the phone). The
-/// shot goes straight to the editor, where the page is straightened.
-/// Nothing passes through another camera app, so nothing lands in the
-/// phone's gallery.
+/// dokki's own camera: point it at the thing, tap the shutter. What is
+/// being taken — a document, an ID, a photo — is said large when the
+/// camera opens and stays above the picture, one tap from the others.
+///
+/// The edges of a page or a card are traced live. The camera says with
+/// every frame where they are, and the outline is drawn exactly there, so
+/// it sits on the page as if it were printed on it; once the page has held
+/// still the shot takes itself (Auto, on by default: no tap to shake the
+/// phone). A card's back follows its front, and a document's pages one
+/// another, without leaving the camera. The pictures go straight to the
+/// editor, where each is straightened. Nothing passes through another
+/// camera app, so nothing lands in the phone's gallery.
 library;
 
 import 'dart:async';
-import 'dart:ui' show lerpDouble;
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -25,6 +29,7 @@ import '../../core_ui/motion.dart';
 import '../../core_ui/sounds.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
+import '../../core_ui/widgets/tight_label.dart';
 import '../../l10n/l10n.dart';
 import 'image_source_picker.dart';
 import 'shot_frame.dart';
@@ -33,57 +38,62 @@ final imageSourcePickerProvider = Provider<ImageSourcePicker>(
   (_) => ImageSourcePicker(),
 );
 
-/// What the scanner hands back: images for pages, and how to drop the
-/// plaintext files behind them once they are sealed.
-final class ScanOutcome {
-  const ScanOutcome(
-    this.sources, {
-    this.discard,
-    this.hints,
-    this.type,
-    this.frame,
-  });
+/// Whether a document is scanned as several pages one after the other, as
+/// the camera was last left.
+final scanSeveralProvider = StateProvider<bool>((_) => false);
 
-  final List<ImportSource> sources;
-  final Future<void> Function()? discard;
+/// One picture from the camera or the gallery.
+final class ScanShot {
+  const ScanShot(this.source, {this.sealed, this.outline, this.frame});
 
-  /// The kind chosen on the camera's kind strip (the Add button's camera,
-  /// 2026-12-22); `null` when the kind was fixed by the caller.
-  final EntryType? type;
+  final ImportSource source;
+
+  /// Already in the vault's own storage: pictures taken while the camera
+  /// goes on to the next do not wait for it as plain files.
+  final ImportedBlob? sealed;
+
+  /// The corners of the page or card as the camera traced them when the
+  /// shot was taken (`[x0, y0, … x3, y3]`, 0–1, upright); `null` when it
+  /// saw none.
+  final List<double>? outline;
 
   /// The frame that was over the picture: the shot is cut to it. `null`
-  /// for a page, a picked file, or no frame.
+  /// for a traced page, a picked file, or no frame.
   final ShotFrame? frame;
-
-  ScanOutcome withType(EntryType type) => ScanOutcome(
-    sources,
-    discard: discard,
-    hints: hints,
-    type: type,
-    frame: frame,
-  );
-
-  /// Per source, the page's corners the scanner was holding when the shot
-  /// was taken (normalised, upright): the straightening to fall back on
-  /// when the still itself gives none.
-  final List<List<double>?>? hints;
 }
 
-/// Opens the scanner for [type] on [navigator]. With [pickMany], the
-/// gallery button takes several images (a document's pages). With
-/// [chooseKind], a strip under the picture switches between Photo, ID and
-/// Document, and the outcome says which ([ScanOutcome.type]).
+/// What the scanner hands back.
+final class ScanOutcome {
+  const ScanOutcome(this.shots, {this.type, this.discard});
+
+  final List<ScanShot> shots;
+
+  /// The kind chosen in the camera (the Add button's); `null` when the
+  /// kind was fixed by the caller.
+  final EntryType? type;
+
+  /// Drops the plaintext files behind the shots once they are sealed.
+  final Future<void> Function()? discard;
+
+  ScanOutcome withType(EntryType type) =>
+      ScanOutcome(shots, type: type, discard: discard);
+}
+
+/// Opens the scanner for [type] on [navigator]. With [several], more than
+/// one picture may come back: a document's pages, a card's two sides. With
+/// [chooseKind], Document, ID and Photo stand over the picture to choose
+/// from, and the outcome says which it became ([ScanOutcome.type]).
 Future<ScanOutcome?> showScanner(
   NavigatorState navigator, {
   required EntryType type,
-  bool pickMany = false,
+  bool several = false,
   bool chooseKind = false,
 }) => navigator.push<ScanOutcome>(
   PageRouteBuilder<ScanOutcome>(
     transitionDuration: DokkiDuration.slow,
     reverseTransitionDuration: DokkiDuration.normal,
     pageBuilder: (_, _, _) =>
-        ScannerScreen(type: type, pickMany: pickMany, chooseKind: chooseKind),
+        ScannerScreen(type: type, several: several, chooseKind: chooseKind),
     transitionsBuilder: (_, animation, _, child) {
       final curved = CurvedAnimation(
         parent: animation,
@@ -100,33 +110,34 @@ Future<ScanOutcome?> showScanner(
   ),
 );
 
-/// Picks from the gallery straight away — one image, or a document's
-/// pages — as the same outcome the scanner gives.
-Future<ScanOutcome?> pickFromGallery(
-  WidgetRef ref, {
-  required bool many,
-}) async {
+/// Picks from the gallery straight away — up to [most] images at once — as
+/// the same outcome the scanner gives.
+Future<ScanOutcome?> pickFromGallery(WidgetRef ref, {int? most = 1}) async {
   final picker = ref.read(imageSourcePickerProvider);
-  if (many) {
-    final picked = await picker.pickMany();
-    return picked.isEmpty ? null : ScanOutcome(picked);
+  if (most == 1) {
+    final one = await picker.pick(CaptureSource.gallery);
+    return one == null ? null : ScanOutcome([ScanShot(one)]);
   }
-  final one = await picker.pick(CaptureSource.gallery);
-  return one == null ? null : ScanOutcome([one]);
+  final picked = await picker.pickMany(most: most);
+  return picked.isEmpty
+      ? null
+      : ScanOutcome([for (final source in picked) ScanShot(source)]);
 }
 
 class ScannerScreen extends ConsumerStatefulWidget {
   const ScannerScreen({
     required this.type,
-    this.pickMany = false,
+    this.several = false,
     this.chooseKind = false,
     super.key,
   });
 
   final EntryType type;
-  final bool pickMany;
 
-  /// Photo · ID · Document on a strip, switchable without leaving.
+  /// More than one picture may be taken.
+  final bool several;
+
+  /// Document · ID · Photo to choose from, without leaving.
   final bool chooseKind;
 
   @override
@@ -140,16 +151,21 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
   bool _capturing = false;
   bool _torch = false;
 
-  /// The outline on screen glides from where it was to where the page
-  /// now is, instead of jumping with every frame.
-  List<double>? _from;
-  List<double>? _to;
+  /// The corners of the page as the camera's last frame has them. Only
+  /// the outline is painted again for them, thirty times a second.
+  final ValueNotifier<List<double>?> _outline = ValueNotifier(null);
+
+  /// There is an outline, and what it is round has held still (the native
+  /// tracker says so).
   bool _seen = false;
-  late final AnimationController _glide = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 160),
-  );
+  bool _steady = false;
   StreamSubscription<ScanFrame>? _corners;
+
+  /// Line and fill grow bolder while the page holds still.
+  late final AnimationController _held = AnimationController(
+    vsync: this,
+    duration: DokkiDuration.fast,
+  );
 
   /// How often the camera was refused. After the second time Android shows
   /// no question any more, and "Try again" would do nothing.
@@ -157,9 +173,6 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
 
   /// The user is in the phone's settings, allowing the camera there.
   bool _inSettings = false;
-
-  /// The page has held still (the native tracker says so).
-  bool _steady = false;
 
   /// Take the shot by itself once the page holds still.
   bool _auto = true;
@@ -177,27 +190,68 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
         }
       });
 
+  /// What is being taken, said over the picture: in, a good look at it
+  /// once the camera runs, and out towards the kinds above.
+  late final AnimationController _notice =
+      AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 2600),
+      )..addStatusListener((status) {
+        if (status == AnimationStatus.completed && mounted) {
+          setState(() {});
+          _countDown();
+        }
+      });
+
+  bool get _saying => _notice.value < 1;
+
+  /// The kind was changed here: the way to change it needs no saying.
+  bool _chosen = false;
+
   /// The shutter's white flash.
   bool _flash = false;
 
-  /// The kind being shot: fixed by the caller, or chosen on the strip.
+  /// The kind being shot: fixed by the caller, or chosen here.
   late EntryType _type = widget.type;
 
-  bool get _traces => _type == EntryType.document;
+  /// Taken and sealed so far, while the camera goes on to the next.
+  final List<ScanShot> _shots = [];
+
+  /// Where the outline was for the last of [_shots]: a page does not take
+  /// itself twice, so it has to go, or another to come in its place.
+  List<double>? _last;
+
+  /// Since there is no outline.
+  final Stopwatch _gone = Stopwatch();
+
+  /// Drops [_shots] should they not be wanted after all.
+  Future<void> Function(List<EditorPage>)? _drop;
+
+  /// The edges of a page or a card are looked for; a face, a signature and
+  /// a thumb impression have a frame instead.
+  bool get _traces => _type == EntryType.document || _type == EntryType.id;
 
   /// The frame in the shape a form wants, unless it is switched off for
-  /// the whole picture.
+  /// the whole picture. A card's stands in until its edges are found.
   bool _framing = true;
 
-  ShotFrame? get _frame => _framing ? ShotFrame.of(_type) : null;
+  ShotFrame? get _frame =>
+      _framing || _type == EntryType.id ? ShotFrame.of(_type) : null;
 
-  /// A document takes several pages from the gallery.
-  bool get _pickMany =>
-      widget.chooseKind ? _type == EntryType.document : widget.pickMany;
+  bool get _several => widget.several || widget.chooseKind;
 
-  /// With the strip the camera always traces pages, so switching to
-  /// Document needs no restart; the outline shows only there.
-  bool get _tracing => widget.chooseKind || _traces;
+  /// A card's back is what the camera waits for.
+  bool get _back => _type == EntryType.id && _shots.isNotEmpty;
+
+  /// After this shot the camera goes on to another.
+  bool get _goesOn =>
+      _several &&
+      switch (_type) {
+        EntryType.id => _shots.isEmpty,
+        EntryType.document =>
+          _shots.isNotEmpty || ref.read(scanSeveralProvider),
+        _ => false,
+      };
 
   /// Held from the start: `dispose` lets the camera go, and `ref` is gone
   /// by then.
@@ -214,6 +268,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
       if (mounted) {
         // The message about the item before would lie over the shutter.
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        unawaited(_notice.animateTo(_Notice.arrived));
         unawaited(_start());
       }
     });
@@ -223,7 +278,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
       if (!open) {
         unawaited(_scanner.stop());
         if (mounted) {
-          setState(() => _view = null);
+          setState(_letGo);
         }
       } else {
         _maybeRestart();
@@ -243,16 +298,36 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
     }
   }
 
+  /// The camera is gone, and with it what it saw.
+  void _letGo() {
+    _view = null;
+    _seen = false;
+    _steady = false;
+    _held.value = 0;
+    _autoShot.value = 0;
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_corners?.cancel());
     unawaited(_scanner.stop());
-    _glide.dispose();
+    if (_shots.isNotEmpty) {
+      unawaited(_drop?.call(_pages(_shots)));
+    }
+    _notice.dispose();
     _autoShot.dispose();
+    _held.dispose();
+    _outline.dispose();
     SystemChrome.setPreferredOrientations(const []);
     super.dispose();
   }
+
+  static List<EditorPage> _pages(List<ScanShot> shots) => [
+    for (final shot in shots)
+      if (shot.sealed case final sealed?)
+        EditorPage.capture(sealed, role: AssetRole.page),
+  ];
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -260,7 +335,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
     // on return.
     if (state == AppLifecycleState.paused) {
       unawaited(_scanner.stop());
-      setState(() => _view = null);
+      setState(_letGo);
     } else if (state == AppLifecycleState.resumed) {
       if (_inSettings) {
         _inSettings = false;
@@ -277,7 +352,8 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
   }
 
   Future<void> _start() async {
-    final started = await _scanner.start(traceDocuments: _tracing);
+    final traced = _traces;
+    final started = await _scanner.start(traceDocuments: traced);
     if (!mounted) {
       return;
     }
@@ -294,9 +370,17 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
           }
       }
     });
-    if (_tracing && started.isOk) {
-      await _corners?.cancel();
-      _corners = _scanner.corners().listen(_onCorners);
+    if (!started.isOk) {
+      return;
+    }
+    // Another kind was chosen while the camera was opening.
+    if (_traces != traced) {
+      unawaited(_scanner.trace(on: _traces));
+    }
+    await _corners?.cancel();
+    _corners = _scanner.corners().listen(_onCorners);
+    if (_saying) {
+      unawaited(_notice.forward());
     }
   }
 
@@ -305,31 +389,54 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
       return;
     }
     final points = frame.points;
+    // Gone here means gone: the native tracker already rode out a missed
+    // frame or two. The last outline stays where it is while it fades.
     if (points == null) {
-      // The native tracker already rode out a missed frame or two: gone
-      // here means gone.
-      if (_seen || _steady) {
-        setState(() {
-          _seen = false;
-          _steady = false;
-        });
-      }
-      _drainAutoShot();
-      return;
-    }
-    setState(() {
-      _from = _seen ? _current() : points;
-      _to = points;
-      _seen = true;
-      _steady = frame.steady;
-    });
-    _glide.forward(from: 0);
-    if (frame.steady && _auto && !_capturing) {
-      if (!_filling(AnimationStatus.forward) && _autoShot.value < 1) {
-        unawaited(_autoShot.forward());
-      }
+      _gone.start();
     } else {
+      _outline.value = points;
+      if (_last case final last?
+          when _apart(last, points) > _nextPage ||
+              _gone.elapsedMilliseconds > 500) {
+        _last = null;
+      }
+      _gone
+        ..stop()
+        ..reset();
+    }
+    final steady = points != null && frame.steady;
+    if (_seen != (points != null) || _steady != steady) {
+      setState(() {
+        _seen = points != null;
+        _steady = steady;
+      });
+      unawaited(steady ? _held.forward() : _held.reverse());
+    }
+    _countDown();
+  }
+
+  /// How far, in shares of the picture, the outline has to have moved for
+  /// what is in it to be another page or side.
+  static const _nextPage = 0.12;
+
+  static double _apart(List<double> a, List<double> b) {
+    var most = 0.0;
+    for (var i = 0; i < 8; i++) {
+      most = math.max(most, (a[i] - b[i]).abs());
+    }
+    return most;
+  }
+
+  /// The picture may take itself: the page is there and still, it is not
+  /// the one just taken, and nothing is said over it.
+  bool get _mayShoot =>
+      _auto && _traces && _steady && !_capturing && _last == null && !_saying;
+
+  void _countDown() {
+    if (!_mayShoot) {
       _drainAutoShot();
+    } else if (!_filling(AnimationStatus.forward) && _autoShot.value < 1) {
+      unawaited(_autoShot.forward());
     }
   }
 
@@ -347,42 +454,32 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
     }
   }
 
-  /// Where the outline is drawn right now.
-  List<double>? _current() {
-    final to = _to;
-    if (to == null) {
-      return null;
-    }
-    final from = _from ?? to;
-    final t = Curves.easeOut.transform(_glide.value);
-    return [for (var i = 0; i < 8; i++) lerpDouble(from[i], to[i], t)!];
-  }
-
   Future<void> _shutter() async {
     if (_capturing) {
       return;
     }
+    // Nothing is said over a picture being taken.
+    _notice.value = 1;
     setState(() {
       _capturing = true;
       _flash = true;
     });
     unawaited(HapticFeedback.mediumImpact());
     playSound(context, DokkiSound.snap);
-    final frame = _frame;
+    final traced = _traces && _seen ? _outline.value : null;
     final shot = await _scanner.capture();
     if (!mounted) {
       return;
     }
     switch (shot) {
       case Ok(:final value):
-        Navigator.of(context).pop(
-          ScanOutcome(
-            [value.source],
-            discard: value.discard,
-            hints: [if (_traces && _seen) _to else null],
-            type: widget.chooseKind ? _type : null,
-            frame: frame,
-          ),
+        // The camera needs a moment to focus and expose: the outline of
+        // now fits the picture better than the one from before it.
+        final outline = _traces && _seen ? _outline.value : traced;
+        await _took(
+          value,
+          outline: outline,
+          frame: outline == null ? _frame : null,
         );
       case Err():
         _autoShot.value = 0;
@@ -401,29 +498,123 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
     }
   }
 
-  Future<void> _gallery() async {
-    final picked = await pickFromGallery(ref, many: _pickMany);
-    if (picked != null && mounted) {
-      Navigator.of(
-        context,
-      ).pop(widget.chooseKind ? picked.withType(_type) : picked);
+  /// A picture is there: the camera goes on to the next, or hands it over.
+  Future<void> _took(
+    ScannedShot shot, {
+    required List<double>? outline,
+    required ShotFrame? frame,
+  }) async {
+    if (!_goesOn) {
+      _finish([
+        ScanShot(shot.source, outline: outline, frame: frame),
+      ], discard: shot.discard);
+      return;
+    }
+    final graph = ref.read(appGraphProvider);
+    _drop = graph.saveEditor.discard;
+    final sealed = await graph.sealCapture(shot.source);
+    await shot.discard();
+    if (!mounted) {
+      if (sealed.okOrNull case final blob?) {
+        unawaited(_drop!([EditorPage.capture(blob, role: AssetRole.page)]));
+      }
+      return;
+    }
+    _autoShot.value = 0;
+    setState(() {
+      _capturing = false;
+      if (sealed.okOrNull case final blob?) {
+        _shots.add(
+          ScanShot(shot.source, sealed: blob, outline: outline, frame: frame),
+        );
+        _last = outline;
+      }
+    });
+    if (sealed.errOrNull case final error?) {
+      showFailureSnack(context, error);
+    } else if (_back) {
+      unawaited(_notice.forward(from: 0));
     }
   }
 
-  /// Another kind on the strip: the same live camera, new hints.
+  /// Leaves with all that was taken, and [more].
+  void _finish(List<ScanShot> more, {Future<void> Function()? discard}) {
+    final shots = [..._shots, ...more];
+    _shots.clear();
+    Navigator.of(context).pop(
+      ScanOutcome(
+        shots,
+        type: widget.chooseKind ? _type : null,
+        discard: discard,
+      ),
+    );
+  }
+
+  Future<void> _gallery() async {
+    final most = !_several
+        ? 1
+        : switch (_type) {
+            EntryType.document => null,
+            EntryType.id => 2 - _shots.length,
+            _ => 1,
+          };
+    final picked = await pickFromGallery(ref, most: most);
+    if (picked != null && mounted) {
+      _finish(picked.shots, discard: picked.discard);
+    }
+  }
+
+  /// Leaving with pictures taken: they would be gone.
+  Future<void> _close() async {
+    if (_shots.isNotEmpty) {
+      final l = context.l10n;
+      final leave = await showDialog<bool>(
+        context: context,
+        builder: (context) => QuestionDialog(
+          title: l.editorDiscardNewTitle,
+          message: l.editorDiscardNewBody,
+          answers: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(l.editKeepEditing),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(l.editDiscard),
+            ),
+          ],
+        ),
+      );
+      if (!(leave ?? false) || !mounted) {
+        return;
+      }
+    }
+    if (mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  /// Another kind: the same live camera, a new frame and new hints.
   void _choose(EntryType type) {
-    if (type == _type || _capturing) {
+    if (type == _type || _capturing || _shots.isNotEmpty) {
       return;
     }
     unawaited(HapticFeedback.selectionClick());
     _autoShot.value = 0;
+    _held.value = 0;
     setState(() {
       _type = type;
+      _chosen = true;
       _seen = false;
       _steady = false;
-      _from = null;
-      _to = null;
     });
+    if (_view != null) {
+      unawaited(_scanner.trace(on: _traces));
+      // On screen already, the notice only changes what it says.
+      unawaited(
+        _notice.forward(from: math.min(_notice.value, _Notice.arrived)),
+      );
+    }
   }
 
   Future<void> _toggleTorch() async {
@@ -432,338 +623,566 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
     await _scanner.torch(on: on);
   }
 
+  /// What to do now, under the picture.
+  String? _hint(AppLocalizations l) {
+    if (_problem != null) {
+      return null;
+    }
+    if (!_traces) {
+      return l.scanHintFor(_type.name);
+    }
+    if (_seen && _last == null) {
+      return !_auto
+          ? l.scanHoldSteady(_type.name)
+          : _steady && !_saying
+          ? l.scanCapturingSoon
+          : l.scanKeepSteady(_type.name);
+    }
+    if (_back) {
+      return l.scanBackHint;
+    }
+    return _shots.isNotEmpty
+        ? l.scanNextPage(_shots.length)
+        : _type == EntryType.id
+        ? l.scanHintFor(_type.name)
+        : l.scanFindPage;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final text = Theme.of(context).textTheme;
-    final view = _view;
-    final hint = _problem != null
-        ? null
-        : !_traces
-        ? l.scanHintFor(_type.name)
-        : !_seen
-        ? l.scanFindPage
-        : !_auto
-        ? l.scanHoldSteady
-        : _steady
-        ? l.scanCapturingSoon
-        : l.scanKeepSteady;
     final scheme = Theme.of(context).colorScheme;
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
-      child: Scaffold(
-        backgroundColor: Colors.black,
-        body: Stack(
-          children: [
-            Column(
-              children: [
-                SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: DokkiSpace.xs,
-                      vertical: DokkiSpace.xs,
-                    ),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          tooltip: l.commonClose,
-                          onPressed: () => Navigator.of(context).pop(),
-                          icon: const Icon(Icons.close),
-                          color: Colors.white,
-                        ),
-                        Expanded(
-                          child: Text(
-                            l.scanTitle(_type.name),
-                            textAlign: TextAlign.center,
-                            style: text.titleMedium?.copyWith(
+    final view = _view;
+    final hint = _hint(l);
+    final title = _back ? l.scanBackTitle : l.scanTitle(_type.name);
+    return PopScope(
+      canPop: _shots.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          unawaited(_close());
+        }
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: Scaffold(
+          backgroundColor: Colors.black,
+          body: Stack(
+            children: [
+              Column(
+                children: [
+                  SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.all(DokkiSpace.xs),
+                      child: Row(
+                        children: [
+                          IconButton(
+                            tooltip: l.commonClose,
+                            onPressed: _close,
+                            icon: const Icon(Icons.close),
+                            color: Colors.white,
+                          ),
+                          EntryTypeMark(_type, size: 32),
+                          const SizedBox(width: DokkiSpace.sm),
+                          Expanded(
+                            child: PageTitle(
+                              title,
+                              style: text.titleLarge?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          if (_traces && view != null)
+                            IconButton(
+                              tooltip: l.scanAutoCapture,
+                              isSelected: _auto,
+                              onPressed: () => setState(() {
+                                _auto = !_auto;
+                                _autoShot.value = 0;
+                              }),
+                              icon: const Icon(
+                                Icons.motion_photos_off_outlined,
+                                color: Colors.white70,
+                              ),
+                              selectedIcon: Icon(
+                                Icons.motion_photos_auto_outlined,
+                                color: scheme.tertiary,
+                              ),
+                            ),
+                          if (view?.hasTorch ?? false)
+                            IconButton(
+                              tooltip: l.scanTorch,
+                              onPressed: _toggleTorch,
+                              icon: AnimatedSwitcher(
+                                duration: DokkiDuration.fast,
+                                child: Icon(
+                                  _torch
+                                      ? Icons.flash_on_rounded
+                                      : Icons.flash_off_rounded,
+                                  key: ValueKey(_torch),
+                                ),
+                              ),
                               color: Colors.white,
                             ),
-                          ),
-                        ),
-                        if (_traces && view != null)
-                          IconButton(
-                            tooltip: l.scanAutoCapture,
-                            isSelected: _auto,
-                            onPressed: () => setState(() {
-                              _auto = !_auto;
-                              _autoShot.value = 0;
-                            }),
-                            icon: const Icon(
-                              Icons.motion_photos_off_outlined,
-                              color: Colors.white70,
-                            ),
-                            selectedIcon: Icon(
-                              Icons.motion_photos_auto_outlined,
-                              color: scheme.tertiary,
-                            ),
-                          ),
-                        if (view?.hasTorch ?? false)
-                          IconButton(
-                            tooltip: l.scanTorch,
-                            onPressed: _toggleTorch,
-                            icon: AnimatedSwitcher(
-                              duration: DokkiDuration.fast,
-                              child: Icon(
-                                _torch
-                                    ? Icons.flash_on_rounded
-                                    : Icons.flash_off_rounded,
-                                key: ValueKey(_torch),
-                              ),
-                            ),
-                            color: Colors.white,
-                          )
-                        else
-                          const SizedBox(width: 48),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                Expanded(
-                  child: Center(
-                    child: AnimatedSwitcher(
-                      duration: DokkiDuration.normal,
-                      child: _problem != null
-                          ? _Problem(
-                              key: const ValueKey('problem'),
-                              problem: _problem!,
-                              onRetry: _start,
-                              onSettings: _refusals > 1
-                                  ? _allowInSettings
-                                  : null,
-                              onGallery: _gallery,
-                            )
-                          : view == null
-                          ? const SizedBox.square(
-                              key: ValueKey('starting'),
-                              dimension: 32,
-                              child: CircularProgressIndicator(
-                                color: Colors.white54,
-                                strokeWidth: 2,
+                  if (widget.chooseKind) ...[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: DokkiSpace.lg,
+                      ),
+                      child: _KindBar(
+                        selected: _type,
+                        onSelect: _capturing || _shots.isNotEmpty
+                            ? null
+                            : _choose,
+                      ),
+                    ),
+                    // What of a photo: a face, a signature, a thumb.
+                    AnimatedSize(
+                      duration: reduceMotion(context)
+                          ? Duration.zero
+                          : DokkiDuration.normal,
+                      curve: DokkiCurves.enter,
+                      child: _traces
+                          ? const SizedBox(width: double.infinity)
+                          : Padding(
+                              padding: const EdgeInsets.only(
+                                top: DokkiSpace.sm,
                               ),
-                            )
-                          : AspectRatio(
-                              key: const ValueKey('live'),
-                              aspectRatio: view.uprightAspect,
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(
-                                  DokkiRadius.card,
-                                ),
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    RotatedBox(
-                                      quarterTurns: view.handlesRotation
-                                          ? 0
-                                          : view.rotationDegrees ~/ 90,
-                                      child: Texture(textureId: view.textureId),
-                                    ),
-                                    if (_frame case final frame?)
-                                      ShotFrameOverlay(
-                                        frame: frame,
-                                        aspect: view.uprightAspect,
-                                      ),
-                                    if (_traces)
-                                      AnimatedOpacity(
-                                        duration: DokkiDuration.normal,
-                                        opacity: _seen ? 1 : 0,
-                                        child: AnimatedBuilder(
-                                          animation: _glide,
-                                          builder: (context, _) => CustomPaint(
-                                            painter: _OutlinePainter(
-                                              points: _current(),
-                                              color: scheme.tertiary,
-                                              locked: _steady,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
+                              child: _FrameStrip(
+                                selected: _type,
+                                onSelect: _capturing ? null : _choose,
                               ),
                             ),
                     ),
-                  ),
-                ),
-                SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      DokkiSpace.xl,
-                      DokkiSpace.md,
-                      DokkiSpace.xl,
-                      DokkiSpace.lg,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                  ],
+                  const SizedBox(height: DokkiSpace.sm),
+                  Expanded(
+                    child: Stack(
+                      alignment: Alignment.center,
                       children: [
                         AnimatedSwitcher(
                           duration: DokkiDuration.normal,
-                          child: Text(
-                            hint ?? '',
-                            key: ValueKey(hint),
-                            textAlign: TextAlign.center,
-                            style: text.bodyMedium?.copyWith(
-                              color: Colors.white70,
-                            ),
-                          ),
+                          child: _problem != null
+                              ? _Problem(
+                                  key: const ValueKey('problem'),
+                                  problem: _problem!,
+                                  onRetry: _start,
+                                  onSettings: _refusals > 1
+                                      ? _allowInSettings
+                                      : null,
+                                  onGallery: _gallery,
+                                )
+                              : view == null
+                              ? const SizedBox.square(
+                                  key: ValueKey('starting'),
+                                  dimension: 32,
+                                  child: CircularProgressIndicator(
+                                    color: Colors.white54,
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : _picture(view, scheme.tertiary),
                         ),
-                        if (widget.chooseKind) ...[
-                          const SizedBox(height: DokkiSpace.md),
-                          // What of a photo: a face, a signature, a thumb.
-                          AnimatedSize(
-                            duration: reduceMotion(context)
-                                ? Duration.zero
-                                : DokkiDuration.normal,
-                            curve: DokkiCurves.enter,
-                            child: _KindStrip.asPhoto(_type)
-                                ? Padding(
-                                    padding: const EdgeInsets.only(
-                                      bottom: DokkiSpace.sm,
-                                    ),
-                                    child: _FrameStrip(
-                                      selected: _type,
-                                      onSelect: _capturing ? null : _choose,
-                                    ),
-                                  )
-                                : const SizedBox(width: double.infinity),
+                        if (_problem == null)
+                          _Notice(
+                            animation: _notice,
+                            type: _type,
+                            title: title,
+                            hint: _back
+                                ? l.scanBackHint
+                                : _type == EntryType.id && _several
+                                ? l.scanFrontFirst
+                                : l.scanHintFor(_type.name),
+                            more: widget.chooseKind && !_chosen && !_back
+                                ? l.scanElse
+                                : null,
+                            onTap: () => _notice.forward(from: _Notice.leaving),
                           ),
-                          _KindStrip(
-                            selected: _type,
-                            onSelect: _capturing ? null : _choose,
-                          ),
-                        ],
-                        const SizedBox(height: DokkiSpace.lg),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            _RoundButton(
-                              icon: Icons.photo_library_outlined,
-                              label: l.sourceGallery,
-                              onTap: _capturing ? null : _gallery,
-                            ),
-                            AnimatedBuilder(
-                              animation: _autoShot,
-                              builder: (context, _) => _Shutter(
-                                busy: _capturing,
-                                ready: view != null,
-                                label: l.scanShutter,
-                                progress: _autoShot.value,
-                                ringColor: scheme.tertiary,
-                                onTap: view == null ? null : _shutter,
-                              ),
-                            ),
-                            if (ShotFrame.of(_type) == null)
-                              const SizedBox(width: 56)
-                            else
-                              _RoundButton(
-                                icon: _framing
-                                    ? Icons.crop_rounded
-                                    : Icons.crop_free_rounded,
-                                label: l.scanFrame,
-                                on: _framing,
-                                onTap: _capturing
-                                    ? null
-                                    : () =>
-                                          setState(() => _framing = !_framing),
-                              ),
-                          ],
-                        ),
                       ],
                     ),
                   ),
+                  SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        DokkiSpace.xl,
+                        DokkiSpace.md,
+                        DokkiSpace.xl,
+                        DokkiSpace.lg,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (hint != null)
+                            Semantics(
+                              liveRegion: true,
+                              child: AnimatedSwitcher(
+                                duration: DokkiDuration.normal,
+                                child: Text(
+                                  hint,
+                                  key: ValueKey(hint),
+                                  textAlign: TextAlign.center,
+                                  style: text.bodyLarge?.copyWith(
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          // Without a camera there is nothing to press: what
+                          // is wrong, and the gallery, have the room.
+                          if (_problem == null || _shots.isNotEmpty) ...[
+                            const SizedBox(height: DokkiSpace.lg),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _RoundButton(
+                                  icon: Icons.photo_library_outlined,
+                                  label: l.sourceGallery,
+                                  onTap: _capturing ? null : _gallery,
+                                ),
+                                AnimatedBuilder(
+                                  animation: _autoShot,
+                                  builder: (context, _) => _Shutter(
+                                    busy: _capturing,
+                                    ready: view != null,
+                                    label: l.scanShutter,
+                                    progress: _autoShot.value,
+                                    ringColor: scheme.tertiary,
+                                    onTap: view == null ? null : _shutter,
+                                  ),
+                                ),
+                                _besideShutter(l),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              // The shutter's flash: a white veil that fades as the shot is
+              // taken.
+              IgnorePointer(
+                child: AnimatedOpacity(
+                  duration: _flash
+                      ? const Duration(milliseconds: 60)
+                      : DokkiDuration.normal,
+                  opacity: _flash ? 0.65 : 0,
+                  onEnd: () {
+                    if (_flash && mounted) {
+                      setState(() => _flash = false);
+                    }
+                  },
+                  child: const ColoredBox(
+                    color: Colors.white,
+                    child: SizedBox.expand(),
+                  ),
                 ),
-              ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// What the camera sees, with the frame or the outline over it.
+  Widget _picture(ScannerView view, Color outline) => AspectRatio(
+    key: const ValueKey('live'),
+    aspectRatio: view.uprightAspect,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(DokkiRadius.card),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          RotatedBox(
+            quarterTurns: view.handlesRotation ? 0 : view.rotationDegrees ~/ 90,
+            child: Texture(textureId: view.textureId),
+          ),
+          if (_frame case final frame?)
+            // A card's own edges, once found, say it better.
+            AnimatedOpacity(
+              duration: DokkiDuration.normal,
+              opacity: _traces && _seen ? 0 : 1,
+              child: ShotFrameOverlay(frame: frame, aspect: view.uprightAspect),
             ),
-            // The shutter's flash: a white veil that fades as the shot is
-            // taken.
-            IgnorePointer(
-              child: AnimatedOpacity(
-                duration: _flash
-                    ? const Duration(milliseconds: 60)
-                    : DokkiDuration.normal,
-                opacity: _flash ? 0.65 : 0,
-                onEnd: () {
-                  if (_flash && mounted) {
-                    setState(() => _flash = false);
-                  }
-                },
-                child: const ColoredBox(
-                  color: Colors.white,
-                  child: SizedBox.expand(),
+          if (_traces)
+            AnimatedOpacity(
+              duration: DokkiDuration.normal,
+              opacity: _seen ? 1 : 0,
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: _OutlinePainter(
+                    corners: _outline,
+                    held: _held,
+                    color: outline,
+                  ),
                 ),
               ),
             ),
-          ],
+        ],
+      ),
+    ),
+  );
+
+  /// The button on the shutter's right: on with what is taken, one page or
+  /// several, or the frame.
+  Widget _besideShutter(AppLocalizations l) {
+    if (_shots.isNotEmpty) {
+      return _RoundButton(
+        icon: Icons.check_rounded,
+        label: _back ? l.scanFrontOnly : l.commonDone,
+        count: _back ? null : _shots.length,
+        on: true,
+        onTap: _capturing ? null : () => _finish(const []),
+      );
+    }
+    if (_type == EntryType.document && _several) {
+      final several = ref.watch(scanSeveralProvider);
+      return _RoundButton(
+        icon: Icons.auto_awesome_motion_outlined,
+        label: l.scanSeveral,
+        on: several,
+        onTap: _capturing
+            ? null
+            : () => ref.read(scanSeveralProvider.notifier).state = !several,
+      );
+    }
+    if (_traces) {
+      return const SizedBox(width: _RoundButton.width);
+    }
+    return _RoundButton(
+      icon: _framing ? Icons.crop_rounded : Icons.crop_free_rounded,
+      label: l.scanFrame,
+      on: _framing,
+      onTap: _capturing ? null : () => setState(() => _framing = !_framing),
+    );
+  }
+}
+
+/// What is being taken, large in the middle of the picture, for as long as
+/// it takes to read. It leaves upwards, where it can be changed.
+class _Notice extends StatelessWidget {
+  const _Notice({
+    required this.animation,
+    required this.type,
+    required this.title,
+    required this.hint,
+    required this.more,
+    required this.onTap,
+  });
+
+  /// Where in [animation] it is all there, and where it starts to leave.
+  static const arrived = 0.1;
+  static const leaving = 0.88;
+
+  final Animation<double> animation;
+  final EntryType type;
+  final String title;
+  final String hint;
+
+  /// How to change it; `null` where that is not possible, or known.
+  final String? more;
+
+  /// Read already: it leaves at once.
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final still = reduceMotion(context);
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, card) {
+        final at = animation.value;
+        if (at == 0 || at == 1) {
+          return const SizedBox.shrink();
+        }
+        final into = DokkiCurves.enter.transform(
+          (at / arrived).clamp(0.0, 1.0),
+        );
+        final out = Curves.easeInCubic.transform(
+          ((at - leaving) / (1 - leaving)).clamp(0.0, 1.0),
+        );
+        return Opacity(
+          opacity: into * (1 - out),
+          child: still
+              ? card
+              : Transform.translate(
+                  offset: Offset(0, -140 * out),
+                  child: Transform.scale(
+                    scale: (0.9 + 0.1 * into) * (1 - 0.5 * out),
+                    child: card,
+                  ),
+                ),
+        );
+      },
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Semantics(
+          liveRegion: true,
+          container: true,
+          child: GestureDetector(
+            onTap: onTap,
+            child: Container(
+              width: 296,
+              margin: const EdgeInsets.all(DokkiSpace.md),
+              padding: const EdgeInsets.all(DokkiSpace.xl),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.78),
+                borderRadius: BorderRadius.circular(DokkiRadius.sheet),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  EntryTypeMark(type, size: 72),
+                  const SizedBox(height: DokkiSpace.lg),
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: text.headlineSmall?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: DokkiSpace.xs),
+                  Text(
+                    hint,
+                    textAlign: TextAlign.center,
+                    style: text.bodyLarge?.copyWith(color: Colors.white70),
+                  ),
+                  if (more case final more?) ...[
+                    const SizedBox(height: DokkiSpace.lg),
+                    const Icon(
+                      Icons.keyboard_double_arrow_up_rounded,
+                      color: DokkiColors.cream,
+                    ),
+                    Text(
+                      more,
+                      textAlign: TextAlign.center,
+                      style: text.titleSmall?.copyWith(
+                        color: DokkiColors.cream,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-/// What is being added — Photo (a photo, signature or thumb impression:
-/// [_FrameStrip] says which), ID or Document — as a camera's mode strip:
-/// one tap, the same live picture.
-class _KindStrip extends StatelessWidget {
-  const _KindStrip({required this.selected, required this.onSelect});
+/// What is being taken — Document, ID or Photo (a photo, signature or
+/// thumb impression: [_FrameStrip] says which) — above the picture, large
+/// enough to be read at arm's length: one tap, the same live picture.
+class _KindBar extends StatelessWidget {
+  const _KindBar({required this.selected, required this.onSelect});
 
-  static const kinds = [EntryType.photo, EntryType.id, EntryType.document];
-
-  /// Shot under Photo.
-  static bool asPhoto(EntryType type) =>
-      type != EntryType.id && type != EntryType.document;
+  static const _kinds = [EntryType.document, EntryType.id, EntryType.photo];
 
   final EntryType selected;
+
+  /// `null` while it cannot be changed: a picture of this kind is taken.
   final ValueChanged<EntryType>? onSelect;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final selected = asPhoto(this.selected) ? EntryType.photo : this.selected;
-    final strip = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final kind in kinds)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.xs),
-            child: Semantics(
-              selected: kind == selected,
-              button: true,
-              child: AnimatedContainer(
-                duration: DokkiDuration.normal,
-                curve: DokkiSprings.snappy,
-                decoration: BoxDecoration(
-                  color: kind == selected
-                      ? Colors.white.withValues(alpha: 0.2)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(DokkiRadius.pill),
-                ),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(DokkiRadius.pill),
-                  onTap: onSelect == null ? null : () => onSelect!(kind),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: DokkiSpace.lg,
-                      vertical: DokkiSpace.sm,
-                    ),
-                    child: Text(
-                      context.l10n.addKindName(kind.name),
-                      style: text.labelLarge?.copyWith(
-                        color: kind == selected ? Colors.white : Colors.white60,
-                        fontWeight: kind == selected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                      ),
-                    ),
+    final at = math.max(0, _kinds.indexOf(selected));
+    final chosen = _kinds.contains(selected) ? at : _kinds.length - 1;
+    final words = MediaQuery.textScalerOf(context).scale(20);
+    Color ink(int i) => i == chosen ? DokkiColors.ink : Colors.white;
+    return AnimatedOpacity(
+      duration: DokkiDuration.fast,
+      opacity: onSelect == null ? 0.5 : 1,
+      child: Container(
+        // The icon over the word: "ID" is four times as long in Tamil.
+        height: math.max(60, words + 40),
+        padding: const EdgeInsets.all(DokkiSpace.xs),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(DokkiRadius.button),
+        ),
+        child: Stack(
+          children: [
+            AnimatedAlign(
+              duration: reduceMotion(context)
+                  ? Duration.zero
+                  : DokkiDuration.slow,
+              curve: DokkiSprings.gentle,
+              alignment: AlignmentDirectional(chosen - 1, 0),
+              child: FractionallySizedBox(
+                widthFactor: 1 / _kinds.length,
+                heightFactor: 1,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: DokkiColors.cream,
+                    borderRadius: BorderRadius.circular(DokkiRadius.chip),
                   ),
                 ),
               ),
             ),
-          ),
-      ],
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, kind) in _kinds.indexed)
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      selected: i == chosen,
+                      inMutuallyExclusiveGroup: true,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: onSelect == null || i == chosen
+                            ? null
+                            : () => onSelect!(kind),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                EntryTypeStyle.of(kind).icon,
+                                size: 22,
+                                color: ink(i),
+                              ),
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    context.l10n.addKindName(kind.name),
+                                    style: text.titleSmall?.copyWith(
+                                      color: ink(i),
+                                      fontWeight: i == chosen
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
-    // All three in reach, however long the words are.
-    return FittedBox(fit: BoxFit.scaleDown, child: strip);
   }
 }
 
@@ -783,65 +1202,84 @@ class _FrameStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return ChipRows(
-      alignment: WrapAlignment.center,
+    // Cream is the one that is on, here as in the bar above.
+    Color ink(EntryType kind) =>
+        kind == selected ? DokkiColors.ink : Colors.white;
+    final chips = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: DokkiSpace.sm,
       children: [
         for (final kind in kinds)
           ChoiceChip(
             avatar: Icon(
               EntryTypeStyle.of(kind).icon,
               size: 16,
-              color: kind == selected ? DokkiColors.cream : DokkiColors.ink,
+              color: ink(kind),
             ),
-            label: Text(l.shotFrameName(kind.name)),
+            label: Text(
+              l.shotFrameName(kind.name),
+              style: TextStyle(color: ink(kind)),
+            ),
+            color: WidgetStatePropertyAll(
+              kind == selected
+                  ? DokkiColors.cream
+                  : Colors.white.withValues(alpha: 0.16),
+            ),
+            side: BorderSide.none,
             selected: kind == selected,
             onSelected: onSelect == null ? null : (_) => onSelect!(kind),
           ),
       ],
     );
+    // One line, however long the words: a second would take its room from
+    // the picture.
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.lg),
+      child: FittedBox(fit: BoxFit.scaleDown, child: chips),
+    );
   }
 }
 
 /// The page's outline: a soft fill and a line through the four corners,
-/// with a dot on each.
+/// with a dot on each. It paints itself anew with every camera frame, and
+/// bolder the longer the page has [held] still: "got it".
 class _OutlinePainter extends CustomPainter {
-  const _OutlinePainter({
-    required this.points,
+  _OutlinePainter({
+    required this.corners,
+    required this.held,
     required this.color,
-    this.locked = false,
-  });
+  }) : super(repaint: Listenable.merge([corners, held]));
 
-  final List<double>? points;
+  final ValueNotifier<List<double>?> corners;
+  final Animation<double> held;
   final Color color;
-
-  /// The page is holding still: a bolder line and fill say "got it".
-  final bool locked;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final p = points;
+    final p = corners.value;
     if (p == null) {
       return;
     }
-    final corners = [
+    final at = [
       for (var i = 0; i < 4; i++)
         Offset(p[i * 2] * size.width, p[i * 2 + 1] * size.height),
     ];
-    final path = Path()..addPolygon(corners, true);
+    final path = Path()..addPolygon(at, true);
+    final bold = Curves.easeOut.transform(held.value);
     canvas
       ..drawPath(
         path,
-        Paint()..color = color.withValues(alpha: locked ? 0.3 : 0.16),
+        Paint()..color = color.withValues(alpha: 0.16 + 0.14 * bold),
       )
       ..drawPath(
         path,
         Paint()
           ..color = color
           ..style = PaintingStyle.stroke
-          ..strokeWidth = locked ? 4.5 : 3
+          ..strokeWidth = 3 + 1.5 * bold
           ..strokeJoin = StrokeJoin.round,
       );
-    for (final corner in corners) {
+    for (final corner in at) {
       canvas
         ..drawCircle(corner, 7, Paint()..color = Colors.white)
         ..drawCircle(
@@ -857,7 +1295,7 @@ class _OutlinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_OutlinePainter old) =>
-      old.points != points || old.color != color || old.locked != locked;
+      old.color != color || old.corners != corners || old.held != held;
 }
 
 /// The big round shutter. It shrinks under the finger and shows a ring
@@ -871,6 +1309,9 @@ class _Shutter extends StatelessWidget {
     this.progress = 0,
     this.ringColor = Colors.white,
   });
+
+  /// With its ring.
+  static const double size = 86;
 
   final bool busy;
   final bool ready;
@@ -896,16 +1337,19 @@ class _Shutter extends StatelessWidget {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              if (progress > 0)
-                SizedBox.square(
-                  dimension: 86,
-                  child: CircularProgressIndicator(
-                    value: progress,
-                    strokeWidth: 4,
-                    color: ringColor,
-                    backgroundColor: Colors.white12,
-                  ),
-                ),
+              // Room for the ring from the start: nothing moves when it
+              // comes.
+              SizedBox.square(
+                dimension: size,
+                child: progress > 0
+                    ? CircularProgressIndicator(
+                        value: progress,
+                        strokeWidth: 4,
+                        color: ringColor,
+                        backgroundColor: Colors.white12,
+                      )
+                    : null,
+              ),
               Container(
                 width: 76,
                 height: 76,
@@ -942,40 +1386,52 @@ class _RoundButton extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.on = false,
+    this.count,
   });
+
+  static const double width = 84;
+
+  /// Its middle on the shutter's.
+  static const double _down = (_Shutter.size - kMinInteractiveDimension) / 2;
 
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
 
-  /// Lit: what it switches is on.
+  /// Lit: what it switches is on, or it is the way on.
   final bool on;
+
+  /// How many pictures it goes on with.
+  final int? count;
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: 56,
+    width: width,
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        IconButton.filledTonal(
-          tooltip: label,
-          onPressed: onTap,
-          style: IconButton.styleFrom(
-            backgroundColor: on ? DokkiColors.cream : Colors.white12,
-            foregroundColor: on ? DokkiColors.ink : Colors.white,
+        const SizedBox(height: _down),
+        Badge(
+          isLabelVisible: count != null,
+          label: Text('${count ?? ''}'),
+          backgroundColor: DokkiColors.sky,
+          textColor: DokkiColors.ink,
+          child: IconButton.filledTonal(
+            tooltip: label,
+            onPressed: onTap,
+            style: IconButton.styleFrom(
+              backgroundColor: on ? DokkiColors.cream : Colors.white12,
+              foregroundColor: on ? DokkiColors.ink : Colors.white,
+            ),
+            icon: Icon(icon),
           ),
-          icon: Icon(icon),
         ),
         const SizedBox(height: DokkiSpace.xs),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            label,
-            maxLines: 1,
-            style: Theme.of(
-              context,
-            ).textTheme.labelSmall?.copyWith(color: Colors.white70),
-          ),
+        TightLabel(
+          label,
+          style: Theme.of(
+            context,
+          ).textTheme.labelMedium?.copyWith(color: Colors.white),
         ),
       ],
     ),
