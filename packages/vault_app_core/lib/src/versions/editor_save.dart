@@ -16,6 +16,7 @@ import 'package:vault_domain/vault_domain.dart';
 
 import '../assets/asset_importer.dart';
 import '../context/vault_context.dart';
+import '../entries/create_entry.dart' show firstRoleFor;
 import '../error_boundary.dart';
 import 'edit_session.dart';
 
@@ -65,6 +66,17 @@ final class SaveEditorUseCase {
   final BlobStore blobStore;
   final ImageProcessor images;
 
+  /// What page [i] is in a new item of [type]. It was shot as a page or as
+  /// a card's side; named, it may turn out to be the other.
+  static AssetRole _roleIn(EntryType type, List<EditorPage> pages, int i) {
+    final spec = specFor(type);
+    return pages.every((page) => spec.allowsRole(page.role))
+        ? pages[i].role
+        : type == EntryType.id && i > 0
+        ? AssetRole.idBack
+        : firstRoleFor(type);
+  }
+
   /// Makes a new entry of [type] from [pages] (all captures), in order.
   /// A page that fails after the first leaves the entry with the pages
   /// before it and is reported in [EditorSaved.failed]; the captures not
@@ -102,7 +114,7 @@ final class SaveEditorUseCase {
         asset: importer.describe(
           first.okOrNull!,
           entryId: entryId,
-          role: pages.first.role,
+          role: _roleIn(type, pages, 0),
           ordinal: 0,
         ),
       ),
@@ -116,8 +128,13 @@ final class SaveEditorUseCase {
     final failed = <int, VaultFailure>{};
     var ordinal = 1;
     for (var i = 1; i < pages.length; i++) {
-      final page = pages[i];
-      final added = await _addBaked(entryId, page, ordinal, cancel: cancel);
+      final added = await _addBaked(
+        entryId,
+        pages[i],
+        ordinal,
+        role: _roleIn(type, pages, i),
+        cancel: cancel,
+      );
       added.fold((_) => ordinal++, (failure) => failed[i] = failure);
       progress?.call(i + 1, total);
     }
@@ -231,16 +248,18 @@ final class SaveEditorUseCase {
     EntryId entryId,
     EditorPage page,
     int ordinal, {
+    AssetRole? role,
     CancellationToken? cancel,
   }) async {
+    final as = role ?? page.role;
     final baked = await _bake(page, cancel: cancel);
     return baked.asyncFlatMap((imported) async {
       final added = await entries.addAsset(
         importer.describe(
           imported,
           entryId: entryId,
-          role: page.role,
-          ordinal: page.role == AssetRole.page ? ordinal : 0,
+          role: as,
+          ordinal: as == AssetRole.page ? ordinal : 0,
         ),
       );
       if (added.isErr) {

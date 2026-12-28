@@ -3377,6 +3377,18 @@ abstract class AppLocalizations {
   /// **'Draw over what nobody needs to see: it is not in the copy at all. Two fingers zoom in.'**
   String get copyHideHint;
 
+  /// Button that covers the first eight digits of the Aadhaar number on the page, as on a masked Aadhaar.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide the first 8 digits'**
+  String get copyHideDigits;
+
+  /// Hint while hiding details, once the lines of print on the page are marked.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a marked line or draw over anything: what you cover is not in the copy at all.'**
+  String get copyHideTap;
+
   /// Button: take away the black bar that is selected.
   ///
   /// In en, this message translates to:
@@ -3797,6 +3809,12 @@ abstract class AppLocalizations {
   /// **'It is saved, downloaded and shared under this name.'**
   String get nameBody;
 
+  /// On the name that is put forward because the paper says so itself; heard with a screen reader, or shown when a finger stays on it.
+  ///
+  /// In en, this message translates to:
+  /// **'Read on the paper'**
+  String get nameRead;
+
   /// Field for the item’s name.
   ///
   /// In en, this message translates to:
@@ -3880,6 +3898,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Added'**
   String get statAdded;
+
+  /// What a number, date or name read off a paper is; in a small tile over the value. A tap copies it. For any other one: what the paper itself calls it.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, aadhaar{Aadhaar number} virtualId{Virtual ID} pan{PAN} voterId{Voter ID number} drivingLicence{Licence number} passport{Passport number} ifsc{IFSC} birthDate{Date of birth} issueDate{Date of issue} expiryDate{Valid until} address{Address} name{Name} fatherName{Father’s name} motherName{Mother’s name} other{{label}}}'**
+  String paperDetail(String kind, String label);
+
+  /// The last tile after the numbers read off a paper: opens the paper with every line of print ready to copy.
+  ///
+  /// In en, this message translates to:
+  /// **'All text'**
+  String get paperAll;
+
+  /// Said for a moment after a tap copied a number or a line off a paper.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get paperCopied;
+
+  /// Button under a paper seen up close: lights up the lines of print on it, so that a tap copies one.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy text'**
+  String get paperCopy;
+
+  /// Button: copies everything that was read on this page.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy all text'**
+  String get paperCopyAll;
+
+  /// Hint over the button, while the lines of print are lit up.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a line to copy it'**
+  String get paperTapLine;
+
+  /// While the phone reads what is printed on the paper; takes a second or two.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading the paper…'**
+  String get paperReading;
+
+  /// Instead of the hint when nothing could be read. dokki reads printed English letters and digits only.
+  ///
+  /// In en, this message translates to:
+  /// **'No printed English letters or numbers found'**
+  String get paperNone;
 
   /// Item page: the size this item is downloaded and shared in.
   ///

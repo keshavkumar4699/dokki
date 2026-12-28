@@ -2344,6 +2344,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Draw over what nobody needs to see: it is not in the copy at all. Two fingers zoom in.';
 
   @override
+  String get copyHideDigits => 'Hide the first 8 digits';
+
+  @override
+  String get copyHideTap =>
+      'Tap a marked line or draw over anything: what you cover is not in the copy at all.';
+
+  @override
   String get copyHideRemove => 'Remove this bar';
 
   @override
@@ -2659,6 +2666,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get nameBody => 'It is saved, downloaded and shared under this name.';
 
   @override
+  String get nameRead => 'Read on the paper';
+
+  @override
   String get nameField => 'Name';
 
   @override
@@ -2736,6 +2746,49 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get statAdded => 'Added';
+
+  @override
+  String paperDetail(String kind, String label) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'aadhaar': 'Aadhaar number',
+      'virtualId': 'Virtual ID',
+      'pan': 'PAN',
+      'voterId': 'Voter ID number',
+      'drivingLicence': 'Licence number',
+      'passport': 'Passport number',
+      'ifsc': 'IFSC',
+      'birthDate': 'Date of birth',
+      'issueDate': 'Date of issue',
+      'expiryDate': 'Valid until',
+      'address': 'Address',
+      'name': 'Name',
+      'fatherName': 'Father’s name',
+      'motherName': 'Mother’s name',
+      'other': '$label',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get paperAll => 'All text';
+
+  @override
+  String get paperCopied => 'Copied';
+
+  @override
+  String get paperCopy => 'Copy text';
+
+  @override
+  String get paperCopyAll => 'Copy all text';
+
+  @override
+  String get paperTapLine => 'Tap a line to copy it';
+
+  @override
+  String get paperReading => 'Reading the paper…';
+
+  @override
+  String get paperNone => 'No printed English letters or numbers found';
 
   @override
   String get detailForForms => 'Ready for forms';

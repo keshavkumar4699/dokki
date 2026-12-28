@@ -2374,6 +2374,13 @@ class AppLocalizationsTa extends AppLocalizations {
       'யாரும் பார்க்கத் தேவையில்லாததன் மேல் விரலால் வரையவும்: அது நகலிலேயே இருக்காது. இரு விரல்களால் பெரிதாக்கவும்.';
 
   @override
+  String get copyHideDigits => 'முதல் 8 இலக்கங்களை மறை';
+
+  @override
+  String get copyHideTap =>
+      'குறியிட்ட வரியைத் தட்டி மறைக்கவும், அல்லது எதன் மேலும் விரலால் வரையவும்: அது நகலிலேயே இருக்காது.';
+
+  @override
   String get copyHideRemove => 'இந்தப் பட்டையை அகற்று';
 
   @override
@@ -2693,6 +2700,9 @@ class AppLocalizationsTa extends AppLocalizations {
       'இதே பெயரில் சேமிக்கப்படும், பதிவிறக்கப்படும், பகிரப்படும்.';
 
   @override
+  String get nameRead => 'ஆவணத்திலிருந்து படித்தது';
+
+  @override
   String get nameField => 'பெயர்';
 
   @override
@@ -2770,6 +2780,49 @@ class AppLocalizationsTa extends AppLocalizations {
 
   @override
   String get statAdded => 'சேர்த்தது';
+
+  @override
+  String paperDetail(String kind, String label) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'aadhaar': 'ஆதார் எண்',
+      'virtualId': 'விர்ச்சுவல் ஐடி',
+      'pan': 'பான்',
+      'voterId': 'வாக்காளர் அட்டை எண்',
+      'drivingLicence': 'உரிம எண்',
+      'passport': 'பாஸ்போர்ட் எண்',
+      'ifsc': 'IFSC',
+      'birthDate': 'பிறந்த தேதி',
+      'issueDate': 'வழங்கிய தேதி',
+      'expiryDate': 'காலாவதி தேதி',
+      'address': 'முகவரி',
+      'name': 'பெயர்',
+      'fatherName': 'தந்தையின் பெயர்',
+      'motherName': 'தாயின் பெயர்',
+      'other': '$label',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get paperAll => 'முழு உரை';
+
+  @override
+  String get paperCopied => 'நகலெடுக்கப்பட்டது';
+
+  @override
+  String get paperCopy => 'உரையை நகலெடு';
+
+  @override
+  String get paperCopyAll => 'முழு உரையையும் நகலெடு';
+
+  @override
+  String get paperTapLine => 'நகலெடுக்க ஒரு வரியைத் தட்டவும்';
+
+  @override
+  String get paperReading => 'ஆவணம் படிக்கப்படுகிறது…';
+
+  @override
+  String get paperNone => 'அச்சிட்ட ஆங்கில எழுத்துகளோ எண்களோ கிடைக்கவில்லை';
 
   @override
   String get detailForForms => 'படிவங்களுக்குத் தயார்';

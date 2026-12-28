@@ -498,6 +498,11 @@ class _EditScreenState extends ConsumerState<EditScreen> {
   /// Fresh pages are getting their frames, one after the other.
   Future<void> _framing = Future.value();
 
+  /// Which paper the new item says it is, for the question what to call
+  /// it: read while the user looks at the first page.
+  final _paper = ValueNotifier<PaperKind?>(null);
+  CancellationToken? _reading;
+
   /// A new Photo cropped to a signature box or a thumb impression is
   /// saved as one (2026-12-22: the three are added as Photo, and the size
   /// picked says which).
@@ -600,6 +605,8 @@ class _EditScreenState extends ConsumerState<EditScreen> {
 
   @override
   void dispose() {
+    _reading?.cancel();
+    _paper.dispose();
     _pager.dispose();
     for (final page in _pages) {
       page.looks.dispose();
@@ -709,6 +716,7 @@ class _EditScreenState extends ConsumerState<EditScreen> {
       return;
     }
     await _render(page);
+    unawaited(_readPaper());
     if (mounted &&
         looks &&
         page.ready &&
@@ -719,6 +727,31 @@ class _EditScreenState extends ConsumerState<EditScreen> {
         _panel == _Panel.none) {
       setState(() => _panel = _Panel.filter);
       _fillStrip();
+    }
+  }
+
+  /// Reads the first page as it was shot, once, and the second where the
+  /// first says nothing: one side of a card may be all Hindi. That it
+  /// cannot be read is nobody's problem.
+  Future<void> _readPaper() async {
+    final read = ref.read(appGraphProvider).readPaper;
+    if (!mounted ||
+        !_isNew ||
+        _reading != null ||
+        !read.canRead ||
+        (_type != EntryType.document && _type != EntryType.id)) {
+      return;
+    }
+    final cancel = _reading = CancellationToken();
+    for (final page in _pages.take(2).toList()) {
+      final text = await read.capture(page.page.capture!, cancel: cancel);
+      if (!mounted) {
+        return;
+      }
+      if (text.okOrNull?.kind case final kind?) {
+        _paper.value = kind;
+        return;
+      }
     }
   }
 
@@ -1529,6 +1562,8 @@ class _EditScreenState extends ConsumerState<EditScreen> {
       folder: folders.where((f) => f.id == target.folderId).firstOrNull,
       fileName: target.outcome.shots.firstOrNull?.source.displayName,
       preview: _pages.firstOrNull?.preview,
+      pages: _pages.length,
+      paper: _paper,
     );
   }
 

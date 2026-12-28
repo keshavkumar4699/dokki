@@ -2638,6 +2638,14 @@
   "@copyHideHint": {
     "description": "Under the page: how to hide something, and that it is really gone from the copy."
   },
+  "copyHideDigits": "Hide the first 8 digits",
+  "@copyHideDigits": {
+    "description": "Button that covers the first eight digits of the Aadhaar number on the page, as on a masked Aadhaar."
+  },
+  "copyHideTap": "Tap a marked line or draw over anything: what you cover is not in the copy at all.",
+  "@copyHideTap": {
+    "description": "Hint while hiding details, once the lines of print on the page are marked."
+  },
   "copyHideRemove": "Remove this bar",
   "@copyHideRemove": {
     "description": "Button: take away the black bar that is selected."
@@ -3043,6 +3051,10 @@
   "@nameBody": {
     "description": "Under What is this?"
   },
+  "nameRead": "Read on the paper",
+  "@nameRead": {
+    "description": "On the name that is put forward because the paper says so itself; heard with a screen reader, or shown when a finger stays on it."
+  },
   "nameField": "Name",
   "@nameField": {
     "description": "Field for the item’s name."
@@ -3108,6 +3120,46 @@
   "statAdded": "Added",
   "@statAdded": {
     "description": "Item page: when it was added, like 3 days ago."
+  },
+  "paperDetail": "{kind, select, aadhaar{Aadhaar number} virtualId{Virtual ID} pan{PAN} voterId{Voter ID number} drivingLicence{Licence number} passport{Passport number} ifsc{IFSC} birthDate{Date of birth} issueDate{Date of issue} expiryDate{Valid until} address{Address} name{Name} fatherName{Father’s name} motherName{Mother’s name} other{{label}}}",
+  "@paperDetail": {
+    "description": "What a number, date or name read off a paper is; in a small tile over the value. A tap copies it. For any other one: what the paper itself calls it.",
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      },
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "paperAll": "All text",
+  "@paperAll": {
+    "description": "The last tile after the numbers read off a paper: opens the paper with every line of print ready to copy."
+  },
+  "paperCopied": "Copied",
+  "@paperCopied": {
+    "description": "Said for a moment after a tap copied a number or a line off a paper."
+  },
+  "paperCopy": "Copy text",
+  "@paperCopy": {
+    "description": "Button under a paper seen up close: lights up the lines of print on it, so that a tap copies one."
+  },
+  "paperCopyAll": "Copy all text",
+  "@paperCopyAll": {
+    "description": "Button: copies everything that was read on this page."
+  },
+  "paperTapLine": "Tap a line to copy it",
+  "@paperTapLine": {
+    "description": "Hint over the button, while the lines of print are lit up."
+  },
+  "paperReading": "Reading the paper…",
+  "@paperReading": {
+    "description": "While the phone reads what is printed on the paper; takes a second or two."
+  },
+  "paperNone": "No printed English letters or numbers found",
+  "@paperNone": {
+    "description": "Instead of the hint when nothing could be read. dokki reads printed English letters and digits only."
   },
   "detailForForms": "Ready for forms",
   "@detailForForms": {

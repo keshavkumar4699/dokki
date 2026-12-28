@@ -39,6 +39,8 @@ import '../kit/kit_choose_sheet.dart';
 import '../kit/kit_copy.dart';
 import '../kit/kit_providers.dart';
 import '../kit/kit_size_sheet.dart';
+import '../reading/paper_facts.dart';
+import '../reading/paper_lines.dart';
 import '../vault_list/entry_card.dart' show coverHeroTag;
 import 'edit_details_sheet.dart';
 import 'edit_screen.dart';
@@ -540,13 +542,28 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
     ],
   );
 
-  /// The pages over the whole screen, to read what is on them.
-  Future<void> _lookCloser(EntryType type, List<Asset> assets, int index) {
+  /// Whether it is a paper: then what is printed on it is read.
+  static bool _isPaper(EntryType type) =>
+      type == EntryType.id || type == EntryType.document;
+
+  /// The pages over the whole screen, to read what is on them, or [copying]
+  /// from them.
+  Future<void> _lookCloser(
+    EntryType type,
+    List<Asset> assets,
+    int index, {
+    bool copying = false,
+  }) {
     final l = context.l10n;
     return showCloseUp(
       context,
       count: assets.length,
       index: index,
+      mode: _isPaper(type)
+          ? copyTextMode(l, [
+              for (final asset in assets) asset.currentVersionId,
+            ], on: copying)
+          : null,
       aspectOf: (i) => _aspectOf(assets[i]),
       labelOf: assets.length == 1
           ? null
@@ -570,7 +587,7 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
   }
 
   /// Under the picture, still on cream: which page, the name, whose it
-  /// is, and three figures.
+  /// is, and three figures — or, of a paper, what it says.
   List<Widget> _facts(
     VaultEntry entry,
     List<Asset> assets,
@@ -584,6 +601,31 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
     final meta = current.currentVersion?.meta;
     final kind = EntryTypeStyle.of(entry.type);
     const quiet = Color(0xFF5E595F);
+    final figures = StatRow([
+      Stat(
+        l.statPicture,
+        Icons.photo_size_select_large_rounded,
+        '${meta?.width ?? '?'} × ${meta?.height ?? '?'}',
+      ),
+      switch (entry.type) {
+        EntryType.document => Stat(
+          l.detailSectionPages,
+          Icons.auto_stories_rounded,
+          '${assets.length}',
+        ),
+        EntryType.id => Stat(
+          l.statSides,
+          Icons.flip_rounded,
+          '${assets.length}/2',
+        ),
+        _ => Stat(l.statKind, kind.icon, kind.label(l)),
+      },
+      Stat(
+        l.statAdded,
+        Icons.schedule_rounded,
+        relativeTime(l, entry.createdAt, now),
+      ),
+    ]);
     return [
       if (assets.length > 1)
         Row(
@@ -650,31 +692,17 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
               ),
       ),
       const SizedBox(height: DokkiSpace.lg),
-      StatRow([
-        Stat(
-          l.statPicture,
-          Icons.photo_size_select_large_rounded,
-          '${meta?.width ?? '?'} × ${meta?.height ?? '?'}',
-        ),
-        switch (entry.type) {
-          EntryType.document => Stat(
-            l.detailSectionPages,
-            Icons.auto_stories_rounded,
-            '${assets.length}',
-          ),
-          EntryType.id => Stat(
-            l.statSides,
-            Icons.flip_rounded,
-            '${assets.length}/2',
-          ),
-          _ => Stat(l.statKind, kind.icon, kind.label(l)),
-        },
-        Stat(
-          l.statAdded,
-          Icons.schedule_rounded,
-          relativeTime(l, entry.createdAt, now),
-        ),
-      ]),
+      if (_isPaper(entry.type))
+        PaperFacts(
+          pages: entry.type == EntryType.id
+              ? [for (final side in assets) side.currentVersionId]
+              : [current.currentVersionId],
+          figures: figures,
+          onAll: () =>
+              unawaited(_lookCloser(entry.type, assets, index, copying: true)),
+        )
+      else
+        figures,
     ];
   }
 

@@ -1,6 +1,8 @@
 /// Hides details on a copy (2026-12-28): the first eight digits of an
 /// Aadhaar number, an account number, an address. A finger drawn over them
-/// leaves a solid bar; two fingers zoom in on small print.
+/// leaves a solid bar; two fingers zoom in on small print. What was read on
+/// the page has a fine frame, and a touch covers it; the eight digits are a
+/// button.
 ///
 /// What leaves here are places. The bars go into the pixels of the file
 /// that leaves, so what is under one is not in that file at all; the paper
@@ -13,17 +15,22 @@ library;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsProperties;
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vault_app_core/vault_app_core.dart';
 import 'package:vault_domain/vault_domain.dart';
 
+import '../../bootstrap/providers.dart';
 import '../../core_ui/copy_marks.dart';
 import '../../core_ui/insets.dart';
+import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
 import '../../l10n/l10n.dart';
 import '../entry_detail/corner_editor.dart' show CornerEditor;
 import '../entry_detail/loupe.dart';
+import '../reading/paper_text.dart';
 import 'copy_page.dart';
 
 /// The bars on every picture, by [CopyPictureKey.key].
@@ -55,7 +62,7 @@ Future<Covers?> showCoverEditor(
   ),
 );
 
-class _CoverEditorScreen extends StatefulWidget {
+class _CoverEditorScreen extends ConsumerStatefulWidget {
   const _CoverEditorScreen({
     required this.pictures,
     required this.types,
@@ -69,10 +76,10 @@ class _CoverEditorScreen extends StatefulWidget {
   final int index;
 
   @override
-  State<_CoverEditorScreen> createState() => _CoverEditorScreenState();
+  ConsumerState<_CoverEditorScreen> createState() => _CoverEditorScreenState();
 }
 
-class _CoverEditorScreenState extends State<_CoverEditorScreen> {
+class _CoverEditorScreenState extends ConsumerState<_CoverEditorScreen> {
   late int _index = widget.index;
   late Covers _covers = widget.covers;
 
@@ -119,6 +126,34 @@ class _CoverEditorScreenState extends State<_CoverEditorScreen> {
     _picked = null;
   });
 
+  /// What was read on the picture in view: each piece of print with the bar
+  /// that covers it, and those over the first eight digits of an Aadhaar
+  /// number.
+  ({List<CoverPlace> places, List<RectN> digits}) _read() {
+    final picture = widget.pictures[_index];
+    final type = widget.types[_index];
+    final places = <CoverPlace>[];
+    final digits = <RectN>[];
+    if ((type == EntryType.id || type == EntryType.document) &&
+        ref.watch(vaultOpenProvider)) {
+      for (final (i, source) in picture.sources.indexed) {
+        final text = ref.watch(paperTextProvider(source.id)).valueOrNull;
+        if (text != null) {
+          for (final piece in text.pieces) {
+            if (picture.cover(i, piece.place) case final bar?) {
+              places.add((bar: bar, text: piece.text));
+            }
+          }
+          digits.addAll([
+            for (final part in text.aadhaarDigits)
+              ?picture.cover(i, part.place),
+          ]);
+        }
+      }
+    }
+    return (places: places, digits: digits);
+  }
+
   Future<void> _leave() async {
     if (_past.isNotEmpty) {
       final l = context.l10n;
@@ -153,6 +188,11 @@ class _CoverEditorScreenState extends State<_CoverEditorScreen> {
     final text = Theme.of(context).textTheme;
     final picture = widget.pictures[_index];
     final total = widget.pictures.length;
+    final read = _read();
+    final open = [
+      for (final bar in read.digits)
+        if (!isCovered(bar, _here)) bar,
+    ];
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -187,6 +227,7 @@ class _CoverEditorScreenState extends State<_CoverEditorScreen> {
                   aspectRatio: picture.aspect,
                   padding: dragSurfacePadding(context),
                   covers: _here,
+                  places: read.places,
                   picked: _picked,
                   onPick: (i) => setState(() => _picked = i),
                   onChanged: _change,
@@ -205,12 +246,38 @@ class _CoverEditorScreenState extends State<_CoverEditorScreen> {
                   children: [
                     if (total > 1)
                       PageTurner(index: _index, total: total, onTurn: _turn),
-                    Text(
-                      l.copyHideHint,
-                      textAlign: TextAlign.center,
-                      style: text.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+                    _Foot(
+                      showing: open.isNotEmpty
+                          ? 2
+                          : read.places.isNotEmpty
+                          ? 1
+                          : 0,
+                      children: [
+                        for (final hint in [l.copyHideHint, l.copyHideTap])
+                          Text(
+                            hint,
+                            textAlign: TextAlign.center,
+                            style: text.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: DokkiColors.sky,
+                            foregroundColor: DokkiColors.ink,
+                          ),
+                          onPressed: () {
+                            HapticFeedback.mediumImpact().ignore();
+                            _change([..._here, ...open], keep: true);
+                            setState(() => _picked = null);
+                          },
+                          icon: const Icon(Icons.password_rounded),
+                          label: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(l.copyHideDigits, maxLines: 1),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: DokkiSpace.md),
                     FilledButton.icon(
@@ -227,6 +294,50 @@ class _CoverEditorScreenState extends State<_CoverEditorScreen> {
       ),
     );
   }
+}
+
+/// Whether [bar] is under one of [covers] already, but for a hair.
+bool isCovered(RectN bar, List<RectN> covers) {
+  final (x, y) = (bar.width * 0.02, bar.height * 0.08);
+  return covers.any(
+    (cover) =>
+        cover.left <= bar.left + x &&
+        cover.right >= bar.right - x &&
+        cover.top <= bar.top + y &&
+        cover.bottom >= bar.bottom - y,
+  );
+}
+
+/// One of its [children] at a time, with room for each of them from the
+/// start: what is read while the user looks must not move the picture.
+class _Foot extends StatelessWidget {
+  const _Foot({required this.showing, required this.children});
+
+  final int showing;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    alignment: Alignment.center,
+    children: [
+      for (final (i, child) in children.indexed)
+        IgnorePointer(
+          ignoring: i != showing,
+          child: ExcludeSemantics(
+            excluding: i != showing,
+            child: ExcludeFocus(
+              excluding: i != showing,
+              child: AnimatedOpacity(
+                duration: DokkiDuration.normal,
+                curve: DokkiCurves.enter,
+                opacity: i == showing ? 1 : 0,
+                child: child,
+              ),
+            ),
+          ),
+        ),
+    ],
+  );
 }
 
 /// "‹ Page 2 of 5 ›".
@@ -286,8 +397,12 @@ class PageTurner extends StatelessWidget {
   }
 }
 
+/// A piece of print, and the bar that covers it.
+typedef CoverPlace = ({RectN bar, String text});
+
 /// The picture under the finger. One finger draws a bar, or moves the one
 /// that is picked, or pulls it by a corner; two zoom and move the picture.
+/// A touch on one of [places] covers it.
 class CoverCanvas extends StatefulWidget {
   const CoverCanvas({
     required this.child,
@@ -296,6 +411,7 @@ class CoverCanvas extends StatefulWidget {
     required this.picked,
     required this.onPick,
     required this.onChanged,
+    this.places = const [],
     this.padding = EdgeInsets.zero,
     super.key,
   });
@@ -309,6 +425,7 @@ class CoverCanvas extends StatefulWidget {
   /// Kept free around it while it is not zoomed in.
   final EdgeInsets padding;
   final List<RectN> covers;
+  final List<CoverPlace> places;
   final int? picked;
   final ValueChanged<int?> onPick;
 
@@ -583,6 +700,31 @@ class _CoverCanvasState extends State<CoverCanvas> {
       }
     }
     widget.onPick(null);
+    // The nearest, where two lines are close.
+    CoverPlace? touched;
+    var least = _reach;
+    for (final place in widget.places) {
+      final rect = _onScreen(place.bar);
+      final away = Offset(
+        math.max(0, math.max(rect.left - _from.dx, _from.dx - rect.right)),
+        math.max(0, math.max(rect.top - _from.dy, _from.dy - rect.bottom)),
+      ).distance;
+      if (away < least) {
+        touched = place;
+        least = away;
+      }
+    }
+    if (touched != null) {
+      _cover(touched);
+    }
+  }
+
+  /// How far beside a piece of print a finger still means it.
+  static const _reach = 14.0;
+
+  void _cover(CoverPlace place) {
+    HapticFeedback.selectionClick().ignore();
+    widget.onChanged([...widget.covers, place.bar], keep: true);
   }
 
   /// Two fingers went from [before] to [after]: what was under them stays
@@ -638,6 +780,15 @@ class _CoverCanvasState extends State<CoverCanvas> {
               child: CustomPaint(
                 painter: _CoversPainter(
                   covers: [for (final bar in widget.covers) _onScreen(bar)],
+                  places: [
+                    for (final place in widget.places)
+                      if (!isCovered(place.bar, widget.covers))
+                        (
+                          area: _onScreen(place.bar),
+                          text: place.text,
+                          onTap: () => _cover(place),
+                        ),
+                  ],
                   picked: picked != null && picked < widget.covers.length
                       ? picked
                       : null,
@@ -679,14 +830,46 @@ class _CoverCanvasState extends State<CoverCanvas> {
 }
 
 class _CoversPainter extends CustomPainter {
-  const _CoversPainter({required this.covers, required this.picked});
+  const _CoversPainter({
+    required this.covers,
+    required this.places,
+    required this.picked,
+  });
 
   /// On the canvas.
   final List<Rect> covers;
+
+  /// What a touch would cover.
+  final List<({Rect area, String text, VoidCallback onTap})> places;
   final int? picked;
 
   @override
+  SemanticsBuilderCallback get semanticsBuilder =>
+      (size) => [
+        for (final (:area, :text, :onTap) in places)
+          CustomPainterSemantics(
+            rect: area,
+            properties: SemanticsProperties(
+              button: true,
+              label: text,
+              textDirection: TextDirection.ltr,
+              onTap: onTap,
+            ),
+          ),
+      ];
+
+  @override
   void paint(Canvas canvas, Size size) {
+    final wash = Paint()..color = const Color(0x2E5B8DE0);
+    final frame = Paint()
+      ..style = PaintingStyle.stroke
+      ..color = const Color(0xB35B8DE0);
+    for (final (:area, text: _, onTap: _) in places) {
+      final round = RRect.fromRectAndRadius(area, const Radius.circular(3));
+      canvas
+        ..drawRRect(round, wash)
+        ..drawRRect(round, frame);
+    }
     final bar = Paint()..color = markCover;
     for (final rect in covers) {
       canvas.drawRect(rect, bar);

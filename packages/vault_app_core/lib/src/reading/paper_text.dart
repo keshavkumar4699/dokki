@@ -55,6 +55,41 @@ final class PaperText {
   /// paper has it: what a masked copy leaves out.
   late final List<TextLine> aadhaarDigits = findAadhaarDigits(_layout, kind);
 
+  /// The lines, cut where a detail begins or ends: what one would cover
+  /// each by itself. "DOB: 14/08/1990" is two of them, an Aadhaar number its
+  /// first eight digits and its last four.
+  late final List<TextLine> pieces = () {
+    final parts = [
+      ...aadhaarDigits,
+      for (final detail in details) ...detail.parts,
+    ];
+    return [
+      for (final line in lines)
+        ..._cut(line, parts.where((part) => identical(part.line, line.line))),
+      for (final part in aadhaarDigits)
+        if (!lines.any((line) => identical(line.line, part.line))) part,
+    ];
+  }();
+
+  static Iterable<TextLine> _cut(TextLine whole, Iterable<TextLine> at) sync* {
+    final TextLine(:line, :from, :to) = whole;
+    final borders = {
+      from,
+      to,
+      for (final part in at) ...[
+        part.from.clamp(from, to),
+        part.to.clamp(from, to),
+      ],
+    }.toList()..sort();
+    for (var i = 1; i < borders.length; i++) {
+      final text = line.text.substring(borders[i - 1], borders[i]);
+      if (text.contains(_letterOrDigit)) {
+        final start = borders[i - 1] + text.length - text.trimLeft().length;
+        yield TextLine(line, start, start + text.trim().length);
+      }
+    }
+  }
+
   /// Which paper it is, when it says so plainly; never for a photo.
   late final PaperKind? kind = recognisePaper(_layout);
 

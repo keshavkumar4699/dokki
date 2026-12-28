@@ -2349,6 +2349,13 @@ class AppLocalizationsPa extends AppLocalizations {
       'ਜੋ ਕਿਸੇ ਨੂੰ ਨਹੀਂ ਦਿਸਣਾ ਚਾਹੀਦਾ, ਉਸ ਉੱਤੇ ਉਂਗਲ ਫੇਰੋ: ਉਹ ਕਾਪੀ ਵਿੱਚ ਹੋਵੇਗਾ ਹੀ ਨਹੀਂ। ਦੋ ਉਂਗਲਾਂ ਨਾਲ ਜ਼ੂਮ ਕਰੋ।';
 
   @override
+  String get copyHideDigits => 'ਪਹਿਲੇ 8 ਅੰਕ ਲੁਕਾਓ';
+
+  @override
+  String get copyHideTap =>
+      'ਨਿਸ਼ਾਨ ਲੱਗੀ ਲਾਈਨ ਨੂੰ ਢਕਣ ਲਈ ਉਸ ਉੱਤੇ ਟੈਪ ਕਰੋ, ਜਾਂ ਕਿਸੇ ਵੀ ਚੀਜ਼ ਉੱਤੇ ਉਂਗਲ ਫੇਰੋ: ਉਹ ਕਾਪੀ ਵਿੱਚ ਹੋਵੇਗੀ ਹੀ ਨਹੀਂ।';
+
+  @override
   String get copyHideRemove => 'ਇਹ ਪੱਟੀ ਹਟਾਓ';
 
   @override
@@ -2666,6 +2673,9 @@ class AppLocalizationsPa extends AppLocalizations {
   String get nameBody => 'ਇਹ ਇਸੇ ਨਾਂ ਨਾਲ ਸੇਵ, ਡਾਊਨਲੋਡ ਅਤੇ ਸਾਂਝਾ ਹੋਵੇਗਾ।';
 
   @override
+  String get nameRead => 'ਕਾਗ਼ਜ਼ ਤੋਂ ਪੜ੍ਹਿਆ';
+
+  @override
   String get nameField => 'ਨਾਂ';
 
   @override
@@ -2743,6 +2753,49 @@ class AppLocalizationsPa extends AppLocalizations {
 
   @override
   String get statAdded => 'ਜੋੜਿਆ';
+
+  @override
+  String paperDetail(String kind, String label) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'aadhaar': 'ਆਧਾਰ ਨੰਬਰ',
+      'virtualId': 'ਵਰਚੁਅਲ ਆਈਡੀ',
+      'pan': 'ਪੈਨ',
+      'voterId': 'ਵੋਟਰ ਕਾਰਡ ਨੰਬਰ',
+      'drivingLicence': 'ਲਾਇਸੈਂਸ ਨੰਬਰ',
+      'passport': 'ਪਾਸਪੋਰਟ ਨੰਬਰ',
+      'ifsc': 'IFSC',
+      'birthDate': 'ਜਨਮ ਤਾਰੀਖ਼',
+      'issueDate': 'ਜਾਰੀ ਹੋਣ ਦੀ ਤਾਰੀਖ਼',
+      'expiryDate': 'ਮਿਆਦ ਪੁੱਗਣ ਦੀ ਤਾਰੀਖ਼',
+      'address': 'ਪਤਾ',
+      'name': 'ਨਾਮ',
+      'fatherName': 'ਪਿਤਾ ਦਾ ਨਾਮ',
+      'motherName': 'ਮਾਤਾ ਦਾ ਨਾਮ',
+      'other': '$label',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get paperAll => 'ਸਾਰੀ ਲਿਖਤ';
+
+  @override
+  String get paperCopied => 'ਕਾਪੀ ਹੋਇਆ';
+
+  @override
+  String get paperCopy => 'ਲਿਖਤ ਕਾਪੀ ਕਰੋ';
+
+  @override
+  String get paperCopyAll => 'ਸਾਰੀ ਲਿਖਤ ਕਾਪੀ ਕਰੋ';
+
+  @override
+  String get paperTapLine => 'ਕਾਪੀ ਕਰਨ ਲਈ ਲਾਈਨ ਉੱਤੇ ਟੈਪ ਕਰੋ';
+
+  @override
+  String get paperReading => 'ਕਾਗ਼ਜ਼ ਪੜ੍ਹਿਆ ਜਾ ਰਿਹਾ ਹੈ…';
+
+  @override
+  String get paperNone => 'ਛਪੇ ਹੋਏ ਅੰਗਰੇਜ਼ੀ ਅੱਖਰ ਜਾਂ ਅੰਕ ਨਹੀਂ ਮਿਲੇ';
 
   @override
   String get detailForForms => 'ਫ਼ਾਰਮ ਲਈ ਤਿਆਰ';

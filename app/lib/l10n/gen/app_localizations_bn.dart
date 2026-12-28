@@ -2342,6 +2342,13 @@ class AppLocalizationsBn extends AppLocalizations {
       'যা কারও দেখার দরকার নেই, তার উপর আঙুল টানুন: কপিতে তা থাকবেই না। দুই আঙুলে জুম করুন।';
 
   @override
+  String get copyHideDigits => 'প্রথম 8টি অঙ্ক লুকান';
+
+  @override
+  String get copyHideTap =>
+      'দাগ দেওয়া লাইনে ট্যাপ করে তা ঢাকুন, বা যেকোনো কিছুর উপর আঙুল টানুন: কপিতে তা থাকবেই না।';
+
+  @override
   String get copyHideRemove => 'এই পট্টি সরান';
 
   @override
@@ -2658,6 +2665,9 @@ class AppLocalizationsBn extends AppLocalizations {
   String get nameBody => 'এই নামেই সেভ, ডাউনলোড ও শেয়ার হবে।';
 
   @override
+  String get nameRead => 'কাগজ থেকে পড়া';
+
+  @override
   String get nameField => 'নাম';
 
   @override
@@ -2735,6 +2745,49 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get statAdded => 'যোগ হয়েছে';
+
+  @override
+  String paperDetail(String kind, String label) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'aadhaar': 'আধার নম্বর',
+      'virtualId': 'ভার্চুয়াল আইডি',
+      'pan': 'প্যান',
+      'voterId': 'ভোটার আইডি নম্বর',
+      'drivingLicence': 'লাইসেন্স নম্বর',
+      'passport': 'পাসপোর্ট নম্বর',
+      'ifsc': 'IFSC',
+      'birthDate': 'জন্মতারিখ',
+      'issueDate': 'ইস্যুর তারিখ',
+      'expiryDate': 'মেয়াদ শেষের তারিখ',
+      'address': 'ঠিকানা',
+      'name': 'নাম',
+      'fatherName': 'বাবার নাম',
+      'motherName': 'মায়ের নাম',
+      'other': '$label',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get paperAll => 'সব লেখা';
+
+  @override
+  String get paperCopied => 'কপি হয়েছে';
+
+  @override
+  String get paperCopy => 'লেখা কপি করুন';
+
+  @override
+  String get paperCopyAll => 'সব লেখা কপি করুন';
+
+  @override
+  String get paperTapLine => 'কপি করতে কোনো লাইনে ট্যাপ করুন';
+
+  @override
+  String get paperReading => 'কাগজ পড়া হচ্ছে…';
+
+  @override
+  String get paperNone => 'ছাপা ইংরেজি অক্ষর বা সংখ্যা পাওয়া যায়নি';
 
   @override
   String get detailForForms => 'ফর্মের জন্য তৈরি';

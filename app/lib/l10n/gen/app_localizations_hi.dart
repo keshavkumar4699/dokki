@@ -2346,6 +2346,13 @@ class AppLocalizationsHi extends AppLocalizations {
       'जो किसी को नहीं दिखना चाहिए, उस पर उँगली फेरें: वह कॉपी में होगा ही नहीं। दो उँगलियों से ज़ूम करें।';
 
   @override
+  String get copyHideDigits => 'पहले 8 अंक छिपाएँ';
+
+  @override
+  String get copyHideTap =>
+      'निशान लगी लाइन पर टैप करके उसे ढकें, या किसी भी चीज़ पर उँगली फेरें: वह कॉपी में होगी ही नहीं।';
+
+  @override
   String get copyHideRemove => 'यह पट्टी हटाएँ';
 
   @override
@@ -2662,6 +2669,9 @@ class AppLocalizationsHi extends AppLocalizations {
   String get nameBody => 'यह इसी नाम से सेव, डाउनलोड और शेयर होगा।';
 
   @override
+  String get nameRead => 'कागज़ से पढ़ा गया';
+
+  @override
   String get nameField => 'नाम';
 
   @override
@@ -2739,6 +2749,49 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get statAdded => 'जोड़ा गया';
+
+  @override
+  String paperDetail(String kind, String label) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'aadhaar': 'आधार नंबर',
+      'virtualId': 'वर्चुअल आईडी',
+      'pan': 'पैन',
+      'voterId': 'वोटर आईडी नंबर',
+      'drivingLicence': 'लाइसेंस नंबर',
+      'passport': 'पासपोर्ट नंबर',
+      'ifsc': 'IFSC',
+      'birthDate': 'जन्मतिथि',
+      'issueDate': 'जारी होने की तारीख',
+      'expiryDate': 'समाप्ति की तारीख',
+      'address': 'पता',
+      'name': 'नाम',
+      'fatherName': 'पिता का नाम',
+      'motherName': 'माता का नाम',
+      'other': '$label',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get paperAll => 'पूरा टेक्स्ट';
+
+  @override
+  String get paperCopied => 'कॉपी हुआ';
+
+  @override
+  String get paperCopy => 'टेक्स्ट कॉपी करें';
+
+  @override
+  String get paperCopyAll => 'पूरा टेक्स्ट कॉपी करें';
+
+  @override
+  String get paperTapLine => 'कॉपी करने के लिए लाइन पर टैप करें';
+
+  @override
+  String get paperReading => 'कागज़ पढ़ा जा रहा है…';
+
+  @override
+  String get paperNone => 'छपे हुए अंग्रेज़ी अक्षर या अंक नहीं मिले';
 
   @override
   String get detailForForms => 'फ़ॉर्म के लिए तैयार';

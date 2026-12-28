@@ -2349,6 +2349,13 @@ class AppLocalizationsMr extends AppLocalizations {
       'जे कोणी पाहायची गरज नाही त्यावर बोट फिरवा: ते प्रतीत असणारच नाही. दोन बोटांनी झूम करा.';
 
   @override
+  String get copyHideDigits => 'पहिले 8 अंक लपवा';
+
+  @override
+  String get copyHideTap =>
+      'खूण केलेली ओळ झाकण्यासाठी तिच्यावर टॅप करा, किंवा कशावरही बोट फिरवा: ते प्रतीत असणारच नाही.';
+
+  @override
   String get copyHideRemove => 'ही पट्टी काढा';
 
   @override
@@ -2664,6 +2671,9 @@ class AppLocalizationsMr extends AppLocalizations {
   String get nameBody => 'याच नावाने ते सेव्ह, डाउनलोड आणि शेअर होईल.';
 
   @override
+  String get nameRead => 'कागदावरून वाचले';
+
+  @override
   String get nameField => 'नाव';
 
   @override
@@ -2741,6 +2751,49 @@ class AppLocalizationsMr extends AppLocalizations {
 
   @override
   String get statAdded => 'जोडले';
+
+  @override
+  String paperDetail(String kind, String label) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'aadhaar': 'आधार क्रमांक',
+      'virtualId': 'व्हर्च्युअल आयडी',
+      'pan': 'पॅन',
+      'voterId': 'मतदार ओळखपत्र क्रमांक',
+      'drivingLicence': 'लायसन्स क्रमांक',
+      'passport': 'पासपोर्ट क्रमांक',
+      'ifsc': 'IFSC',
+      'birthDate': 'जन्मतारीख',
+      'issueDate': 'जारी केल्याची तारीख',
+      'expiryDate': 'मुदत संपण्याची तारीख',
+      'address': 'पत्ता',
+      'name': 'नाव',
+      'fatherName': 'वडिलांचे नाव',
+      'motherName': 'आईचे नाव',
+      'other': '$label',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get paperAll => 'सर्व मजकूर';
+
+  @override
+  String get paperCopied => 'कॉपी झाले';
+
+  @override
+  String get paperCopy => 'मजकूर कॉपी करा';
+
+  @override
+  String get paperCopyAll => 'सर्व मजकूर कॉपी करा';
+
+  @override
+  String get paperTapLine => 'कॉपी करण्यासाठी ओळीवर टॅप करा';
+
+  @override
+  String get paperReading => 'कागद वाचला जात आहे…';
+
+  @override
+  String get paperNone => 'छापील इंग्रजी अक्षरे किंवा अंक सापडले नाहीत';
 
   @override
   String get detailForForms => 'फॉर्मसाठी तयार';

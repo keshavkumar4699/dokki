@@ -2342,6 +2342,13 @@ class AppLocalizationsGu extends AppLocalizations {
       'જે કોઈએ જોવાની જરૂર નથી તેના પર આંગળી ફેરવો: નકલમાં તે હશે જ નહીં. બે આંગળીથી ઝૂમ કરો.';
 
   @override
+  String get copyHideDigits => 'પહેલા 8 અંક છુપાવો';
+
+  @override
+  String get copyHideTap =>
+      'ચિહ્નિત લીટી પર ટૅપ કરીને તેને ઢાંકો, અથવા કોઈ પણ વસ્તુ પર આંગળી ફેરવો: નકલમાં તે હશે જ નહીં.';
+
+  @override
   String get copyHideRemove => 'આ પટ્ટી દૂર કરો';
 
   @override
@@ -2657,6 +2664,9 @@ class AppLocalizationsGu extends AppLocalizations {
   String get nameBody => 'તે આ જ નામથી સેવ, ડાઉનલોડ અને શેર થશે.';
 
   @override
+  String get nameRead => 'કાગળ પરથી વાંચ્યું';
+
+  @override
   String get nameField => 'નામ';
 
   @override
@@ -2734,6 +2744,49 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get statAdded => 'ઉમેર્યું';
+
+  @override
+  String paperDetail(String kind, String label) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'aadhaar': 'આધાર નંબર',
+      'virtualId': 'વર્ચ્યુઅલ આઈડી',
+      'pan': 'પૅન',
+      'voterId': 'ચૂંટણી કાર્ડ નંબર',
+      'drivingLicence': 'લાઇસન્સ નંબર',
+      'passport': 'પાસપોર્ટ નંબર',
+      'ifsc': 'IFSC',
+      'birthDate': 'જન્મતારીખ',
+      'issueDate': 'જારી કર્યાની તારીખ',
+      'expiryDate': 'મુદત પૂરી થવાની તારીખ',
+      'address': 'સરનામું',
+      'name': 'નામ',
+      'fatherName': 'પિતાનું નામ',
+      'motherName': 'માતાનું નામ',
+      'other': '$label',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get paperAll => 'આખું લખાણ';
+
+  @override
+  String get paperCopied => 'કૉપિ થયું';
+
+  @override
+  String get paperCopy => 'લખાણ કૉપિ કરો';
+
+  @override
+  String get paperCopyAll => 'આખું લખાણ કૉપિ કરો';
+
+  @override
+  String get paperTapLine => 'કૉપિ કરવા લીટી પર ટૅપ કરો';
+
+  @override
+  String get paperReading => 'કાગળ વંચાઈ રહ્યો છે…';
+
+  @override
+  String get paperNone => 'છાપેલા અંગ્રેજી અક્ષર કે આંકડા મળ્યા નહીં';
 
   @override
   String get detailForForms => 'ફૉર્મ માટે તૈયાર';

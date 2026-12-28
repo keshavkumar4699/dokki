@@ -445,29 +445,60 @@ final class _Finder {
   void _numbers(LayoutCell cell) {
     for (final pattern in [_groups, _word]) {
       for (final match in pattern.allMatches(cell.text)) {
-        final value = _zeros(match[0]!).replaceAll(' ', '');
-        final digits = value.codeUnits.where(isDigit).length;
+        final number = _zeros(match[0]!).replaceAll(' ', '');
+        final digits = number.codeUnits.where(isDigit).length;
         if (digits < (pattern == _groups ? 8 : 5) ||
-            value.length > 25 ||
+            number.length > 25 ||
             !_free(cell.line, match.start, match.end) ||
             !_sureOfNumber(cell.line, match.start, match.end)) {
           continue;
         }
-        final label = _labelOf(cell, match.start, _callsANumber);
+        final series = _seriesOf(cell, match.start);
+        final label = series?.$2 ?? _labelOf(cell, match.start, _callsANumber);
         if (label == null || _notWorthIt.hasMatch(bareWords(label))) {
           continue;
         }
+        final from = series?.$1 ?? match.start;
         _add(
           cell,
           DetailKind.number,
-          match.start,
+          from,
           match.end,
-          value: value,
+          value: [
+            cell.text.substring(from, match.start).trimRight(),
+            number,
+          ].join(),
           label: label,
         );
       }
     }
   }
+
+  /// The letters of a series right before the number at [from], as in
+  /// "Serial No. SB 0042715": where they begin, and what the paper calls the
+  /// number with them.
+  (int, String)? _seriesOf(LayoutCell cell, int from) {
+    final letters = _series.firstMatch(cell.text.substring(0, from));
+    if (letters == null ||
+        _noSeries.contains(letters[1]) ||
+        _numberWords.contains(letters[1]) ||
+        !isDigit(cell.text.codeUnitAt(from)) ||
+        !_free(cell.line, letters.start, from) ||
+        cell.line.leastSureOf(letters.start, from - 1) < _sure) {
+      return null;
+    }
+    final label = _labelOf(cell, letters.start, _callsANumber);
+    // A bank's own: "A/c No. SB 1234567" is a savings account.
+    return label == null || bareWords(label).startsWith('AC')
+        ? null
+        : (letters.start, label);
+  }
+
+  static final _series = RegExp(r'(?<![A-Za-z0-9])([A-Z]{1,3}) $');
+  static const _noSeries = {
+    'PIN', 'TEL', 'MOB', 'PH', 'FAX', 'RS', 'INR', 'DT', 'OF', 'AND', 'THE', //
+    'FOR', 'TO', 'IS', 'IN', 'ON', 'BY',
+  };
 
   /// An O among digits, as in 91O6751: nobody numbers like that.
   static String _zeros(String text) => text.replaceAllMapped(
@@ -765,10 +796,13 @@ final class _Finder {
   /// "CIFNo.", the space having got lost.
   static final _gluedNo = RegExp(r'([A-Za-z]{2})(No)\b');
 
+  /// How a passbook writes "Account".
+  static final _account = RegExp(r'\bA ?/ ?[cC]\b');
+
   /// Without what stands before a slash if that is no English, and without
   /// the colon.
   static String _clean(String label) {
-    var text = label;
+    var text = label.replaceAll(_account, 'Account');
     final slash = text.indexOf('/');
     if (slash > 0 && slash < text.length - 3) {
       final (first, second) = (

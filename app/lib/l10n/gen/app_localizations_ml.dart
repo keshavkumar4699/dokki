@@ -2362,6 +2362,13 @@ class AppLocalizationsMl extends AppLocalizations {
       'ആരും കാണേണ്ടാത്തതിന് മുകളിലൂടെ വിരൽ വലിക്കുക: അത് പകർപ്പിൽ ഉണ്ടാകില്ല. രണ്ട് വിരൽകൊണ്ട് സൂം ചെയ്യുക.';
 
   @override
+  String get copyHideDigits => 'ആദ്യ 8 അക്കങ്ങൾ മറയ്ക്കുക';
+
+  @override
+  String get copyHideTap =>
+      'അടയാളപ്പെടുത്തിയ വരി മറയ്ക്കാൻ അതിൽ ടാപ്പ് ചെയ്യുക, അല്ലെങ്കിൽ ഏതിന്റെയും മുകളിലൂടെ വിരൽ വലിക്കുക: അത് പകർപ്പിൽ ഉണ്ടാകില്ല.';
+
+  @override
   String get copyHideRemove => 'ഈ പട്ട നീക്കുക';
 
   @override
@@ -2679,6 +2686,9 @@ class AppLocalizationsMl extends AppLocalizations {
   String get nameBody => 'ഇതേ പേരിൽ സേവ് ചെയ്യും, ഡൗൺലോഡ് ചെയ്യും, പങ്കിടും.';
 
   @override
+  String get nameRead => 'രേഖയിൽ നിന്ന് വായിച്ചത്';
+
+  @override
   String get nameField => 'പേര്';
 
   @override
@@ -2756,6 +2766,49 @@ class AppLocalizationsMl extends AppLocalizations {
 
   @override
   String get statAdded => 'ചേർത്തത്';
+
+  @override
+  String paperDetail(String kind, String label) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'aadhaar': 'ആധാർ നമ്പർ',
+      'virtualId': 'വെർച്വൽ ഐഡി',
+      'pan': 'പാൻ',
+      'voterId': 'വോട്ടർ ഐഡി നമ്പർ',
+      'drivingLicence': 'ലൈസൻസ് നമ്പർ',
+      'passport': 'പാസ്‌പോർട്ട് നമ്പർ',
+      'ifsc': 'IFSC',
+      'birthDate': 'ജനനത്തീയതി',
+      'issueDate': 'നൽകിയ തീയതി',
+      'expiryDate': 'കാലാവധി തീരുന്ന തീയതി',
+      'address': 'വിലാസം',
+      'name': 'പേര്',
+      'fatherName': 'പിതാവിന്റെ പേര്',
+      'motherName': 'മാതാവിന്റെ പേര്',
+      'other': '$label',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get paperAll => 'മുഴുവൻ വാചകം';
+
+  @override
+  String get paperCopied => 'പകർത്തി';
+
+  @override
+  String get paperCopy => 'വാചകം പകർത്തുക';
+
+  @override
+  String get paperCopyAll => 'മുഴുവൻ വാചകവും പകർത്തുക';
+
+  @override
+  String get paperTapLine => 'പകർത്താൻ ഒരു വരിയിൽ ടാപ്പ് ചെയ്യുക';
+
+  @override
+  String get paperReading => 'രേഖ വായിക്കുന്നു…';
+
+  @override
+  String get paperNone => 'അച്ചടിച്ച ഇംഗ്ലീഷ് അക്ഷരങ്ങളോ അക്കങ്ങളോ കണ്ടില്ല';
 
   @override
   String get detailForForms => 'ഫോമുകൾക്ക് തയ്യാർ';

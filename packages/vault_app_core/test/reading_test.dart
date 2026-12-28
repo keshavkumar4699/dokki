@@ -201,6 +201,44 @@ void main() {
       ]);
     });
 
+    test('the letters of its series belong to a number', () {
+      expect(offered(paper(['Serial No. SB 0042715'])), [
+        'number [Serial No] SB0042715',
+      ]);
+      expect(
+        offered(
+          PaperText([
+            at(0.1, 0.1, 'Certificate No'),
+            at(0.4, 0.1, 'MH 7654321'),
+            // An account that is a savings account.
+            at(0.1, 0.2, 'A/c No. SB 1234567890'),
+            at(0.1, 0.3, 'Ref No'),
+            at(0.4, 0.3, 'PIN 411005'),
+          ]),
+        ),
+        [
+          'number [Certificate No] MH7654321',
+          'number [Account No. SB] 1234567890',
+        ],
+      );
+    });
+
+    test('A/c is an account', () {
+      expect(
+        offered(
+          PaperText([
+            at(0.1, 0.1, 'A/c No.: 1234567890'),
+            at(0.1, 0.2, 'Khata/A/C Number'),
+            at(0.5, 0.2, '2234567890'),
+          ]),
+        ),
+        [
+          'number [Account No] 1234567890',
+          'number [Account Number] 2234567890',
+        ],
+      );
+    });
+
     test('a misread label is put right, a doubtful digit is not', () {
       expect(offered(paper(['Cetificate N0. 123456'])), [
         'number [Certificate No] 123456',
@@ -353,6 +391,29 @@ void main() {
       expect(digits(paper(['Account No. 123456789012'])), isEmpty);
       expect(digits(paper(['VID : 9999 8888 7777 6668'])), isEmpty);
     });
+  });
+
+  test('what one would cover by itself: a label, a number, eight digits', () {
+    List<String> pieces(PaperText paper) => [
+      for (final piece in paper.pieces) piece.text,
+    ];
+    expect(
+      pieces(
+        paper([
+          'Government of India',
+          'DOB: 14/08/1990 MALE',
+          '9999 4105 7058',
+          'Roll No 1234567',
+        ]),
+      ),
+      [
+        'Government of India',
+        'DOB:', '14/08/1990', 'MALE',
+        '9999 4105', '7058', //
+        'Roll No', '1234567',
+      ],
+    );
+    expect(pieces(PaperText.empty), isEmpty);
   });
 
   group('dates', () {

@@ -4,12 +4,15 @@
 /// puts anything in the form kit.
 ///
 /// The names nearly everyone gives are one tap each, and the tap saves
-/// the item too. Anything else is typed.
+/// the item too. Anything else is typed. Where the paper itself says which
+/// it is, that name comes first and stands out (2026-12-28); tapping it is
+/// still the user's to do.
 library;
 
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -96,12 +99,17 @@ enum NameIdea {
     for (final idea in values)
       if (idea.type == type) idea,
   ];
+
+  /// What a paper of [kind] is called here.
+  static NameIdea? ofPaper(PaperKind? kind) => values.asNameMap()[kind?.name];
 }
 
 /// Asks what the new item is. `null`: the user went back to the editor.
 ///
 /// [slot] is the place in the kit it was shot for; [folder] whose it is;
-/// [fileName] what the picked file was called, if that says anything.
+/// [fileName] what the picked file was called, if that says anything;
+/// [pages] how many there are, and [paper] which paper it says it is, as
+/// soon as that was read.
 Future<NamedItem?> askItemName(
   BuildContext context, {
   required EntryType type,
@@ -109,6 +117,8 @@ Future<NamedItem?> askItemName(
   Folder? folder,
   String? fileName,
   Uint8List? preview,
+  int pages = 1,
+  ValueListenable<PaperKind?>? paper,
 }) => showModalBottomSheet<NamedItem>(
   context: context,
   sheetAnimationStyle: DokkiMotion.sheet,
@@ -120,6 +130,8 @@ Future<NamedItem?> askItemName(
     folder: folder,
     fileName: fileName,
     preview: preview,
+    pages: pages,
+    paper: paper,
   ),
 );
 
@@ -130,6 +142,8 @@ class _NameSheet extends ConsumerStatefulWidget {
     required this.folder,
     required this.fileName,
     required this.preview,
+    required this.pages,
+    required this.paper,
   });
 
   final EntryType type;
@@ -137,6 +151,8 @@ class _NameSheet extends ConsumerStatefulWidget {
   final Folder? folder;
   final String? fileName;
   final Uint8List? preview;
+  final int pages;
+  final ValueListenable<PaperKind?>? paper;
 
   @override
   ConsumerState<_NameSheet> createState() => _NameSheetState();
@@ -144,10 +160,11 @@ class _NameSheet extends ConsumerStatefulWidget {
 
 class _NameSheetState extends ConsumerState<_NameSheet> {
   final _name = TextEditingController();
-  late final List<NameIdea> _ideas = NameIdea.offeredFor(
-    widget.type,
-    widget.slot,
-  );
+  late List<NameIdea> _ideas = NameIdea.offeredFor(widget.type, widget.slot);
+
+  /// What the paper says it is, and whether that was known in time.
+  NameIdea? _read;
+  bool _inTime = false;
 
   /// The idea the field was filled with, while it still says that.
   NameIdea? _filled;
@@ -160,6 +177,15 @@ class _NameSheetState extends ConsumerState<_NameSheet> {
       return;
     }
     _started = true;
+    // Known before the sheet is up, it comes first. Later nothing may move
+    // under a finger that is on its way.
+    if (_readable case final idea?) {
+      _read = idea;
+      _inTime = true;
+      _ideas = [idea, ..._ideas.where((other) => other != idea)];
+    } else {
+      widget.paper?.addListener(_readLate);
+    }
     // A kind, or a place in the kit, with one obvious name: the field
     // already says it, and Save is all that is left. Which ID or which
     // certificate it is, only the user knows.
@@ -178,8 +204,32 @@ class _NameSheetState extends ConsumerState<_NameSheet> {
 
   @override
   void dispose() {
+    widget.paper?.removeListener(_readLate);
     _name.dispose();
     super.dispose();
+  }
+
+  /// The name for what was read, if this can be one: shot for a place in
+  /// the kit it is one of the things that go there, and a card has no more
+  /// than two sides.
+  NameIdea? get _readable {
+    final idea = NameIdea.ofPaper(widget.paper?.value);
+    return idea == null ||
+            (widget.slot != null && !_ideas.contains(idea)) ||
+            (idea.type == EntryType.id && widget.pages > 2)
+        ? null
+        : idea;
+  }
+
+  void _readLate() {
+    if (_readable case final idea?) {
+      setState(() {
+        _read = idea;
+        if (!_ideas.contains(idea)) {
+          _ideas = [..._ideas, idea];
+        }
+      });
+    }
   }
 
   /// "Passport photo", "Asha Passport photo" for somebody else's, "Passport
@@ -284,12 +334,12 @@ class _NameSheetState extends ConsumerState<_NameSheet> {
                     offset: const Offset(0, 0.4),
                     curve: DokkiSprings.snappy,
                     child: PressScale(
-                      child: ActionChip(
-                        avatar: idea.type == widget.type
-                            ? null
-                            : Icon(EntryTypeStyle.of(idea.type).icon),
-                        label: Text(idea.label(l)),
-                        onPressed: () => _use(idea),
+                      child: _NameChip(
+                        idea: idea,
+                        read: idea == _read,
+                        star: _inTime,
+                        showType: idea.type != widget.type,
+                        onTap: () => _use(idea),
                       ),
                     ),
                   ),
@@ -352,6 +402,52 @@ class _NameSheetState extends ConsumerState<_NameSheet> {
             ],
           )
         : SingleChildScrollView(child: Column(children: [ideas, own]));
+  }
+}
+
+/// One tap: the name, and saved. [read] off the paper it stands out.
+class _NameChip extends StatelessWidget {
+  const _NameChip({
+    required this.idea,
+    required this.read,
+    required this.star,
+    required this.showType,
+    required this.onTap,
+  });
+
+  final NameIdea idea;
+  final bool read;
+
+  /// It has its star from the start. Later that would make it wider, and
+  /// push the ones after it along.
+  final bool star;
+
+  /// It would be another kind of thing than what it was shot as.
+  final bool showType;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final color = read ? DokkiColors.ink : null;
+    return ActionChip(
+      tooltip: read ? l.nameRead : null,
+      avatar: read && star
+          ? Icon(Icons.auto_awesome_rounded, color: color)
+          : showType
+          ? Icon(EntryTypeStyle.of(idea.type).icon, color: color)
+          : null,
+      color: read ? const WidgetStatePropertyAll(DokkiColors.sky) : null,
+      labelStyle: read
+          ? Theme.of(context).textTheme.labelLarge?.copyWith(color: color)
+          : null,
+      // With a mark before it, a long name is wider than the phone.
+      label: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(idea.label(l), maxLines: 1),
+      ),
+      onPressed: onTap,
+    );
   }
 }
 
