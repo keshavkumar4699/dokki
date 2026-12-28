@@ -826,20 +826,20 @@ final class FakeDocumentScanner implements DocumentScanner {
 
 // ── Files from outside ──────────────────────────────────────────────────
 
-/// A file from outside. As a PDF with these [pages], locked with
-/// [password] if there is one; or, as [FakeIncoming.picture], a picture.
+/// A file from outside. As a PDF with these [pages], locked if it takes a
+/// word to open it ([opensWith]); or, as [FakeIncoming.picture], a picture.
 /// With a [problem] it does not open.
 final class FakeIncoming implements IncomingFile {
   FakeIncoming.pdf(
     this.pages, {
     this.name = 'paper.pdf',
-    this.password,
+    this.opensWith,
     this.problem,
   }) : isPdf = true;
 
   FakeIncoming.picture(int width, int height, {this.name, this.problem})
     : pages = [(width, height)],
-      password = null,
+      opensWith = null,
       isPdf = false;
 
   @override
@@ -848,7 +848,7 @@ final class FakeIncoming implements IncomingFile {
   /// The pages' sizes.
   final List<(int, int)> pages;
   final bool isPdf;
-  final String? password;
+  final String? opensWith;
 
   /// Why it does not open; a test that tries again takes it away.
   IntakeProblem? problem;
@@ -865,7 +865,7 @@ final class FakeIncoming implements IncomingFile {
     if (problem case final problem?) {
       return Err(problem);
     }
-    if (password != this.password) {
+    if (password != opensWith) {
       return Err(
         password == null ? IntakeProblem.locked : IntakeProblem.wrongPassword,
       );

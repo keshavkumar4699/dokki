@@ -235,7 +235,7 @@ void main() {
       final file = FakeIncoming.pdf(
         const [_a4],
         name: 'EAadhaar.pdf',
-        password: 'ASHA1999',
+        opensWith: 'ASHA1999',
       );
       g.intake.share([file]);
       await start(tester);
@@ -269,7 +269,7 @@ void main() {
     testWidgets('without its password, those that came with it go on', (
       tester,
     ) async {
-      final locked = FakeIncoming.pdf(const [_a4], password: 'x');
+      final locked = FakeIncoming.pdf(const [_a4], opensWith: 'ASHA1999');
       final picture = FakeIncoming.picture(600, 800);
       g.intake.share([locked, picture]);
       await start(tester);
@@ -523,7 +523,7 @@ void main() {
 
     testWidgets('locked: the password, and it is in', (tester) async {
       g.intake.picks.add([
-        FakeIncoming.pdf(const [_a4], password: '05081990'),
+        FakeIncoming.pdf(const [_a4], opensWith: '05081990'),
       ]);
       await openCamera(tester);
       await tap(tester, find.byTooltip('PDF'));
