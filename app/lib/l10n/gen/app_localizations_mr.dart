@@ -505,9 +505,6 @@ class AppLocalizationsMr extends AppLocalizations {
   String get homeNoMatchesMessage => 'दुसरे काहीतरी शोधून पाहा.';
 
   @override
-  String get homeSearchHint => 'नावे, प्रकार आणि लोक शोधा';
-
-  @override
   String get homeFilterAll => 'सर्व';
 
   @override
@@ -1853,9 +1850,6 @@ class AppLocalizationsMr extends AppLocalizations {
   String get searchItems => 'आयटम';
 
   @override
-  String get searchStartHint => 'नाव, प्रकार किंवा व्यक्ती टाइप करा.';
-
-  @override
   String get failureSafeNothingChanged =>
       'तुमच्या व्हॉल्टमध्ये काहीही बदलले नाही.';
 
@@ -1903,9 +1897,6 @@ class AppLocalizationsMr extends AppLocalizations {
   @override
   String get editorNoEdges =>
       'पानाच्या कडा सापडल्या नाहीत. कोपरे सेट करण्यासाठी क्रॉप वर टॅप करा.';
-
-  @override
-  String get searchClear => 'शोध साफ करा';
 
   @override
   String backupRunning(int count) {
@@ -2061,6 +2052,38 @@ class AppLocalizationsMr extends AppLocalizations {
   String get tabFiles => 'फाइल्स';
 
   @override
+  String get searchHome => 'कागदपत्रे आणि लोक शोधा';
+
+  @override
+  String get searchFiles => 'फाइल्स शोधा';
+
+  @override
+  String get searchPeople => 'लोक शोधा';
+
+  @override
+  String get searchSettings => 'सेटिंग्ज शोधा';
+
+  @override
+  String settingsWords(String setting) {
+    String _temp0 = intl.Intl.selectLogic(setting, {
+      'profile': 'प्रोफाइल, मी, माझे नाव, माझा फोटो, खाते',
+      'kit': 'फॉर्म किट, फोटो, सही, अंगठा, गुणपत्रिका, मार्कशीट, डाउनलोड',
+      'backup': 'बॅकअप, परत मिळवणे, गूगल ड्राइव्ह, खाते, साइन इन, नवीन फोन',
+      'language': 'भाषा, भाषांतर',
+      'sounds': 'आवाज, ध्वनी, म्यूट, बंद',
+      'share': 'शेअर, मित्र, पाठवा, प्ले स्टोअर, लिंक',
+      'lock': 'लॉक, अनलॉक, पासवर्ड, पिन, फिंगरप्रिंट, चेहरा',
+      'keys': 'एन्क्रिप्शन, की, सुरक्षा',
+      'storage': 'स्टोरेज, जागा, साइझ, मेमरी, रिकामी',
+      'other': 'माहिती, गोपनीयता, आवृत्ती, डिव्हाइस, मदत',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsProfileAdd => 'तुमचे नाव आणि फोटो जोडा';
+
+  @override
   String get filesSortByName => 'नावानुसार लावा';
 
   @override
@@ -2143,9 +2166,6 @@ class AppLocalizationsMr extends AppLocalizations {
   @override
   String get syncRestoreNote =>
       'नव्या फोनवर सर्व काही परत मिळवण्यासाठी याच Google खात्याने साइन इन करा. आणखी काही लागत नाही, म्हणून हे खाते सुरक्षित ठेवा.';
-
-  @override
-  String get homeSearch => 'शोधा';
 
   @override
   String homeHello(String name) {

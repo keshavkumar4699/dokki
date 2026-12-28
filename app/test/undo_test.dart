@@ -140,11 +140,17 @@ void main() {
     final lease = await entry('Lease');
     await start(tester);
     await deleteFromDetail(tester, 'Lease');
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+    ].forEach(tester.binding.handleAppLifecycleStateChanged);
     await tester.pump();
     await tester.pump();
     expect(await deleted(lease.id), isTrue);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    [
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ].forEach(tester.binding.handleAppLifecycleStateChanged);
     await tester.pumpAndSettle();
   });
 

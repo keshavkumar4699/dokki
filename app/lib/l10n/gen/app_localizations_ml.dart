@@ -508,9 +508,6 @@ class AppLocalizationsMl extends AppLocalizations {
   String get homeNoMatchesMessage => 'മറ്റെന്തെങ്കിലും തിരഞ്ഞുനോക്കുക.';
 
   @override
-  String get homeSearchHint => 'പേര്, തരം, ആളുകൾ എന്നിവ തിരയുക';
-
-  @override
   String get homeFilterAll => 'എല്ലാം';
 
   @override
@@ -1860,9 +1857,6 @@ class AppLocalizationsMl extends AppLocalizations {
   String get searchItems => 'ഇനങ്ങൾ';
 
   @override
-  String get searchStartHint => 'ഒരു പേരോ തരമോ ആളെയോ ടൈപ്പ് ചെയ്യുക.';
-
-  @override
   String get failureSafeNothingChanged =>
       'നിങ്ങളുടെ വോൾട്ടിൽ ഒന്നും മാറിയിട്ടില്ല.';
 
@@ -1910,9 +1904,6 @@ class AppLocalizationsMl extends AppLocalizations {
   @override
   String get editorNoEdges =>
       'പേജിന്റെ അരികുകൾ കണ്ടെത്താനായില്ല. കോണുകൾ ക്രമീകരിക്കാൻ ക്രോപ്പ് ടാപ്പ് ചെയ്യുക.';
-
-  @override
-  String get searchClear => 'തിരയൽ മായ്ക്കുക';
 
   @override
   String backupRunning(int count) {
@@ -2071,6 +2062,40 @@ class AppLocalizationsMl extends AppLocalizations {
   String get tabFiles => 'ഫയലുകൾ';
 
   @override
+  String get searchHome => 'രേഖകളെയും ആളുകളെയും തിരയുക';
+
+  @override
+  String get searchFiles => 'ഫയലുകൾ തിരയുക';
+
+  @override
+  String get searchPeople => 'ആളുകളെ തിരയുക';
+
+  @override
+  String get searchSettings => 'ക്രമീകരണങ്ങൾ തിരയുക';
+
+  @override
+  String settingsWords(String setting) {
+    String _temp0 = intl.Intl.selectLogic(setting, {
+      'profile': 'പ്രൊഫൈൽ, ഞാൻ, എന്റെ പേര്, എന്റെ ഫോട്ടോ, അക്കൗണ്ട്',
+      'kit': 'ഫോം കിറ്റ്, ഫോട്ടോ, ഒപ്പ്, തള്ളവിരൽ, മാർക്ക്‌ലിസ്റ്റ്, ഡൗൺലോഡ്',
+      'backup':
+          'ബാക്കപ്പ്, വീണ്ടെടുക്കൽ, ഗൂഗിൾ ഡ്രൈവ്, അക്കൗണ്ട്, സൈൻ ഇൻ, പുതിയ ഫോൺ',
+      'language': 'ഭാഷ, പരിഭാഷ',
+      'sounds': 'ശബ്ദം, ഒച്ച, മ്യൂട്ട്, ഓഫ്',
+      'share': 'പങ്കിടുക, ഷെയർ, സുഹൃത്തുക്കൾ, അയയ്ക്കുക, പ്ലേ സ്റ്റോർ, ലിങ്ക്',
+      'lock':
+          'ലോക്ക്, അൺലോക്ക്, പാസ്‌വേഡ്, പിൻ, വിരലടയാളം, ഫിംഗർപ്രിന്റ്, മുഖം',
+      'keys': 'എൻക്രിപ്ഷൻ, കീ, സുരക്ഷ',
+      'storage': 'സ്റ്റോറേജ്, സ്ഥലം, വലുപ്പം, മെമ്മറി, ഒഴിവ്',
+      'other': 'വിവരം, സ്വകാര്യത, പതിപ്പ്, ഉപകരണം, സഹായം',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsProfileAdd => 'നിങ്ങളുടെ പേരും ഫോട്ടോയും ചേർക്കുക';
+
+  @override
   String get filesSortByName => 'പേര് അനുസരിച്ച് ക്രമീകരിക്കുക';
 
   @override
@@ -2154,9 +2179,6 @@ class AppLocalizationsMl extends AppLocalizations {
   @override
   String get syncRestoreNote =>
       'പുതിയ ഫോണിൽ എല്ലാം തിരികെ കിട്ടാൻ ഇതേ Google അക്കൗണ്ട് ഉപയോഗിച്ച് സൈൻ ഇൻ ചെയ്യുക. മറ്റൊന്നും വേണ്ട, അതിനാൽ ഈ അക്കൗണ്ട് സുരക്ഷിതമായി സൂക്ഷിക്കുക.';
-
-  @override
-  String get homeSearch => 'തിരയുക';
 
   @override
   String homeHello(String name) {

@@ -506,9 +506,6 @@ class AppLocalizationsKn extends AppLocalizations {
   String get homeNoMatchesMessage => 'ಬೇರೆ ಏನನ್ನಾದರೂ ಹುಡುಕಿ ನೋಡಿ.';
 
   @override
-  String get homeSearchHint => 'ಹೆಸರು, ವಿಧ ಮತ್ತು ಜನರನ್ನು ಹುಡುಕಿ';
-
-  @override
   String get homeFilterAll => 'ಎಲ್ಲಾ';
 
   @override
@@ -1856,9 +1853,6 @@ class AppLocalizationsKn extends AppLocalizations {
   String get searchItems => 'ಐಟಂಗಳು';
 
   @override
-  String get searchStartHint => 'ಒಂದು ಹೆಸರು, ವಿಧ ಅಥವಾ ವ್ಯಕ್ತಿಯನ್ನು ಟೈಪ್ ಮಾಡಿ.';
-
-  @override
   String get failureSafeNothingChanged => 'ನಿಮ್ಮ ವಾಲ್ಟ್‌ನಲ್ಲಿ ಏನೂ ಬದಲಾಗಿಲ್ಲ.';
 
   @override
@@ -1905,9 +1899,6 @@ class AppLocalizationsKn extends AppLocalizations {
   @override
   String get editorNoEdges =>
       'ಪುಟದ ಅಂಚುಗಳು ಸಿಗಲಿಲ್ಲ. ಮೂಲೆಗಳನ್ನು ಹೊಂದಿಸಲು ಕ್ರಾಪ್ ಟ್ಯಾಪ್ ಮಾಡಿ.';
-
-  @override
-  String get searchClear => 'ಹುಡುಕಾಟ ತೆರವುಗೊಳಿಸಿ';
 
   @override
   String backupRunning(int count) {
@@ -2065,6 +2056,38 @@ class AppLocalizationsKn extends AppLocalizations {
   String get tabFiles => 'ಫೈಲ್‌ಗಳು';
 
   @override
+  String get searchHome => 'ದಾಖಲೆಗಳು ಮತ್ತು ಜನರನ್ನು ಹುಡುಕಿ';
+
+  @override
+  String get searchFiles => 'ಫೈಲ್‌ಗಳನ್ನು ಹುಡುಕಿ';
+
+  @override
+  String get searchPeople => 'ಜನರನ್ನು ಹುಡುಕಿ';
+
+  @override
+  String get searchSettings => 'ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ಹುಡುಕಿ';
+
+  @override
+  String settingsWords(String setting) {
+    String _temp0 = intl.Intl.selectLogic(setting, {
+      'profile': 'ಪ್ರೊಫೈಲ್, ನಾನು, ನನ್ನ ಹೆಸರು, ನನ್ನ ಫೋಟೋ, ಖಾತೆ',
+      'kit': 'ಫಾರ್ಮ್ ಕಿಟ್, ಫೋಟೋ, ಸಹಿ, ಹೆಬ್ಬೆರಳು, ಅಂಕಪಟ್ಟಿ, ಡೌನ್‌ಲೋಡ್',
+      'backup': 'ಬ್ಯಾಕಪ್, ಮರಳಿ ಪಡೆಯಿರಿ, ಗೂಗಲ್ ಡ್ರೈವ್, ಖಾತೆ, ಸೈನ್ ಇನ್, ಹೊಸ ಫೋನ್',
+      'language': 'ಭಾಷೆ, ಅನುವಾದ',
+      'sounds': 'ಧ್ವನಿ, ಶಬ್ದ, ಮ್ಯೂಟ್, ಆಫ್',
+      'share': 'ಹಂಚಿಕೊಳ್ಳಿ, ಶೇರ್, ಸ್ನೇಹಿತರು, ಕಳುಹಿಸಿ, ಪ್ಲೇ ಸ್ಟೋರ್, ಲಿಂಕ್',
+      'lock': 'ಲಾಕ್, ಅನ್‌ಲಾಕ್, ಪಾಸ್‌ವರ್ಡ್, ಪಿನ್, ಬೆರಳಚ್ಚು, ಫಿಂಗರ್‌ಪ್ರಿಂಟ್, ಮುಖ',
+      'keys': 'ಎನ್‌ಕ್ರಿಪ್ಶನ್, ಕೀ, ಭದ್ರತೆ',
+      'storage': 'ಸಂಗ್ರಹಣೆ, ಸ್ಟೋರೇಜ್, ಜಾಗ, ಗಾತ್ರ, ಮೆಮೊರಿ, ಖಾಲಿ',
+      'other': 'ಕುರಿತು, ಗೌಪ್ಯತೆ, ಆವೃತ್ತಿ, ಸಾಧನ, ಸಹಾಯ',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsProfileAdd => 'ನಿಮ್ಮ ಹೆಸರು ಮತ್ತು ಫೋಟೋ ಸೇರಿಸಿ';
+
+  @override
   String get filesSortByName => 'ಹೆಸರಿನಂತೆ ವಿಂಗಡಿಸಿ';
 
   @override
@@ -2147,9 +2170,6 @@ class AppLocalizationsKn extends AppLocalizations {
   @override
   String get syncRestoreNote =>
       'ಹೊಸ ಫೋನ್‌ನಲ್ಲಿ ಎಲ್ಲವನ್ನೂ ಮರಳಿ ಪಡೆಯಲು ಇದೇ Google ಖಾತೆಯಿಂದ ಸೈನ್ ಇನ್ ಮಾಡಿ. ಬೇರೇನೂ ಬೇಕಿಲ್ಲ, ಆದ್ದರಿಂದ ಈ ಖಾತೆಯನ್ನು ಸುರಕ್ಷಿತವಾಗಿಡಿ.';
-
-  @override
-  String get homeSearch => 'ಹುಡುಕಿ';
 
   @override
   String homeHello(String name) {

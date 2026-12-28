@@ -389,9 +389,17 @@ void main() {
     await tester.pumpWidget(app(g));
     await tester.pumpAndSettle();
     expect(find.byType(HomeTab), findsOneWidget);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ].forEach(tester.binding.handleAppLifecycleStateChanged);
     await tester.pump(const Duration(minutes: 10));
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ].forEach(tester.binding.handleAppLifecycleStateChanged);
     await tester.pumpAndSettle();
     expect(find.byType(HomeTab), findsOneWidget);
     expect(g.closeCount, 0);

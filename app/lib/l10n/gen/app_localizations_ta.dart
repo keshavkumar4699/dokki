@@ -511,9 +511,6 @@ class AppLocalizationsTa extends AppLocalizations {
   String get homeNoMatchesMessage => 'வேறொன்றைத் தேடிப் பாருங்கள்.';
 
   @override
-  String get homeSearchHint => 'பெயர், வகை, நபர்களைத் தேடு';
-
-  @override
   String get homeFilterAll => 'அனைத்தும்';
 
   @override
@@ -1871,10 +1868,6 @@ class AppLocalizationsTa extends AppLocalizations {
   String get searchItems => 'உருப்படிகள்';
 
   @override
-  String get searchStartHint =>
-      'ஒரு பெயர், வகை அல்லது நபரைத் தட்டச்சு செய்யவும்.';
-
-  @override
   String get failureSafeNothingChanged => 'உங்கள் வால்டில் எதுவும் மாறவில்லை.';
 
   @override
@@ -1922,9 +1915,6 @@ class AppLocalizationsTa extends AppLocalizations {
   @override
   String get editorNoEdges =>
       'பக்கத்தின் விளிம்புகள் கிடைக்கவில்லை. மூலைகளை அமைக்க செதுக்கு என்பதைத் தட்டவும்.';
-
-  @override
-  String get searchClear => 'தேடலை அழி';
 
   @override
   String backupRunning(int count) {
@@ -2084,6 +2074,41 @@ class AppLocalizationsTa extends AppLocalizations {
   String get tabFiles => 'கோப்புகள்';
 
   @override
+  String get searchHome => 'ஆவணங்கள், நபர்களைத் தேடு';
+
+  @override
+  String get searchFiles => 'கோப்புகளைத் தேடு';
+
+  @override
+  String get searchPeople => 'நபர்களைத் தேடு';
+
+  @override
+  String get searchSettings => 'அமைப்புகளைத் தேடு';
+
+  @override
+  String settingsWords(String setting) {
+    String _temp0 = intl.Intl.selectLogic(setting, {
+      'profile': 'சுயவிவரம், நான், என் பெயர், என் புகைப்படம், கணக்கு',
+      'kit':
+          'படிவக் கிட், புகைப்படம், கையொப்பம், பெருவிரல், மதிப்பெண் பட்டியல், பதிவிறக்கு',
+      'backup':
+          'காப்புப்பிரதி, மீட்டெடு, கூகுள் டிரைவ், கணக்கு, உள்நுழை, புதிய ஃபோன்',
+      'language': 'மொழி, மொழிபெயர்ப்பு',
+      'sounds': 'ஒலி, சத்தம், மியூட், அணை',
+      'share': 'பகிர், ஷேர், நண்பர்கள், அனுப்பு, பிளே ஸ்டோர், இணைப்பு',
+      'lock': 'பூட்டு, திற, கடவுச்சொல், பின், கைரேகை, முகம்',
+      'keys': 'மறையாக்கம், கீ, பாதுகாப்பு',
+      'storage': 'சேமிப்பகம், இடம், அளவு, நினைவகம், காலி',
+      'other': 'பற்றி, தனியுரிமை, பதிப்பு, சாதனம், உதவி',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsProfileAdd =>
+      'உங்கள் பெயரையும் புகைப்படத்தையும் சேர்க்கவும்';
+
+  @override
   String get filesSortByName => 'பெயர்படி வரிசைப்படுத்து';
 
   @override
@@ -2166,9 +2191,6 @@ class AppLocalizationsTa extends AppLocalizations {
   @override
   String get syncRestoreNote =>
       'புதிய ஃபோனில் எல்லாவற்றையும் திரும்பப் பெற, இதே Google கணக்கில் உள்நுழையவும். வேறு எதுவும் தேவையில்லை, எனவே இந்தக் கணக்கைப் பாதுகாப்பாக வைத்திருங்கள்.';
-
-  @override
-  String get homeSearch => 'தேடு';
 
   @override
   String homeHello(String name) {

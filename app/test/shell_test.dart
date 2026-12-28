@@ -1,8 +1,8 @@
-/// The app's frame (2026-12-22): three tabs — Home, Files, People — with
-/// Search and Add between them at the thumb. Add is one tap from every tab
-/// and opens the camera at once; a new vault's form kit opens it on what
-/// is missing; Home shows what was used last; each tab keeps its place
-/// while another is in front, and tapping it again goes back to its top.
+/// The app's frame (2026-12-28): Home, Files, Add, People, Settings at the
+/// thumb. Add is one tap from every tab and opens the camera at once; a new
+/// vault's form kit opens it on what is missing; Home shows what was used
+/// last; each tab keeps its place while another is in front, tapping it
+/// again goes back to its top, and Back goes to Home before it leaves.
 library;
 
 import 'package:dokki/bootstrap/providers.dart';
@@ -14,6 +14,7 @@ import 'package:dokki/features/vault_list/entry_card.dart';
 import 'package:dokki/features/vault_list/files_tab.dart';
 import 'package:dokki/main.dart' show DokkiApp;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_app_core/vault_app_core.dart';
@@ -108,7 +109,7 @@ void main() {
       'Document; the kind added last comes first next time', (tester) async {
     await add('Lease');
     await start(tester);
-    for (final name in ['Home', 'People', 'Files']) {
+    for (final name in ['Home', 'Files', 'People', 'Settings']) {
       await tab(tester, name);
       await tester.tap(find.byTooltip('Add'));
       await tester.pumpAndSettle();
@@ -285,6 +286,50 @@ void main() {
 
     await tab(tester, 'Files');
     expect(files().pixels, 0);
+  });
+
+  testWidgets('the bar: Home, Files, Add, People, Settings, in that order', (
+    tester,
+  ) async {
+    await start(tester);
+    final bar = ['Home', 'Files', 'Add', 'People', 'Settings'];
+    final places = [
+      for (final name in bar)
+        tester.getCenter(find.byTooltip(name).hitTestable()).dx,
+    ];
+    expect(places, [...places]..sort());
+    expect(find.byTooltip('Search'), findsNothing);
+  });
+
+  testWidgets('Back goes to Home first, and from there it leaves dokki', (
+    tester,
+  ) async {
+    final calls = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        calls.add(call.method);
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await start(tester);
+    for (final name in ['Files', 'People', 'Settings']) {
+      await tab(tester, name);
+      expect(find.byType(HomeTab), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(HomeTab), findsOneWidget, reason: name);
+      expect(calls, isNot(contains('SystemNavigator.pop')));
+    }
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(calls, contains('SystemNavigator.pop'));
   });
 
   testWidgets('a person opens full-screen over the tabs, and Back returns '

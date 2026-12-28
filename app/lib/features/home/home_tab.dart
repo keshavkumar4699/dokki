@@ -1,5 +1,7 @@
 /// Home (2026-12-22): everything a form asks for, one tap away.
 ///
+/// On top, the search for papers and people alike, and Lock.
+///
 /// People open dokki in the middle of filling a form, so the first thing
 /// on it is the form kit — photo, signature, thumb impression, ID,
 /// marksheets, certificate — each already in the size forms want, with
@@ -15,7 +17,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vault_app_core/vault_app_core.dart';
@@ -26,21 +27,25 @@ import '../../core_ui/backup_copy.dart';
 import '../../core_ui/failure_messages.dart';
 import '../../core_ui/feedback.dart';
 import '../../core_ui/motion.dart';
+import '../../core_ui/search_query.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
 import '../../core_ui/widgets/surfaces.dart';
-import '../../core_ui/widgets/thumbnail_image.dart';
 import '../../core_ui/widgets/tight_label.dart';
 import '../../l10n/l10n.dart';
 import '../../routing/routes.dart';
+import '../capture_import/capture_flow.dart';
+import '../folders/own_face.dart';
 import '../folders/person_avatar.dart';
+import '../folders/person_card.dart';
 import '../folders/person_sheet.dart';
 import '../kit/kit_carousel.dart';
 import '../kit/kit_progress_card.dart';
 import '../kit/kit_providers.dart';
 import '../settings/backup_actions.dart';
-import '../shell/app_shell.dart' show TabTop;
+import '../shell/search_tab.dart';
 import '../vault_list/entry_card.dart';
+import '../vault_list/entry_search.dart';
 import '../vault_list/files_tab.dart' show filesFilterProvider, newestFirst;
 
 /// How many items Home shows before "All files".
@@ -118,7 +123,14 @@ class _HomeTabState extends ConsumerState<HomeTab> {
     final recent = recentFiles(visits, entries);
     // A list that could not be read is said so, never shown as an empty
     // vault (which would invite adding everything again).
-    final failed = everything is AsyncError && !everything.hasValue;
+    final failure = everything is AsyncError && !everything.hasValue
+        ? SliverToBoxAdapter(
+            child: FailureState(
+              copy: describeError(l, everything.error!),
+              onRetry: () => ref.invalidate(entriesStreamProvider),
+            ),
+          )
+        : null;
 
     Widget row(int i, Widget child, {double top = DokkiSpace.lg}) =>
         SliverToBoxAdapter(
@@ -133,87 +145,140 @@ class _HomeTabState extends ConsumerState<HomeTab> {
           ),
         );
 
-    return TabTop(
-      index: 0,
+    return SearchTab(
+      route: Routes.vault,
+      hint: l.searchHome,
       controller: _scroll,
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: AnnotatedRegion<SystemUiOverlayStyle>(
-          value: SystemUiOverlayStyle.light,
-          child: CustomScrollView(
-            controller: _scroll,
-            slivers: [
-              row(
-                0,
-                _Greeting(kit: kit),
-                top: DokkiSpace.lg + MediaQuery.paddingOf(context).top,
+      action: RoundButton(
+        icon: Icons.lock_rounded,
+        tooltip: l.homeLockNow,
+        // Not see-through: the page goes by under it.
+        fill: DokkiColors.groundTop,
+        color: DokkiColors.cream,
+        outlined: true,
+        onPressed: () => unawaited(ref.read(sessionProvider).lock()),
+      ),
+      results: (context, query) => _Answers(
+        query: query,
+        entries: entries,
+        folders: folders,
+        failure: failure,
+      ),
+      page: (context) => CustomScrollView(
+        controller: _scroll,
+        slivers: [
+          row(
+            0,
+            const _Greeting(),
+            top: DokkiSpace.sm + MediaQuery.paddingOf(context).top,
+          ),
+          row(1, const _Shortcuts(), top: DokkiSpace.xl),
+          if (failure != null)
+            failure
+          else ...[
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(top: DokkiSpace.lg),
+                child: FadeSlideIn.staggered(2, child: KitCarousel(kit: kit)),
               ),
-              row(1, const _Shortcuts(), top: DokkiSpace.xl),
-              if (failed)
-                SliverToBoxAdapter(
-                  child: FailureState(
-                    copy: describeError(l, everything.error!),
-                    onRetry: () => ref.invalidate(entriesStreamProvider),
-                  ),
-                )
-              else ...[
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: DokkiSpace.lg),
-                    child: FadeSlideIn.staggered(
-                      2,
-                      child: KitCarousel(kit: kit),
-                    ),
-                  ),
+            ),
+            row(3, _PeopleRow(folders: folders)),
+            row(4, _BackupCard(items: entries.length)),
+            row(5, KitProgressCard(kit: kit, onReady: _showSlot)),
+            if (recent.isNotEmpty) ...[
+              row(
+                6,
+                _Heading(
+                  title: l.homeRecent,
+                  action: l.homeAllFiles,
+                  onAction: () {
+                    ref.read(filesFilterProvider.notifier).state = null;
+                    context.go(Routes.files);
+                  },
                 ),
-                row(3, _PeopleRow(folders: folders)),
-                row(4, _BackupCard(items: entries.length)),
-                row(5, KitProgressCard(kit: kit, onReady: _showSlot)),
-                if (recent.isNotEmpty) ...[
-                  row(
-                    6,
-                    _Heading(
-                      title: l.homeRecent,
-                      action: l.homeAllFiles,
-                      onAction: () {
-                        ref.read(filesFilterProvider.notifier).state = null;
-                        context.go(Routes.files);
-                      },
-                    ),
-                    top: DokkiSpace.xl,
-                  ),
-                  const SliverToBoxAdapter(
-                    child: SizedBox(height: DokkiSpace.lg),
-                  ),
-                  EntryGrid(
-                    entries: recent,
-                    people: {for (final f in folders) f.id: f},
-                    // The card in front of the kit flies; the same item
-                    // must not fly from here too.
-                    flying: false,
-                  ),
-                ],
-              ],
-              // Clear of the bar (the shell's padding counts it).
-              SliverToBoxAdapter(
-                child: SizedBox(
-                  height: DokkiSpace.xxl + MediaQuery.paddingOf(context).bottom,
-                ),
+                top: DokkiSpace.xl,
+              ),
+              const SliverToBoxAdapter(child: SizedBox(height: DokkiSpace.lg)),
+              EntryGrid(
+                entries: recent,
+                people: {for (final f in folders) f.id: f},
+                // The card in front of the kit flies; the same item
+                // must not fly from here too.
+                flying: false,
               ),
             ],
+          ],
+          // Clear of the bar (the shell's padding counts it).
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: DokkiSpace.xxl + MediaQuery.paddingOf(context).bottom,
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
 }
 
-/// Who it is, the question dokki answers, and in the corner Lock and
-/// Settings.
-class _Greeting extends ConsumerWidget {
-  const _Greeting({required this.kit});
+/// The people and the papers that answer a search on Home.
+class _Answers extends ConsumerWidget {
+  const _Answers({
+    required this.query,
+    required this.entries,
+    required this.folders,
+    required this.failure,
+  });
 
-  final FormKit kit;
+  final SearchQuery query;
+  final List<VaultEntrySummary> entries;
+  final List<Folder> folders;
+
+  /// Why [entries] could not be read.
+  final Widget? failure;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final byId = {for (final f in folders) f.id: f};
+    final people = searchPeople(query, folders);
+    final items = searchEntries(l, query, newestFirst(entries), people: byId);
+    return SearchResults(
+      slivers: [
+        if (people.isNotEmpty) ...[
+          SliverToBoxAdapter(
+            child: SectionTitle(l.peopleTitle, note: '${people.length}'),
+          ),
+          PeopleGrid(
+            folders: people,
+            faces: ref.watch(facesProvider),
+            showAdd: false,
+          ),
+        ],
+        if (items.isNotEmpty) ...[
+          SliverToBoxAdapter(
+            child: SectionTitle(l.searchItems, note: '${items.length}'),
+          ),
+          EntryGrid(entries: items, people: byId),
+        ],
+        if (failure case final failure?)
+          failure
+        else if (people.isEmpty && items.isEmpty)
+          NothingFound(
+            // Not a dead end: add it now.
+            action: FilledButton.icon(
+              onPressed: () => unawaited(addAnything(context)),
+              icon: const Icon(Icons.photo_camera_rounded),
+              label: Text(l.kitScan),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Who it is, and the question dokki answers.
+class _Greeting extends ConsumerWidget {
+  const _Greeting();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -232,7 +297,7 @@ class _Greeting extends ConsumerWidget {
     final name = me == null ? null : firstNameOf(me);
     return Row(
       children: [
-        _Me(folder: me, face: kit[KitSlot.photo]?.coverVersionId),
+        const _Me(),
         const SizedBox(width: DokkiSpace.md),
         Expanded(
           child: Column(
@@ -257,46 +322,18 @@ class _Greeting extends ConsumerWidget {
             ],
           ),
         ),
-        CornerButtons(
-          children: [
-            RoundButton(
-              icon: Icons.lock_rounded,
-              tooltip: l.homeLockNow,
-              size: 38,
-              fill: Colors.transparent,
-              color: DokkiColors.cream,
-              outlined: true,
-              onPressed: () => unawaited(ref.read(sessionProvider).lock()),
-            ),
-            RoundButton(
-              icon: Icons.settings_rounded,
-              tooltip: l.homeSettings,
-              size: 38,
-              onPressed: () => context.push(Routes.settings),
-            ),
-          ],
-        ),
       ],
     );
   }
 }
 
-/// The user's own face — the photo they put in their kit, never one dokki
-/// picked — and the way to their own page.
-class _Me extends StatelessWidget {
-  const _Me({required this.folder, required this.face});
-
-  final Folder? folder;
-  final VersionId? face;
+/// The user's own face, and the way to their own page.
+class _Me extends ConsumerWidget {
+  const _Me();
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final folder = this.folder;
-    final photo = folder?.photo;
-    void open() => folder == null
-        ? unawaited(showPersonSheet(context, self: true))
-        : unawaited(context.push(Routes.folder(folder.id)));
+  Widget build(BuildContext context, WidgetRef ref) {
+    void open() => openOwnPage(context, ref);
     return Semantics(
       button: true,
       label: context.l10n.homeMe,
@@ -304,39 +341,7 @@ class _Me extends StatelessWidget {
       onTap: open,
       child: PressScale(
         scale: 0.92,
-        child: GestureDetector(
-          onTap: open,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(DokkiRadius.tile),
-            child: SizedBox.square(
-              dimension: 62,
-              child: photo != null
-                  ? Image.memory(photo, fit: BoxFit.cover)
-                  : face != null
-                  ? ThumbnailImage(
-                      versionId: face!,
-                      size: ThumbnailSizeClass.s,
-                      type: EntryType.photo,
-                    )
-                  : ColoredBox(
-                      color: DokkiColors.sky,
-                      child: folder == null
-                          ? const Icon(
-                              Icons.person_add_alt_1_rounded,
-                              color: DokkiColors.ink,
-                              size: 28,
-                            )
-                          : Center(
-                              child: Text(
-                                PersonAvatar.initials(folder.name),
-                                style: Theme.of(context).textTheme.titleLarge
-                                    ?.copyWith(color: scheme.onSecondary),
-                              ),
-                            ),
-                    ),
-            ),
-          ),
-        ),
+        child: GestureDetector(onTap: open, child: const OwnFace()),
       ),
     );
   }
@@ -494,7 +499,7 @@ class _BackupCard extends ConsumerWidget {
         ? unawaited(connectBackup(context, ref))
         : fix != null
         ? unawaited(fixBackup(context, ref, fix))
-        : unawaited(context.push(Routes.settings));
+        : context.go(Routes.settings);
     return FillCard(
       value: value,
       height: 84,

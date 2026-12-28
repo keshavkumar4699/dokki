@@ -9,6 +9,7 @@ import 'package:dokki/core_ui/widgets/surfaces.dart';
 import 'package:dokki/features/exporting/deliver.dart';
 import 'package:dokki/features/kit/kit_progress_card.dart';
 import 'package:dokki/features/kit/kit_providers.dart';
+import 'package:dokki/features/settings/settings_screen.dart';
 import 'package:dokki/main.dart' show DokkiApp;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -218,7 +219,18 @@ void main() {
     await start(tester);
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Sounds'), 120);
+    await tester.scrollUntilVisible(
+      find.text('Sounds'),
+      120,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsTab),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.ensureVisible(find.text('Sounds'));
+    await tester.pumpAndSettle();
     g.sounds.played.clear();
     await tester.tap(find.text('Sounds'));
     await tester.pumpAndSettle();

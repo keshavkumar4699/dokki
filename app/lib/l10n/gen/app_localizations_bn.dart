@@ -503,9 +503,6 @@ class AppLocalizationsBn extends AppLocalizations {
   String get homeNoMatchesMessage => 'অন্য কিছু খুঁজে দেখুন।';
 
   @override
-  String get homeSearchHint => 'নাম, ধরন ও ব্যক্তি খুঁজুন';
-
-  @override
   String get homeFilterAll => 'সব';
 
   @override
@@ -1851,9 +1848,6 @@ class AppLocalizationsBn extends AppLocalizations {
   String get searchItems => 'আইটেম';
 
   @override
-  String get searchStartHint => 'একটি নাম, ধরন বা ব্যক্তি লিখুন।';
-
-  @override
   String get failureSafeNothingChanged => 'আপনার ভল্টে কিছুই বদলায়নি।';
 
   @override
@@ -1899,9 +1893,6 @@ class AppLocalizationsBn extends AppLocalizations {
   @override
   String get editorNoEdges =>
       'পাতার কিনারা পাওয়া যায়নি। কোণগুলো ঠিক করতে ক্রপ-এ ট্যাপ করুন।';
-
-  @override
-  String get searchClear => 'সার্চ মুছুন';
 
   @override
   String backupRunning(int count) {
@@ -2055,6 +2046,38 @@ class AppLocalizationsBn extends AppLocalizations {
   String get tabFiles => 'ফাইল';
 
   @override
+  String get searchHome => 'কাগজপত্র ও ব্যক্তি খুঁজুন';
+
+  @override
+  String get searchFiles => 'ফাইল খুঁজুন';
+
+  @override
+  String get searchPeople => 'ব্যক্তি খুঁজুন';
+
+  @override
+  String get searchSettings => 'সেটিংস খুঁজুন';
+
+  @override
+  String settingsWords(String setting) {
+    String _temp0 = intl.Intl.selectLogic(setting, {
+      'profile': 'প্রোফাইল, আমি, আমার নাম, আমার ছবি, অ্যাকাউন্ট',
+      'kit': 'ফর্ম কিট, ছবি, স্বাক্ষর, সই, আঙুলের ছাপ, মার্কশিট, ডাউনলোড',
+      'backup': 'ব্যাকআপ, ফেরত আনা, গুগল ড্রাইভ, অ্যাকাউন্ট, সাইন ইন, নতুন ফোন',
+      'language': 'ভাষা, অনুবাদ',
+      'sounds': 'শব্দ, আওয়াজ, মিউট, বন্ধ',
+      'share': 'শেয়ার, বন্ধু, পাঠান, প্লে স্টোর, লিংক',
+      'lock': 'লক, আনলক, পাসওয়ার্ড, পিন, আঙুলের ছাপ, ফিঙ্গারপ্রিন্ট, মুখ',
+      'keys': 'এনক্রিপশন, কী, নিরাপত্তা',
+      'storage': 'স্টোরেজ, জায়গা, সাইজ, মেমোরি, খালি',
+      'other': 'সম্পর্কে, গোপনীয়তা, সংস্করণ, ডিভাইস, সাহায্য',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsProfileAdd => 'আপনার নাম ও ছবি যোগ করুন';
+
+  @override
   String get filesSortByName => 'নাম অনুযায়ী সাজান';
 
   @override
@@ -2137,9 +2160,6 @@ class AppLocalizationsBn extends AppLocalizations {
   @override
   String get syncRestoreNote =>
       'নতুন ফোনে সবকিছু ফিরে পেতে এই Google অ্যাকাউন্ট দিয়ে সাইন ইন করুন। আর কিছু লাগে না, তাই অ্যাকাউন্টটি সুরক্ষিত রাখুন।';
-
-  @override
-  String get homeSearch => 'খুঁজুন';
 
   @override
   String homeHello(String name) {

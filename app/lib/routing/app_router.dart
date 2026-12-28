@@ -22,7 +22,6 @@ import '../features/onboarding/onboarding_flow.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/shell/app_shell.dart';
 import '../features/vault_list/files_tab.dart';
-import '../features/vault_list/search_screen.dart';
 import 'routes.dart';
 import 'transitions.dart';
 
@@ -67,7 +66,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           child: const KitScreen(first: true),
         ),
       ),
-      // The three tabs (2026-12-22): each keeps its own stack and scroll
+      // The four tabs (2026-12-28): each keeps its own stack and scroll
       // position while another is in front.
       StatefulShellRoute(
         restorationScopeId: 'tabs',
@@ -88,6 +87,18 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
           StatefulShellBranch(
+            restorationScopeId: 'files',
+            routes: [
+              GoRoute(
+                path: Routes.files,
+                pageBuilder: (_, state) => NoTransitionPage(
+                  key: state.pageKey,
+                  child: const FilesTab(),
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
             restorationScopeId: 'people',
             routes: [
               GoRoute(
@@ -100,13 +111,13 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
           StatefulShellBranch(
-            restorationScopeId: 'files',
+            restorationScopeId: 'settings',
             routes: [
               GoRoute(
-                path: Routes.files,
+                path: Routes.settings,
                 pageBuilder: (_, state) => NoTransitionPage(
                   key: state.pageKey,
-                  child: const FilesTab(),
+                  child: const SettingsTab(),
                 ),
               ),
             ],
@@ -141,8 +152,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.kitOfPattern,
         builder: (_, state) => KitScreen(person: state.pathParameters['id']),
       ),
-      GoRoute(path: Routes.settings, builder: (_, _) => const SettingsScreen()),
-      GoRoute(path: Routes.search, builder: (_, _) => const SearchScreen()),
     ],
   );
 });

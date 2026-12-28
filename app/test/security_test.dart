@@ -68,8 +68,10 @@ void main() {
 
       await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
-      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(find.byType(SettingsTab), findsOneWidget);
       expect(find.text('Keys were rotated on another device'), findsOneWidget);
+      await tester.ensureVisible(find.text('Update keys'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Update keys'));
       await tester.pumpAndSettle();
       expect(find.text('Update encryption keys'), findsOneWidget);

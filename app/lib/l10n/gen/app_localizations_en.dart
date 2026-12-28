@@ -502,9 +502,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeNoMatchesMessage => 'Try a different search.';
 
   @override
-  String get homeSearchHint => 'Search names, kinds and people';
-
-  @override
   String get homeFilterAll => 'All';
 
   @override
@@ -1850,9 +1847,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchItems => 'Items';
 
   @override
-  String get searchStartHint => 'Type a name, a kind or a person.';
-
-  @override
   String get failureSafeNothingChanged => 'Nothing in your vault was changed.';
 
   @override
@@ -1899,9 +1893,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get editorNoEdges =>
       'Couldn’t find the page’s edges. Tap Crop to set the corners.';
-
-  @override
-  String get searchClear => 'Clear search';
 
   @override
   String backupRunning(int count) {
@@ -2056,6 +2047,39 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tabFiles => 'Files';
 
   @override
+  String get searchHome => 'Search papers and people';
+
+  @override
+  String get searchFiles => 'Search files';
+
+  @override
+  String get searchPeople => 'Search people';
+
+  @override
+  String get searchSettings => 'Search settings';
+
+  @override
+  String settingsWords(String setting) {
+    String _temp0 = intl.Intl.selectLogic(setting, {
+      'profile': 'profile, me, my name, my photo, account',
+      'kit': 'form kit, photo, signature, thumb, marksheet, download',
+      'backup':
+          'backup, restore, Google Drive, cloud, account, sign in, new phone',
+      'language': 'language, translate',
+      'sounds': 'sound, volume, mute, ringtone',
+      'share': 'share, invite, friends, Play Store, link',
+      'lock': 'lock, unlock, password, PIN, fingerprint, face',
+      'keys': 'encryption, key, security',
+      'storage': 'storage, space, size, memory, free',
+      'other': 'about, privacy, version, device, help',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsProfileAdd => 'Add your name and photo';
+
+  @override
   String get filesSortByName => 'Sort by name';
 
   @override
@@ -2137,9 +2161,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get syncRestoreNote =>
       'To get everything back on a new phone, sign in with this Google account. Nothing else is needed, so keep the account safe.';
-
-  @override
-  String get homeSearch => 'Search';
 
   @override
   String homeHello(String name) {

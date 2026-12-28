@@ -5,28 +5,26 @@ library;
 abstract final class Routes {
   static const onboarding = '/welcome';
 
-  /// The Home tab: what was opened and added lately.
+  /// The Home tab: the form kit, and what was opened and added lately.
   static const vault = '/';
+
+  /// The Files tab: every item, narrowed by kind.
+  static const files = '/files';
 
   /// The People tab: everyone in the vault.
   static const people = '/people';
 
-  /// The Files tab: every item, searchable and filtered by kind.
-  static const files = '/files';
+  /// The last tab: the user themselves, the backup and the settings.
+  static const settings = '/settings';
 
-  /// The three tabs, in the bar's order.
-  static const tabs = [vault, people, files];
+  /// The tabs, in the bar's order.
+  static const tabs = [vault, files, people, settings];
 
   /// Asked once, right after signing up: the user's own photo and papers.
   static const start = '/start';
 
   /// The user's own form kit, place by place.
   static const kit = '/kit';
-
-  static const settings = '/settings';
-
-  /// Search over titles and people.
-  static const search = '/search';
 
   static String entry(String id) => '/entry/$id';
 

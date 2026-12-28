@@ -549,10 +549,6 @@
   "@homeNoMatchesMessage": {
     "description": "Search found nothing."
   },
-  "homeSearchHint": "Search names, kinds and people",
-  "@homeSearchHint": {
-    "description": "Placeholder in the search box."
-  },
   "homeFilterAll": "All",
   "@homeFilterAll": {
     "description": "Filter chip that shows every kind of item."
@@ -2112,10 +2108,6 @@
   "@searchItems": {
     "description": "Search: heading over the matching items."
   },
-  "searchStartHint": "Type a name, a kind or a person.",
-  "@searchStartHint": {
-    "description": "Search page before anything is typed."
-  },
   "failureSafeNothingChanged": "Nothing in your vault was changed.",
   "@failureSafeNothingChanged": {
     "description": "Failure reassurance: the failed action changed nothing."
@@ -2168,10 +2160,6 @@
   "editorNoEdges": "Couldn’t find the page’s edges. Tap Crop to set the corners.",
   "@editorNoEdges": {
     "description": "Editor hint when the page's edges were not found; Crop opens the corners."
-  },
-  "searchClear": "Clear search",
-  "@searchClear": {
-    "description": "Search: button on the no-matches screen that clears the query."
   },
   "backupRunning": "{count, plural, =0{Backing up…} =1{Backing up 1 change…} other{Backing up {count} changes…}}",
   "@backupRunning": {
@@ -2322,6 +2310,35 @@
   "@tabFiles": {
     "description": "Bottom tab and page title: every item in the vault."
   },
+  "searchHome": "Search papers and people",
+  "@searchHome": {
+    "description": "In the empty search bar on top of Home: it finds papers and people."
+  },
+  "searchFiles": "Search files",
+  "@searchFiles": {
+    "description": "In the empty search bar on top of Files."
+  },
+  "searchPeople": "Search people",
+  "@searchPeople": {
+    "description": "In the empty search bar on top of People."
+  },
+  "searchSettings": "Search settings",
+  "@searchSettings": {
+    "description": "In the empty search bar on top of Settings."
+  },
+  "settingsWords": "{setting, select, profile{profile, me, my name, my photo, account} kit{form kit, photo, signature, thumb, marksheet, download} backup{backup, restore, Google Drive, cloud, account, sign in, new phone} language{language, translate} sounds{sound, volume, mute, ringtone} share{share, invite, friends, Play Store, link} lock{lock, unlock, password, PIN, fingerprint, face} keys{encryption, key, security} storage{storage, space, size, memory, free} other{about, privacy, version, device, help}}",
+  "@settingsWords": {
+    "description": "Never shown: words people may type to find a setting, separated by commas, besides what the row itself says.",
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsProfileAdd": "Add your name and photo",
+  "@settingsProfileAdd": {
+    "description": "On top of Settings while the user has not told dokki their name yet; opens the sheet for it."
+  },
   "filesSortByName": "Sort by name",
   "@filesSortByName": {
     "description": "Files: button that sorts the items A to Z."
@@ -2418,10 +2435,6 @@
   "syncRestoreNote": "To get everything back on a new phone, sign in with this Google account. Nothing else is needed, so keep the account safe.",
   "@syncRestoreNote": {
     "description": "Settings, under the backup: what a restore needs. Also a warning: that account opens the backup."
-  },
-  "homeSearch": "Search",
-  "@homeSearch": {
-    "description": "Button in the bottom bar."
   },
   "homeHello": "Hi, {name}",
   "@homeHello": {

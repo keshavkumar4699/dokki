@@ -505,9 +505,6 @@ class AppLocalizationsTe extends AppLocalizations {
   String get homeNoMatchesMessage => 'వేరేది వెతికి చూడండి.';
 
   @override
-  String get homeSearchHint => 'పేర్లు, రకాలు, వ్యక్తులను వెతకండి';
-
-  @override
   String get homeFilterAll => 'అన్నీ';
 
   @override
@@ -1857,9 +1854,6 @@ class AppLocalizationsTe extends AppLocalizations {
   String get searchItems => 'అంశాలు';
 
   @override
-  String get searchStartHint => 'ఒక పేరు, రకం లేదా వ్యక్తిని టైప్ చేయండి.';
-
-  @override
   String get failureSafeNothingChanged => 'మీ వాల్ట్‌లో ఏమీ మారలేదు.';
 
   @override
@@ -1907,9 +1901,6 @@ class AppLocalizationsTe extends AppLocalizations {
   @override
   String get editorNoEdges =>
       'పేజీ అంచులు కనిపించలేదు. మూలలను సెట్ చేయడానికి క్రాప్ నొక్కండి.';
-
-  @override
-  String get searchClear => 'శోధనను క్లియర్ చేయండి';
 
   @override
   String backupRunning(int count) {
@@ -2066,6 +2057,39 @@ class AppLocalizationsTe extends AppLocalizations {
   String get tabFiles => 'ఫైల్స్';
 
   @override
+  String get searchHome => 'పత్రాలు, వ్యక్తులను వెతకండి';
+
+  @override
+  String get searchFiles => 'ఫైళ్లను వెతకండి';
+
+  @override
+  String get searchPeople => 'వ్యక్తులను వెతకండి';
+
+  @override
+  String get searchSettings => 'సెట్టింగ్‌లను వెతకండి';
+
+  @override
+  String settingsWords(String setting) {
+    String _temp0 = intl.Intl.selectLogic(setting, {
+      'profile': 'ప్రొఫైల్, నేను, నా పేరు, నా ఫోటో, ఖాతా',
+      'kit': 'ఫారమ్ కిట్, ఫోటో, సంతకం, బొటనవేలు, మార్కుల జాబితా, డౌన్‌లోడ్',
+      'backup':
+          'బ్యాకప్, తిరిగి పొందడం, గూగుల్ డ్రైవ్, ఖాతా, సైన్ ఇన్, కొత్త ఫోన్',
+      'language': 'భాష, అనువాదం',
+      'sounds': 'శబ్దం, సౌండ్, మ్యూట్, ఆఫ్',
+      'share': 'షేర్, స్నేహితులు, పంపండి, ప్లే స్టోర్, లింక్',
+      'lock': 'లాక్, అన్‌లాక్, పాస్‌వర్డ్, పిన్, వేలిముద్ర, ముఖం',
+      'keys': 'ఎన్‌క్రిప్షన్, కీ, భద్రత',
+      'storage': 'స్టోరేజ్, స్థలం, సైజు, మెమరీ, ఖాళీ',
+      'other': 'గురించి, గోప్యత, వెర్షన్, పరికరం, సహాయం',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsProfileAdd => 'మీ పేరు, ఫోటో జోడించండి';
+
+  @override
   String get filesSortByName => 'పేరు ప్రకారం క్రమపరచండి';
 
   @override
@@ -2148,9 +2172,6 @@ class AppLocalizationsTe extends AppLocalizations {
   @override
   String get syncRestoreNote =>
       'కొత్త ఫోన్‌లో అన్నీ తిరిగి పొందడానికి ఇదే Google ఖాతాతో సైన్ ఇన్ చేయండి. ఇంకేమీ అవసరం లేదు, కాబట్టి ఈ ఖాతాను సురక్షితంగా ఉంచుకోండి.';
-
-  @override
-  String get homeSearch => 'వెతకండి';
 
   @override
   String homeHello(String name) {

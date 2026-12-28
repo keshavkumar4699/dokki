@@ -25,7 +25,7 @@ final class Folder {
 
   final FolderId id;
 
-  /// The person's name — what search matches. Plaintext at the domain
+  /// The person's name — what search finds them by. Plaintext at the domain
   /// layer; the persistence layer seals it under `K_meta` like a title.
   final String name;
 
@@ -46,11 +46,6 @@ final class Folder {
   final DateTime? deletedAt;
 
   bool get isDeleted => deletedAt != null;
-
-  /// Whether [query] (already trimmed) names this person: a
-  /// case-insensitive substring of the name.
-  bool matches(String query) =>
-      query.isNotEmpty && name.toLowerCase().contains(query.toLowerCase());
 }
 
 /// Everything needed to create a folder.

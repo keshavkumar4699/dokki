@@ -1,6 +1,7 @@
 /// The People tab (2026-12-22): everyone whose papers are in the vault,
 /// each face standing out of its card like a cover, with how much of a
-/// form's kit is ready for them. The first card adds someone.
+/// form's kit is ready for them. The first card adds someone; the search
+/// on top finds them by name, or by what they are to the user.
 library;
 
 import 'dart:async';
@@ -16,8 +17,10 @@ import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
 import '../../core_ui/widgets/surfaces.dart';
 import '../../l10n/l10n.dart';
+import '../../routing/routes.dart';
 import '../kit/kit_providers.dart' show facesProvider;
-import '../shell/app_shell.dart' show TabTop;
+import '../shell/search_tab.dart';
+import '../vault_list/entry_search.dart' show searchPeople;
 import 'person_card.dart';
 
 class PeopleTab extends ConsumerWidget {
@@ -28,73 +31,79 @@ class PeopleTab extends ConsumerWidget {
     final l = context.l10n;
     final read = ref.watch(foldersProvider);
     final folders = read.valueOrNull ?? const <Folder>[];
-    return TabTop(
-      index: 1,
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: CustomScrollView(
-          slivers: [
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                DokkiSpace.gutter,
-                DokkiSpace.lg + MediaQuery.paddingOf(context).top,
-                DokkiSpace.gutter,
-                DokkiSpace.xl,
-              ),
-              sliver: SliverToBoxAdapter(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          PageTitle(l.peopleTitle),
-                          Text(
-                            l.peopleBody,
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: DokkiSpace.md),
-                    CornerButtons(
-                      children: [
-                        RoundButton(
-                          icon: Icons.person_add_alt_1_rounded,
-                          tooltip: l.peopleAdd,
-                          size: 38,
-                          onPressed: () => unawaited(addPerson(context)),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+    final faces = ref.watch(facesProvider);
+    // People that could not be read are said so, never shown as nobody
+    // (which would invite adding them again).
+    final failure = read is AsyncError && !read.hasValue
+        ? SliverToBoxAdapter(
+            child: FailureState(
+              copy: describeError(l, read.error!),
+              onRetry: () => ref.invalidate(foldersStreamProvider),
             ),
-            // People that could not be read are said so, never shown as
-            // nobody (which would invite adding them again).
-            if (read case AsyncError(:final error) when !read.hasValue)
-              SliverToBoxAdapter(
-                child: FailureState(
-                  copy: describeError(l, error),
-                  onRetry: () => ref.invalidate(foldersStreamProvider),
+          )
+        : null;
+    return SearchTab(
+      route: Routes.people,
+      hint: l.searchPeople,
+      action: RoundButton(
+        icon: Icons.person_add_alt_1_rounded,
+        tooltip: l.peopleAdd,
+        onPressed: () => unawaited(addPerson(context)),
+      ),
+      results: (context, query) {
+        final found = searchPeople(query, folders);
+        return SearchResults(
+          slivers: [
+            if (failure != null)
+              failure
+            else if (found.isEmpty)
+              NothingFound(
+                // Not a dead end: they can be added now.
+                action: FilledButton.icon(
+                  onPressed: () => unawaited(addPerson(context)),
+                  icon: const Icon(Icons.person_add_alt_1_rounded),
+                  label: Text(l.peopleAdd),
                 ),
               )
-            else
-              PeopleGrid(folders: folders, faces: ref.watch(facesProvider)),
-            // Clear of the bar (the shell's padding counts it).
-            SliverToBoxAdapter(
-              child: SizedBox(
-                height: DokkiSpace.xxl + MediaQuery.paddingOf(context).bottom,
+            else ...[
+              const SliverToBoxAdapter(child: SizedBox(height: DokkiSpace.lg)),
+              PeopleGrid(folders: found, faces: faces, showAdd: false),
+            ],
+          ],
+        );
+      },
+      page: (context) => CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              DokkiSpace.gutter,
+              DokkiSpace.sm + MediaQuery.paddingOf(context).top,
+              DokkiSpace.gutter,
+              DokkiSpace.xl,
+            ),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  PageTitle(l.peopleTitle),
+                  Text(
+                    l.peopleBody,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
+          ),
+          failure ?? PeopleGrid(folders: folders, faces: faces),
+          // Clear of the bar (the shell's padding counts it).
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: DokkiSpace.xxl + MediaQuery.paddingOf(context).bottom,
+            ),
+          ),
+        ],
       ),
     );
   }

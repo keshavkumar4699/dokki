@@ -1,9 +1,9 @@
-/// The app's frame (2026-12-22): three tabs — Home, Files, People — with
-/// Search and the big round Add between them on one bar at the thumb
-/// ([DokkiBar]). Entries, people's folders, Search and Settings open
+/// The app's frame (2026-12-28): Home, Files, the big round Add, People,
+/// Settings on one bar at the thumb ([DokkiBar]). Every tab has its search
+/// on top ([SearchTab]). Items, people's folders and form kits open
 /// full-screen above the frame.
 ///
-/// Why three and why here (docs/DESIGN.md, "Navigation"): Android's own
+/// Why these and why here (docs/DESIGN.md, "Navigation"): Android's own
 /// guidance is three to five destinations in a bottom bar, and about half
 /// of people use a phone with one hand — the bottom of the screen is the
 /// part a thumb reaches.
@@ -22,6 +22,7 @@ import '../../l10n/l10n.dart';
 import '../../routing/routes.dart';
 import '../capture_import/capture_flow.dart';
 import 'dokki_bar.dart';
+import 'search_tab.dart';
 
 class AppShell extends ConsumerWidget {
   const AppShell({required this.shell, super.key});
@@ -50,73 +51,46 @@ class AppShell extends ConsumerWidget {
       );
     }
 
-    return Scaffold(
-      // The tabs scroll under the bar's rounded corners; their own bottom
-      // padding (MediaQuery) already counts its height.
-      extendBody: true,
-      body: DokkiGround(child: shell),
-      bottomNavigationBar: DokkiBar(
-        start: [
-          tab(Routes.vault, l.tabHome, Icons.home_rounded),
-          tab(Routes.files, l.tabFiles, Icons.auto_awesome_motion_rounded),
-        ],
-        end: [
-          BarItem(
-            label: l.homeSearch,
-            icon: Icons.search_rounded,
-            onTap: () => unawaited(context.push(Routes.search)),
-          ),
-          tab(Routes.people, l.tabPeople, Icons.person_rounded),
-        ],
-        addLabel: l.homeAdd,
-        onAdd: () => unawaited(addAnything(context)),
+    final front = Routes.tabs[shell.currentIndex];
+    final searched = ref.watch(tabSearchedProvider(front));
+    return PopScope(
+      // Back ends a search first, then goes to Home; from there it leaves
+      // dokki. Said here, on the page the tabs are on: only that page is
+      // asked while none of them has anything to go back to.
+      canPop: !searched && front == Routes.vault,
+      onPopInvokedWithResult: (popped, _) {
+        if (popped) {
+          return;
+        }
+        if (searched) {
+          ref.read(tabSearchedProvider(front).notifier).state = false;
+        } else {
+          shell.goBranch(Routes.tabs.indexOf(Routes.vault));
+        }
+      },
+      child: Scaffold(
+        // The tabs scroll under the bar's rounded corners; their own bottom
+        // padding (MediaQuery) already counts its height.
+        extendBody: true,
+        body: DokkiGround(child: shell),
+        bottomNavigationBar: DokkiBar(
+          start: [
+            tab(Routes.vault, l.tabHome, Icons.home_rounded),
+            tab(Routes.files, l.tabFiles, Icons.auto_awesome_motion_rounded),
+          ],
+          end: [
+            tab(Routes.people, l.tabPeople, Icons.group_rounded),
+            tab(Routes.settings, l.homeSettings, Icons.manage_accounts_rounded),
+          ],
+          addLabel: l.homeAdd,
+          onAdd: () {
+            // A keyboard left open by a search would be up again after.
+            FocusManager.instance.primaryFocus?.unfocus();
+            unawaited(addAnything(context));
+          },
+        ),
       ),
     );
-  }
-}
-
-/// Bumped when the tab in front is tapped again (see [TabTop]).
-final tabRetapProvider = StateProvider<({int tab, int times})>(
-  (_) => (tab: -1, times: 0),
-);
-
-/// Tab [index]'s page: tapping its tab while it is in front scrolls it
-/// back to the top — [controller], or the page's primary one.
-class TabTop extends ConsumerWidget {
-  const TabTop({
-    required this.index,
-    required this.child,
-    this.controller,
-    super.key,
-  });
-
-  final int index;
-  final ScrollController? controller;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.listen(tabRetapProvider, (_, next) {
-      if (next.tab != index) {
-        return;
-      }
-      final scroll = controller ?? PrimaryScrollController.maybeOf(context);
-      if (scroll == null || !scroll.hasClients || scroll.offset == 0) {
-        return;
-      }
-      if (reduceMotion(context)) {
-        scroll.jumpTo(0);
-      } else {
-        unawaited(
-          scroll.animateTo(
-            0,
-            duration: DokkiDuration.slow,
-            curve: DokkiCurves.enter,
-          ),
-        );
-      }
-    });
-    return child;
   }
 }
 
@@ -224,7 +198,10 @@ class _BranchState extends State<_Branch> with SingleTickerProviderStateMixin {
                 excluding: !active,
                 child: ExcludeSemantics(
                   excluding: !active,
-                  child: IgnorePointer(ignoring: !active, child: widget.child),
+                  child: IgnorePointer(
+                    ignoring: !active,
+                    child: TabInFront(inFront: active, child: widget.child),
+                  ),
                 ),
               ),
             ),

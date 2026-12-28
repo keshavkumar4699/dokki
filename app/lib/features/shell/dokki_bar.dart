@@ -1,5 +1,5 @@
 /// The bar at the foot of the app: Home, Files, the big round Add,
-/// Search, People — five things in the thumb's reach, Add in the middle
+/// People, Settings — five things in the thumb's reach, Add in the middle
 /// because it is the one that is not a place.
 library;
 

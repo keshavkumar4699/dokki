@@ -1,13 +1,13 @@
 /// The Files tab (2026-12-22): every item in the vault — whoever's folder
 /// it is in — narrowed by kind with one tap, as cards or as a list, newest
-/// first or by name. Search sits on the panel.
+/// first or by name. Its search finds files by what they are called, what
+/// they are and whose they are.
 library;
 
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:vault_domain/vault_domain.dart';
 
 import '../../bootstrap/providers.dart';
@@ -22,8 +22,9 @@ import '../../l10n/l10n.dart';
 import '../../routing/routes.dart';
 import '../capture_import/capture_flow.dart';
 import '../kit/kit_copy.dart';
-import '../shell/app_shell.dart' show TabTop;
+import '../shell/search_tab.dart';
 import 'entry_card.dart';
+import 'entry_search.dart';
 import 'kind_chips.dart';
 
 /// The kind chip in front on Files. `null` = everything.
@@ -83,103 +84,156 @@ class FilesTab extends ConsumerWidget {
     );
     final newest = order == FilesOrder.newest;
 
-    return TabTop(
-      index: 2,
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: CustomScrollView(
-          slivers: [
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                DokkiSpace.gutter,
-                DokkiSpace.lg + MediaQuery.paddingOf(context).top,
-                DokkiSpace.gutter,
-                0,
-              ),
-              sliver: SliverList.list(
-                children: [
-                  Row(
-                    children: [
-                      Expanded(child: PageTitle(l.tabFiles)),
-                      CornerButtons(
-                        children: [
-                          RoundButton(
-                            icon: newest
-                                ? Icons.sort_by_alpha_rounded
-                                : Icons.schedule_rounded,
-                            tooltip: newest
-                                ? l.filesSortByName
-                                : l.filesSortNewest,
-                            size: 38,
-                            onPressed: () =>
-                                ref
-                                    .read(filesOrderProvider.notifier)
-                                    .state = newest
-                                ? FilesOrder.name
-                                : FilesOrder.newest,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: DokkiSpace.lg),
-                  FadeSlideIn(
-                    child: _Panel(count: shown.length, asRows: asRows),
-                  ),
-                  const SizedBox(height: DokkiSpace.xl),
-                ],
-              ),
+    final byId = {for (final f in folders) f.id: f};
+    final failure = all is AsyncError && !all.hasValue
+        ? SliverToBoxAdapter(
+            child: FailureState(
+              copy: describeError(l, all.error!),
+              onRetry: () => ref.invalidate(entriesStreamProvider),
             ),
-            ...switch (all) {
-              AsyncError(:final error) => [
-                SliverToBoxAdapter(
-                  child: FailureState(
-                    copy: describeError(l, error),
-                    onRetry: () => ref.invalidate(entriesStreamProvider),
-                  ),
-                ),
-              ],
-              _ when !all.hasValue => [
-                const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.all(DokkiSpace.xxl),
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
-                ),
-              ],
-              _ when shown.isEmpty => [
-                SliverToBoxAdapter(
-                  child: _Nothing(
-                    filter: filter,
-                    vaultEmpty: everything.isEmpty,
-                  ),
-                ),
-              ],
-              _ => [
-                EntryGrid(
-                  // Keyed on the chip, order and layout so a change
-                  // re-runs the cards' entrance.
-                  key: ValueKey((filter, order, asRows)),
-                  entries: shown,
-                  people: {for (final f in folders) f.id: f},
-                  asRows: asRows,
-                ),
-              ],
-            },
-            // Clear of the bar (the shell's padding counts it).
-            SliverToBoxAdapter(
-              child: SizedBox(
-                height: DokkiSpace.xxl + MediaQuery.paddingOf(context).bottom,
-              ),
+          )
+        : null;
+
+    return SearchTab(
+      route: Routes.files,
+      hint: l.searchFiles,
+      action: RoundButton(
+        icon: newest ? Icons.sort_by_alpha_rounded : Icons.schedule_rounded,
+        tooltip: newest ? l.filesSortByName : l.filesSortNewest,
+        onPressed: () => ref.read(filesOrderProvider.notifier).state = newest
+            ? FilesOrder.name
+            : FilesOrder.newest,
+      ),
+      results: (context, query) => _Answers(
+        found: searchEntries(l, query, everything, people: byId),
+        people: byId,
+        failure: failure,
+      ),
+      page: (context) => CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              DokkiSpace.gutter,
+              DokkiSpace.sm + MediaQuery.paddingOf(context).top,
+              DokkiSpace.gutter,
+              0,
             ),
-          ],
-        ),
+            sliver: SliverList.list(
+              children: [
+                PageTitle(l.tabFiles),
+                const SizedBox(height: DokkiSpace.lg),
+                FadeSlideIn(
+                  child: _Panel(count: shown.length, asRows: asRows),
+                ),
+                const SizedBox(height: DokkiSpace.xl),
+              ],
+            ),
+          ),
+          ...switch (failure) {
+            final failure? => [failure],
+            _ when !all.hasValue => [
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.all(DokkiSpace.xxl),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+              ),
+            ],
+            _ when shown.isEmpty => [
+              SliverToBoxAdapter(
+                child: _Nothing(filter: filter, vaultEmpty: everything.isEmpty),
+              ),
+            ],
+            _ => [
+              EntryGrid(
+                // Keyed on the chip, order and layout so a change
+                // re-runs the cards' entrance.
+                key: ValueKey((filter, order, asRows)),
+                entries: shown,
+                people: byId,
+                asRows: asRows,
+              ),
+            ],
+          },
+          // Clear of the bar (the shell's padding counts it).
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: DokkiSpace.xxl + MediaQuery.paddingOf(context).bottom,
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// How many there are, Search, cards or list, and the kinds.
+/// The files that answer a search: of every kind, or of the chosen one,
+/// which stays in sight and can be changed here.
+class _Answers extends ConsumerWidget {
+  const _Answers({
+    required this.found,
+    required this.people,
+    required this.failure,
+  });
+
+  final List<VaultEntrySummary> found;
+  final Map<FolderId, Folder> people;
+
+  /// Why there is nothing to search.
+  final Widget? failure;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final filter = ref.watch(filesFilterProvider);
+    final asRows = ref.watch(filesAsRowsProvider);
+    final shown = [
+      for (final e in found)
+        if (filter == null || e.type == filter) e,
+    ];
+    return SearchResults(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(
+            DokkiSpace.gutter,
+            DokkiSpace.sm,
+            DokkiSpace.gutter,
+            DokkiSpace.lg,
+          ),
+          sliver: SliverToBoxAdapter(
+            child: KindChips(
+              selected: filter,
+              onSelect: (kind) =>
+                  ref.read(filesFilterProvider.notifier).state = kind,
+            ),
+          ),
+        ),
+        if (failure case final failure?)
+          failure
+        else if (shown.isEmpty)
+          NothingFound(
+            action: found.isEmpty
+                ? FilledButton.icon(
+                    onPressed: () =>
+                        unawaited(addAnything(context, kind: filter)),
+                    icon: const Icon(Icons.photo_camera_rounded),
+                    label: Text(l.kitScan),
+                  )
+                // Something does answer: it is of another kind.
+                : FilledButton(
+                    onPressed: () =>
+                        ref.read(filesFilterProvider.notifier).state = null,
+                    child: Text(l.kitChooseAll),
+                  ),
+          )
+        else
+          EntryGrid(entries: shown, people: people, asRows: asRows),
+      ],
+    );
+  }
+}
+
+/// How many there are, cards or list, and the kinds.
 class _Panel extends ConsumerWidget {
   const _Panel({required this.count, required this.asRows});
 
@@ -197,37 +251,20 @@ class _Panel extends ConsumerWidget {
       tone: PanelTone.haze,
       padding: const EdgeInsets.all(18),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(l.filesPanelTitle, style: text.titleLarge),
-                    AnimatedSwitcher(
-                      duration: DokkiDuration.normal,
-                      layoutBuilder: (current, previous) => Stack(
-                        alignment: Alignment.centerLeft,
-                        children: [...previous, ?current],
-                      ),
-                      child: Text(
-                        l.peopleItemCount(count),
-                        key: ValueKey(count),
-                        style: text.bodyMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              KeyButton(
-                icon: Icons.search_rounded,
-                tooltip: l.homeSearchHint,
-                onPressed: () => unawaited(context.push(Routes.search)),
-              ),
-            ],
+          Text(l.filesPanelTitle, style: text.titleLarge),
+          AnimatedSwitcher(
+            duration: DokkiDuration.normal,
+            layoutBuilder: (current, previous) => Stack(
+              alignment: AlignmentDirectional.centerStart,
+              children: [...previous, ?current],
+            ),
+            child: Text(
+              l.peopleItemCount(count),
+              key: ValueKey(count),
+              style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+            ),
           ),
           const SizedBox(height: DokkiSpace.lg),
           Row(

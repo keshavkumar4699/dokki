@@ -9,7 +9,6 @@ import 'package:dokki/features/folders/folder_screen.dart';
 import 'package:dokki/features/folders/person_card.dart';
 import 'package:dokki/features/home/home_tab.dart';
 import 'package:dokki/features/vault_list/entry_card.dart';
-import 'package:dokki/features/vault_list/search_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_app_core/vault_app_core.dart';
@@ -154,10 +153,7 @@ void main() {
     await entry('Lease');
     await start(tester);
 
-    // Search sits on the bar and opens on its own page.
-    await tester.tap(find.byTooltip('Search'));
-    await tester.pumpAndSettle();
-    expect(find.byType(SearchScreen), findsOneWidget);
+    // Search sits on top of Home; the answers take the page's place.
     await tester.enterText(find.byType(TextField), 'asha');
     await tester.pumpAndSettle();
     // Her own card, and her name on what is hers.

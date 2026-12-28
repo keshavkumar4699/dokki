@@ -502,9 +502,6 @@ class AppLocalizationsGu extends AppLocalizations {
   String get homeNoMatchesMessage => 'બીજું કંઈક શોધી જુઓ.';
 
   @override
-  String get homeSearchHint => 'નામ, પ્રકાર અને લોકો શોધો';
-
-  @override
   String get homeFilterAll => 'બધું';
 
   @override
@@ -1848,9 +1845,6 @@ class AppLocalizationsGu extends AppLocalizations {
   String get searchItems => 'આઇટમ';
 
   @override
-  String get searchStartHint => 'કોઈ નામ, પ્રકાર અથવા વ્યક્તિ લખો.';
-
-  @override
   String get failureSafeNothingChanged => 'તમારા વૉલ્ટમાં કંઈ બદલાયું નથી.';
 
   @override
@@ -1897,9 +1891,6 @@ class AppLocalizationsGu extends AppLocalizations {
   @override
   String get editorNoEdges =>
       'પાનાની કિનારીઓ મળી નહીં. ખૂણા ગોઠવવા ક્રૉપ પર ટૅપ કરો.';
-
-  @override
-  String get searchClear => 'શોધ સાફ કરો';
 
   @override
   String backupRunning(int count) {
@@ -2055,6 +2046,38 @@ class AppLocalizationsGu extends AppLocalizations {
   String get tabFiles => 'ફાઇલો';
 
   @override
+  String get searchHome => 'કાગળો અને લોકો શોધો';
+
+  @override
+  String get searchFiles => 'ફાઇલો શોધો';
+
+  @override
+  String get searchPeople => 'લોકો શોધો';
+
+  @override
+  String get searchSettings => 'સેટિંગ્સ શોધો';
+
+  @override
+  String settingsWords(String setting) {
+    String _temp0 = intl.Intl.selectLogic(setting, {
+      'profile': 'પ્રોફાઇલ, હું, મારું નામ, મારો ફોટો, ખાતું',
+      'kit': 'ફૉર્મ કિટ, ફોટો, સહી, અંગૂઠો, માર્કશીટ, ડાઉનલોડ',
+      'backup': 'બૅકઅપ, પાછું લાવવું, ગૂગલ ડ્રાઇવ, ખાતું, સાઇન ઇન, નવો ફોન',
+      'language': 'ભાષા, અનુવાદ',
+      'sounds': 'અવાજ, ધ્વનિ, મ્યૂટ, બંધ',
+      'share': 'શેર, મિત્રો, મોકલો, પ્લે સ્ટોર, લિંક',
+      'lock': 'લૉક, અનલૉક, પાસવર્ડ, પિન, ફિંગરપ્રિન્ટ, ચહેરો',
+      'keys': 'એન્ક્રિપ્શન, કી, સુરક્ષા',
+      'storage': 'સ્ટોરેજ, જગ્યા, સાઇઝ, મેમરી, ખાલી',
+      'other': 'વિશે, ગોપનીયતા, વર્ઝન, ડિવાઇસ, મદદ',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsProfileAdd => 'તમારું નામ અને ફોટો ઉમેરો';
+
+  @override
   String get filesSortByName => 'નામ મુજબ ગોઠવો';
 
   @override
@@ -2137,9 +2160,6 @@ class AppLocalizationsGu extends AppLocalizations {
   @override
   String get syncRestoreNote =>
       'નવા ફોન પર બધું પાછું મેળવવા આ જ Google એકાઉન્ટથી સાઇન ઇન કરો. બીજું કંઈ જોઈતું નથી, તેથી આ એકાઉન્ટને સુરક્ષિત રાખો.';
-
-  @override
-  String get homeSearch => 'શોધો';
 
   @override
   String homeHello(String name) {

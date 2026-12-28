@@ -1,49 +1,186 @@
-/// Settings (2026-12-22): the backup first, then what a user comes here to
-/// change — language, sounds, telling someone about dokki — and below that
-/// how the vault is protected, what it takes up, and which build this is.
-/// Lock now sits on Home.
+/// The last tab (2026-12-28): the user themselves and their form kit, the
+/// backup, then what people come here to change — language, sounds,
+/// telling someone about dokki — and below that how the vault is
+/// protected, what it takes up, and which build this is.
+///
+/// The search on top picks out single settings, by what they are called
+/// and by the words people have for them ("password", "new phone"). Lock
+/// sits on Home.
 library;
 
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../bootstrap/app_graph.dart';
 import '../../bootstrap/providers.dart';
 import '../../core_ui/export_copy.dart' show formatBytes;
 import '../../core_ui/motion.dart';
+import '../../core_ui/search_query.dart';
 import '../../core_ui/sounds.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
 import '../../core_ui/widgets/surfaces.dart';
 import '../../l10n/l10n.dart';
+import '../../routing/routes.dart';
 import '../exporting/deliver.dart';
+import '../folders/own_face.dart';
+import '../kit/kit_providers.dart';
+import '../shell/search_tab.dart';
+import '../vault_list/entry_search.dart' show searchLanguages;
 import 'language_sheet.dart';
 import 'rotate_keys_sheet.dart';
 import 'sync_section.dart';
 
-class SettingsScreen extends ConsumerWidget {
-  const SettingsScreen({super.key});
+/// One thing on the page.
+typedef _Setting = ({
+  Widget row,
+
+  /// What the search knows it by, besides the title of its part.
+  List<String> words,
+});
+
+/// Things that belong together, under one title.
+final class _Part {
+  const _Part(this.settings, {this.title, this.framed = true});
+
+  final List<_Setting> settings;
+  final String? title;
+
+  /// Rows on one card; otherwise each is a card of its own.
+  final bool framed;
+
+  /// What of it answers [query]; `null` when nothing does.
+  _Part? answering(SearchQuery query) {
+    final found = [
+      for (final setting in settings)
+        if (query.matches([?title, ...setting.words])) setting,
+    ];
+    return found.isEmpty ? null : _Part(found, title: title, framed: framed);
+  }
+
+  List<Widget> get widgets => [
+    if (title case final title?)
+      SectionHeader(title)
+    else
+      const SizedBox(height: DokkiSpace.md),
+    if (framed)
+      ListGroup(children: [for (final setting in settings) setting.row])
+    else
+      for (final setting in settings) setting.row,
+  ];
+}
+
+class SettingsTab extends ConsumerWidget {
+  const SettingsTab({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
     final boot = ref.watch(appBootProvider);
-    final graph = ref.watch(appGraphProvider);
-    final scheme = Theme.of(context).colorScheme;
-    final isDev = boot.cryptoBackend == CryptoBackend.softwareDev;
     final signals = ref.watch(securitySignalsProvider).value ?? const [];
-    final sounds = ref.watch(soundsOnProvider);
-
-    final parts = <Widget>[
+    final isDev = boot.cryptoBackend == CryptoBackend.softwareDev;
+    final parts = _parts(context, ref, isDev: isDev);
+    final page = <Widget>[
       if (signals.isNotEmpty)
         _Warning(l.settingsModifiedDevice(signals.join(', ').toLowerCase())),
       if (isDev) _Warning(l.settingsDevKeysBody, title: l.settingsDevKeysTitle),
-      const SyncSection(),
-      SectionHeader(l.settingsApp),
-      ListGroup(
-        children: [
+      for (final part in parts) ...part.widgets,
+    ];
+
+    return SearchTab(
+      route: Routes.settings,
+      hint: l.searchSettings,
+      results: (context, query) {
+        final found = [
+          for (final part in parts) ...?part.answering(query)?.widgets,
+        ];
+        return SearchResults(
+          slivers: [
+            if (found.isEmpty)
+              const NothingFound()
+            else
+              SliverList.list(children: found),
+          ],
+        );
+      },
+      page: (context) => CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              DokkiSpace.gutter,
+              DokkiSpace.sm + MediaQuery.paddingOf(context).top,
+              DokkiSpace.gutter,
+              DokkiSpace.xs,
+            ),
+            sliver: SliverToBoxAdapter(child: PageTitle(l.homeSettings)),
+          ),
+          SliverList.builder(
+            itemCount: page.length,
+            itemBuilder: (context, i) =>
+                FadeSlideIn.staggered(i, child: page[i]),
+          ),
+          // Clear of the bar (the shell's padding counts it).
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: DokkiSpace.xxl + MediaQuery.paddingOf(context).bottom,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<_Part> _parts(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool isDev,
+  }) {
+    final l = context.l10n;
+    final languages = searchLanguages(l);
+    final sounds = ref.watch(soundsOnProvider);
+    final kit = ref.watch(kitProvider(null));
+
+    /// A setting under its name, and the other words for it ([id] in
+    /// `settingsWords`), in the app's language and in English.
+    _Setting setting(
+      String id,
+      String Function(AppLocalizations) name,
+      Widget row,
+    ) => (
+      row: row,
+      words: [
+        for (final language in languages) ...[
+          name(language),
+          language.settingsWords(id),
+        ],
+      ],
+    );
+
+    return [
+      _Part([
+        setting('profile', (l) => l.homeMe, const _ProfileRow()),
+        setting(
+          'kit',
+          (l) => l.kitTitle,
+          ListTile(
+            leading: const TileIcon(Icons.assignment_ind_rounded),
+            title: Text(l.kitTitle),
+            subtitle: Text(l.kitReady(kit.ready, kit.total)),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => unawaited(context.push(Routes.kit)),
+          ),
+        ),
+      ]),
+      _Part([
+        setting('backup', (l) => l.homeBackupTitle, const SyncSection()),
+      ], framed: false),
+      _Part(title: l.settingsApp, [
+        setting(
+          'language',
+          (l) => l.languageTitle,
           ListTile(
             leading: const TileIcon(Icons.translate_rounded),
             title: Text(l.languageTitle),
@@ -51,6 +188,10 @@ class SettingsScreen extends ConsumerWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => showLanguagePicker(context),
           ),
+        ),
+        setting(
+          'sounds',
+          (l) => l.settingsSounds,
           SwitchListTile(
             secondary: TileIcon(
               sounds ? Icons.volume_up_rounded : Icons.volume_off_rounded,
@@ -64,6 +205,10 @@ class SettingsScreen extends ConsumerWidget {
               playSound(context, DokkiSound.done);
             },
           ),
+        ),
+        setting(
+          'share',
+          (l) => l.settingsShareApp,
           ListTile(
             leading: const TileIcon(Icons.ios_share_rounded),
             title: Text(l.settingsShareApp),
@@ -71,24 +216,33 @@ class SettingsScreen extends ConsumerWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => shareDokki(context, ref),
           ),
-        ],
-      ),
-      SectionHeader(l.settingsSecurity),
-      ListGroup(
-        children: [
-          // Locking with the phone is rare on Android (most vaults lock on
-          // every switch), so the rule is said where people look for it.
+        ),
+      ]),
+      _Part(title: l.settingsSecurity, [
+        // Locking with the phone is rare on Android (most vaults lock on
+        // every switch), so the rule is said where people look for it.
+        setting(
+          'lock',
+          (l) => l.settingsLockRuleTitle,
           ListTile(
             leading: const TileIcon(Icons.phonelink_lock_rounded),
             title: Text(l.settingsLockRuleTitle),
             subtitle: Text(l.settingsLockRuleBody),
           ),
-          if (!isDev)
+        ),
+        if (!isDev)
+          setting(
+            'keys',
+            (l) => l.settingsHardwareKeysTitle,
             ListTile(
               leading: const TileIcon(Icons.verified_user_rounded),
               title: Text(l.settingsHardwareKeysTitle),
               subtitle: Text(l.settingsHardwareKeysBody),
             ),
+          ),
+        setting(
+          'keys',
+          (l) => l.settingsRotateKeys,
           ListTile(
             leading: const TileIcon(Icons.vpn_key_rounded),
             title: Text(l.settingsRotateKeys),
@@ -99,83 +253,87 @@ class SettingsScreen extends ConsumerWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => showRotateKeysSheet(context),
           ),
-        ],
-      ),
-      SectionHeader(l.settingsStorage),
-      const _StorageCard(),
-      SectionHeader(l.settingsAbout),
-      ListGroup(
-        children: [
+        ),
+      ]),
+      _Part(title: l.settingsStorage, [
+        setting('storage', (l) => l.storageVault, const _StorageCard()),
+      ], framed: false),
+      _Part(title: l.settingsAbout, [
+        setting(
+          'other',
+          (l) => l.settingsPrivacyNote,
           ListTile(
             leading: const TileIcon(Icons.shield_rounded),
             title: Text(
               l.settingsPrivacyNote,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
+        ),
+        setting(
+          'other',
+          (l) => l.appTitle,
           ListTile(
             leading: const TileIcon(Icons.info_rounded),
             title: Text(l.appTitle),
             subtitle: Text(
-              l.settingsDevice(graph.context.deviceId.substring(0, 8)),
+              l.settingsDevice(
+                ref.watch(appGraphProvider).context.deviceId.substring(0, 8),
+              ),
             ),
           ),
-        ],
-      ),
-      // Clear of a three-button navigation bar at the very end.
-      SizedBox(height: DokkiSpace.xxxl + MediaQuery.paddingOf(context).bottom),
-    ];
-
-    return Scaffold(
-      body: DokkiGround(
-        child: CustomScrollView(
-          slivers: [
-            SliverSafeArea(
-              bottom: false,
-              sliver: SliverToBoxAdapter(child: _Top(title: l.homeSettings)),
-            ),
-            SliverList.builder(
-              itemCount: parts.length,
-              itemBuilder: (context, i) =>
-                  FadeSlideIn.staggered(i, child: parts[i]),
-            ),
-          ],
         ),
-      ),
-    );
+      ]),
+    ];
   }
 }
 
-/// Back, and the title.
-class _Top extends StatelessWidget {
-  const _Top({required this.title});
-
-  final String title;
+/// Who is using dokki, and the way to their own page.
+class _ProfileRow extends ConsumerWidget {
+  const _ProfileRow();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        DokkiSpace.gutter,
-        DokkiSpace.md,
-        DokkiSpace.gutter,
-        DokkiSpace.md,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          KeyButton(
-            icon: Icons.arrow_back_rounded,
-            tooltip: l.commonBack,
-            size: const Size(62, 42),
-            onPressed: () => Navigator.of(context).maybePop(),
-          ),
-          const SizedBox(height: DokkiSpace.lg),
-          PageTitle(title, style: Theme.of(context).textTheme.headlineLarge),
-        ],
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final own = ref.watch(ownFolderProvider);
+    return InkWell(
+      onTap: () => openOwnPage(context, ref),
+      child: Padding(
+        padding: const EdgeInsets.all(DokkiSpace.lg),
+        child: Row(
+          children: [
+            const ExcludeSemantics(child: OwnFace()),
+            const SizedBox(width: DokkiSpace.lg),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    own?.name ?? l.settingsProfileAdd,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (own != null)
+                    Text(
+                      l.homeMe,
+                      style: text.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: DokkiSpace.sm),
+            Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+          ],
+        ),
       ),
     );
   }

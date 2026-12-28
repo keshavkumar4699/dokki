@@ -870,12 +870,6 @@ abstract class AppLocalizations {
   /// **'Try a different search.'**
   String get homeNoMatchesMessage;
 
-  /// Placeholder in the search box.
-  ///
-  /// In en, this message translates to:
-  /// **'Search names, kinds and people'**
-  String get homeSearchHint;
-
   /// Filter chip that shows every kind of item.
   ///
   /// In en, this message translates to:
@@ -2705,12 +2699,6 @@ abstract class AppLocalizations {
   /// **'Items'**
   String get searchItems;
 
-  /// Search page before anything is typed.
-  ///
-  /// In en, this message translates to:
-  /// **'Type a name, a kind or a person.'**
-  String get searchStartHint;
-
   /// Failure reassurance: the failed action changed nothing.
   ///
   /// In en, this message translates to:
@@ -2782,12 +2770,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn’t find the page’s edges. Tap Crop to set the corners.'**
   String get editorNoEdges;
-
-  /// Search: button on the no-matches screen that clears the query.
-  ///
-  /// In en, this message translates to:
-  /// **'Clear search'**
-  String get searchClear;
 
   /// Backup status: a backup is running, with the number of changes.
   ///
@@ -2963,6 +2945,42 @@ abstract class AppLocalizations {
   /// **'Files'**
   String get tabFiles;
 
+  /// In the empty search bar on top of Home: it finds papers and people.
+  ///
+  /// In en, this message translates to:
+  /// **'Search papers and people'**
+  String get searchHome;
+
+  /// In the empty search bar on top of Files.
+  ///
+  /// In en, this message translates to:
+  /// **'Search files'**
+  String get searchFiles;
+
+  /// In the empty search bar on top of People.
+  ///
+  /// In en, this message translates to:
+  /// **'Search people'**
+  String get searchPeople;
+
+  /// In the empty search bar on top of Settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Search settings'**
+  String get searchSettings;
+
+  /// Never shown: words people may type to find a setting, separated by commas, besides what the row itself says.
+  ///
+  /// In en, this message translates to:
+  /// **'{setting, select, profile{profile, me, my name, my photo, account} kit{form kit, photo, signature, thumb, marksheet, download} backup{backup, restore, Google Drive, cloud, account, sign in, new phone} language{language, translate} sounds{sound, volume, mute, ringtone} share{share, invite, friends, Play Store, link} lock{lock, unlock, password, PIN, fingerprint, face} keys{encryption, key, security} storage{storage, space, size, memory, free} other{about, privacy, version, device, help}}'**
+  String settingsWords(String setting);
+
+  /// On top of Settings while the user has not told dokki their name yet; opens the sheet for it.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your name and photo'**
+  String get settingsProfileAdd;
+
   /// Files: button that sorts the items A to Z.
   ///
   /// In en, this message translates to:
@@ -3100,12 +3118,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'To get everything back on a new phone, sign in with this Google account. Nothing else is needed, so keep the account safe.'**
   String get syncRestoreNote;
-
-  /// Button in the bottom bar.
-  ///
-  /// In en, this message translates to:
-  /// **'Search'**
-  String get homeSearch;
 
   /// Home greeting in large type; {name} is the first name of the user. Keep it very short.
   ///

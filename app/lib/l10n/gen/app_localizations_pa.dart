@@ -504,9 +504,6 @@ class AppLocalizationsPa extends AppLocalizations {
   String get homeNoMatchesMessage => 'ਕੁਝ ਹੋਰ ਖੋਜ ਕੇ ਦੇਖੋ।';
 
   @override
-  String get homeSearchHint => 'ਨਾਂ, ਕਿਸਮ ਅਤੇ ਲੋਕ ਖੋਜੋ';
-
-  @override
   String get homeFilterAll => 'ਸਭ';
 
   @override
@@ -1854,9 +1851,6 @@ class AppLocalizationsPa extends AppLocalizations {
   String get searchItems => 'ਆਈਟਮਾਂ';
 
   @override
-  String get searchStartHint => 'ਕੋਈ ਨਾਂ, ਕਿਸਮ ਜਾਂ ਵਿਅਕਤੀ ਲਿਖੋ।';
-
-  @override
   String get failureSafeNothingChanged => 'ਤੁਹਾਡੇ ਵਾਲਟ ਵਿੱਚ ਕੁਝ ਨਹੀਂ ਬਦਲਿਆ।';
 
   @override
@@ -1903,9 +1897,6 @@ class AppLocalizationsPa extends AppLocalizations {
   @override
   String get editorNoEdges =>
       'ਪੰਨੇ ਦੇ ਕਿਨਾਰੇ ਨਹੀਂ ਮਿਲੇ। ਕੋਨੇ ਸੈੱਟ ਕਰਨ ਲਈ ਕ੍ਰੌਪ \'ਤੇ ਟੈਪ ਕਰੋ।';
-
-  @override
-  String get searchClear => 'ਖੋਜ ਸਾਫ਼ ਕਰੋ';
 
   @override
   String backupRunning(int count) {
@@ -2062,6 +2053,38 @@ class AppLocalizationsPa extends AppLocalizations {
   String get tabFiles => 'ਫ਼ਾਈਲਾਂ';
 
   @override
+  String get searchHome => 'ਕਾਗ਼ਜ਼ ਅਤੇ ਲੋਕ ਖੋਜੋ';
+
+  @override
+  String get searchFiles => 'ਫ਼ਾਈਲਾਂ ਖੋਜੋ';
+
+  @override
+  String get searchPeople => 'ਲੋਕ ਖੋਜੋ';
+
+  @override
+  String get searchSettings => 'ਸੈਟਿੰਗਾਂ ਖੋਜੋ';
+
+  @override
+  String settingsWords(String setting) {
+    String _temp0 = intl.Intl.selectLogic(setting, {
+      'profile': 'ਪ੍ਰੋਫ਼ਾਈਲ, ਮੈਂ, ਮੇਰਾ ਨਾਮ, ਮੇਰੀ ਫ਼ੋਟੋ, ਖਾਤਾ',
+      'kit': 'ਫ਼ਾਰਮ ਕਿੱਟ, ਫ਼ੋਟੋ, ਦਸਤਖ਼ਤ, ਅੰਗੂਠਾ, ਮਾਰਕਸ਼ੀਟ, ਡਾਊਨਲੋਡ',
+      'backup': 'ਬੈਕਅੱਪ, ਵਾਪਸ ਲਿਆਉਣਾ, ਗੂਗਲ ਡਰਾਈਵ, ਖਾਤਾ, ਸਾਈਨ ਇਨ, ਨਵਾਂ ਫ਼ੋਨ',
+      'language': 'ਭਾਸ਼ਾ, ਅਨੁਵਾਦ',
+      'sounds': 'ਆਵਾਜ਼, ਧੁਨੀ, ਮਿਊਟ, ਬੰਦ',
+      'share': 'ਸਾਂਝਾ, ਸ਼ੇਅਰ, ਦੋਸਤ, ਭੇਜੋ, ਪਲੇ ਸਟੋਰ, ਲਿੰਕ',
+      'lock': 'ਲੌਕ, ਅਨਲੌਕ, ਪਾਸਵਰਡ, ਪਿੰਨ, ਫਿੰਗਰਪ੍ਰਿੰਟ, ਚਿਹਰਾ',
+      'keys': 'ਇਨਕ੍ਰਿਪਸ਼ਨ, ਕੁੰਜੀ, ਸੁਰੱਖਿਆ',
+      'storage': 'ਸਟੋਰੇਜ, ਥਾਂ, ਸਾਈਜ਼, ਮੈਮੋਰੀ, ਖਾਲੀ',
+      'other': 'ਬਾਰੇ, ਪਰਦੇਦਾਰੀ, ਵਰਜਨ, ਡੀਵਾਈਸ, ਮਦਦ',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsProfileAdd => 'ਆਪਣਾ ਨਾਮ ਅਤੇ ਫ਼ੋਟੋ ਜੋੜੋ';
+
+  @override
   String get filesSortByName => 'ਨਾਮ ਅਨੁਸਾਰ ਲਗਾਓ';
 
   @override
@@ -2144,9 +2167,6 @@ class AppLocalizationsPa extends AppLocalizations {
   @override
   String get syncRestoreNote =>
       'ਨਵੇਂ ਫ਼ੋਨ \'ਤੇ ਸਭ ਕੁਝ ਵਾਪਸ ਲੈਣ ਲਈ ਇਸੇ Google ਖਾਤੇ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ। ਹੋਰ ਕੁਝ ਨਹੀਂ ਚਾਹੀਦਾ, ਇਸ ਲਈ ਇਸ ਖਾਤੇ ਨੂੰ ਸੁਰੱਖਿਅਤ ਰੱਖੋ।';
-
-  @override
-  String get homeSearch => 'ਖੋਜੋ';
 
   @override
   String homeHello(String name) {
