@@ -18,6 +18,9 @@ String encodeExportRequest(ExportRequest request) => jsonEncode({
   'raster': request.raster == null ? null : _encodeRaster(request.raster!),
   'quality': _encodeQuality(request.quality),
   'page': request.page == null ? null : _encodePage(request.page!),
+  if (request.sheet != null) 'sheet': _encodeSheet(request.sheet!),
+  if (request.marks.isNotEmpty)
+    'marks': [for (final mark in request.marks) _encodeMark(mark)],
   'color': _encodeColor(request.color),
   'caption': request.caption == null ? null : _encodeCaption(request.caption!),
   'extensions': request.extensions,
@@ -34,6 +37,8 @@ ExportRequest decodeExportRequest(String json) {
     quality: _decodeQuality(_map(map, 'quality')),
     raster: map['raster'] == null ? null : _decodeRaster(_map(map, 'raster')),
     page: map['page'] == null ? null : _decodePage(_map(map, 'page')),
+    sheet: map['sheet'] == null ? null : _decodeSheet(_map(map, 'sheet')),
+    marks: [for (final mark in _maps(map, 'marks')) _decodeMark(mark)],
     color: map['color'] == null
         ? const ColorSpec()
         : _decodeColor(_map(map, 'color')),
@@ -59,6 +64,71 @@ Object? _encodeSource(ExportSource source) => switch (source) {
   CurrentOfEntrySource(:final entryId) => {
     'kind': 'currentOfEntry',
     'entryId': entryId,
+  },
+  SeveralSource(:final parts) => {
+    'kind': 'several',
+    'parts': [
+      for (final part in parts)
+        {
+          'source': _encodeSource(part.source),
+          if (part.sheet != null) 'sheet': _encodeSheet(part.sheet!),
+          if (part.page != null) 'page': _encodePage(part.page!),
+        },
+    ],
+  },
+};
+
+Object? _encodeSheet(SheetSpec sheet) => {
+  'widthMm': sheet.widthMm,
+  'heightMm': sheet.heightMm,
+  'cells': [
+    for (final cell in sheet.cells)
+      {
+        'left': cell.frame.left,
+        'top': cell.frame.top,
+        'width': cell.frame.width,
+        'height': cell.frame.height,
+        'fit': cell.fit.name,
+      },
+  ],
+};
+
+Object? _encodeMark(CopyMark mark) => switch (mark) {
+  StampMark(
+    :final on,
+    :final signature,
+    :final lines,
+    :final left,
+    :final top,
+    :final width,
+  ) =>
+    {
+      'kind': 'stamp',
+      'on': on,
+      'signature': signature,
+      'lines': lines,
+      'left': left,
+      'top': top,
+      'width': width,
+    },
+  AcrossMark(:final on, :final text) => {
+    'kind': 'across',
+    'on': on,
+    'text': text,
+  },
+  StripMark(:final on, :final lines, :final foot) => {
+    'kind': 'strip',
+    'on': on,
+    'lines': lines,
+    'foot': foot,
+  },
+  CoverMark(:final on, :final area) => {
+    'kind': 'cover',
+    'on': on,
+    'left': area.left,
+    'top': area.top,
+    'right': area.right,
+    'bottom': area.bottom,
   },
 };
 
@@ -120,23 +190,91 @@ Object? _encodeColor(ColorSpec spec) => {
   'backgroundColor': spec.backgroundColor,
 };
 
-ExportSource _decodeSource(Map<String, Object?> map) =>
-    switch (_string(map, 'kind')) {
-      'single' => SingleVersionSource(
-        _string(map, 'versionId') ?? _bad('versionId'),
+ExportSource _decodeSource(Map<String, Object?> map) => switch (_string(
+  map,
+  'kind',
+)) {
+  'single' => SingleVersionSource(
+    _string(map, 'versionId') ?? _bad('versionId'),
+  ),
+  'idPair' => IdPairSource(
+    front: map['front'] as String?,
+    back: map['back'] as String?,
+  ),
+  'pages' => DocumentPagesSource(
+    (map['pages'] as List? ?? const []).cast<String>(),
+  ),
+  'currentOfEntry' => CurrentOfEntrySource(
+    _string(map, 'entryId') ?? _bad('entryId'),
+  ),
+  'several' => SeveralSource([
+    for (final part in _maps(map, 'parts'))
+      ExportPart(
+        _decodeSource(_map(part, 'source')),
+        sheet: part['sheet'] == null ? null : _decodeSheet(_map(part, 'sheet')),
+        page: part['page'] == null ? null : _decodePage(_map(part, 'page')),
       ),
-      'idPair' => IdPairSource(
-        front: map['front'] as String?,
-        back: map['back'] as String?,
+  ]),
+  _ => _bad('source kind ${map['kind']}'),
+};
+
+SheetSpec _decodeSheet(Map<String, Object?> map) => SheetSpec(
+  widthMm: _double(map, 'widthMm'),
+  heightMm: _double(map, 'heightMm'),
+  cells: [
+    for (final cell in _maps(map, 'cells'))
+      SheetCell(
+        RectMm(
+          _double(cell, 'left'),
+          _double(cell, 'top'),
+          _double(cell, 'width'),
+          _double(cell, 'height'),
+        ),
+        fit:
+            FitMode.values.asNameMap()[_string(cell, 'fit')] ?? FitMode.contain,
       ),
-      'pages' => DocumentPagesSource(
-        (map['pages'] as List? ?? const []).cast<String>(),
-      ),
-      'currentOfEntry' => CurrentOfEntrySource(
-        _string(map, 'entryId') ?? _bad('entryId'),
-      ),
-      _ => _bad('source kind ${map['kind']}'),
-    };
+  ],
+);
+
+/// A mark this build does not know is refused, not left out: a copy that
+/// was to hide something must not leave without it.
+CopyMark _decodeMark(Map<String, Object?> map) {
+  final on = _int(map, 'on');
+  List<String> lines() => (map['lines'] as List? ?? const []).cast<String>();
+  switch (_string(map, 'kind')) {
+    case 'stamp':
+      return StampMark(
+        on: on,
+        signature: map['signature'] as String?,
+        lines: lines(),
+        left: _double(map, 'left'),
+        top: _double(map, 'top'),
+        width: _double(map, 'width'),
+      );
+    case 'across':
+      return AcrossMark(_string(map, 'text') ?? '', on: on);
+    case 'strip':
+      return StripMark(lines(), foot: _double(map, 'foot'), on: on);
+    case 'cover':
+      final (left, top, right, bottom) = (
+        _double(map, 'left'),
+        _double(map, 'top'),
+        _double(map, 'right'),
+        _double(map, 'bottom'),
+      );
+      if (left < 0 ||
+          top < 0 ||
+          right > 1 ||
+          bottom > 1 ||
+          left >= right ||
+          top >= bottom) {
+        _bad('cover $left $top $right $bottom');
+      }
+      return CoverMark(RectN(left, top, right, bottom), on: on);
+    default:
+      _bad('mark ${map['kind']}');
+  }
+}
 
 RasterSpec _decodeRaster(Map<String, Object?> map) => RasterSpec(
   width: _int(map, 'width'),
@@ -202,6 +340,14 @@ ColorSpec _decodeColor(Map<String, Object?> map) => ColorSpec(
 
 Map<String, Object?> _map(Map<String, Object?> parent, String key) =>
     (parent[key] as Map? ?? const {}).cast<String, Object?>();
+
+List<Map<String, Object?>> _maps(Map<String, Object?> parent, String key) => [
+  for (final item in parent[key] as List? ?? const [])
+    (item as Map).cast<String, Object?>(),
+];
+
+double _double(Map<String, Object?> map, String key) =>
+    (map[key] as num?)?.toDouble() ?? _bad(key);
 
 String? _string(Map<String, Object?> map, String key) => map[key] as String?;
 

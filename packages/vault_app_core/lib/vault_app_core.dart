@@ -10,6 +10,7 @@ export 'src/entries/create_entry.dart';
 export 'src/entries/entry_details.dart';
 export 'src/entries/untitled_title.dart';
 export 'src/entries/vault_queries.dart';
+export 'src/exporting/copies.dart';
 export 'src/exporting/export_source_resolver_impl.dart';
 export 'src/exporting/export_use_cases.dart';
 export 'src/exporting/form_sizes.dart';

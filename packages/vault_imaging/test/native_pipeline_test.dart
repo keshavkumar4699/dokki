@@ -191,6 +191,7 @@ final class FakeBridge implements ImagingBridge {
     bool grayscale = false,
     bool bw = false,
     int? background,
+    List<PatchInput> patches = const [],
     required int maxDecodedPixels,
   }) async {
     calls.add({
@@ -201,6 +202,7 @@ final class FakeBridge implements ImagingBridge {
       'grayscale': grayscale,
       'bw': bw,
       'background': background,
+      'patches': [for (final patch in patches) patch.toMap()],
       'maxDecodedPixels': maxDecodedPixels,
     });
     _maybeFail();
@@ -212,6 +214,40 @@ final class FakeBridge implements ImagingBridge {
       height: height ?? this.height,
       sourceWidth: this.width,
       sourceHeight: this.height,
+    );
+  }
+
+  @override
+  Future<RasterHandleResult> prepareSheet({
+    required int width,
+    required int height,
+    required List<SheetCellInput> cells,
+    bool grayscale = false,
+    bool bw = false,
+    int? background,
+    List<PatchInput> patches = const [],
+    required int maxDecodedPixels,
+  }) async {
+    calls.add({
+      'm': 'prepareSheet',
+      'width': width,
+      'height': height,
+      'cells': [for (final cell in cells) cell.toMap()],
+      'grayscale': grayscale,
+      'bw': bw,
+      'background': background,
+      'patches': [for (final patch in patches) patch.toMap()],
+      'maxDecodedPixels': maxDecodedPixels,
+    });
+    _maybeFail();
+    final id = ++_nextRaster;
+    live.add(id);
+    return RasterHandleResult(
+      rasterId: id,
+      width: width,
+      height: height,
+      sourceWidth: width,
+      sourceHeight: height,
     );
   }
 
@@ -513,6 +549,86 @@ void main() {
         expect(bridge.calls.where((c) => c['m'] == 'dispose'), hasLength(2));
       },
     );
+
+    test('marks travel as shares of the picture, drawn or plain', () async {
+      await engine.prepare(
+        const _Handle('b1'),
+        plan: const RasterPlan(
+          patches: [
+            RasterPatch.drawn(RectN(0.5, 0.25, 1, 0.75), [1, 2, 3]),
+            RasterPatch.filled(RectN(0, 0, 0.5, 0.125), 0xFF000000),
+          ],
+        ),
+      );
+      final sent = bridge.calls.single['patches']! as List;
+      expect(sent, [
+        {
+          'left': 0.5,
+          'top': 0.25,
+          'right': 1,
+          'bottom': 0.75,
+          'png': [1, 2, 3],
+        },
+        {
+          'left': 0,
+          'top': 0,
+          'right': 0.5,
+          'bottom': 0.125,
+          'color': 0xFF000000,
+        },
+      ]);
+      // Bytes as bytes: a plain list would cross the channel number by
+      // number.
+      expect((sent.first as Map)['png'], isA<Uint8List>());
+    });
+
+    test('a sheet names every picture and its place', () async {
+      final raster = (await engine.prepareSheet(
+        const [_Handle('b1'), _Handle('b2')],
+        plan: const SheetPlan(
+          width: 900,
+          height: 400,
+          cells: [
+            SheetPlanCell(left: 0, top: 0, right: 400, bottom: 250),
+            SheetPlanCell(
+              left: 500,
+              top: 0,
+              right: 900,
+              bottom: 250,
+              fit: FitMode.cover,
+            ),
+          ],
+          patches: [RasterPatch.filled(RectN(0, 0, 1, 1), 0xFF000000)],
+        ),
+      )).okOrNull!;
+      expect((raster.width, raster.height), (900, 400));
+      expect((raster.sourceWidth, raster.sourceHeight), (900, 400));
+      final call = bridge.calls.single;
+      expect(call['cells'], [
+        {
+          'inputPath': '/vault/blobs/b1',
+          'purpose': 1,
+          'left': 0,
+          'top': 0,
+          'right': 400,
+          'bottom': 250,
+          'fit': 'contain',
+        },
+        {
+          'inputPath': '/vault/blobs/b2',
+          'purpose': 1,
+          'left': 500,
+          'top': 0,
+          'right': 900,
+          'bottom': 250,
+          'fit': 'cover',
+        },
+      ]);
+      expect(call['patches'], hasLength(1));
+      raster.dispose();
+      await Future<void>.delayed(Duration.zero);
+      expect(bridge.live, isEmpty);
+    });
 
     test('pdf and webp are refused at the seam', () async {
       final raster = (await engine.prepare(

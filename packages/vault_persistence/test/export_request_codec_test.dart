@@ -121,6 +121,109 @@ void main() {
     expect(decodeExportRequest(encodeExportRequest(plain)).caption, isNull);
   });
 
+  test('several items, each on its own page or sheet, round-trip', () {
+    const request = ExportRequest(
+      source: SeveralSource([
+        ExportPart(
+          DocumentPagesSource(['v-1', 'v-2']),
+          page: PageLayoutSpec(paper: PaperSize.a4),
+        ),
+        ExportPart(
+          IdPairSource(front: 'v-3', back: 'v-4'),
+          sheet: SheetSpec(
+            widthMm: 179.2,
+            heightMm: 90,
+            cells: [
+              SheetCell(RectMm(0, 0, 85.6, 54)),
+              SheetCell(RectMm(93.6, 0, 85.6, 54), fit: FitMode.cover),
+            ],
+          ),
+        ),
+        ExportPart(CurrentOfEntrySource('e-1')),
+      ]),
+      format: OutputFormat.pdf,
+      quality: QualitySpec(quality: 90, maxBytes: 300 * 1024),
+      page: PageLayoutSpec(paper: PaperSize.a4),
+    );
+    final decoded = decodeExportRequest(encodeExportRequest(request));
+    final parts = (decoded.source as SeveralSource).parts;
+    expect(parts, hasLength(3));
+    expect((parts[0].source as DocumentPagesSource).pages, ['v-1', 'v-2']);
+    expect(parts[0].page!.paper, PaperSize.a4);
+    expect(parts[0].sheet, isNull);
+    expect((parts[1].source as IdPairSource).back, 'v-4');
+    expect(parts[1].page, isNull);
+    final sheet = parts[1].sheet!;
+    expect((sheet.widthMm, sheet.heightMm), (179.2, 90));
+    expect(sheet.cells[1].frame, const RectMm(93.6, 0, 85.6, 54));
+    expect(sheet.cells.map((c) => c.fit), [FitMode.contain, FitMode.cover]);
+    expect((parts[2].source as CurrentOfEntrySource).entryId, 'e-1');
+  });
+
+  test('what is drawn on a copy round-trips', () {
+    const marks = <CopyMark>[
+      StampMark(
+        left: 0.6,
+        top: 0.8,
+        width: 0.3,
+        signature: 'v-sign',
+        lines: ['Self attested', 'अनिता'],
+        on: 2,
+      ),
+      StampMark(left: 0, top: 0, width: 1),
+      AcrossMark('Only for KYC'),
+      StripMark(['ANITA', '28-12-2026'], foot: 0.75),
+      CoverMark(RectN(0.1, 0.2, 0.5, 0.25), on: 0),
+    ];
+    const request = ExportRequest(
+      source: SingleVersionSource('v-1'),
+      format: OutputFormat.jpeg,
+      quality: QualitySpec(),
+      sheet: SheetSpec(
+        widthMm: 35,
+        heightMm: 60,
+        cells: [SheetCell(RectMm(0, 0, 35, 45), fit: FitMode.cover)],
+      ),
+      marks: marks,
+    );
+    final decoded = decodeExportRequest(encodeExportRequest(request));
+    expect(decoded.marks, marks);
+    expect(decoded.sheet!.cells.single.frame, const RectMm(0, 0, 35, 45));
+  });
+
+  test('a request from before there were marks has none', () {
+    const plain = ExportRequest(
+      source: SingleVersionSource('v-1'),
+      format: OutputFormat.jpeg,
+      quality: QualitySpec(),
+    );
+    final json = encodeExportRequest(plain);
+    expect(json, isNot(contains('marks')));
+    expect(json, isNot(contains('sheet')));
+    final decoded = decodeExportRequest(json);
+    expect(decoded.marks, isEmpty);
+    expect(decoded.sheet, isNull);
+  });
+
+  test('a mark this build cannot read is refused, not left out', () {
+    // The copy was to hide something: it must not leave without the bar.
+    const request = ExportRequest(
+      source: SingleVersionSource('v-1'),
+      format: OutputFormat.jpeg,
+      quality: QualitySpec(),
+      marks: [CoverMark(RectN(0.1, 0.2, 0.5, 0.25))],
+    );
+    final json = encodeExportRequest(request);
+    expect(
+      () => decodeExportRequest(json.replaceFirst('"cover"', '"blur"')),
+      throwsFormatException,
+    );
+    expect(
+      () => decodeExportRequest(json.replaceFirst('"right":0.5', '"right":7')),
+      throwsFormatException,
+    );
+  });
+
   test('an unrecognised unit falls back to px, not a crash', () {
     // A future build wrote a unit this one doesn't know about yet
     // (forward compat, §9.6's spirit applied to export requests too).

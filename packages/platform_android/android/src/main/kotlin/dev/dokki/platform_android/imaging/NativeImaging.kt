@@ -2,6 +2,7 @@ package dev.dokki.platform_android.imaging
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.media.ExifInterface
@@ -326,6 +327,7 @@ class NativeImaging(
         bw: Boolean,
         background: Int?,
         maxDecodedPixels: Long,
+        patches: List<Patch> = emptyList(),
     ): Raster {
         // Decode no more than needed: the plan's target (if any) times a
         // small margin so resampling has real pixels to work from.
@@ -343,12 +345,69 @@ class NativeImaging(
         if (width != null || height != null) {
             bitmap = ImageOps.resize(bitmap, width, height, fit, background ?: Color.WHITE)
         }
-        if (bw) {
-            bitmap = ImageOps.filter(bitmap, "bw")
-        } else if (grayscale) {
-            bitmap = ImageOps.filter(bitmap, "grayscale")
-        }
+        bitmap = Patch.lay(patches, coloured(bitmap, grayscale, bw), background ?: Color.WHITE)
         return Raster(bitmap, decoded.sourceWidth, decoded.sourceHeight, background ?: Color.WHITE)
+    }
+
+    private fun coloured(bitmap: Bitmap, grayscale: Boolean, bw: Boolean): Bitmap = when {
+        bw -> ImageOps.filter(bitmap, "bw")
+        grayscale -> ImageOps.filter(bitmap, "grayscale")
+        else -> bitmap
+    }
+
+    /** A picture on a sheet and its place there, in the sheet's pixels. */
+    class SheetCell(
+        val input: File,
+        val purpose: Int,
+        val left: Int,
+        val top: Int,
+        val right: Int,
+        val bottom: Int,
+        val fit: String,
+    )
+
+    /**
+     * Several pictures put together on one of [width] × [height]: an ID's
+     * two sides, a photo with the signature under it. They are decoded one
+     * after the other, each no larger than its place needs. A phone that
+     * cannot hold a sheet of that size gets a smaller one rather than none.
+     */
+    fun prepareSheet(
+        width: Int,
+        height: Int,
+        cells: List<SheetCell>,
+        grayscale: Boolean,
+        bw: Boolean,
+        background: Int?,
+        maxDecodedPixels: Long,
+        patches: List<Patch> = emptyList(),
+    ): Raster {
+        val factor = fitFactor(width.toLong() * height, min(maxDecodedPixels, memoryCeilingPixels()))
+        fun at(px: Int): Int = (px * factor).roundToInt()
+        val paper = background ?: Color.WHITE
+        val sheet = Bitmap.createBitmap(
+            at(width).coerceAtLeast(1),
+            at(height).coerceAtLeast(1),
+            Bitmap.Config.ARGB_8888,
+        )
+        sheet.eraseColor(paper)
+        val canvas = Canvas(sheet)
+        for (cell in cells) {
+            val w = (at(cell.right) - at(cell.left)).coerceAtLeast(1)
+            val h = (at(cell.bottom) - at(cell.top)).coerceAtLeast(1)
+            val decoded = decode(cell.input, cell.purpose, min(w.toLong() * h * 4, maxDecodedPixels), maxDecodedPixels)
+            val fitted = ImageOps.resize(decoded.bitmap, w, h, cell.fit, paper)
+            canvas.drawBitmap(
+                fitted,
+                (at(cell.left) + (w - fitted.width) / 2).toFloat(),
+                (at(cell.top) + (h - fitted.height) / 2).toFloat(),
+                null,
+            )
+            fitted.recycle()
+        }
+        // Painted over in full: nothing on it is see-through any more.
+        sheet.setHasAlpha(false)
+        return Raster(Patch.lay(patches, coloured(sheet, grayscale, bw), paper), width, height, paper)
     }
 
     /**

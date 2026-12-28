@@ -30,6 +30,16 @@ final class ExportSourceResolverImpl implements ExportSourceResolver {
         return _versions([?front, ?back]);
       case DocumentPagesSource(:final pages):
         return _versions(pages);
+      case SeveralSource(:final parts):
+        final resolved = <ResolvedSource>[];
+        for (final part in parts) {
+          final one = await resolve(part.source);
+          if (one.isErr) {
+            return Err(one.errOrNull!);
+          }
+          resolved.addAll(one.okOrNull!);
+        }
+        return Ok(resolved);
     }
   });
 

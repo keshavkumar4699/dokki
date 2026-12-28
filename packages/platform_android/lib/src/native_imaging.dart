@@ -17,8 +17,14 @@
 ///            worker queue, so it reaches a running `process`; the job then
 ///            fails with CANCELLED at its next stage boundary
 ///   prepareRaster {inputPath, purpose, width?, height?, fit, grayscale,
-///                  bw, background?, maxDecodedPixels}
+///                  bw, background?, patches, maxDecodedPixels}
 ///     → {rasterId, width, height, sourceWidth, sourceHeight}
+///   prepareSheet {width, height, cells: [{inputPath, purpose, left, top,
+///                 right, bottom, fit}], grayscale, bw, background?,
+///                 patches, maxDecodedPixels}
+///     → (as prepareRaster)
+///     patches: [{left, top, right, bottom (shares of the picture),
+///                png (binary) | color}] — laid on the finished picture
 ///   measureRaster {rasterId, format, quality} → int
 ///   encodeRaster {rasterId, format, quality} → {bytes (binary), width, height}
 ///   downscaleRaster {rasterId, factor} → (as prepareRaster)
@@ -78,6 +84,19 @@ abstract interface class ImagingBridge {
     bool grayscale = false,
     bool bw = false,
     int? background,
+    List<PatchInput> patches = const [],
+    required int maxDecodedPixels,
+  });
+
+  /// Several pictures put together on one of [width] × [height] px.
+  Future<RasterHandleResult> prepareSheet({
+    required int width,
+    required int height,
+    required List<SheetCellInput> cells,
+    bool grayscale = false,
+    bool bw = false,
+    int? background,
+    List<PatchInput> patches = const [],
     required int maxDecodedPixels,
   });
 
@@ -213,6 +232,7 @@ final class NativeImagingBridge implements ImagingBridge {
     bool grayscale = false,
     bool bw = false,
     int? background,
+    List<PatchInput> patches = const [],
     required int maxDecodedPixels,
   }) async {
     final result = await guardChannel(
@@ -225,6 +245,33 @@ final class NativeImagingBridge implements ImagingBridge {
         'grayscale': grayscale,
         'bw': bw,
         'background': background,
+        'patches': [for (final patch in patches) patch.toMap()],
+        'maxDecodedPixels': maxDecodedPixels,
+      }),
+    );
+    return RasterHandleResult.fromJson(result!);
+  }
+
+  @override
+  Future<RasterHandleResult> prepareSheet({
+    required int width,
+    required int height,
+    required List<SheetCellInput> cells,
+    bool grayscale = false,
+    bool bw = false,
+    int? background,
+    List<PatchInput> patches = const [],
+    required int maxDecodedPixels,
+  }) async {
+    final result = await guardChannel(
+      () => _channel.invokeMapMethod<String, Object?>('prepareSheet', {
+        'width': width,
+        'height': height,
+        'cells': [for (final cell in cells) cell.toMap()],
+        'grayscale': grayscale,
+        'bw': bw,
+        'background': background,
+        'patches': [for (final patch in patches) patch.toMap()],
         'maxDecodedPixels': maxDecodedPixels,
       }),
     );
@@ -341,6 +388,66 @@ final class ProcessedImageResult {
   final int ciphertextSize;
   final String plaintextSha256;
   final String ciphertextSha256;
+}
+
+/// Something laid on a finished picture: a PNG stretched over the area, or
+/// the area filled with one colour (ARGB). Places are shares of the
+/// picture, from its top-left corner.
+final class PatchInput {
+  const PatchInput({
+    required this.left,
+    required this.top,
+    required this.right,
+    required this.bottom,
+    this.png,
+    this.color = 0,
+  });
+
+  final double left;
+  final double top;
+  final double right;
+  final double bottom;
+  final Uint8List? png;
+  final int color;
+
+  Map<String, Object?> toMap() => {
+    'left': left,
+    'top': top,
+    'right': right,
+    'bottom': bottom,
+    if (png == null) 'color': color else 'png': png,
+  };
+}
+
+/// One picture on a sheet and its place there, in the sheet's pixels.
+final class SheetCellInput {
+  const SheetCellInput({
+    required this.inputPath,
+    required this.purpose,
+    required this.left,
+    required this.top,
+    required this.right,
+    required this.bottom,
+    required this.fit,
+  });
+
+  final String inputPath;
+  final int purpose;
+  final int left;
+  final int top;
+  final int right;
+  final int bottom;
+  final String fit;
+
+  Map<String, Object?> toMap() => {
+    'inputPath': inputPath,
+    'purpose': purpose,
+    'left': left,
+    'top': top,
+    'right': right,
+    'bottom': bottom,
+    'fit': fit,
+  };
 }
 
 final class RasterHandleResult {

@@ -85,7 +85,7 @@ final class A4PdfPreset implements ExportPreset {
             context.currentFor(AssetRole.idBack.dbValue) != null,
       IdPairSource(:final front, :final back) => front != null && back != null,
       DocumentPagesSource(:final pages) => pages.length >= 2,
-      SingleVersionSource() => false,
+      SingleVersionSource() || SeveralSource() => false,
     };
   }
 }
@@ -326,20 +326,13 @@ final class ExportUseCases {
       }
       final original = record.request;
       return engine.run(
-        ExportRequest(
+        original.copyWith(
           source: replaySource(record),
           // An older export made as PNG comes out as JPEG now: the same
           // pixels in the format forms accept (2026-12-22).
           format: original.format == OutputFormat.png
               ? OutputFormat.jpeg
               : original.format,
-          quality: original.quality,
-          raster: original.raster,
-          page: original.page,
-          color: original.color,
-          caption: original.caption,
-          extensions: original.extensions,
-          requestSchemaVersion: original.requestSchemaVersion,
         ),
         progress: progress,
         cancel: cancel,
@@ -365,9 +358,43 @@ final class ExportUseCases {
         back: versions.length == 2 ? versions[1] : null,
       ),
       DocumentPagesSource() => DocumentPagesSource(versions),
+      SeveralSource(:final parts) => _replayParts(parts, versions),
       _ when versions.length == 1 => SingleVersionSource(versions.single),
       _ => DocumentPagesSource(versions),
     };
+  }
+
+  /// Hands [versions] back out to the [parts] they were made from. A part
+  /// names its versions one by one, so how many are its own is known;
+  /// where the count does not come out, the request runs as it was.
+  static ExportSource _replayParts(
+    List<ExportPart> parts,
+    List<VersionId> versions,
+  ) {
+    var next = 0;
+    final replayed = <ExportPart>[];
+    for (final part in parts) {
+      final count = switch (part.source) {
+        SingleVersionSource() => 1,
+        IdPairSource(:final front, :final back) => [?front, ?back].length,
+        DocumentPagesSource(:final pages) => pages.length,
+        CurrentOfEntrySource() || SeveralSource() => 0,
+      };
+      if (count == 0 || next + count > versions.length) {
+        return SeveralSource(parts);
+      }
+      final own = versions.sublist(next, next += count);
+      replayed.add(
+        ExportPart(
+          own.length == 1
+              ? SingleVersionSource(own.single)
+              : DocumentPagesSource(own),
+          sheet: part.sheet,
+          page: part.page,
+        ),
+      );
+    }
+    return SeveralSource(next == versions.length ? replayed : parts);
   }
 
   Future<Result<List<ExportRecordSummary>, VaultFailure>> history(

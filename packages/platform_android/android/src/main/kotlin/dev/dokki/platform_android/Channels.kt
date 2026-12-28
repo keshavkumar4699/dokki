@@ -14,6 +14,7 @@ import dev.dokki.platform_android.imaging.JobCancelledException
 import dev.dokki.platform_android.imaging.ModelAsset
 import dev.dokki.platform_android.imaging.NativeImaging
 import dev.dokki.platform_android.imaging.NobodyException
+import dev.dokki.platform_android.imaging.Patch
 import dev.dokki.platform_android.imaging.UndecodableImageException
 import dev.dokki.platform_android.imaging.UnsupportedOpException
 import dev.dokki.platform_android.keystore.AuthFailedException
@@ -323,6 +324,7 @@ class ImagingChannel(private val session: KeySession, private val context: Conte
         "inspect" -> inspect(call)
         "process" -> process(call)
         "prepareRaster" -> prepareRaster(call)
+        "prepareSheet" -> prepareSheet(call)
         "measureRaster" -> imaging.measure(raster(call), call.string("format"), call.int("quality"))
         "encodeRaster" -> encodeRaster(call)
         "downscaleRaster" -> register(imaging.downscale(raster(call), call.argument<Double>("factor")!!))
@@ -400,11 +402,51 @@ class ImagingChannel(private val session: KeySession, private val context: Conte
             fit = call.argument<String>("fit") ?: "contain",
             grayscale = call.argument<Boolean>("grayscale") ?: false,
             bw = call.argument<Boolean>("bw") ?: false,
-            background = call.argument<Number>("background")?.toLong()?.toInt(),
+            background = call.color("background"),
             maxDecodedPixels = call.long("maxDecodedPixels"),
+            patches = patches(call),
         )
         return register(raster)
     }
+
+    private fun prepareSheet(call: MethodCall): Map<String, Any?> {
+        val raster = imaging.prepareSheet(
+            width = call.int("width"),
+            height = call.int("height"),
+            cells = call.argument<List<Map<String, Any?>>>("cells")!!.map { cell ->
+                NativeImaging.SheetCell(
+                    input = File(cell["inputPath"] as String),
+                    purpose = cell["purpose"] as Int,
+                    left = cell["left"] as Int,
+                    top = cell["top"] as Int,
+                    right = cell["right"] as Int,
+                    bottom = cell["bottom"] as Int,
+                    fit = cell["fit"] as String,
+                )
+            },
+            grayscale = call.argument<Boolean>("grayscale") ?: false,
+            bw = call.argument<Boolean>("bw") ?: false,
+            background = call.color("background"),
+            maxDecodedPixels = call.long("maxDecodedPixels"),
+            patches = patches(call),
+        )
+        return register(raster)
+    }
+
+    private fun patches(call: MethodCall): List<Patch> =
+        call.argument<List<Map<String, Any?>>>("patches").orEmpty().map { patch ->
+            Patch(
+                left = (patch["left"] as Number).toDouble(),
+                top = (patch["top"] as Number).toDouble(),
+                right = (patch["right"] as Number).toDouble(),
+                bottom = (patch["bottom"] as Number).toDouble(),
+                png = patch["png"] as ByteArray?,
+                color = (patch["color"] as Number?)?.toLong()?.toInt() ?: 0,
+            )
+        }
+
+    /** An ARGB colour: with full opacity it does not fit a signed 32-bit number, so it arrives as a long. */
+    private fun MethodCall.color(key: String): Int? = argument<Number>(key)?.toLong()?.toInt()
 
     private fun encodeRaster(call: MethodCall): Map<String, Any?> {
         val raster = raster(call)
