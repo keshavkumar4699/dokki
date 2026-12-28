@@ -241,24 +241,9 @@ class _ItemPickerState extends ConsumerState<ItemPicker> {
                 if (query.isEmpty)
                   row(
                     FadeSlideIn(
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: SourceButton(
-                              label: l.sourceCamera,
-                              icon: Icons.photo_camera_rounded,
-                              onTap: () => unawaited(_add(AddFrom.camera)),
-                            ),
-                          ),
-                          const SizedBox(width: DokkiSpace.md),
-                          Expanded(
-                            child: SourceButton(
-                              label: l.sourceGallery,
-                              icon: Icons.photo_library_rounded,
-                              onTap: () => unawaited(_add(AddFrom.gallery)),
-                            ),
-                          ),
-                        ],
+                      child: SourceButtons(
+                        papers: only == null,
+                        onPick: (from) => unawaited(_add(from)),
                       ),
                     ),
                   ),

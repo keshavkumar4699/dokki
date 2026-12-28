@@ -526,6 +526,9 @@ class AppLocalizationsTa extends AppLocalizations {
   String get sourceGallery => 'கேலரி';
 
   @override
+  String get sourcePdf => 'PDF';
+
+  @override
   String get unlockTitle => 'dokki பூட்டப்பட்டுள்ளது';
 
   @override
@@ -2385,6 +2388,77 @@ class AppLocalizationsTa extends AppLocalizations {
   @override
   String get closeUpHint =>
       'இரு விரல்களால் அல்லது இருமுறை தட்டிப் பெரிதாக்கவும்';
+
+  @override
+  String get intakeTitle => 'dokki-இல் இவ்வாறு சேர்க்கவும்';
+
+  @override
+  String intakeWhichPages(int most) {
+    String _temp0 = intl.Intl.pluralLogic(
+      most,
+      locale: localeName,
+      other: 'எந்தப் பக்கங்கள்?',
+      one: 'எந்தப் பக்கம்?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String intakeSome(int count, int total) {
+    return '$total-இல் $count';
+  }
+
+  @override
+  String get intakeNone => 'எதுவும் வேண்டாம்';
+
+  @override
+  String intakeAdd(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count பக்கங்களைச் சேர்',
+      one: '1 பக்கத்தைச் சேர்',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get intakeLocked => 'இந்த PDF பூட்டப்பட்டுள்ளது';
+
+  @override
+  String get intakePassword => 'கடவுச்சொல்';
+
+  @override
+  String get intakePasswordHint =>
+      'இ-ஆதார்: பெயரின் முதல் நான்கு எழுத்துகள் (ஆங்கிலப் பெரிய எழுத்துகளில்), பிறந்த ஆண்டு, எ.கா. RAVI1990.\nஇ-பான்: பிறந்த தேதி, எ.கா. 05081990.';
+
+  @override
+  String get intakeWrongPassword => 'இந்தக் கடவுச்சொல்லால் திறக்கவில்லை.';
+
+  @override
+  String get intakeOpen => 'திற';
+
+  @override
+  String get intakeRefused => 'இந்தக் கோப்பைச் சேர்க்க முடியாது';
+
+  @override
+  String intakeProblem(String problem) {
+    String _temp0 = intl.Intl.selectLogic(problem, {
+      'otherLock':
+          'இந்த PDF கடவுச்சொல்லால் திறக்காது; எந்த ஆப் அல்லது சான்றிதழுக்காக உருவாக்கப்பட்டதோ அதனால் மட்டுமே திறக்கும்.',
+      'unsupported':
+          'dokki படங்களையும் PDF-களையும் ஏற்கும். இது இரண்டும் அல்ல.',
+      'unreadable': 'இது சேதமடைந்துள்ளது, அல்லது இந்த ஃபோனுக்கு மிகப் பெரியது.',
+      'tooLarge': 'இது 200 MB-க்கு மேல் உள்ளது.',
+      'gone':
+          'மற்ற ஆப் கோப்பைத் தரவில்லை. முதலில் ஃபோனில் சேமித்து, பின் அங்கிருந்து சேர்க்கவும்.',
+      'other': 'இதைப் படிக்க முடியவில்லை. மீண்டும் முயலவும்.',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get intakeNext => 'புதிய கோப்பு இதற்குப் பின் வரும்.';
 
   @override
   String get homeAllFiles => 'அனைத்தும்';

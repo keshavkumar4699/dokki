@@ -100,11 +100,12 @@ final class NativeIntake {
     return page!['path']! as String;
   }
 
-  /// The picture, or a PDF's first page, with [longest] pixels at most.
-  Future<Uint8List> glance(String id, {required int longest}) async {
+  /// The picture, or page [index] of a PDF, with [longest] pixels at most.
+  Future<Uint8List> glance(String id, int index, {required int longest}) async {
     final bytes = await guardChannel(
       () => _channel.invokeMethod<Uint8List>('glance', {
         'id': id,
+        'index': index,
         'longest': longest,
       }),
     );

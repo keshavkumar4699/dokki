@@ -21,6 +21,7 @@ import '../../core_ui/widgets/surfaces.dart';
 import '../../l10n/l10n.dart';
 import '../../routing/routes.dart';
 import '../capture_import/capture_flow.dart';
+import '../intake/shared_files.dart';
 import 'dokki_bar.dart';
 import 'search_tab.dart';
 
@@ -72,7 +73,7 @@ class AppShell extends ConsumerWidget {
         // The tabs scroll under the bar's rounded corners; their own bottom
         // padding (MediaQuery) already counts its height.
         extendBody: true,
-        body: DokkiGround(child: shell),
+        body: SharedFiles(child: DokkiGround(child: shell)),
         bottomNavigationBar: DokkiBar(
           start: [
             tab(Routes.vault, l.tabHome, Icons.home_rounded),

@@ -9,6 +9,7 @@ import 'package:vault_domain/vault_domain.dart';
 
 import '../core_ui/clipboard.dart';
 import 'app_graph.dart';
+import 'intake.dart';
 import 'scanner.dart';
 import 'sounds.dart';
 
@@ -32,6 +33,7 @@ final class AppBoot {
     required this.phoneLocked,
     required this.setAuthPromptText,
     required this.scanner,
+    this.intake = const NoIntake(),
     this.devLocalOnly = false,
     this.openSystemSettings = _noSystemSettings,
     this.shareText = _noShareText,
@@ -41,6 +43,10 @@ final class AppBoot {
   /// dokki's own camera: preview, live page corners, stills straight into
   /// the vault.
   final DocumentScanner scanner;
+
+  /// Pictures and PDFs that come from outside: shared to dokki, or picked
+  /// among the phone's files.
+  final FileIntake intake;
 
   final UnlockSession session;
   final KeyManager keyManager;

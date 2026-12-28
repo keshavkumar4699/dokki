@@ -3,6 +3,7 @@
 library;
 
 export 'src/assets/asset_importer.dart';
+export 'src/assets/file_titles.dart';
 export 'src/assets/import_source.dart';
 export 'src/context/vault_context.dart';
 export 'src/documents/asset_use_cases.dart';

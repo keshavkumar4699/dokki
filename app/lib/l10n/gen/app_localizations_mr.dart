@@ -520,6 +520,9 @@ class AppLocalizationsMr extends AppLocalizations {
   String get sourceGallery => 'गॅलरी';
 
   @override
+  String get sourcePdf => 'PDF';
+
+  @override
   String get unlockTitle => 'dokki लॉक आहे';
 
   @override
@@ -2359,6 +2362,76 @@ class AppLocalizationsMr extends AppLocalizations {
 
   @override
   String get closeUpHint => 'दोन बोटांनी किंवा डबल टॅपने झूम करा';
+
+  @override
+  String get intakeTitle => 'dokki मध्ये या रूपात जोडा';
+
+  @override
+  String intakeWhichPages(int most) {
+    String _temp0 = intl.Intl.pluralLogic(
+      most,
+      locale: localeName,
+      other: 'कोणती पाने?',
+      one: 'कोणते पान?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String intakeSome(int count, int total) {
+    return '$total पैकी $count';
+  }
+
+  @override
+  String get intakeNone => 'एकही नको';
+
+  @override
+  String intakeAdd(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count पाने जोडा',
+      one: '1 पान जोडा',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get intakeLocked => 'हे PDF लॉक आहे';
+
+  @override
+  String get intakePassword => 'पासवर्ड';
+
+  @override
+  String get intakePasswordHint =>
+      'ई-आधार: नावाची पहिली चार अक्षरे (इंग्रजी कॅपिटलमध्ये) आणि जन्माचे वर्ष, जसे RAVI1990.\nई-पॅन: जन्मतारीख, जसे 05081990.';
+
+  @override
+  String get intakeWrongPassword => 'या पासवर्डने उघडत नाही.';
+
+  @override
+  String get intakeOpen => 'उघडा';
+
+  @override
+  String get intakeRefused => 'ही फाइल जोडता येत नाही';
+
+  @override
+  String intakeProblem(String problem) {
+    String _temp0 = intl.Intl.selectLogic(problem, {
+      'otherLock':
+          'हे PDF पासवर्डने नाही, तर ज्या ॲप किंवा सर्टिफिकेटसाठी बनवले आहे त्यानेच उघडते.',
+      'unsupported': 'dokki फोटो आणि PDF घेते. हे दोन्हींपैकी नाही.',
+      'unreadable': 'ही खराब झाली आहे, किंवा या फोनसाठी खूप जड आहे.',
+      'tooLarge': 'ही 200 MB पेक्षा मोठी आहे.',
+      'gone':
+          'दुसऱ्या ॲपने फाइल दिली नाही. आधी ती फोनमध्ये सेव्ह करा, मग तिथून जोडा.',
+      'other': 'ती वाचता आली नाही. पुन्हा प्रयत्न करा.',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get intakeNext => 'नवी फाइल यानंतर येईल.';
 
   @override
   String get homeAllFiles => 'सर्व फाइल्स';

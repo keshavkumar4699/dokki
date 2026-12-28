@@ -74,7 +74,8 @@ Future<Object?> askForItem(
 
 /// The button beside the camera, on an empty place: choosing among the
 /// items that would suit it — or, while there is none, straight to the
-/// phone's gallery, with one tap less.
+/// phone's gallery, with one tap less. (A PDF is in the camera, beside the
+/// gallery.)
 Future<void> chooseOrPick(
   BuildContext context,
   WidgetRef ref,
@@ -111,8 +112,6 @@ class _ChooseSheet extends ConsumerStatefulWidget {
 }
 
 class _ChooseSheetState extends ConsumerState<_ChooseSheet> {
-  static const _gap = DokkiSpace.md;
-
   /// Everything is listed, not only what would suit the place.
   bool _all = false;
 
@@ -160,24 +159,12 @@ class _ChooseSheetState extends ConsumerState<_ChooseSheet> {
           bottom: DokkiSpace.lg,
         ),
         row(
-          Row(
-            children: [
-              Expanded(
-                child: SourceButton(
-                  label: l.sourceCamera,
-                  icon: Icons.photo_camera_rounded,
-                  onTap: () => Navigator.of(context).pop(AddFrom.camera),
-                ),
-              ),
-              const SizedBox(width: _gap),
-              Expanded(
-                child: SourceButton(
-                  label: l.sourceGallery,
-                  icon: Icons.photo_library_rounded,
-                  onTap: () => Navigator.of(context).pop(AddFrom.gallery),
-                ),
-              ),
-            ],
+          SourceButtons(
+            papers: switch (widget.slot.type) {
+              EntryType.document || EntryType.id => true,
+              _ => false,
+            },
+            onPick: (from) => Navigator.of(context).pop(from),
           ),
           bottom: DokkiSpace.lg,
         ),

@@ -14,6 +14,7 @@ import '../../core_ui/widgets/item_cover.dart';
 import '../../core_ui/widgets/surfaces.dart';
 import '../../core_ui/widgets/tight_label.dart';
 import '../../l10n/l10n.dart';
+import '../capture_import/scan_outcome.dart' show AddFrom;
 import '../kit/kit_copy.dart';
 
 /// As many beside each other as the screen has room for, at least three.
@@ -222,7 +223,39 @@ class PlaceBadge extends StatelessWidget {
   );
 }
 
-/// Camera, or Gallery: something new instead of what is there.
+/// Camera, Gallery and — for [papers], as a face is no PDF — PDF, beside
+/// each other: something new instead of what is there.
+class SourceButtons extends StatelessWidget {
+  const SourceButtons({required this.papers, required this.onPick, super.key});
+
+  final bool papers;
+  final ValueChanged<AddFrom> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return Row(
+      spacing: DokkiSpace.md,
+      children: [
+        for (final (from, label, icon) in [
+          (AddFrom.camera, l.sourceCamera, Icons.photo_camera_rounded),
+          (AddFrom.gallery, l.sourceGallery, Icons.photo_library_rounded),
+          if (papers)
+            (AddFrom.files, l.sourcePdf, Icons.picture_as_pdf_rounded),
+        ])
+          Expanded(
+            child: SourceButton(
+              label: label,
+              icon: icon,
+              onTap: () => onPick(from),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// One large button of a few beside each other: an icon over a word.
 class SourceButton extends StatelessWidget {
   const SourceButton({
     required this.label,

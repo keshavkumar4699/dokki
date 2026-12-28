@@ -3,8 +3,10 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:dokki/bootstrap/app_graph.dart';
+import 'package:dokki/bootstrap/intake.dart';
 import 'package:dokki/bootstrap/scanner.dart';
 import 'package:dokki/bootstrap/sounds.dart';
 import 'package:dokki/core_ui/clipboard.dart';
@@ -673,6 +675,12 @@ final class FakeKeyManager implements KeyManager {
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 
+/// A picture of one white pixel that the engine can decode.
+final Uint8List onePixel = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/'
+  'PchI7wAAAABJRU5ErkJggg==',
+);
+
 ImportSource sourceOf(int w, int h) {
   final bytes = FakeImageProcessor.encode(w, h);
   return ImportSource(
@@ -814,6 +822,122 @@ final class FakeDocumentScanner implements DocumentScanner {
 
   @override
   Future<void> stop() async => stops++;
+}
+
+// ── Files from outside ──────────────────────────────────────────────────
+
+/// A file from outside. As a PDF with these [pages], locked with
+/// [password] if there is one; or, as [FakeIncoming.picture], a picture.
+/// With a [problem] it does not open.
+final class FakeIncoming implements IncomingFile {
+  FakeIncoming.pdf(
+    this.pages, {
+    this.name = 'paper.pdf',
+    this.password,
+    this.problem,
+  }) : isPdf = true;
+
+  FakeIncoming.picture(int width, int height, {this.name, this.problem})
+    : pages = [(width, height)],
+      password = null,
+      isPdf = false;
+
+  @override
+  final String? name;
+
+  /// The pages' sizes.
+  final List<(int, int)> pages;
+  final bool isPdf;
+  final String? password;
+
+  /// Why it does not open; a test that tries again takes it away.
+  IntakeProblem? problem;
+
+  final List<String?> tried = [];
+  int drops = 0;
+
+  /// Which pages were looked at in small.
+  final List<int> glanced = [];
+
+  @override
+  Future<Result<OpenedFile, IntakeProblem>> open({String? password}) async {
+    tried.add(password);
+    if (problem case final problem?) {
+      return Err(problem);
+    }
+    if (password != this.password) {
+      return Err(
+        password == null ? IntakeProblem.locked : IntakeProblem.wrongPassword,
+      );
+    }
+    final title = titleFromFileName(name);
+    return Ok(
+      OpenedFile(
+        isPdf: isPdf,
+        pages: [
+          for (final (w, h) in pages)
+            ImportSource(
+              open: () => sourceOf(w, h).open(),
+              byteSize: 1,
+              displayName: title,
+            ),
+        ],
+        glance: (index) async {
+          glanced.add(index);
+          return onePixel;
+        },
+      ),
+    );
+  }
+
+  @override
+  Future<void> drop() async => drops++;
+}
+
+/// Other apps and the phone's file picker, for widget tests.
+final class FakeIntake implements FileIntake {
+  /// What the next [pick]s answer, in order; nothing left: backed out.
+  final List<List<FakeIncoming>> picks = [];
+
+  /// Whether several could be picked, each time.
+  final List<bool> asked = [];
+  IntakeProblem? pickProblem;
+
+  final List<FakeIncoming> _waiting = [];
+
+  // Lives as long as the test graph; nothing to close in a test.
+  // ignore: close_sinks
+  final StreamController<void> _arrivals = StreamController<void>.broadcast();
+
+  /// Another app shares [files].
+  void share(List<FakeIncoming> files) {
+    _waiting.addAll(files);
+    _arrivals.add(null);
+  }
+
+  /// Nothing has asked for what was shared.
+  bool get isWaiting => _waiting.isNotEmpty;
+
+  @override
+  Stream<void> get arrivals => _arrivals.stream;
+
+  @override
+  Future<List<IncomingFile>> arrived() async {
+    final files = [..._waiting];
+    _waiting.clear();
+    return files;
+  }
+
+  @override
+  Future<Result<List<IncomingFile>, IntakeProblem>> pick({
+    required bool several,
+  }) async {
+    asked.add(several);
+    if (pickProblem case final problem?) {
+      return Err(problem);
+    }
+    return Ok(picks.isEmpty ? const [] : picks.removeAt(0));
+  }
 }
 
 // ── Recents ─────────────────────────────────────────────────────────────

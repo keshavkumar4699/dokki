@@ -297,12 +297,13 @@ final class _Page {
     _tell();
   }
 
-  /// The frame of a fresh picture ([edit]; `null`: none was found), and
-  /// after it the look it [inherits].
-  void frameWith(_Edit? edit) {
+  /// The frame of a fresh picture ([edit]; `null`: it has none, or none
+  /// was found where one was [sought]), and after it the look it
+  /// [inherits].
+  void frameWith(_Edit? edit, {required bool sought}) {
     framed = true;
     tracing = null;
-    noEdges = edit == null;
+    noEdges = sought && edit == null;
     if (edit != null) {
       put(edit);
     }
@@ -680,7 +681,10 @@ class _EditScreenState extends ConsumerState<EditScreen> {
       if (session == null || session.isClosed || !mounted) {
         continue;
       }
-      if (sheets) {
+      if (page.shot?.whole ?? false) {
+        // Drawn from a PDF: straight, clean, and nothing around it.
+        await _framed(page, null, looks: false);
+      } else if (sheets) {
         await _autoStraighten(page, animate: identical(page, fresh.first));
       } else {
         await _framed(page, _cutToFrame(page));
@@ -688,11 +692,17 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     }
   }
 
-  /// A fresh picture got its frame ([edit]; `null`: none was found). Then
-  /// the looks come up to choose from, each on this very picture: a good
-  /// scan is one tap away. A portrait needs its crop and its backdrop more.
-  Future<void> _framed(_Page page, _Edit? edit) async {
-    setState(() => page.frameWith(edit));
+  /// A fresh picture got its frame ([edit]; `null`: none, although one was
+  /// [sought] or because there is none to it). Then the [looks] come up to
+  /// choose from, each on this very picture: a good scan is one tap away.
+  /// A portrait needs its crop and its backdrop more.
+  Future<void> _framed(
+    _Page page,
+    _Edit? edit, {
+    bool sought = false,
+    bool looks = true,
+  }) async {
+    setState(() => page.frameWith(edit, sought: sought));
     // Out of view it is drawn when its turn comes.
     if (!identical(page, _current)) {
       page.stale = true;
@@ -700,6 +710,7 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     }
     await _render(page);
     if (mounted &&
+        looks &&
         page.ready &&
         !page.noEdges &&
         !_blocked &&
@@ -905,6 +916,7 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     await _framed(
       page,
       detected == null ? _cutToFrame(page) : _flattened(session, detected),
+      sought: true,
     );
   }
 

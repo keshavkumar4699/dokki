@@ -43,6 +43,7 @@ import 'app_boot.dart';
 import 'app_graph.dart';
 import 'boot_failure.dart';
 import 'error_boundary.dart';
+import 'intake.dart';
 import 'mark_painter.dart';
 import 'scanner.dart';
 import 'share_names.dart';
@@ -828,6 +829,7 @@ Future<AppBoot> composeBoot() async {
     scanner: nativeAvailable
         ? const _NativeDocumentScanner()
         : const _NoScanner(),
+    intake: nativeAvailable ? _NativeFileIntake() : const NoIntake(),
     clipboard: ClipboardFuse(
       nativeAvailable
           ? const _NativeClipboard(NativeSecurity())
@@ -1214,6 +1216,83 @@ final class _NativeDocumentScanner implements DocumentScanner {
   @override
   Future<void> stop() async {
     await guardScanner(_native.stop);
+  }
+}
+
+/// Files from other apps and from the phone's file picker over the plugin
+/// (2026-12-28).
+final class _NativeFileIntake implements FileIntake {
+  final _native = NativeIntake();
+
+  @override
+  Stream<void> get arrivals => _native.arrivals;
+
+  @override
+  Future<List<IncomingFile>> arrived() async => (await guardIntake(
+    () async => _files(await _native.waiting()),
+  )).getOrElse((_) => const []);
+
+  @override
+  Future<Result<List<IncomingFile>, IntakeProblem>> pick({
+    required bool several,
+  }) => guardIntake(() async => _files(await _native.pick(several: several)));
+
+  List<IncomingFile> _files(List<NativeIncoming> files) => [
+    for (final file in files) _NativeIncomingFile(_native, file),
+  ];
+}
+
+final class _NativeIncomingFile implements IncomingFile {
+  const _NativeIncomingFile(this._native, this._file);
+
+  final NativeIntake _native;
+  final NativeIncoming _file;
+
+  /// What a page of text comes to; only counted for how far it is.
+  static const _aPage = 600 * 1024;
+
+  /// The longer side of a small picture: sharp on a card.
+  static const _small = 560;
+
+  @override
+  String? get name => _file.name;
+
+  @override
+  Future<Result<OpenedFile, IntakeProblem>> open({String? password}) =>
+      guardIntake(() async {
+        final opened = await _native.open(_file.id, password: password);
+        final title = titleFromFileName(_file.name);
+        return OpenedFile(
+          isPdf: opened.pages != null,
+          pages: switch (opened) {
+            NativeOpened(:final pages?) => [
+              for (var i = 0; i < pages; i++)
+                ImportSource(
+                  open: () => readDrawn(
+                    () async => File(await _native.page(_file.id, i)),
+                  ),
+                  byteSize: _aPage,
+                  mimeHint: 'image/jpeg',
+                  displayName: title,
+                ),
+            ],
+            NativeOpened(:final path, :final size) => [
+              ImportSource(
+                open: File(path!).openRead,
+                byteSize: size,
+                displayName: title,
+              ),
+            ],
+          },
+          glance: (index) async => (await guardIntake(
+            () => _native.glance(_file.id, index, longest: _small),
+          )).okOrNull,
+        );
+      });
+
+  @override
+  Future<void> drop() async {
+    await guardIntake(() => _native.drop(_file.id));
   }
 }
 

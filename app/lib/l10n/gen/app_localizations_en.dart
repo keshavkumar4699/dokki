@@ -517,6 +517,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sourceGallery => 'Gallery';
 
   @override
+  String get sourcePdf => 'PDF';
+
+  @override
   String get unlockTitle => 'dokki is locked';
 
   @override
@@ -2354,6 +2357,76 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get closeUpHint => 'Two fingers or a double tap zoom in';
+
+  @override
+  String get intakeTitle => 'Add to dokki as';
+
+  @override
+  String intakeWhichPages(int most) {
+    String _temp0 = intl.Intl.pluralLogic(
+      most,
+      locale: localeName,
+      other: 'Which pages?',
+      one: 'Which page?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String intakeSome(int count, int total) {
+    return '$count of $total';
+  }
+
+  @override
+  String get intakeNone => 'None';
+
+  @override
+  String intakeAdd(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Add $count pages',
+      one: 'Add 1 page',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get intakeLocked => 'This PDF is locked';
+
+  @override
+  String get intakePassword => 'Password';
+
+  @override
+  String get intakePasswordHint =>
+      'e-Aadhaar: the first four letters of the name in capitals and the year of birth, like RAVI1990.\ne-PAN: the date of birth, like 05081990.';
+
+  @override
+  String get intakeWrongPassword => 'That password doesn’t open it.';
+
+  @override
+  String get intakeOpen => 'Open';
+
+  @override
+  String get intakeRefused => 'This file can’t be added';
+
+  @override
+  String intakeProblem(String problem) {
+    String _temp0 = intl.Intl.selectLogic(problem, {
+      'otherLock':
+          'No password opens this PDF, only the app or certificate it was made for.',
+      'unsupported': 'dokki takes pictures and PDFs. This is neither.',
+      'unreadable': 'It is damaged, or too much for this phone.',
+      'tooLarge': 'It is larger than 200 MB.',
+      'gone':
+          'The other app did not hand it over. Save it on the phone first, then add it from there.',
+      'other': 'It couldn’t be read. Try again.',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get intakeNext => 'The new file comes after this one.';
 
   @override
   String get homeAllFiles => 'All files';

@@ -521,6 +521,9 @@ class AppLocalizationsKn extends AppLocalizations {
   String get sourceGallery => 'ಗ್ಯಾಲರಿ';
 
   @override
+  String get sourcePdf => 'PDF';
+
+  @override
   String get unlockTitle => 'dokki ಲಾಕ್ ಆಗಿದೆ';
 
   @override
@@ -2363,6 +2366,77 @@ class AppLocalizationsKn extends AppLocalizations {
 
   @override
   String get closeUpHint => 'ಎರಡು ಬೆರಳು ಅಥವಾ ಡಬಲ್ ಟ್ಯಾಪ್‌ನಿಂದ ಜೂಮ್ ಮಾಡಿ';
+
+  @override
+  String get intakeTitle => 'dokki ಗೆ ಹೀಗೆ ಸೇರಿಸಿ';
+
+  @override
+  String intakeWhichPages(int most) {
+    String _temp0 = intl.Intl.pluralLogic(
+      most,
+      locale: localeName,
+      other: 'ಯಾವ ಪುಟಗಳು?',
+      one: 'ಯಾವ ಪುಟ?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String intakeSome(int count, int total) {
+    return '$total ರಲ್ಲಿ $count';
+  }
+
+  @override
+  String get intakeNone => 'ಯಾವುದೂ ಬೇಡ';
+
+  @override
+  String intakeAdd(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ಪುಟಗಳನ್ನು ಸೇರಿಸಿ',
+      one: '1 ಪುಟ ಸೇರಿಸಿ',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get intakeLocked => 'ಈ PDF ಲಾಕ್ ಆಗಿದೆ';
+
+  @override
+  String get intakePassword => 'ಪಾಸ್‌ವರ್ಡ್';
+
+  @override
+  String get intakePasswordHint =>
+      'ಇ-ಆಧಾರ್: ಹೆಸರಿನ ಮೊದಲ ನಾಲ್ಕು ಅಕ್ಷರಗಳು (ಇಂಗ್ಲಿಷ್ ದೊಡ್ಡ ಅಕ್ಷರಗಳಲ್ಲಿ) ಮತ್ತು ಹುಟ್ಟಿದ ವರ್ಷ, ಉದಾ. RAVI1990.\nಇ-ಪ್ಯಾನ್: ಹುಟ್ಟಿದ ದಿನಾಂಕ, ಉದಾ. 05081990.';
+
+  @override
+  String get intakeWrongPassword => 'ಈ ಪಾಸ್‌ವರ್ಡ್‌ನಿಂದ ತೆರೆಯುತ್ತಿಲ್ಲ.';
+
+  @override
+  String get intakeOpen => 'ತೆರೆಯಿರಿ';
+
+  @override
+  String get intakeRefused => 'ಈ ಫೈಲ್ ಸೇರಿಸಲು ಆಗುವುದಿಲ್ಲ';
+
+  @override
+  String intakeProblem(String problem) {
+    String _temp0 = intl.Intl.selectLogic(problem, {
+      'otherLock':
+          'ಈ PDF ಪಾಸ್‌ವರ್ಡ್‌ನಿಂದ ತೆರೆಯುವುದಿಲ್ಲ, ಅದು ಯಾವ ಆ್ಯಪ್ ಅಥವಾ ಪ್ರಮಾಣಪತ್ರಕ್ಕಾಗಿ ಮಾಡಿದ್ದೋ ಅದರಿಂದ ಮಾತ್ರ ತೆರೆಯುತ್ತದೆ.',
+      'unsupported':
+          'dokki ಚಿತ್ರಗಳನ್ನು ಮತ್ತು PDF ಗಳನ್ನು ತೆಗೆದುಕೊಳ್ಳುತ್ತದೆ. ಇದು ಎರಡೂ ಅಲ್ಲ.',
+      'unreadable': 'ಇದು ಹಾಳಾಗಿದೆ, ಅಥವಾ ಈ ಫೋನ್‌ಗೆ ತುಂಬಾ ದೊಡ್ಡದು.',
+      'tooLarge': 'ಇದು 200 MB ಗಿಂತ ದೊಡ್ಡದು.',
+      'gone':
+          'ಇನ್ನೊಂದು ಆ್ಯಪ್ ಫೈಲ್ ಕೊಡಲಿಲ್ಲ. ಮೊದಲು ಫೋನ್‌ನಲ್ಲಿ ಉಳಿಸಿ, ನಂತರ ಅಲ್ಲಿಂದ ಸೇರಿಸಿ.',
+      'other': 'ಇದನ್ನು ಓದಲು ಆಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get intakeNext => 'ಹೊಸ ಫೈಲ್ ಇದರ ನಂತರ ಬರುತ್ತದೆ.';
 
   @override
   String get homeAllFiles => 'ಎಲ್ಲ ಫೈಲ್‌ಗಳು';

@@ -45,26 +45,6 @@ final class ImageSourcePicker {
     open: file.openRead,
     byteSize: await file.length(),
     mimeHint: file.mimeType,
-    displayName: _titleFrom(file.name),
+    displayName: titleFromFileName(file.name),
   );
-
-  /// `IMG_20260916_101530.jpg` → `IMG_20260916_101530`; a camera capture
-  /// has no meaningful name, so it becomes no title at all.
-  static String? _titleFrom(String name) {
-    final dot = name.lastIndexOf('.');
-    final base = dot > 0 ? name.substring(0, dot) : name;
-    // Camera captures and picker cache files (`IMG_2026…`, `33`,
-    // `image_picker_abc`) carry no meaning; only a name with real words
-    // is worth suggesting.
-    final generic = RegExp(
-      '^(IMG|PXL|DSC|DCIM|Screenshot|image_picker|scaled)',
-      caseSensitive: false,
-    );
-    if (base.length < 3 ||
-        !RegExp('[A-Za-z]{3,}').hasMatch(base) ||
-        generic.hasMatch(base)) {
-      return null;
-    }
-    return base.replaceAll(RegExp('[_-]+'), ' ');
-  }
 }

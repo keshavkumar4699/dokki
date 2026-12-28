@@ -1,5 +1,6 @@
-/// The whole "add" in one call: dokki's camera (or the phone's gallery),
-/// the editor with the picture, and — once saved — the new entry opened.
+/// The whole "add" in one call: dokki's camera (or the phone's gallery or
+/// files), the editor with the picture, and — once saved — the new entry
+/// opened.
 /// Shared by the Add button, the form kits and a person's folder.
 library;
 
@@ -15,15 +16,42 @@ import '../../bootstrap/providers.dart';
 import '../../core_ui/feedback.dart';
 import '../../routing/routes.dart';
 import '../entry_detail/edit_screen.dart';
+import '../intake/pick_files.dart';
 import '../kit/kit_providers.dart';
 import 'scanner_screen.dart';
+
+export 'scan_outcome.dart' show AddFrom;
 
 /// The kind the Add button's camera opened on last; a document first.
 final lastAddKindProvider = StateProvider<EntryType>((_) => EntryType.document);
 
-/// Where a new item comes from. The camera has the gallery on it as well;
-/// this is the way straight there.
-enum AddFrom { camera, gallery }
+/// Where something is being added from, taken down at the start: the place
+/// on the screen may be gone by the time the item is saved.
+final class AddPlace {
+  AddPlace.of(BuildContext context)
+    : container = ProviderScope.containerOf(context, listen: false),
+      // Full screen, over the tabs' bar, wherever it is called from.
+      navigator = Navigator.of(context, rootNavigator: true),
+      router = GoRouter.of(context),
+      messenger = ScaffoldMessenger.of(context);
+
+  final ProviderContainer container;
+  final NavigatorState navigator;
+  final GoRouter router;
+  final ScaffoldMessengerState messenger;
+
+  /// Opens the page of what was [saved]: it says that it is in the vault,
+  /// and offers the next step (see `EntryDetailScreen`).
+  void show(EditorResult saved, {FolderId? folderId}) => unawaited(
+    router.push(
+      Routes.entry(saved.entryId),
+      extra: JustSaved(saved.message, folderId: folderId),
+    ),
+  );
+
+  /// Says that it is [saved], where the user is.
+  void tell(EditorResult saved) => showDone(messenger, saved.message);
+}
 
 /// Add, from anywhere (2026-12-22): the camera opens at once — two taps
 /// from any tab to a shot — then the editor, then the new entry, filed
@@ -49,11 +77,8 @@ Future<EntryId?> addAnything(
   AddFrom from = AddFrom.camera,
   bool open = true,
 }) async {
-  final container = ProviderScope.containerOf(context, listen: false);
-  // Full screen, over the tabs' bar, wherever it is called from.
-  final navigator = Navigator.of(context, rootNavigator: true);
-  final router = GoRouter.of(context);
-  final messenger = ScaffoldMessenger.of(context);
+  final place = AddPlace.of(context);
+  final AddPlace(:container, :navigator) = place;
   final start = kind ?? container.read<EntryType>(lastAddKindProvider);
   final outcome = switch (from) {
     AddFrom.camera => await showScanner(
@@ -64,6 +89,11 @@ Future<EntryId?> addAnything(
     ),
     AddFrom.gallery => await pickFromGallery(
       container.read(imageSourcePickerProvider),
+      most: mostPicturesOf(start),
+    ),
+    AddFrom.files => await pickFromFiles(
+      navigator,
+      type: start,
       most: mostPicturesOf(start),
     ),
   };
@@ -100,17 +130,6 @@ Future<EntryId?> addAnything(
           ),
     );
   }
-  if (!open) {
-    showDone(messenger, saved.message);
-    return saved.entryId;
-  }
-  // The new entry says it is in the vault and offers the next step (see
-  // `EntryDetailScreen`).
-  unawaited(
-    router.push(
-      Routes.entry(saved.entryId),
-      extra: JustSaved(saved.message, folderId: folderId),
-    ),
-  );
+  open ? place.show(saved, folderId: folderId) : place.tell(saved);
   return saved.entryId;
 }

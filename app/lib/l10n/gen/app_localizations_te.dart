@@ -520,6 +520,9 @@ class AppLocalizationsTe extends AppLocalizations {
   String get sourceGallery => 'గ్యాలరీ';
 
   @override
+  String get sourcePdf => 'PDF';
+
+  @override
   String get unlockTitle => 'dokki లాక్ అయింది';
 
   @override
@@ -2365,6 +2368,76 @@ class AppLocalizationsTe extends AppLocalizations {
 
   @override
   String get closeUpHint => 'రెండు వేళ్లతో లేదా డబుల్ ట్యాప్‌తో జూమ్ చేయండి';
+
+  @override
+  String get intakeTitle => 'dokki లో ఇలా జోడించండి';
+
+  @override
+  String intakeWhichPages(int most) {
+    String _temp0 = intl.Intl.pluralLogic(
+      most,
+      locale: localeName,
+      other: 'ఏ పేజీలు?',
+      one: 'ఏ పేజీ?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String intakeSome(int count, int total) {
+    return '$total లో $count';
+  }
+
+  @override
+  String get intakeNone => 'ఏదీ వద్దు';
+
+  @override
+  String intakeAdd(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count పేజీలు జోడించండి',
+      one: '1 పేజీ జోడించండి',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get intakeLocked => 'ఈ PDF లాక్ అయింది';
+
+  @override
+  String get intakePassword => 'పాస్‌వర్డ్';
+
+  @override
+  String get intakePasswordHint =>
+      'ఇ-ఆధార్: పేరులోని మొదటి నాలుగు అక్షరాలు (ఇంగ్లీష్ పెద్ద అక్షరాల్లో), పుట్టిన సంవత్సరం, ఉదా. RAVI1990.\nఇ-పాన్: పుట్టిన తేదీ, ఉదా. 05081990.';
+
+  @override
+  String get intakeWrongPassword => 'ఈ పాస్‌వర్డ్‌తో తెరుచుకోలేదు.';
+
+  @override
+  String get intakeOpen => 'తెరవండి';
+
+  @override
+  String get intakeRefused => 'ఈ ఫైల్‌ను జోడించలేము';
+
+  @override
+  String intakeProblem(String problem) {
+    String _temp0 = intl.Intl.selectLogic(problem, {
+      'otherLock':
+          'ఈ PDF పాస్‌వర్డ్‌తో తెరుచుకోదు; ఏ యాప్ లేదా సర్టిఫికెట్ కోసం చేశారో దానితోనే తెరుచుకుంటుంది.',
+      'unsupported': 'dokki చిత్రాలు, PDFలు తీసుకుంటుంది. ఇది రెండూ కాదు.',
+      'unreadable': 'ఇది పాడైంది, లేదా ఈ ఫోన్‌కు చాలా పెద్దది.',
+      'tooLarge': 'ఇది 200 MB కంటే పెద్దది.',
+      'gone':
+          'ఇతర యాప్ ఫైల్ ఇవ్వలేదు. ముందు ఫోన్‌లో సేవ్ చేసి, అక్కడి నుండి జోడించండి.',
+      'other': 'దీన్ని చదవలేకపోయాము. మళ్లీ ప్రయత్నించండి.',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get intakeNext => 'కొత్త ఫైల్ దీని తర్వాత వస్తుంది.';
 
   @override
   String get homeAllFiles => 'అన్ని ఫైళ్లు';

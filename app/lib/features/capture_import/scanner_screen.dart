@@ -31,8 +31,12 @@ import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
 import '../../core_ui/widgets/tight_label.dart';
 import '../../l10n/l10n.dart';
+import '../intake/pick_files.dart';
 import 'image_source_picker.dart';
+import 'scan_outcome.dart';
 import 'shot_frame.dart';
+
+export 'scan_outcome.dart';
 
 final imageSourcePickerProvider = Provider<ImageSourcePicker>(
   (_) => ImageSourcePicker(),
@@ -41,43 +45,6 @@ final imageSourcePickerProvider = Provider<ImageSourcePicker>(
 /// Whether a document is scanned as several pages one after the other, as
 /// the camera was last left.
 final scanSeveralProvider = StateProvider<bool>((_) => false);
-
-/// One picture from the camera or the gallery.
-final class ScanShot {
-  const ScanShot(this.source, {this.sealed, this.outline, this.frame});
-
-  final ImportSource source;
-
-  /// Already in the vault's own storage: pictures taken while the camera
-  /// goes on to the next do not wait for it as plain files.
-  final ImportedBlob? sealed;
-
-  /// The corners of the page or card as the camera traced them when the
-  /// shot was taken (`[x0, y0, … x3, y3]`, 0–1, upright); `null` when it
-  /// saw none.
-  final List<double>? outline;
-
-  /// The frame that was over the picture: the shot is cut to it. `null`
-  /// for a traced page, a picked file, or no frame.
-  final ShotFrame? frame;
-}
-
-/// What the scanner hands back.
-final class ScanOutcome {
-  const ScanOutcome(this.shots, {this.type, this.discard});
-
-  final List<ScanShot> shots;
-
-  /// The kind chosen in the camera (the Add button's); `null` when the
-  /// kind was fixed by the caller.
-  final EntryType? type;
-
-  /// Drops the plaintext files behind the shots once they are sealed.
-  final Future<void> Function()? discard;
-
-  ScanOutcome withType(EntryType type) =>
-      ScanOutcome(shots, type: type, discard: discard);
-}
 
 /// Opens the scanner for [type] on [navigator]. With [several], more than
 /// one picture may come back: a document's pages, a card's two sides. With
@@ -109,14 +76,6 @@ Future<ScanOutcome?> showScanner(
     },
   ),
 );
-
-/// How many pictures one item of [type] is made of at most: any number for
-/// a document's pages, two for a card.
-int? mostPicturesOf(EntryType type) => switch (type) {
-  EntryType.document => null,
-  EntryType.id => 2,
-  _ => 1,
-};
 
 /// Picks from the gallery straight away — up to [most] images at once — as
 /// the same outcome the scanner gives.
@@ -218,6 +177,17 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
   /// The kind was changed here: the way to change it needs no saying.
   bool _chosen = false;
 
+  /// Nothing of dokki's lies over the camera: no sheet asks which pages of
+  /// a PDF, no file that another app shared is in the editor.
+  bool _inFront = true;
+
+  /// The question is up whether to leave. The camera waits behind it.
+  bool _asking = false;
+
+  /// The user is choosing from the gallery or among the phone's files: no
+  /// shot is taken, and the camera only comes back if nothing is.
+  bool _picking = false;
+
   /// The shutter's white flash.
   bool _flash = false;
 
@@ -296,11 +266,32 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
     });
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final inFront = ModalRoute.isCurrentOf(context) ?? true;
+    // Leaving, the picture stays until the screen has faded out.
+    if (inFront == _inFront || !(ModalRoute.isActiveOf(context) ?? true)) {
+      return;
+    }
+    _inFront = inFront;
+    if (inFront) {
+      _maybeRestart();
+    } else if (_asking) {
+      _countDown();
+    } else {
+      unawaited(_scanner.stop());
+      _letGo();
+    }
+  }
+
   void _maybeRestart() {
-    final inFront =
+    final resumed =
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     if (mounted &&
-        inFront &&
+        resumed &&
+        _inFront &&
+        !_picking &&
         _view == null &&
         _problem == null &&
         ref.read(vaultOpenProvider)) {
@@ -365,6 +356,11 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
     final traced = _traces;
     final started = await _scanner.start(traceDocuments: traced);
     if (!mounted) {
+      return;
+    }
+    if (!_inFront || _picking) {
+      // Something came up over it meanwhile.
+      unawaited(_scanner.stop());
       return;
     }
     setState(() {
@@ -440,7 +436,14 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
   /// The picture may take itself: the page is there and still, it is not
   /// the one just taken, and nothing is said over it.
   bool get _mayShoot =>
-      _auto && _traces && _steady && !_capturing && _last == null && !_saying;
+      _auto &&
+      _inFront &&
+      !_picking &&
+      _traces &&
+      _steady &&
+      !_capturing &&
+      _last == null &&
+      !_saying;
 
   void _countDown() {
     if (!_mayShoot) {
@@ -465,7 +468,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
   }
 
   Future<void> _shutter() async {
-    if (_capturing) {
+    if (_capturing || _picking) {
       return;
     }
     // Nothing is said over a picture being taken.
@@ -560,22 +563,47 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
     );
   }
 
-  Future<void> _gallery() async {
-    final most = _several ? mostPicturesOf(_type) : 1;
-    final picked = await pickFromGallery(
-      ref.read(imageSourcePickerProvider),
-      // The side of a card that is taken already needs no second one.
-      most: _type == EntryType.id && most != null ? most - _shots.length : most,
-    );
-    if (picked != null && mounted) {
-      _finish(picked.shots, discard: picked.discard);
+  /// How many pictures there is room for beside those that are taken.
+  int? get _room => !_several
+      ? 1
+      : switch (mostPicturesOf(_type)) {
+          final most? => most - _shots.length,
+          null => null,
+        };
+
+  Future<void> _gallery() => _pick(
+    () => pickFromGallery(ref.read(imageSourcePickerProvider), most: _room),
+  );
+
+  /// A PDF, or a picture that the gallery does not show.
+  Future<void> _files() => _pick(
+    () => pickFromFiles(Navigator.of(context), type: _type, most: _room),
+  );
+
+  Future<void> _pick(Future<ScanOutcome?> Function() choose) async {
+    if (_capturing || _picking) {
+      return;
     }
+    setState(() => _picking = true);
+    _countDown();
+    final picked = await choose();
+    if (!mounted) {
+      await picked?.discard?.call();
+      return;
+    }
+    if (picked != null) {
+      _finish(picked.shots, discard: picked.discard);
+      return;
+    }
+    setState(() => _picking = false);
+    _maybeRestart();
   }
 
   /// Leaving with pictures taken: they would be gone.
   Future<void> _close() async {
     if (_shots.isNotEmpty) {
       final l = context.l10n;
+      _asking = true;
       final leave = await showDialog<bool>(
         context: context,
         builder: (context) => QuestionDialog(
@@ -593,6 +621,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
           ],
         ),
       );
+      _asking = false;
       if (!(leave ?? false) || !mounted) {
         return;
       }
@@ -785,7 +814,11 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                                       ? _allowInSettings
                                       : null,
                                   onGallery: _gallery,
+                                  onFiles: _traces ? _files : null,
                                 )
+                              : view == null && (_picking || !_inFront)
+                              // Behind what lies over it, nothing turns.
+                              ? const SizedBox.shrink()
                               : view == null
                               ? const SizedBox.square(
                                   key: ValueKey('starting'),
@@ -819,9 +852,9 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                     top: false,
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(
-                        DokkiSpace.xl,
+                        DokkiSpace.lg,
                         DokkiSpace.md,
-                        DokkiSpace.xl,
+                        DokkiSpace.lg,
                         DokkiSpace.lg,
                       ),
                       child: Column(
@@ -847,13 +880,15 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                           if (_problem == null || _shots.isNotEmpty) ...[
                             const SizedBox(height: DokkiSpace.lg),
                             Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                _RoundButton(
-                                  icon: Icons.photo_library_outlined,
-                                  label: l.sourceGallery,
-                                  onTap: _capturing ? null : _gallery,
+                                Expanded(
+                                  child: _FromThePhone(
+                                    // A face or a signature is no PDF.
+                                    pdf: _traces,
+                                    onGallery: _capturing ? null : _gallery,
+                                    onPdf: _capturing ? null : _files,
+                                  ),
                                 ),
                                 AnimatedBuilder(
                                   animation: _autoShot,
@@ -866,7 +901,9 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                                     onTap: view == null ? null : _shutter,
                                   ),
                                 ),
-                                _besideShutter(l),
+                                Expanded(
+                                  child: Center(child: _besideShutter(l)),
+                                ),
                               ],
                             ),
                           ],
@@ -965,7 +1002,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
       );
     }
     if (_traces) {
-      return const SizedBox(width: _RoundButton.width);
+      return const SizedBox.shrink();
     }
     return _RoundButton(
       icon: _framing ? Icons.crop_rounded : Icons.crop_free_rounded,
@@ -1388,22 +1425,79 @@ class _Shutter extends StatelessWidget {
   );
 }
 
+/// What is on the phone already, on the shutter's left: the gallery, and
+/// for papers a PDF. The gallery makes room as the other comes and goes.
+class _FromThePhone extends StatelessWidget {
+  const _FromThePhone({
+    required this.onGallery,
+    required this.pdf,
+    required this.onPdf,
+  });
+
+  final VoidCallback? onGallery;
+  final bool pdf;
+  final VoidCallback? onPdf;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final width = math.min(_RoundButton.wide, box.maxWidth / 2);
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _RoundButton(
+            icon: Icons.photo_library_outlined,
+            label: context.l10n.sourceGallery,
+            width: width,
+            onTap: onGallery,
+          ),
+          IgnorePointer(
+            ignoring: !pdf,
+            child: ExcludeSemantics(
+              excluding: !pdf,
+              child: ClipRect(
+                child: AnimatedAlign(
+                  duration: reduceMotion(context)
+                      ? Duration.zero
+                      : DokkiDuration.normal,
+                  curve: DokkiCurves.enter,
+                  alignment: Alignment.topCenter,
+                  widthFactor: pdf ? 1 : 0,
+                  child: _RoundButton(
+                    icon: Icons.picture_as_pdf_outlined,
+                    label: context.l10n.sourcePdf,
+                    width: width,
+                    onTap: onPdf,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+}
+
 class _RoundButton extends StatelessWidget {
   const _RoundButton({
     required this.icon,
     required this.label,
     required this.onTap,
+    this.width = wide,
     this.on = false,
     this.count,
   });
 
-  static const double width = 84;
+  static const double wide = 84;
 
   /// Its middle on the shutter's.
   static const double _down = (_Shutter.size - kMinInteractiveDimension) / 2;
 
   final IconData icon;
   final String label;
+  final double width;
   final VoidCallback? onTap;
 
   /// Lit: what it switches is on, or it is the way on.
@@ -1453,6 +1547,7 @@ class _Problem extends StatelessWidget {
     required this.onRetry,
     required this.onSettings,
     required this.onGallery,
+    required this.onFiles,
     super.key,
   });
 
@@ -1462,6 +1557,9 @@ class _Problem extends StatelessWidget {
   /// In place of [onRetry], where asking again cannot help.
   final VoidCallback? onSettings;
   final VoidCallback onGallery;
+
+  /// `null` for what is no PDF.
+  final VoidCallback? onFiles;
 
   @override
   Widget build(BuildContext context) {
@@ -1542,6 +1640,17 @@ class _Problem extends StatelessWidget {
                 icon: const Icon(Icons.photo_library_outlined),
                 label: Text(l.sourceGallery),
               ),
+              if (onFiles case final onFiles?)
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: Colors.black,
+                    minimumSize: const Size(0, 44),
+                  ),
+                  onPressed: onFiles,
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  label: Text(l.sourcePdf),
+                ),
             ],
           ),
         ],

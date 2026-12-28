@@ -900,6 +900,12 @@ abstract class AppLocalizations {
   /// **'Gallery'**
   String get sourceGallery;
 
+  /// Button beside Camera and Gallery: takes a PDF from the phone’s files. Very little room.
+  ///
+  /// In en, this message translates to:
+  /// **'PDF'**
+  String get sourcePdf;
+
   /// Unlock screen title.
   ///
   /// In en, this message translates to:
@@ -3400,6 +3406,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Two fingers or a double tap zoom in'**
   String get closeUpHint;
+
+  /// Over a file that another app shared to dokki. Buttons follow that finish the sentence: Document, ID, Photo, Signature, Thumbprint.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to dokki as'**
+  String get intakeTitle;
+
+  /// Over the pages of a PDF, to choose one or several from.
+  ///
+  /// In en, this message translates to:
+  /// **'{most, plural, =1{Which page?} other{Which pages?}}'**
+  String intakeWhichPages(int most);
+
+  /// How many of the pictures or pages above are chosen: "3 of 12".
+  ///
+  /// In en, this message translates to:
+  /// **'{count} of {total}'**
+  String intakeSome(int count, int total);
+
+  /// Small button beside "3 of 12": none of the pages is chosen any more. Its opposite says "All".
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get intakeNone;
+
+  /// Button: takes the chosen pages of a PDF.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Add 1 page} other{Add {count} pages}}'**
+  String intakeAdd(int count);
+
+  /// Over the field for a PDF’s password.
+  ///
+  /// In en, this message translates to:
+  /// **'This PDF is locked'**
+  String get intakeLocked;
+
+  /// Label of the field for a PDF’s password.
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get intakePassword;
+
+  /// Under the field: what the password of the two PDFs is that nearly everyone in India has. Keep RAVI1990 and 05081990 as they are.
+  ///
+  /// In en, this message translates to:
+  /// **'e-Aadhaar: the first four letters of the name in capitals and the year of birth, like RAVI1990.\ne-PAN: the date of birth, like 05081990.'**
+  String get intakePasswordHint;
+
+  /// Under the field, after a try.
+  ///
+  /// In en, this message translates to:
+  /// **'That password doesn’t open it.'**
+  String get intakeWrongPassword;
+
+  /// Button under the field for a PDF’s password.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get intakeOpen;
+
+  /// A file that was shared or picked cannot be taken in. Under it: why.
+  ///
+  /// In en, this message translates to:
+  /// **'This file can’t be added'**
+  String get intakeRefused;
+
+  /// Why a file cannot be taken in, under "This file can’t be added".
+  ///
+  /// In en, this message translates to:
+  /// **'{problem, select, otherLock{No password opens this PDF, only the app or certificate it was made for.} unsupported{dokki takes pictures and PDFs. This is neither.} unreadable{It is damaged, or too much for this phone.} tooLarge{It is larger than 200 MB.} gone{The other app did not hand it over. Save it on the phone first, then add it from there.} other{It couldn’t be read. Try again.}}'**
+  String intakeProblem(String problem);
+
+  /// Shown when another app shares a file while the one before it is still being worked on.
+  ///
+  /// In en, this message translates to:
+  /// **'The new file comes after this one.'**
+  String get intakeNext;
 
   /// Button beside the Recent heading: opens the Files tab.
   ///

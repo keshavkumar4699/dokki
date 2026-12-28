@@ -10,6 +10,7 @@ import 'package:platform_android/platform_android.dart'
 import 'package:vault_domain/vault_domain.dart';
 
 import 'boot_failure.dart';
+import 'intake.dart' show IntakeProblem;
 import 'scanner.dart' show ScannerProblem;
 
 /// Reads a small settings file, or null if it is missing or unreadable.
@@ -71,6 +72,44 @@ Future<Result<T, ScannerProblem>> guardScanner<T>(
       'NO_CAMERA' || 'MISSING_PLUGIN' => ScannerProblem.noCamera,
       _ => ScannerProblem.failed,
     });
+  }
+}
+
+/// Takes a file in: what is wrong with it becomes an [IntakeProblem].
+Future<Result<T, IntakeProblem>> guardIntake<T>(
+  Future<T> Function() body,
+) async {
+  try {
+    return Ok(await body());
+  } on NativeFailure catch (e) {
+    return Err(switch (e.code) {
+      'PDF_LOCKED' => IntakeProblem.locked,
+      'PDF_WRONG_PASSWORD' => IntakeProblem.wrongPassword,
+      'PDF_OTHER_LOCK' => IntakeProblem.otherLock,
+      'UNSUPPORTED_FORMAT' => IntakeProblem.unsupported,
+      'UNREADABLE' ||
+      'DECODE_TOO_LARGE' ||
+      'OUT_OF_MEMORY' => IntakeProblem.unreadable,
+      'TOO_LARGE' => IntakeProblem.tooLarge,
+      'GONE' => IntakeProblem.gone,
+      _ => IntakeProblem.failed,
+    });
+  }
+}
+
+/// Reads one page of a PDF from [draw], which makes a file of it. For who
+/// reads it, a page that cannot be drawn is a file that is damaged.
+Stream<List<int>> readDrawn(Future<File> Function() draw) async* {
+  final File file;
+  try {
+    file = await draw();
+  } on NativeFailure catch (e) {
+    throw FormatException('page: ${e.code}');
+  }
+  try {
+    yield* file.openRead();
+  } finally {
+    await deleteQuietly(file);
   }
 }
 

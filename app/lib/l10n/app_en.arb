@@ -569,6 +569,10 @@
   "@sourceGallery": {
     "description": "Pick an existing picture from the phone's gallery."
   },
+  "sourcePdf": "PDF",
+  "@sourcePdf": {
+    "description": "Button beside Camera and Gallery: takes a PDF from the phone’s files. Very little room."
+  },
   "unlockTitle": "dokki is locked",
   "@unlockTitle": {
     "description": "Unlock screen title."
@@ -2653,6 +2657,81 @@
   "closeUpHint": "Two fingers or a double tap zoom in",
   "@closeUpHint": {
     "description": "At the foot of a picture that fills the screen: how to zoom in."
+  },
+  "intakeTitle": "Add to dokki as",
+  "@intakeTitle": {
+    "description": "Over a file that another app shared to dokki. Buttons follow that finish the sentence: Document, ID, Photo, Signature, Thumbprint."
+  },
+  "intakeWhichPages": "{most, plural, =1{Which page?} other{Which pages?}}",
+  "@intakeWhichPages": {
+    "description": "Over the pages of a PDF, to choose one or several from.",
+    "placeholders": {
+      "most": {
+        "type": "int"
+      }
+    }
+  },
+  "intakeSome": "{count} of {total}",
+  "@intakeSome": {
+    "description": "How many of the pictures or pages above are chosen: \"3 of 12\".",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "intakeNone": "None",
+  "@intakeNone": {
+    "description": "Small button beside \"3 of 12\": none of the pages is chosen any more. Its opposite says \"All\"."
+  },
+  "intakeAdd": "{count, plural, =1{Add 1 page} other{Add {count} pages}}",
+  "@intakeAdd": {
+    "description": "Button: takes the chosen pages of a PDF.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "intakeLocked": "This PDF is locked",
+  "@intakeLocked": {
+    "description": "Over the field for a PDF’s password."
+  },
+  "intakePassword": "Password",
+  "@intakePassword": {
+    "description": "Label of the field for a PDF’s password."
+  },
+  "intakePasswordHint": "e-Aadhaar: the first four letters of the name in capitals and the year of birth, like RAVI1990.\ne-PAN: the date of birth, like 05081990.",
+  "@intakePasswordHint": {
+    "description": "Under the field: what the password of the two PDFs is that nearly everyone in India has. Keep RAVI1990 and 05081990 as they are."
+  },
+  "intakeWrongPassword": "That password doesn’t open it.",
+  "@intakeWrongPassword": {
+    "description": "Under the field, after a try."
+  },
+  "intakeOpen": "Open",
+  "@intakeOpen": {
+    "description": "Button under the field for a PDF’s password."
+  },
+  "intakeRefused": "This file can’t be added",
+  "@intakeRefused": {
+    "description": "A file that was shared or picked cannot be taken in. Under it: why."
+  },
+  "intakeProblem": "{problem, select, otherLock{No password opens this PDF, only the app or certificate it was made for.} unsupported{dokki takes pictures and PDFs. This is neither.} unreadable{It is damaged, or too much for this phone.} tooLarge{It is larger than 200 MB.} gone{The other app did not hand it over. Save it on the phone first, then add it from there.} other{It couldn’t be read. Try again.}}",
+  "@intakeProblem": {
+    "description": "Why a file cannot be taken in, under \"This file can’t be added\".",
+    "placeholders": {
+      "problem": {
+        "type": "String"
+      }
+    }
+  },
+  "intakeNext": "The new file comes after this one.",
+  "@intakeNext": {
+    "description": "Shown when another app shares a file while the one before it is still being worked on."
   },
   "homeAllFiles": "All files",
   "@homeAllFiles": {

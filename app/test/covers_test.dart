@@ -2,8 +2,6 @@
 /// ones before it come and go, and a picture stays inside its frame.
 library;
 
-import 'dart:convert';
-
 import 'package:dokki/bootstrap/providers.dart';
 import 'package:dokki/core_ui/motion.dart';
 import 'package:dokki/core_ui/widgets/item_cover.dart';
@@ -19,12 +17,6 @@ import 'package:vault_domain/vault_domain.dart';
 import 'lock_gate_test.dart' show app;
 import 'support/fakes.dart';
 import 'support/test_graph.dart';
-
-/// One white pixel.
-final _picture = base64Decode(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/'
-  'PchI7wAAAABJRU5ErkJggg==',
-);
 
 void main() {
   late TestGraph g;
@@ -118,7 +110,7 @@ void main() {
           thumbnailBytesProvider.overrideWith(
             (ref, key) => Future.delayed(
               const Duration(milliseconds: 40),
-              () => _picture,
+              () => onePixel,
             ),
           ),
         ],

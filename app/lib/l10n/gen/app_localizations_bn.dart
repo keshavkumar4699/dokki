@@ -518,6 +518,9 @@ class AppLocalizationsBn extends AppLocalizations {
   String get sourceGallery => 'গ্যালারি';
 
   @override
+  String get sourcePdf => 'PDF';
+
+  @override
   String get unlockTitle => 'dokki লক করা আছে';
 
   @override
@@ -2352,6 +2355,76 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get closeUpHint => 'দুই আঙুল বা ডবল ট্যাপে জুম করুন';
+
+  @override
+  String get intakeTitle => 'dokki-তে এই হিসেবে যোগ করুন';
+
+  @override
+  String intakeWhichPages(int most) {
+    String _temp0 = intl.Intl.pluralLogic(
+      most,
+      locale: localeName,
+      other: 'কোন পাতাগুলি?',
+      one: 'কোন পাতা?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String intakeSome(int count, int total) {
+    return '$totalটির মধ্যে $countটি';
+  }
+
+  @override
+  String get intakeNone => 'কোনোটি নয়';
+
+  @override
+  String intakeAdd(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countটি পাতা যোগ করুন',
+      one: '1টি পাতা যোগ করুন',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get intakeLocked => 'এই PDF লক করা';
+
+  @override
+  String get intakePassword => 'পাসওয়ার্ড';
+
+  @override
+  String get intakePasswordHint =>
+      'ই-আধার: নামের প্রথম চারটি অক্ষর (ইংরেজি বড় হাতের) ও জন্মের সাল, যেমন RAVI1990।\nই-প্যান: জন্মের তারিখ, যেমন 05081990।';
+
+  @override
+  String get intakeWrongPassword => 'এই পাসওয়ার্ডে খুলছে না।';
+
+  @override
+  String get intakeOpen => 'খুলুন';
+
+  @override
+  String get intakeRefused => 'এই ফাইলটি যোগ করা যাবে না';
+
+  @override
+  String intakeProblem(String problem) {
+    String _temp0 = intl.Intl.selectLogic(problem, {
+      'otherLock':
+          'এই PDF পাসওয়ার্ডে খোলে না, শুধু যে অ্যাপ বা সার্টিফিকেটের জন্য তৈরি তাতেই খোলে।',
+      'unsupported': 'dokki ছবি ও PDF নেয়। এটি কোনোটিই নয়।',
+      'unreadable': 'এটি নষ্ট, অথবা এই ফোনের পক্ষে খুব ভারী।',
+      'tooLarge': 'এটি 200 MB-র চেয়ে বড়।',
+      'gone':
+          'অন্য অ্যাপটি ফাইলটি দেয়নি। আগে ফোনে সেভ করুন, তারপর সেখান থেকে যোগ করুন।',
+      'other': 'এটি পড়া যায়নি। আবার চেষ্টা করুন।',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get intakeNext => 'নতুন ফাইলটি এর পরে আসবে।';
 
   @override
   String get homeAllFiles => 'সব ফাইল';

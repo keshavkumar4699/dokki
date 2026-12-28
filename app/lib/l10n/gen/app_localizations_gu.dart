@@ -517,6 +517,9 @@ class AppLocalizationsGu extends AppLocalizations {
   String get sourceGallery => 'ગૅલરી';
 
   @override
+  String get sourcePdf => 'PDF';
+
+  @override
   String get unlockTitle => 'dokki લૉક છે';
 
   @override
@@ -2352,6 +2355,76 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get closeUpHint => 'બે આંગળી કે ડબલ ટૅપથી ઝૂમ કરો';
+
+  @override
+  String get intakeTitle => 'dokkiમાં આ રૂપે ઉમેરો';
+
+  @override
+  String intakeWhichPages(int most) {
+    String _temp0 = intl.Intl.pluralLogic(
+      most,
+      locale: localeName,
+      other: 'કયાં પેજ?',
+      one: 'કયું પેજ?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String intakeSome(int count, int total) {
+    return '$totalમાંથી $count';
+  }
+
+  @override
+  String get intakeNone => 'એકેય નહીં';
+
+  @override
+  String intakeAdd(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count પેજ ઉમેરો',
+      one: '1 પેજ ઉમેરો',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get intakeLocked => 'આ PDF લૉક છે';
+
+  @override
+  String get intakePassword => 'પાસવર્ડ';
+
+  @override
+  String get intakePasswordHint =>
+      'ઇ-આધાર: નામના પહેલા ચાર અક્ષર (અંગ્રેજી કૅપિટલમાં) અને જન્મનું વર્ષ, જેમ કે RAVI1990.\nઇ-પાન: જન્મતારીખ, જેમ કે 05081990.';
+
+  @override
+  String get intakeWrongPassword => 'આ પાસવર્ડથી ખૂલતું નથી.';
+
+  @override
+  String get intakeOpen => 'ખોલો';
+
+  @override
+  String get intakeRefused => 'આ ફાઇલ ઉમેરી શકાતી નથી';
+
+  @override
+  String intakeProblem(String problem) {
+    String _temp0 = intl.Intl.selectLogic(problem, {
+      'otherLock':
+          'આ PDF પાસવર્ડથી નહીં, જે ઍપ કે સર્ટિફિકેટ માટે બની છે તેનાથી જ ખૂલે છે.',
+      'unsupported': 'dokki ફોટા અને PDF લે છે. આ બેમાંથી કંઈ નથી.',
+      'unreadable': 'તે ખરાબ થઈ છે, અથવા આ ફોન માટે બહુ ભારે છે.',
+      'tooLarge': 'તે 200 MBથી મોટી છે.',
+      'gone':
+          'બીજી ઍપે ફાઇલ આપી નહીં. પહેલાં તેને ફોનમાં સેવ કરો, પછી ત્યાંથી ઉમેરો.',
+      'other': 'તે વાંચી શકાઈ નહીં. ફરી પ્રયાસ કરો.',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get intakeNext => 'નવી ફાઇલ આના પછી આવશે.';
 
   @override
   String get homeAllFiles => 'બધી ફાઇલો';

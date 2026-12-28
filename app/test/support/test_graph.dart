@@ -112,6 +112,7 @@ final class TestGraph {
       },
       setAuthPromptText: ({required title, subtitle}) => promptTitle = title,
       scanner: scanner,
+      intake: intake,
     );
     graph = AppGraph(
       context: context,
@@ -252,6 +253,9 @@ final class TestGraph {
 
   /// dokki's camera in tests: hands out the shots tests queue up.
   final FakeDocumentScanner scanner = FakeDocumentScanner();
+
+  /// Other apps' shares and the phone's file picker, set up by tests.
+  final FakeIntake intake = FakeIntake();
 
   /// The phone's settings pages that were opened, in order.
   final List<SystemSettingsPage> settingsPages = [];

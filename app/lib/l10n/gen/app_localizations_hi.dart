@@ -519,6 +519,9 @@ class AppLocalizationsHi extends AppLocalizations {
   String get sourceGallery => 'गैलरी';
 
   @override
+  String get sourcePdf => 'PDF';
+
+  @override
   String get unlockTitle => 'dokki लॉक है';
 
   @override
@@ -2356,6 +2359,77 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get closeUpHint => 'दो उँगलियों या डबल टैप से ज़ूम करें';
+
+  @override
+  String get intakeTitle => 'dokki में इस रूप में जोड़ें';
+
+  @override
+  String intakeWhichPages(int most) {
+    String _temp0 = intl.Intl.pluralLogic(
+      most,
+      locale: localeName,
+      other: 'कौन-से पेज?',
+      one: 'कौन-सा पेज?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String intakeSome(int count, int total) {
+    return '$total में से $count';
+  }
+
+  @override
+  String get intakeNone => 'कोई नहीं';
+
+  @override
+  String intakeAdd(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count पेज जोड़ें',
+      one: '1 पेज जोड़ें',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get intakeLocked => 'यह PDF लॉक है';
+
+  @override
+  String get intakePassword => 'पासवर्ड';
+
+  @override
+  String get intakePasswordHint =>
+      'ई-आधार: नाम के पहले चार अक्षर (अंग्रेज़ी के बड़े अक्षरों में) और जन्म का साल, जैसे RAVI1990।\nई-पैन: जन्म की तारीख, जैसे 05081990।';
+
+  @override
+  String get intakeWrongPassword => 'इस पासवर्ड से नहीं खुला।';
+
+  @override
+  String get intakeOpen => 'खोलें';
+
+  @override
+  String get intakeRefused => 'यह फ़ाइल जोड़ी नहीं जा सकती';
+
+  @override
+  String intakeProblem(String problem) {
+    String _temp0 = intl.Intl.selectLogic(problem, {
+      'otherLock':
+          'यह PDF पासवर्ड से नहीं, केवल उसी ऐप या सर्टिफ़िकेट से खुलती है जिसके लिए बनी है।',
+      'unsupported':
+          'dokki तस्वीरें और PDF लेता है। यह दोनों में से कुछ नहीं है।',
+      'unreadable': 'यह ख़राब है, या इस फ़ोन के लिए बहुत भारी है।',
+      'tooLarge': 'यह 200 MB से बड़ी है।',
+      'gone':
+          'दूसरे ऐप ने फ़ाइल नहीं दी। पहले इसे फ़ोन में सेव करें, फिर वहाँ से जोड़ें।',
+      'other': 'इसे पढ़ा नहीं जा सका। दोबारा कोशिश करें।',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get intakeNext => 'नई फ़ाइल इसके बाद आएगी।';
 
   @override
   String get homeAllFiles => 'सभी फ़ाइलें';

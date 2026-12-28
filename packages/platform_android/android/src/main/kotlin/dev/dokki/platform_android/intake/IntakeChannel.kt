@@ -157,7 +157,7 @@ class IntakeChannel(
         "waiting" -> describe(synchronized(waiting) { waiting.toList().also { waiting.clear() } })
         "open" -> open(incoming(call), call.argument<String>("password"))
         "page" -> page(incoming(call), call.int("index"))
-        "glance" -> glance(incoming(call), call.int("longest"))
+        "glance" -> glance(incoming(call), call.int("index"), call.int("longest"))
         "drop" -> { known.remove(call.string("id"))?.let(::release); null }
         else -> throw NotImplementedError()
     }
@@ -243,14 +243,14 @@ class IntakeChannel(
         return mapOf("path" to picture.path, "size" to picture.length())
     }
 
-    /** A small picture of what is in the file: of a PDF, the first page. */
-    private fun glance(file: Incoming, longest: Int): ByteArray {
+    /** A small picture of what is in the file: of a PDF, page [index]. */
+    private fun glance(file: Incoming, index: Int, longest: Int): ByteArray {
         val copy = file.copy ?: throw IntakeRefused("GONE")
         val pdf = file.pdf
         if (pdf != null) {
             val small = File(copy.parentFile, "glance.jpg")
             try {
-                if (pdf.draw(0, small, longest) != PdfAnswer.DONE) throw IntakeRefused("UNREADABLE")
+                if (pdf.draw(index, small, longest) != PdfAnswer.DONE) throw IntakeRefused("UNREADABLE")
                 return small.readBytes()
             } finally {
                 small.delete()
