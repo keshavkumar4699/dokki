@@ -1290,17 +1290,47 @@ abstract class AppLocalizations {
   /// **'{tool, select, brightness{Brightness} contrast{Contrast} exposure{Exposure} highlights{Highlights} shadows{Shadows} color{Color} warmth{Warmth} sharpness{Sharpness} other{Adjust}}'**
   String adjustTool(String tool);
 
-  /// Explanation in the filter panel before a filter is picked.
+  /// The looks in the editor's Filter tool, under small pictures of the page: one or two short words each. noShadow takes shadows and uneven light away; boldPrint is black and white with faint print made dark; inkSaver prints with little ink; cleanInk, blackInk and blueInk are for a signature or thumb impression.
   ///
   /// In en, this message translates to:
-  /// **'Tap a look to apply it.'**
-  String get editFilterSubtitle;
-
-  /// Scanner-style filter names.
-  ///
-  /// In en, this message translates to:
-  /// **'{filter, select, magicColor{Magic color} lighten{Lighten} grayscale{Grayscale} blackAndWhite{Black & white} sharpen{Sharpen} other{}}'**
+  /// **'{filter, select, original{Original} magicColor{Magic color} magicCard{Magic color} noShadow{No shadow} lighten{Lighten} grayscale{Grayscale} blackAndWhite{Black & white} boldPrint{Bold print} inkSaver{Ink saver} cleanInk{Clean ink} blackInk{Black ink} blueInk{Blue ink} sharpen{Sharpen} auto{Auto} bright{Bright} vivid{Vivid} crisp{Crisp} warm{Warm} cool{Cool} monochrome{Black & white} other{}}'**
   String filterName(String filter);
+
+  /// Button under the looks: puts the one on this page on every page of the document.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, other{Use on all {count} pages}}'**
+  String editUseOnAllPages(int count);
+
+  /// The same button for an ID card with a front and a back.
+  ///
+  /// In en, this message translates to:
+  /// **'Use on both sides'**
+  String get editUseOnBothSides;
+
+  /// Stands in the place of that button once every page has the look.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, other{On all {count} pages}}'**
+  String editOnAllPages(int count);
+
+  /// The same for an ID card.
+  ///
+  /// In en, this message translates to:
+  /// **'On both sides'**
+  String get editOnBothSides;
+
+  /// Small button on the picture in the editor: while it is held, the picture shows as it was before the look, the sliders and the backdrop.
+  ///
+  /// In en, this message translates to:
+  /// **'Before'**
+  String get editBefore;
+
+  /// Read out for that button by a screen reader.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold to see the picture as it was'**
+  String get editBeforeHint;
 
   /// Explanation in the backdrop panel.
   ///
@@ -1398,18 +1428,6 @@ abstract class AppLocalizations {
   /// **'Cut-out corrected'**
   String get editChipTouchedUp;
 
-  /// Edit chip for a filter applied to every page of a document.
-  ///
-  /// In en, this message translates to:
-  /// **'{name} · all pages'**
-  String editChipAllPages(String name);
-
-  /// Edit chip for a filter applied to both sides of an ID.
-  ///
-  /// In en, this message translates to:
-  /// **'{name} · both sides'**
-  String editChipBothSides(String name);
-
   /// Progress while saving an edit.
   ///
   /// In en, this message translates to:
@@ -1421,54 +1439,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Saving {done} of {total}…'**
   String editSavingOf(int done, int total);
-
-  /// Dialog after editing one page of a document.
-  ///
-  /// In en, this message translates to:
-  /// **'Use this filter on every page?'**
-  String get editApplyAllPagesTitle;
-
-  /// Dialog text.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, other{It is added to all {count} pages when you save. Crops, turns and slider changes stay on this page.}}'**
-  String editApplyAllPagesBody(int count);
-
-  /// Dialog after editing one side of an ID card.
-  ///
-  /// In en, this message translates to:
-  /// **'Use this filter on both sides?'**
-  String get editApplyBothSidesTitle;
-
-  /// Dialog text.
-  ///
-  /// In en, this message translates to:
-  /// **'It is added to the other side too when you save. Crops, turns and slider changes stay on this side.'**
-  String get editApplyBothSidesBody;
-
-  /// Dialog button.
-  ///
-  /// In en, this message translates to:
-  /// **'This page only'**
-  String get editThisPageOnly;
-
-  /// Dialog button.
-  ///
-  /// In en, this message translates to:
-  /// **'This side only'**
-  String get editThisSideOnly;
-
-  /// Dialog button.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, other{All {count} pages}}'**
-  String editAllPages(int count);
-
-  /// Dialog button.
-  ///
-  /// In en, this message translates to:
-  /// **'Both sides'**
-  String get editBothSides;
 
   /// Dialog when closing the editor with unsaved edits.
   ///

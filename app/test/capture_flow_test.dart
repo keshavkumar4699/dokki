@@ -5,10 +5,13 @@
 /// has that name. Closing instead leaves nothing behind.
 library;
 
+import 'dart:async';
+
 import 'package:dokki/bootstrap/app_boot.dart' show SystemSettingsPage;
 import 'package:dokki/bootstrap/scanner.dart';
 import 'package:dokki/features/capture_import/shot_frame.dart';
 import 'package:dokki/features/entry_detail/entry_detail_screen.dart';
+import 'package:dokki/features/entry_detail/look_strip.dart';
 import 'package:dokki/features/home/home_tab.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -327,7 +330,13 @@ void main() {
     expect(g.scanner.shots, isEmpty);
     expect(find.text('New document'), findsOneWidget);
     // No native detector here: the outline the scanner held is what
-    // straightens the page.
+    // straightens the page. Its looks are up already, each on the page
+    // itself; closed, the edits so far can be read.
+    expect(find.byType(LookStrip), findsOneWidget);
+    expect(find.text('Magic color'), findsOneWidget);
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LookStrip), findsNothing);
     expect(find.text('Straightened'), findsOneWidget);
   });
 
@@ -479,6 +488,8 @@ void main() {
       expect(find.text('New ID'), findsOneWidget);
       // No edges seen, neither live nor in the still: what was in the
       // camera's frame is what is kept.
+      await tester.tap(find.text('Filter'));
+      await tester.pumpAndSettle();
       expect(find.text('Cropped'), findsOneWidget);
     });
 
@@ -502,10 +513,8 @@ void main() {
     });
   });
 
-  testWidgets('a document of many pages: one after the other, then Done', (
-    tester,
-  ) async {
-    g.scanner.shots.addAll([(400, 560), (400, 560), (400, 560)]);
+  /// Two pages, each taken by itself; Done is next.
+  Future<void> twoPages(WidgetTester tester) async {
     await openCamera(tester, type: 'Document');
     await tester.tap(find.byTooltip('Many pages'));
     await tester.pumpAndSettle();
@@ -525,12 +534,76 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(find.text('2 pages taken. Point at the next one.'), findsOneWidget);
+  }
+
+  testWidgets('a document of many pages: one after the other, then Done', (
+    tester,
+  ) async {
+    g.scanner.shots.addAll([(400, 560), (400, 560), (400, 560)]);
+    await twoPages(tester);
     expect(g.scanner.shots, hasLength(1));
     await tester.tap(find.byTooltip('Done'));
     await tester.pumpAndSettle();
     expect(find.text('New document'), findsOneWidget);
     expect(find.text('Page 1 of 2'), findsOneWidget);
     expect(g.scanner.discarded, 2);
+  });
+
+  testWidgets('saved before every page was straightened, all of them are '
+      'straightened all the same', (tester) async {
+    g.scanner.shots.addAll([(400, 560), (400, 560)]);
+    await twoPages(tester);
+    // A slow phone: nothing is drawn until the gate opens.
+    final gate = Completer<List<int>>();
+    g.images.picture = (_) => gate.future;
+    await tester.tap(find.byTooltip('Done'));
+    Future<void> pumps() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await pumps();
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await pumps();
+    await tester.tap(find.widgetWithText(ActionChip, 'Resume'));
+    await pumps();
+    expect(await entries(), isEmpty);
+    gate.complete(FakeImageProcessor.grey);
+    await tester.pumpAndSettle();
+    final entry = unwrap(await g.repo.findEntry((await entries()).single.id));
+    expect(entry.liveAssets, hasLength(2));
+    for (final sheet in entry.liveAssets) {
+      // The outline is narrower than the picture around it.
+      expect(sheet.currentVersion!.meta.width, lessThan(330));
+    }
+  });
+
+  testWidgets('the phone locks while the outline is drawn: after the unlock '
+      'the page is straightened', (tester) async {
+    g.scanner.shots.add((400, 560));
+    await openCamera(tester, type: 'Document');
+    g.scanner.cornerEvents.add(const ScanFrame(page));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.bySemanticsLabel('Take picture'));
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      if (find.text('Finding the page’s edges…').evaluate().isNotEmpty) {
+        break;
+      }
+    }
+    expect(find.text('Finding the page’s edges…'), findsOneWidget);
+    g.keys.promptAnswer = false;
+    g.phoneLocked.add(null);
+    await tester.pumpAndSettle();
+    expect(find.text('dokki is locked'), findsOneWidget);
+    g.keys.promptAnswer = true;
+    await tester.tap(find.text('Unlock'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LookStrip), findsOneWidget);
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
+    expect(find.text('Straightened'), findsOneWidget);
   });
 
   testWidgets('closing a new entry\'s editor saves nothing and keeps nothing', (

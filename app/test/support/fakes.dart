@@ -200,6 +200,9 @@ final class FakeImageProcessor implements ImageProcessor {
   final InMemoryBlobStore store;
   final List<List<ImageOp>> applied = [];
 
+  /// For each of [applied], how small it was asked for.
+  final List<DecodeSpec?> decodes = [];
+
   /// What its results look like, for the tests that show them: a picture
   /// goes in front of the text.
   Future<List<int>> Function(List<ImageOp> ops)? picture;
@@ -245,7 +248,13 @@ final class FakeImageProcessor implements ImageProcessor {
     DecodeSpec? decode,
     ProgressSink? progress,
     CancellationToken? cancel,
-  }) => applyChain(source, chain: [ops], progress: progress, cancel: cancel);
+  }) => applyChain(
+    source,
+    chain: [ops],
+    decode: decode,
+    progress: progress,
+    cancel: cancel,
+  );
 
   @override
   Future<Result<ProcessedImage, VaultFailure>> applyChain(
@@ -262,6 +271,7 @@ final class FakeImageProcessor implements ImageProcessor {
     var (w, h, log) = FakeImageProcessor.decode(bytes);
     for (final ops in chain) {
       applied.add(ops);
+      decodes.add(decode);
       if (refuses?.call(ops) case final failure?) {
         return Err(failure);
       }

@@ -228,8 +228,11 @@ final class EditSession {
   /// the photo is made, and the person is cut out once for all of them.
   /// What moves pixels (a crop, a turn) keeps its side of the backdrop:
   /// the brush's strokes are places on the picture as it was there.
-  List<ImageOp> get ops {
-    final ops = [for (final pending in _ops) pending.op, ?_adjust];
+  List<ImageOp> get ops => _recipe(_ops.map((pending) => pending.op));
+
+  /// The recipe with [linedUp] as the ops added so far.
+  List<ImageOp> _recipe(Iterable<ImageOp> linedUp) {
+    final ops = [...linedUp, ?_adjust];
     final at = ops.lastIndexWhere((op) => op is BackgroundOp);
     if (at < 0) {
       return List.unmodifiable(ops);
@@ -324,10 +327,38 @@ final class EditSession {
 
   /// The preview at half its size: quick enough to follow a finger on a
   /// slider. The full [preview] takes over when the finger lifts.
-  Future<Result<EditView, VaultFailure>> glance({CancellationToken? cancel}) =>
+  ///
+  /// With [instead], the picture as it would be with those ops lined up in
+  /// the place of the ones that are, which stay: what a look not chosen yet
+  /// would make of it.
+  Future<Result<EditView, VaultFailure>> glance({
+    Iterable<ImageOp>? instead,
+    CancellationToken? cancel,
+  }) => guardUseCase(() async {
+    _assertOpen();
+    return _view(
+      instead == null ? ops : _recipe(instead),
+      decode: _half,
+      cancel: cancel,
+    );
+  });
+
+  /// The picture in the frame it has now and nothing else done to it — no
+  /// look, no sliders, its own background: what all of those are judged
+  /// against. It has the preview's size and, but for a thumb impression that
+  /// Sharpen cut square, its shape.
+  Future<Result<EditView, VaultFailure>> before({CancellationToken? cancel}) =>
       guardUseCase(() async {
         _assertOpen();
-        return _view(ops, decode: _half, cancel: cancel);
+        final frame = ops.where((op) => op.reframes).toList();
+        // What was framed inside the square Sharpen cuts has its place there.
+        final framed = frame.lastIndexWhere(
+          (op) => op is CropOp || op is PerspectiveOp,
+        );
+        return _view([
+          for (final (i, op) in frame.indexed)
+            if (op is! FilterOp || i < framed) op,
+        ], cancel: cancel);
       });
 
   /// The decoder halves as long as this many pixels are left: once, for a
@@ -360,6 +391,16 @@ final class EditSession {
     DecodeSpec? decode,
     CancellationToken? cancel,
   }) async {
+    if (ops.isEmpty && decode == null) {
+      return _services.blobStore
+          .readSmall(_basePreview, maxBytes: previewReadCapBytes)
+          .map(
+            (bytes) => EditView(
+              bytes: Uint8List.fromList(bytes),
+              aspectRatio: _baseMeta.width / _baseMeta.height,
+            ),
+          );
+    }
     final opened = await _services.blobStore.openRead(_basePreview);
     return opened.asyncFlatMap((handle) async {
       cancel?.throwIfCancelled();

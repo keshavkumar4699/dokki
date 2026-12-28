@@ -103,7 +103,7 @@ void main() {
       expect(log, 'rotate;');
       expect(session.aspectRatio, closeTo(0.75, 1e-9));
 
-      session.addAll(DocumentFilterOps.grayscale);
+      session.add(const FilterOp('grayscale'));
       (w, h, log) = FakeImageProcessor.decode(unwrap(await session.preview()));
       expect(log, 'rotate;filter;');
 
@@ -123,11 +123,11 @@ void main() {
     'setOps puts a whole new list in place and leaves the sliders',
     () async {
       final session = unwrap(await start.execute(asset.id))
-        ..addAll(DocumentFilterOps.lighten)
+        ..addAll(DocumentFilter.lighten.ops)
         ..add(const RotateOp(1))
         ..setAdjustments(const AdjustOp(shadows: 0.2))
         // Another look takes the first one's place, behind the turn.
-        ..setOps(const [RotateOp(1), ...DocumentFilterOps.grayscale]);
+        ..setOps(const [RotateOp(1), FilterOp('grayscale')]);
       expect(session.ops, const [
         RotateOp(1),
         FilterOp('grayscale'),
@@ -166,7 +166,7 @@ void main() {
     session
       ..add(const RotateOp(1))
       ..add(const DenoiseOp(DenoiseStrength.strong))
-      ..addAll(DocumentFilterOps.blackAndWhite);
+      ..add(const FilterOp('bw'));
     final blobsBefore = store.blobs.length;
     final saved = unwrap(await session.save()).asset;
     expect(saved.versions, hasLength(2));
@@ -227,7 +227,7 @@ void main() {
     final pages = doc.liveAssets.toList();
     final session = unwrap(await start.execute(pages[1].id))
       ..add(const RotateOp(1))
-      ..addAll(DocumentFilterOps.grayscale, alsoToSiblings: true)
+      ..add(const FilterOp('grayscale'), alsoToSiblings: true)
       ..setAdjustments(const AdjustOp(brightness: 0.2));
     expect(session.sharedOps, [const FilterOp('grayscale')]);
     // Page 3's bytes are on the cloud: it cannot take the edit.
@@ -359,6 +359,58 @@ void main() {
     expect(images.applied.last, session.ops);
     expect(view.aspectRatio, session.aspectRatio);
     expect(store.blobs.length, before);
+    await session.discard();
+  });
+
+  test('a look not chosen yet is shown with the sliders and the backdrop in '
+      'their places, and nothing is lined up by looking', () async {
+    const backdrop = BackgroundOp(
+      BackgroundSpec(color: 0xFFFFFFFF, method: BackgroundMethod.segment),
+    );
+    final session = unwrap(await start.execute(asset.id))
+      ..setOps(const [backdrop, FilterOp('grayscale')])
+      ..setAdjustments(const AdjustOp(warmth: 0.3));
+    unwrap(await session.preview());
+    final lined = session.ops;
+    final before = store.blobs.length;
+    unwrap(await session.glance(instead: const [backdrop, FilterOp('bw')]));
+    expect(images.applied.last, const [
+      FilterOp('bw'),
+      AdjustOp(warmth: 0.3),
+      backdrop,
+    ]);
+    unwrap(await session.glance(instead: const []));
+    expect(images.applied.last, const [AdjustOp(warmth: 0.3)]);
+    expect(session.ops, lined);
+    expect(store.blobs.length, before);
+    await session.discard();
+  });
+
+  test('before is the same frame with no look, no sliders and its own '
+      'background', () async {
+    const crop = CropOp(RectN(0, 0, 0.5, 1));
+    final session = unwrap(await start.execute(asset.id))
+      ..setOps(const [
+        RotateOp(1),
+        BackgroundOp(BackgroundSpec(color: 0xFFFFFFFF)),
+        FilterOp('page.magic'),
+        SharpenOp(0.25),
+        crop,
+      ])
+      ..setAdjustments(const AdjustOp(brightness: 0.4));
+    final view = unwrap(await session.before());
+    expect(images.applied.last, const [RotateOp(1), crop]);
+    unwrap(await session.preview());
+    expect(view.aspectRatio, session.aspectRatio);
+
+    // Sharpen cuts a thumb square. Without a frame set inside the square,
+    // the photo as it was says more; with one, it needs the square.
+    session.setOps(const [FilterOp('thumb'), RotateOp(1)]);
+    unwrap(await session.before());
+    expect(images.applied.last, const [RotateOp(1)]);
+    session.setOps(const [FilterOp('thumb'), crop, RotateOp(1)]);
+    unwrap(await session.before());
+    expect(images.applied.last, const [FilterOp('thumb'), crop, RotateOp(1)]);
     await session.discard();
   });
 

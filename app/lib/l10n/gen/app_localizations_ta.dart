@@ -818,20 +818,65 @@ class AppLocalizationsTa extends AppLocalizations {
   }
 
   @override
-  String get editFilterSubtitle => 'இட ஒரு தோற்றத்தைத் தட்டுங்கள்.';
-
-  @override
   String filterName(String filter) {
     String _temp0 = intl.Intl.selectLogic(filter, {
+      'original': 'அசல்',
       'magicColor': 'மேஜிக் கலர்',
+      'magicCard': 'மேஜிக் கலர்',
+      'noShadow': 'நிழல் இல்லாமல்',
       'lighten': 'ஒளிரச் செய்',
       'grayscale': 'கிரேஸ்கேல்',
       'blackAndWhite': 'கருப்பு வெள்ளை',
+      'boldPrint': 'அழுத்தமான அச்சு',
+      'inkSaver': 'மை சேமிப்பு',
+      'cleanInk': 'தெளிவான மை',
+      'blackInk': 'கருப்பு மை',
+      'blueInk': 'நீல மை',
       'sharpen': 'கூர்மையாக்கு',
+      'auto': 'தானியங்கு',
+      'bright': 'பிரகாசம்',
+      'vivid': 'அடர் நிறம்',
+      'crisp': 'தெளிவு',
+      'warm': 'வெதுவெதுப்பு',
+      'cool': 'குளிர்ச்சி',
+      'monochrome': 'கருப்பு வெள்ளை',
       'other': '',
     });
     return '$_temp0';
   }
+
+  @override
+  String editUseOnAllPages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'அனைத்து $count பக்கங்களிலும் இடு',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get editUseOnBothSides => 'இரு பக்கங்களிலும் இடு';
+
+  @override
+  String editOnAllPages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'அனைத்து $count பக்கங்களிலும் உள்ளது',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get editOnBothSides => 'இரு பக்கங்களிலும் உள்ளது';
+
+  @override
+  String get editBefore => 'முன்பு';
+
+  @override
+  String get editBeforeHint =>
+      'படம் முன்பு எப்படி இருந்தது என்று பார்க்க அழுத்திப் பிடிக்கவும்';
 
   @override
   String get editBackdropSubtitle =>
@@ -898,64 +943,12 @@ class AppLocalizationsTa extends AppLocalizations {
   String get editChipTouchedUp => 'கட்அவுட் சரிசெய்யப்பட்டது';
 
   @override
-  String editChipAllPages(String name) {
-    return '$name · அனைத்து பக்கங்களும்';
-  }
-
-  @override
-  String editChipBothSides(String name) {
-    return '$name · இரு பக்கங்களும்';
-  }
-
-  @override
   String get editSaving => 'சேமிக்கிறது…';
 
   @override
   String editSavingOf(int done, int total) {
     return '$total-இல் $done சேமிக்கிறது…';
   }
-
-  @override
-  String get editApplyAllPagesTitle =>
-      'இந்த வடிகட்டியை ஒவ்வொரு பக்கத்திலும் இடவா?';
-
-  @override
-  String editApplyAllPagesBody(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other:
-          'சேமிக்கும்போது இது அனைத்து $count பக்கங்களிலும் சேர்க்கப்படும். செதுக்கல், சுழற்சி, ஸ்லைடர் மாற்றங்கள் இந்தப் பக்கத்தில் மட்டுமே இருக்கும்.',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get editApplyBothSidesTitle =>
-      'இந்த வடிகட்டியை இரு பக்கங்களிலும் இடவா?';
-
-  @override
-  String get editApplyBothSidesBody =>
-      'சேமிக்கும்போது இது மறு பக்கத்திலும் சேர்க்கப்படும். செதுக்கல், சுழற்சி, ஸ்லைடர் மாற்றங்கள் இந்தப் பக்கத்தில் மட்டுமே இருக்கும்.';
-
-  @override
-  String get editThisPageOnly => 'இந்தப் பக்கம் மட்டும்';
-
-  @override
-  String get editThisSideOnly => 'இந்தப் பக்கம் மட்டும்';
-
-  @override
-  String editAllPages(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'அனைத்து $count பக்கங்களும்',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get editBothSides => 'இரு பக்கங்களும்';
 
   @override
   String get editDiscardTitle => 'திருத்தங்களைக் கைவிடவா?';

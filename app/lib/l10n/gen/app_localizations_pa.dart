@@ -808,20 +808,65 @@ class AppLocalizationsPa extends AppLocalizations {
   }
 
   @override
-  String get editFilterSubtitle => 'ਲਗਾਉਣ ਲਈ ਕਿਸੇ ਲੁੱਕ \'ਤੇ ਟੈਪ ਕਰੋ।';
-
-  @override
   String filterName(String filter) {
     String _temp0 = intl.Intl.selectLogic(filter, {
+      'original': 'ਅਸਲੀ',
       'magicColor': 'ਮੈਜਿਕ ਕਲਰ',
+      'magicCard': 'ਮੈਜਿਕ ਕਲਰ',
+      'noShadow': 'ਬਿਨਾਂ ਪਰਛਾਵੇਂ',
       'lighten': 'ਚਮਕਾਓ',
       'grayscale': 'ਗ੍ਰੇਸਕੇਲ',
       'blackAndWhite': 'ਕਾਲਾ ਅਤੇ ਚਿੱਟਾ',
+      'boldPrint': 'ਗੂੜ੍ਹੀ ਛਪਾਈ',
+      'inkSaver': 'ਘੱਟ ਸਿਆਹੀ',
+      'cleanInk': 'ਸਾਫ਼ ਸਿਆਹੀ',
+      'blackInk': 'ਕਾਲੀ ਸਿਆਹੀ',
+      'blueInk': 'ਨੀਲੀ ਸਿਆਹੀ',
       'sharpen': 'ਸ਼ਾਰਪਨ',
+      'auto': 'ਆਟੋ',
+      'bright': 'ਚਮਕਦਾਰ',
+      'vivid': 'ਗੂੜ੍ਹੇ ਰੰਗ',
+      'crisp': 'ਸਪਸ਼ਟ',
+      'warm': 'ਨਿੱਘਾ',
+      'cool': 'ਠੰਢਾ',
+      'monochrome': 'ਕਾਲਾ ਅਤੇ ਚਿੱਟਾ',
       'other': '',
     });
     return '$_temp0';
   }
+
+  @override
+  String editUseOnAllPages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'ਸਾਰੇ $count ਪੰਨਿਆਂ \'ਤੇ ਲਗਾਓ',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get editUseOnBothSides => 'ਦੋਵੇਂ ਪਾਸੇ ਲਗਾਓ';
+
+  @override
+  String editOnAllPages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'ਸਾਰੇ $count ਪੰਨਿਆਂ \'ਤੇ ਲੱਗਾ ਹੈ',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get editOnBothSides => 'ਦੋਵੇਂ ਪਾਸੇ ਲੱਗਾ ਹੈ';
+
+  @override
+  String get editBefore => 'ਪਹਿਲਾਂ';
+
+  @override
+  String get editBeforeHint =>
+      'ਤਸਵੀਰ ਪਹਿਲਾਂ ਕਿਹੋ ਜਿਹੀ ਸੀ, ਇਹ ਦੇਖਣ ਲਈ ਦਬਾ ਕੇ ਰੱਖੋ';
 
   @override
   String get editBackdropSubtitle =>
@@ -888,62 +933,12 @@ class AppLocalizationsPa extends AppLocalizations {
   String get editChipTouchedUp => 'ਕੱਟਆਊਟ ਠੀਕ ਕੀਤਾ';
 
   @override
-  String editChipAllPages(String name) {
-    return '$name · ਸਾਰੇ ਪੰਨੇ';
-  }
-
-  @override
-  String editChipBothSides(String name) {
-    return '$name · ਦੋਵੇਂ ਪਾਸੇ';
-  }
-
-  @override
   String get editSaving => 'ਸੇਵ ਕਰ ਰਹੇ ਹਾਂ…';
 
   @override
   String editSavingOf(int done, int total) {
     return '$total ਵਿੱਚੋਂ $done ਸੇਵ ਕਰ ਰਹੇ ਹਾਂ…';
   }
-
-  @override
-  String get editApplyAllPagesTitle => 'ਇਹ ਫਿਲਟਰ ਹਰ ਪੰਨੇ \'ਤੇ ਲਗਾਉਣਾ ਹੈ?';
-
-  @override
-  String editApplyAllPagesBody(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other:
-          'ਸੇਵ ਕਰਨ \'ਤੇ ਇਹ ਸਾਰੇ $count ਪੰਨਿਆਂ \'ਤੇ ਲੱਗ ਜਾਵੇਗਾ। ਕ੍ਰੌਪ, ਘੁਮਾਉਣਾ ਅਤੇ ਸਲਾਈਡਰ ਦੇ ਬਦਲਾਅ ਸਿਰਫ਼ ਇਸ ਪੰਨੇ \'ਤੇ ਰਹਿਣਗੇ।',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get editApplyBothSidesTitle => 'ਇਹ ਫਿਲਟਰ ਦੋਵੇਂ ਪਾਸੇ ਲਗਾਉਣਾ ਹੈ?';
-
-  @override
-  String get editApplyBothSidesBody =>
-      'ਸੇਵ ਕਰਨ \'ਤੇ ਇਹ ਦੂਜੇ ਪਾਸੇ ਵੀ ਲੱਗ ਜਾਵੇਗਾ। ਕ੍ਰੌਪ, ਘੁਮਾਉਣਾ ਅਤੇ ਸਲਾਈਡਰ ਦੇ ਬਦਲਾਅ ਸਿਰਫ਼ ਇਸ ਪਾਸੇ ਰਹਿਣਗੇ।';
-
-  @override
-  String get editThisPageOnly => 'ਸਿਰਫ਼ ਇਹ ਪੰਨਾ';
-
-  @override
-  String get editThisSideOnly => 'ਸਿਰਫ਼ ਇਹ ਪਾਸਾ';
-
-  @override
-  String editAllPages(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'ਸਾਰੇ $count ਪੰਨੇ',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get editBothSides => 'ਦੋਵੇਂ ਪਾਸੇ';
 
   @override
   String get editDiscardTitle => 'ਸੰਪਾਦਨ ਛੱਡਣੇ ਹਨ?';

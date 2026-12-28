@@ -4,9 +4,13 @@
 /// through dokki's camera.
 library;
 
+import 'dart:math' as math;
+
 import 'package:dokki/bootstrap/providers.dart';
+import 'package:dokki/bootstrap/scanner.dart';
 import 'package:dokki/features/entry_detail/backdrop_panel.dart';
 import 'package:dokki/features/entry_detail/entry_detail_screen.dart';
+import 'package:dokki/features/entry_detail/look_strip.dart';
 import 'package:dokki/features/entry_detail/matte_brush.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -56,6 +60,46 @@ void main() {
     await tester.tap(find.text('Rotate'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+    await tester.pumpAndSettle();
+  }
+
+  /// Lets the engine decode the brush's pictures, which takes real time.
+  Future<void> decoded(WidgetTester tester) async {
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  /// The looks on offer, and which of them is on.
+  Finder look(String name) => find.widgetWithText(LookTile, name);
+  bool isOn(WidgetTester tester, String name) =>
+      tester.widget<LookTile>(look(name)).selected;
+
+  /// Scrolls the strip until [name] is in it.
+  Future<void> reach(WidgetTester tester, String name) async {
+    final strip = tester
+        .state<ScrollableState>(
+          find.descendant(
+            of: find.byType(LookStrip),
+            matching: find.byType(Scrollable),
+          ),
+        )
+        .position;
+    for (var at = 0.0; at <= strip.maxScrollExtent + 150; at += 150) {
+      strip.jumpTo(math.min(at, strip.maxScrollExtent));
+      await tester.pumpAndSettle();
+      if (look(name).hitTestable().evaluate().isNotEmpty) {
+        return;
+      }
+    }
+  }
+
+  Future<void> tapLook(WidgetTester tester, String name) async {
+    await reach(tester, name);
+    await tester.tap(look(name));
     await tester.pumpAndSettle();
   }
 
@@ -297,18 +341,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Filter'));
     await tester.pumpAndSettle();
-    // A tap applies it: one image, so nothing to ask.
-    await tester.tap(find.text('Magic color'));
-    await tester.pumpAndSettle();
-    expect(find.text('Use this filter on every page?'), findsNothing);
-    // One chip for the whole three-op recipe, and a count of one.
-    expect(find.widgetWithText(Chip, 'Magic color'), findsOneWidget);
+    // A tap applies it.
+    await tapLook(tester, 'Vivid');
+    // The ring says it while the looks are up; then one chip does, and a
+    // count of one.
+    expect(find.byType(Chip), findsNothing);
     await tester.tap(find.text('Filter'));
     await tester.pumpAndSettle();
+    expect(find.widgetWithText(Chip, 'Vivid'), findsOneWidget);
     expect(find.textContaining('1 edit pending'), findsOneWidget);
     await tester.tap(find.byTooltip('Undo'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(Chip, 'Magic color'), findsNothing);
+    expect(find.widgetWithText(Chip, 'Vivid'), findsNothing);
     expect(
       find.textContaining('Nothing changes until you save'),
       findsOneWidget,
@@ -316,11 +360,6 @@ void main() {
     final save = find.widgetWithText(FilledButton, 'Save');
     expect(tester.widget<FilledButton>(save).onPressed, isNull);
   });
-
-  /// The looks on offer, and which of them is on.
-  Finder look(String name) => find.widgetWithText(ChoiceChip, name);
-  bool isOn(WidgetTester tester, String name) =>
-      tester.widget<ChoiceChip>(look(name)).selected;
 
   /// The recipe of the newest version of [entry]'s only picture.
   Future<List<ImageOp>> savedOps(WidgetTester tester, VaultEntry entry) async {
@@ -338,44 +377,152 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Filter'));
     await tester.pumpAndSettle();
-    expect(isOn(tester, 'Magic color'), isFalse);
-    await tester.tap(look('Magic color'));
-    await tester.pumpAndSettle();
-    expect(isOn(tester, 'Magic color'), isTrue);
-    await tester.tap(look('Lighten'));
-    await tester.pumpAndSettle();
-    expect(isOn(tester, 'Magic color'), isFalse);
-    expect(isOn(tester, 'Lighten'), isTrue);
-    expect(find.widgetWithText(Chip, 'Magic color'), findsNothing);
+    expect(isOn(tester, 'Original'), isTrue);
+    await tapLook(tester, 'Vivid');
+    expect(isOn(tester, 'Original'), isFalse);
+    expect(isOn(tester, 'Vivid'), isTrue);
+    await tapLook(tester, 'Warm');
+    expect(isOn(tester, 'Vivid'), isFalse);
+    expect(isOn(tester, 'Warm'), isTrue);
     // The one that is on stays the one edit it is.
-    await tester.tap(look('Lighten'));
-    await tester.pumpAndSettle();
-    expect(find.widgetWithText(Chip, 'Lighten'), findsOneWidget);
+    await tapLook(tester, 'Warm');
 
     // Undo goes back one step at a time, through the looks tried.
     await tester.tap(find.byTooltip('Undo'));
     await tester.pumpAndSettle();
-    expect(isOn(tester, 'Lighten'), isFalse);
-    expect(isOn(tester, 'Magic color'), isTrue);
-    expect(find.byType(Chip), findsOneWidget);
+    expect(isOn(tester, 'Warm'), isFalse);
+    expect(isOn(tester, 'Vivid'), isTrue);
     await tester.tap(find.byTooltip('Undo'));
     await tester.pumpAndSettle();
-    expect(find.byType(Chip), findsNothing);
-    expect(isOn(tester, 'Magic color'), isFalse);
+    expect(isOn(tester, 'Original'), isTrue);
+
+    // Original is one of the looks: a tap, and no search for Undo.
+    await tapLook(tester, 'Bright');
+    await tapLook(tester, 'Original');
+    expect(isOn(tester, 'Bright'), isFalse);
+    expect(find.textContaining('edit pending'), findsNothing);
 
     // A turn made in between stays where it was.
-    await tester.tap(look('Lighten'));
-    await tester.pumpAndSettle();
+    await tapLook(tester, 'Warm');
     await turn(tester);
     await tester.tap(find.text('Filter'));
     await tester.pumpAndSettle();
-    expect(isOn(tester, 'Lighten'), isTrue);
-    await tester.tap(look('Grayscale'));
-    await tester.pumpAndSettle();
+    expect(isOn(tester, 'Warm'), isTrue);
+    await tapLook(tester, 'Black & white');
     expect(await savedOps(tester, entry), const [
       RotateOp(1),
       FilterOp('grayscale'),
     ]);
+  });
+
+  /// What the tiles were made of: the small pictures, not the full one.
+  List<String> madeOf() => [
+    for (final (i, ops) in g.images.applied.indexed)
+      if (g.images.decodes[i] != null)
+        ops.map((op) => op is FilterOp ? op.id : op.opType).join('+'),
+  ];
+
+  testWidgets('every look is shown on the page itself before it is chosen; '
+      'another crop shows them all anew', (tester) async {
+    final entry = await create(EntryType.document);
+    await show(tester, entry);
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(madeOf(), isEmpty);
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
+    final all = [
+      '',
+      'page.magic+sharpen',
+      'page.clear',
+      'brightness+contrast',
+      'page.grey',
+      'page.bw',
+      'page.bold',
+      'page.eco',
+    ];
+    expect(madeOf(), all);
+    for (final name in ['Original', 'Magic color', 'No shadow', 'Ink saver']) {
+      await reach(tester, name);
+      expect(look(name), findsOneWidget, reason: name);
+    }
+    // Choosing makes the one full picture; the tiles are good as they are.
+    final blobs = g.store.blobs.length;
+    await tapLook(tester, 'No shadow');
+    await tapLook(tester, 'Magic color');
+    expect(madeOf(), all);
+    expect(
+      g.store.blobs.length,
+      blobs + 1,
+      reason: 'only the picture that shows stays behind',
+    );
+
+    await turn(tester);
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
+    expect(madeOf().skip(all.length), [
+      'rotate',
+      'rotate+page.magic+sharpen',
+      'rotate+page.clear',
+      'rotate+brightness+contrast',
+      'rotate+page.grey',
+      'rotate+page.bw',
+      'rotate+page.bold',
+      'rotate+page.eco',
+    ]);
+  });
+
+  testWidgets('Before shows the picture as it was while it is held, and for '
+      'a moment after a tap', (tester) async {
+    g.images.picture = (_) async => FakeImageProcessor.grey;
+    await show(tester, await create(EntryType.photo));
+    await tester.tap(find.text('Edit'));
+    await decoded(tester);
+    // Nothing was done yet: there is nothing to compare.
+    expect(find.text('Before'), findsNothing);
+    await turn(tester);
+    await decoded(tester);
+    expect(find.text('Before'), findsNothing);
+
+    await tester.tap(find.text('Filter'));
+    await decoded(tester);
+    await tester.tap(look('Vivid'));
+    await decoded(tester);
+    final was = find.byKey(const ValueKey('before'));
+    expect(was, findsNothing);
+    final finger = await tester.startGesture(
+      tester.getCenter(find.text('Before')),
+    );
+    await decoded(tester);
+    expect(was, findsOneWidget);
+    // In the same place, turned as the picture is.
+    expect(g.images.applied, contains(equals(const [RotateOp(1)])));
+    await tester.pump(const Duration(seconds: 3));
+    expect(was, findsOneWidget);
+    await finger.up(timeStamp: const Duration(seconds: 3));
+    await tester.pump();
+    expect(was, findsNothing);
+
+    await tester.tap(find.text('Before'));
+    await tester.pump();
+    expect(was, findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    expect(was, findsNothing);
+
+    // A finger that stays on the picture itself does the same.
+    final held = await tester.startGesture(
+      tester.getCenter(find.byType(PageView)),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(was, findsOneWidget);
+    await held.up();
+    await tester.pump();
+    expect(was, findsNothing);
+
+    // Undone, there is nothing to compare again.
+    await tester.tap(find.byTooltip('Undo'));
+    await decoded(tester);
+    expect(find.text('Before'), findsNothing);
   });
 
   testWidgets('a crop made in the square that Sharpen cuts keeps Sharpen '
@@ -386,18 +533,19 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Filter'));
     await tester.pumpAndSettle();
-    await tester.tap(look('Sharpen'));
-    await tester.pumpAndSettle();
+    await tapLook(tester, 'Sharpen');
     await turn(tester);
     // Only turned: the frame does not depend on it, so it can go.
     await tester.tap(find.text('Filter'));
     await tester.pumpAndSettle();
-    await tester.tap(look('Lighten'));
-    await tester.pumpAndSettle();
-    expect(find.widgetWithText(Chip, 'Sharpen'), findsNothing);
+    await tapLook(tester, 'Lighten');
+    expect(isOn(tester, 'Sharpen'), isFalse);
+    expect(
+      g.images.applied,
+      contains(equals([const RotateOp(1), ...DocumentFilter.lighten.ops])),
+    );
 
-    await tester.tap(look('Sharpen'));
-    await tester.pumpAndSettle();
+    await tapLook(tester, 'Sharpen');
     await tester.tap(find.text('Crop'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Form box 35 × 15'));
@@ -406,18 +554,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Filter'));
     await tester.pumpAndSettle();
-    await tester.tap(look('Grayscale'));
-    await tester.pumpAndSettle();
+    await tapLook(tester, 'Grayscale');
     final ops = await savedOps(tester, entry);
     expect(ops, hasLength(4));
     expect(ops[0], const RotateOp(1));
     expect(ops[1], const FilterOp('thumb'));
     expect(ops[2], isA<CropOp>());
-    expect(ops[3], const FilterOp('grayscale'));
+    expect(ops[3], const FilterOp('page.grey'));
   });
 
-  testWidgets('on a document, picking a filter asks about every page; Save '
-      'just saves', (tester) async {
+  testWidgets('a look goes on the page in view, and one button gives it to '
+      'every page', (tester) async {
     final doc = unwrap(
       await g.graph.createEntry.execute(
         CreateEntryCommand(
@@ -435,34 +582,66 @@ void main() {
     await turn(tester);
     await tester.tap(find.text('Filter'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Grayscale'));
+    // All as photographed: nothing to spread.
+    expect(find.text('Use on all 3 pages'), findsNothing);
+    await tapLook(tester, 'Grayscale');
+    await tester.tap(find.text('Use on all 3 pages'));
     await tester.pumpAndSettle();
-    expect(find.text('Use this filter on every page?'), findsOneWidget);
-    await tester.tap(find.text('All 3 pages'));
+    expect(find.text('Use on all 3 pages'), findsNothing);
+    expect(find.text('On all 3 pages'), findsOneWidget);
+
+    // The looks stay up for the next page, which can have one of its own.
+    await tester.drag(find.byType(PageView), const Offset(-600, 0));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(Chip, 'Grayscale · all pages'), findsOneWidget);
+    expect(find.text('Page 2 of 3'), findsOneWidget);
+    expect(isOn(tester, 'Grayscale'), isTrue);
+    await tapLook(tester, 'Ink saver');
+    expect(find.text('Use on all 3 pages'), findsOneWidget);
+
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
-    expect(find.text('Use this filter on every page?'), findsNothing);
     expect(
       find.text('Saved. Earlier versions are kept in history.'),
       findsOneWidget,
     );
     final pages = unwrap(await g.repo.findEntry(doc.id)).liveAssets.toList();
-    // The turn was for page 1; the filter for every page.
-    expect(pages.first.currentVersion!.recipe!.ops, const [
-      RotateOp(1),
-      FilterOp('grayscale'),
-    ]);
-    for (final page in pages.skip(1)) {
-      expect(page.versions, hasLength(2), reason: page.id);
-      expect(page.currentVersion!.recipe!.ops, const [FilterOp('grayscale')]);
-    }
+    // The turn was for page 1; the look for every page but the second.
+    expect(
+      [for (final page in pages) page.currentVersion!.recipe!.ops],
+      const [
+        [RotateOp(1), FilterOp('page.grey')],
+        [FilterOp('page.eco')],
+        [FilterOp('page.grey')],
+      ],
+    );
   });
 
-  testWidgets('on an ID, "This side only" leaves the other side alone', (
-    tester,
-  ) async {
+  testWidgets('a page added to pages of one look gets it, too', (tester) async {
+    await show(tester, await create(EntryType.document));
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
+    await tapLook(tester, 'Magic color');
+    g.scanner.shots.add((400, 300));
+    await tester.tap(find.byTooltip('Add a page after'));
+    await tester.pumpAndSettle();
+    g.scanner.cornerEvents.add(
+      const ScanFrame([0.12, 0.1, 0.88, 0.12, 0.9, 0.9, 0.1, 0.88]),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.bySemanticsLabel('Take picture'));
+    await tester.pumpAndSettle();
+    expect(find.text('Page 2 of 2'), findsOneWidget);
+    // Straightened, it opens on its looks, with that one on.
+    expect(isOn(tester, 'Magic color'), isTrue);
+    expect(find.text('On all 2 pages'), findsOneWidget);
+    await tapLook(tester, 'Original');
+    expect(isOn(tester, 'Original'), isTrue);
+  });
+
+  testWidgets('on an ID a look is for the side in view; the other is one tap '
+      'away', (tester) async {
     final id = await create(EntryType.id);
     unwrap(
       await g.graph.addAsset.execute(
@@ -477,11 +656,8 @@ void main() {
     expect(find.text('Front'), findsOneWidget);
     await tester.tap(find.text('Filter'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Grayscale'));
-    await tester.pumpAndSettle();
-    expect(find.text('Use this filter on both sides?'), findsOneWidget);
-    await tester.tap(find.text('This side only'));
-    await tester.pumpAndSettle();
+    await tapLook(tester, 'Grayscale');
+    expect(find.text('Use on both sides'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
     expect(
@@ -747,16 +923,6 @@ void main() {
     await turn(tester);
     expect(find.widgetWithText(Chip, 'Rotated'), findsOneWidget);
   });
-
-  /// Lets the engine decode the brush's pictures, which takes real time.
-  Future<void> decoded(WidgetTester tester) async {
-    for (var i = 0; i < 6; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
-      );
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-  }
 
   testWidgets('the cut-out is corrected with the brush: strokes go into the '
       'recipe, stay under another colour, and Undo takes only them', (

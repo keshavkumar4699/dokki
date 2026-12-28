@@ -26,6 +26,26 @@ void main() {
     expect(quad.isProper(), isTrue);
   });
 
+  test('taken in, a quad loses the same share on every side and keeps its '
+      'shape', () {
+    final frame = Quad.fullFrame.inset(0.1);
+    expect(frame.topLeft.x, closeTo(0.1, 1e-9));
+    expect(frame.topLeft.y, closeTo(0.1, 1e-9));
+    expect(frame.bottomRight.x, closeTo(0.9, 1e-9));
+    expect(frame.bottomLeft.y, closeTo(0.9, 1e-9));
+    const quad = Quad(
+      PointN(0.12, 0.08),
+      PointN(0.91, 0.14),
+      PointN(0.86, 0.93),
+      PointN(0.07, 0.88),
+    );
+    final taken = quad.inset(0.005);
+    expect(taken.isProper(), isTrue);
+    expect(taken.area / quad.area, closeTo(0.99 * 0.99, 1e-3));
+    expect(taken.sheetAspect(3 / 4), closeTo(quad.sheetAspect(3 / 4), 1e-3));
+    expect(quad.inset(0), quad);
+  });
+
   test('a bow-tie (crossed corners) is not convex', () {
     const crossed = Quad(
       PointN(0, 0),

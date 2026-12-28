@@ -807,20 +807,64 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get editFilterSubtitle => 'Tap a look to apply it.';
-
-  @override
   String filterName(String filter) {
     String _temp0 = intl.Intl.selectLogic(filter, {
+      'original': 'Original',
       'magicColor': 'Magic color',
+      'magicCard': 'Magic color',
+      'noShadow': 'No shadow',
       'lighten': 'Lighten',
       'grayscale': 'Grayscale',
       'blackAndWhite': 'Black & white',
+      'boldPrint': 'Bold print',
+      'inkSaver': 'Ink saver',
+      'cleanInk': 'Clean ink',
+      'blackInk': 'Black ink',
+      'blueInk': 'Blue ink',
       'sharpen': 'Sharpen',
+      'auto': 'Auto',
+      'bright': 'Bright',
+      'vivid': 'Vivid',
+      'crisp': 'Crisp',
+      'warm': 'Warm',
+      'cool': 'Cool',
+      'monochrome': 'Black & white',
       'other': '',
     });
     return '$_temp0';
   }
+
+  @override
+  String editUseOnAllPages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Use on all $count pages',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get editUseOnBothSides => 'Use on both sides';
+
+  @override
+  String editOnAllPages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'On all $count pages',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get editOnBothSides => 'On both sides';
+
+  @override
+  String get editBefore => 'Before';
+
+  @override
+  String get editBeforeHint => 'Hold to see the picture as it was';
 
   @override
   String get editBackdropSubtitle =>
@@ -887,62 +931,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get editChipTouchedUp => 'Cut-out corrected';
 
   @override
-  String editChipAllPages(String name) {
-    return '$name · all pages';
-  }
-
-  @override
-  String editChipBothSides(String name) {
-    return '$name · both sides';
-  }
-
-  @override
   String get editSaving => 'Saving…';
 
   @override
   String editSavingOf(int done, int total) {
     return 'Saving $done of $total…';
   }
-
-  @override
-  String get editApplyAllPagesTitle => 'Use this filter on every page?';
-
-  @override
-  String editApplyAllPagesBody(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other:
-          'It is added to all $count pages when you save. Crops, turns and slider changes stay on this page.',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get editApplyBothSidesTitle => 'Use this filter on both sides?';
-
-  @override
-  String get editApplyBothSidesBody =>
-      'It is added to the other side too when you save. Crops, turns and slider changes stay on this side.';
-
-  @override
-  String get editThisPageOnly => 'This page only';
-
-  @override
-  String get editThisSideOnly => 'This side only';
-
-  @override
-  String editAllPages(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'All $count pages',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get editBothSides => 'Both sides';
 
   @override
   String get editDiscardTitle => 'Discard the edits?';

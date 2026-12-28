@@ -12,9 +12,10 @@
 /// one for its missing side. A new page or card has its corners traced
 /// and is straightened by itself, the outline drawn before your eyes.
 /// Tools along the bottom work on the page in view: straighten, crop,
-/// rotate, filter (asking about the other pages), backdrop (a photo, with
-/// a brush over the cut-out), and the sliders, which the picture follows
-/// under the finger.
+/// rotate, the looks (each shown on this page before it is chosen, and
+/// open by themselves on a fresh scan), backdrop (a photo, with a brush
+/// over the cut-out), and the sliders, which the picture follows under the
+/// finger. Holding **Before** shows the picture without any of it.
 library;
 
 import 'dart:async';
@@ -42,6 +43,7 @@ import '../capture_import/scanner_screen.dart';
 import 'backdrop_panel.dart';
 import 'corner_editor.dart';
 import 'crop_editor.dart';
+import 'look_strip.dart';
 import 'matte_brush.dart';
 
 /// What the editor opens on.
@@ -176,6 +178,22 @@ final class _Page {
   /// Its pending ops changed while it was out of view.
   bool stale = false;
 
+  /// The page in every look, for the tiles.
+  final LookPictures looks = LookPictures();
+
+  /// The picture without its look, sliders and backdrop, and the frame it
+  /// was made in.
+  EditView? before;
+  List<ImageOp>? beforeIn;
+
+  /// The look the other pages have: a page added to them gets it, too, as
+  /// soon as it has its frame.
+  _Edit? inherits;
+
+  /// A new page got its frame — or none could be found. Until then it is
+  /// not what will be saved.
+  bool framed = false;
+
   /// Corners found on a new page, being traced before the straighten
   /// lands.
   Quad? tracing;
@@ -187,9 +205,31 @@ final class _Page {
   bool get ready =>
       page.session != null && !page.session!.isClosed && preview != null;
 
-  /// The filter, the backdrop or the brushwork that is on.
+  /// The look, the backdrop or the brushwork that is on.
   T? on<T extends Object>() =>
       edits.map((edit) => edit.pick).whereType<T>().lastOrNull;
+
+  /// Whether there is a "before" that differs.
+  bool get isTouched =>
+      ready && page.session!.ops.any((op) => !op.reframes || op is FilterOp);
+
+  /// Decrypted pixels, all of them: gone with the lock.
+  void forget() {
+    preview = null;
+    stale = true;
+    tracing = null;
+    before = null;
+    beforeIn = null;
+    looks.drop();
+  }
+
+  /// What the tile showed, until the full picture is there.
+  void showAtOnce(EditView small) {
+    look++;
+    preview = small.bytes;
+    aspect = small.aspectRatio;
+    wasQuick = true;
+  }
 
   /// What Undo goes back to, one user action at a time.
   final List<_Step> _past = [];
@@ -206,22 +246,68 @@ final class _Page {
     if (!more) {
       _remember();
     }
+    _set(_with(edit));
+  }
+
+  /// The page as photographed again; what else was done to it stays.
+  void takeLookOff() {
+    final without = _withoutLook();
+    if (without.length != edits.length) {
+      _remember();
+      _set(without);
+    }
+  }
+
+  /// What the page's ops would be with [look] on, or with none.
+  List<ImageOp> opsWith(DocumentFilter? look) => _ops(
+    look == null
+        ? _withoutLook()
+        : _with(_Edit.ops(look.name, look.ops, pick: look)),
+  );
+
+  /// The edits with [edit] in the place of the pick it replaces.
+  List<_Edit> _with(_Edit edit) {
+    if (edit.pick is DocumentFilter) {
+      return [..._withoutLook(), edit];
+    }
     final last = edit.pick == null
         ? -1
         : edits.lastIndexWhere(
             (e) => e.pick.runtimeType == edit.pick.runtimeType,
           );
-    if (last >= 0 && edit.pick is! DocumentFilter) {
-      // Another colour is painted where the last one was, whatever was
-      // done since: behind the same cut-out, under the same brushwork.
-      edits[last] = edit;
-    } else {
-      if (last >= 0 && !_framedOver(last)) {
-        edits.removeAt(last);
-      }
-      edits.add(edit);
-    }
+    // Another colour is painted where the last one was, whatever was done
+    // since: behind the same cut-out, under the same brushwork.
+    return last < 0 ? [...edits, edit] : ([...edits]..[last] = edit);
+  }
+
+  List<_Edit> _withoutLook() {
+    final last = edits.lastIndexWhere((e) => e.pick is DocumentFilter);
+    return [
+      for (final (i, edit) in edits.indexed)
+        if (i != last || _framedOver(i)) edit,
+    ];
+  }
+
+  void _set(List<_Edit> next) {
+    edits
+      ..clear()
+      ..addAll(next);
     _tell();
+  }
+
+  /// The frame of a fresh picture ([edit]; `null`: none was found), and
+  /// after it the look it [inherits].
+  void frameWith(_Edit? edit) {
+    framed = true;
+    tracing = null;
+    noEdges = edit == null;
+    if (edit != null) {
+      put(edit);
+    }
+    if (inherits case final look?) {
+      inherits = null;
+      put(look);
+    }
   }
 
   static bool _ofBackdrop(_Edit edit) =>
@@ -277,16 +363,23 @@ final class _Page {
     _tell();
   }
 
-  void _tell() {
-    final strokes = on<_TouchUp>()?.strokes ?? const [];
-    page.session!.setOps([
+  void _tell() => page.session!.setOps(_ops(edits));
+
+  static List<ImageOp> _ops(List<_Edit> edits) {
+    final strokes = edits
+        .map((edit) => edit.pick)
+        .whereType<_TouchUp>()
+        .lastOrNull;
+    return [
       for (final edit in edits)
         for (final op in edit.ops)
           if (op is BackgroundOp)
-            BackgroundOp(op.spec.copyWith(strokes: strokes))
+            BackgroundOp(
+              op.spec.copyWith(strokes: strokes?.strokes ?? const []),
+            )
           else
             op,
-    ]);
+    ];
   }
 
   /// Sharpen also cuts a thumb impression square. A frame set after that
@@ -387,11 +480,20 @@ class _EditScreenState extends ConsumerState<EditScreen> {
   /// A finger is choosing a colour on the pad.
   bool _mixing = false;
 
+  /// A finger is on Before.
+  bool _showsBefore = false;
+
+  /// A look is on its way to the other pages.
+  bool _spreading = false;
+
   /// The person is being cut out before a colour is picked.
   CancellationToken? _warming;
 
   /// The sessions are being opened again after a lock.
   Future<void> _resuming = Future.value();
+
+  /// Fresh pages are getting their frames, one after the other.
+  Future<void> _framing = Future.value();
 
   /// A new Photo cropped to a signature box or a thumb impression is
   /// saved as one (2026-12-22: the three are added as Photo, and the size
@@ -414,7 +516,7 @@ class _EditScreenState extends ConsumerState<EditScreen> {
 
   bool get _ready => !_blocked && (_current?.ready ?? false);
 
-  bool get _canSave => !_blocked && _pages.isNotEmpty && _dirty;
+  bool get _canSave => !_blocked && !_spreading && _pages.isNotEmpty && _dirty;
 
   @override
   void initState() {
@@ -455,10 +557,7 @@ class _EditScreenState extends ConsumerState<EditScreen> {
   void _dropPreviews() {
     _letGo();
     for (final page in _pages) {
-      page
-        ..preview = null
-        ..stale = true
-        ..tracing = null;
+      page.forget();
     }
     if (mounted) {
       setState(() {});
@@ -486,11 +585,16 @@ class _EditScreenState extends ConsumerState<EditScreen> {
       }
     }
     await _show(_index);
+    // What the lock came in between of.
+    await (_framing = _frame());
   }
 
   @override
   void dispose() {
     _pager.dispose();
+    for (final page in _pages) {
+      page.looks.dispose();
+    }
     // Left without Save or Discard (the route was killed): the scratch
     // copies and every unsaved capture go.
     if (!_closed) {
@@ -552,20 +656,50 @@ class _EditScreenState extends ConsumerState<EditScreen> {
       return;
     }
     setState(() => _preparing = false);
-    await _frame(_pages.toList());
+    await (_framing = _frame());
   }
 
   /// Gives fresh pictures their frame: the edges of the page or card, or
-  /// what was in the camera's frame. The first is in view.
-  Future<void> _frame(List<_Page> fresh) async {
+  /// what was in the camera's frame. On the first the outline is drawn.
+  Future<void> _frame() async {
     final sheets = _type == EntryType.document || _type == EntryType.id;
+    final fresh = [
+      for (final page in _pages)
+        if (page.page.isNew && !page.framed) page,
+    ];
     for (final page in fresh) {
+      final session = _pages.contains(page) ? await _open(page) : null;
+      if (session == null || session.isClosed || !mounted) {
+        continue;
+      }
       if (sheets) {
         await _autoStraighten(page, animate: identical(page, fresh.first));
       } else {
-        await _cutToFrame(page);
-        await _show(_pages.indexOf(page));
+        await _framed(page, _cutToFrame(page));
       }
+    }
+  }
+
+  /// A fresh picture got its frame ([edit]; `null`: none was found). Then
+  /// the looks come up to choose from, each on this very picture: a good
+  /// scan is one tap away. A portrait needs its crop and its backdrop more.
+  Future<void> _framed(_Page page, _Edit? edit) async {
+    setState(() => page.frameWith(edit));
+    // Out of view it is drawn when its turn comes.
+    if (!identical(page, _current)) {
+      page.stale = true;
+      return;
+    }
+    await _render(page);
+    if (mounted &&
+        page.ready &&
+        !page.noEdges &&
+        !_blocked &&
+        identical(page, _current) &&
+        _type != EntryType.photo &&
+        _panel == _Panel.none) {
+      setState(() => _panel = _Panel.filter);
+      _fillStrip();
     }
   }
 
@@ -573,18 +707,13 @@ class _EditScreenState extends ConsumerState<EditScreen> {
   /// any other, so Undo brings the whole picture back. The still and the
   /// live picture show the same (ScannerChannel.kt); should a phone's not,
   /// the cut still has the frame's shape and its place in the middle.
-  Future<void> _cutToFrame(_Page page) async {
+  _Edit? _cutToFrame(_Page page) {
     final frame = page.shot?.frame;
-    final session = frame == null ? null : await _open(page);
-    if (session == null || !mounted) {
-      return;
-    }
-    page.put(
-      _Edit.ops(context.l10n.editChipCropped, [
-        CropOp(frame!.within(session.aspectRatio)),
-      ]),
-    );
-    page.aspect = page.page.session!.aspectRatio;
+    return frame == null
+        ? null
+        : _Edit.ops(context.l10n.editChipCropped, [
+            CropOp(frame.within(page.page.session!.aspectRatio)),
+          ]);
   }
 
   /// The page at [i] is in view: open it if it never was, and catch its
@@ -597,6 +726,52 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     final session = await _open(page);
     if (session != null && (page.preview == null || page.stale)) {
       await _render(page);
+    }
+    _fillStrip();
+  }
+
+  /// The tiles of the page in view, while they are up.
+  void _fillStrip() {
+    final page = _current;
+    for (final (i, other) in _pages.indexed) {
+      if ((i - _index).abs() > 2) {
+        other.looks.drop();
+      } else if (!identical(other, page)) {
+        other.looks.rest();
+      }
+    }
+    if (_panel == _Panel.filter && page != null && page.ready) {
+      unawaited(page.looks.make(page.page.session!, _looks, page.opsWith));
+    }
+  }
+
+  List<DocumentFilter> get _looks => DocumentFilter.forType(_type);
+
+  /// Has the picture as it was ready, so that it is there the moment a
+  /// finger asks for it.
+  Future<void> _readyBefore(_Page page) async {
+    final session = page.page.session;
+    if (session == null || session.isClosed || !page.isTouched) {
+      return;
+    }
+    final frame = session.ops.where((op) => op.reframes).toList();
+    if (listEquals(frame, page.beforeIn)) {
+      return;
+    }
+    page
+      ..before = null
+      ..beforeIn = frame;
+    final view = (await session.before()).okOrNull;
+    if (!mounted || !identical(frame, page.beforeIn)) {
+      return;
+    }
+    setState(() {
+      page
+        ..before = view
+        ..beforeIn = view == null ? null : frame;
+    });
+    if (view != null) {
+      await precacheImage(MemoryImage(view.bytes), context, onError: (_, _) {});
     }
   }
 
@@ -685,6 +860,10 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     page.rendering = false;
     if (mounted) {
       setState(() {});
+      if (!page.quick) {
+        unawaited(_readyBefore(page));
+        _fillStrip();
+      }
     }
   }
 
@@ -693,14 +872,11 @@ class _EditScreenState extends ConsumerState<EditScreen> {
   /// follows; out of view it just happens. A card without edges to be
   /// found (white on white) was still inside the camera's frame.
   Future<void> _autoStraighten(_Page page, {required bool animate}) async {
-    final session = await _open(page);
-    if (session == null) {
-      return;
-    }
-    if (page.preview == null) {
+    final session = page.page.session!;
+    if (page.preview == null && identical(page, _current)) {
       await _render(page);
     }
-    if (!mounted) {
+    if (!mounted || session.isClosed) {
       return;
     }
     // The still's own corners (full detail), looked for with the outline
@@ -709,25 +885,19 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     final found = session.canDetect
         ? (await session.detect(held: held)).okOrNull
         : null;
-    final detected = found ?? held;
-    if (!mounted) {
+    // Taken out again meanwhile, or locked: then after the unlock.
+    if (!mounted || session.isClosed || !ref.read(vaultOpenProvider)) {
       return;
     }
-    if (detected == null) {
-      if (page.shot?.frame != null) {
-        await _cutToFrame(page);
-        await _render(page);
-      } else {
-        setState(() => page.noEdges = true);
-      }
-      return;
-    }
-    if (animate && identical(page, _current)) {
+    final detected = (found ?? held)?.inset(_margin);
+    if (detected != null && animate && identical(page, _current)) {
       setState(() => page.tracing = detected);
       return;
     }
-    page.put(_flattened(session, detected));
-    await _render(page);
+    await _framed(
+      page,
+      detected == null ? _cutToFrame(page) : _flattened(session, detected),
+    );
   }
 
   /// The edit that lays the sheet at [quad] flat, in its true shape.
@@ -758,6 +928,11 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     );
   }
 
+  /// What an outline that was found is taken in by, 1 mm of an A4 page.
+  /// Of 86 pages traced right, 88 % showed a sliver of the desk without
+  /// it, 10 % with it.
+  static const _margin = 0.005;
+
   /// Width ÷ height of what most pages and cards are cut to.
   static const _a4 = 210 / 297;
   static const _card = 85.6 / 54;
@@ -776,15 +951,9 @@ class _EditScreenState extends ConsumerState<EditScreen> {
   void _finishTrace(_Page page) {
     final quad = page.tracing;
     final session = page.page.session;
-    if (quad == null || session == null) {
-      return;
+    if (quad != null && session != null && !session.isClosed) {
+      unawaited(_framed(page, _flattened(session, quad)));
     }
-    setState(() {
-      page
-        ..tracing = null
-        ..put(_flattened(session, quad));
-    });
-    unawaited(_render(page));
   }
 
   /// Puts [edit] on the page in view. An open tool stays open, so that the
@@ -823,6 +992,7 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     _dragging = null;
     _slid = null;
     _mixing = false;
+    _showsBefore = false;
   }
 
   /// The shapes a picture is cropped to: its kind's main size first;
@@ -915,45 +1085,70 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     );
   }
 
-  /// A filter applies the moment it is picked, in the place of the one
-  /// before. With several pages the question comes right here — this page /
-  /// side, or all of them.
-  Future<void> _chooseFilter(DocumentFilter filter) async {
-    final l = context.l10n;
-    final name = l.filterName(filter.name);
-    if (_pages.length == 1 && _current?.on<DocumentFilter>() == filter) {
+  _Edit _putOn(DocumentFilter look) =>
+      _Edit.ops(lookName(context.l10n, look), look.ops, pick: look);
+
+  /// A look goes on the moment its tile is tapped, in the place of the one
+  /// before; `null` is the page as photographed. What the tile showed shows
+  /// at once, the full picture follows.
+  Future<void> _chooseLook(DocumentFilter? look) async {
+    final page = _current;
+    if (page == null || !page.ready || page.on<DocumentFilter>() == look) {
       return;
     }
-    var everywhere = false;
-    if (_pages.length > 1) {
-      final all = await _askFilterScope(_pages.length);
-      if (all == null || !mounted) {
-        return;
+    final small = page.looks[look];
+    setState(() {
+      if (look == null) {
+        page.takeLookOff();
+      } else {
+        page.put(_putOn(look));
       }
-      everywhere = all;
+      if (small != null) {
+        page.showAtOnce(small);
+      }
+    });
+    await _render(page);
+  }
+
+  void _showBefore(bool shows) {
+    if (_showsBefore != shows) {
+      setState(() => _showsBefore = shows);
     }
-    if (!everywhere) {
-      await _apply(_Edit.ops(name, filter.ops, pick: filter));
-      return;
-    }
-    final label = _type == EntryType.id
-        ? l.editChipBothSides(name)
-        : l.editChipAllPages(name);
+  }
+
+  /// Whether every page has the look of the one in view.
+  bool get _sameEverywhere {
+    final look = _current?.on<DocumentFilter>();
+    return _pages.every((page) => page.on<DocumentFilter>() == look);
+  }
+
+  /// The look of the page in view for all the others.
+  Future<void> _lookEverywhere() async {
     final current = _current;
-    for (final page in _pages) {
-      final session = await _open(page);
-      if (session == null || !mounted) {
+    final look = current?.on<DocumentFilter>();
+    setState(() => _spreading = true);
+    for (final page in _pages.toList()) {
+      if (identical(page, current) || page.on<DocumentFilter>() == look) {
         continue;
       }
-      setState(() {
-        page
-          ..put(_Edit.ops(label, filter.ops, pick: filter))
-          ..stale = !identical(page, current);
-      });
+      final session = await _open(page);
+      if (!mounted) {
+        return;
+      }
+      if (session == null || session.isClosed) {
+        continue;
+      }
+      if (!page.framed && page.page.isNew) {
+        // It is still getting its frame, which the look goes on.
+        page.inherits = look == null ? null : _putOn(look);
+      } else if (look == null) {
+        page.takeLookOff();
+      } else {
+        page.put(_putOn(look));
+      }
+      page.stale = true;
     }
-    if (current != null) {
-      await _render(current);
-    }
+    setState(() => _spreading = false);
   }
 
   /// Cuts the person out and paints [backdrop] behind them. While a finger
@@ -1137,7 +1332,7 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     if (session.canDetect) {
       switch (await session.detect()) {
         case Ok(:final value):
-          initial = value;
+          initial = value?.inset(_margin);
         case Err(:final error):
           if (!mounted) {
             return;
@@ -1154,8 +1349,9 @@ class _EditScreenState extends ConsumerState<EditScreen> {
       bytes: preview,
       aspectRatio: session.aspectRatio,
       detected: initial,
-      redetect: () async =>
-          session.canDetect ? (await session.detect()).okOrNull : null,
+      redetect: () async => session.canDetect
+          ? (await session.detect()).okOrNull?.inset(_margin)
+          : null,
       turns: turns,
     );
     if (result == null || !mounted) {
@@ -1217,6 +1413,9 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     if (outcome == null || !mounted) {
       return;
     }
+    // One look for the whole document, when that is what it has so far.
+    final look = _sameEverywhere ? _current?.on<DocumentFilter>() : null;
+    final inherits = look == null ? null : _putOn(look);
     setState(() => _adding = true);
     var at = switch (role) {
       AssetRole.idFront => 0,
@@ -1231,7 +1430,8 @@ class _EditScreenState extends ConsumerState<EditScreen> {
       }
       switch (sealed) {
         case Ok(:final value):
-          final page = _Page(EditorPage.capture(value, role: role), shot: shot);
+          final page = _Page(EditorPage.capture(value, role: role), shot: shot)
+            ..inherits = inherits;
           _pages.insert(at++, page);
           added.add(page);
         case Err(:final error):
@@ -1258,7 +1458,8 @@ class _EditScreenState extends ConsumerState<EditScreen> {
         curve: DokkiCurves.standard,
       );
     }
-    await _frame(added);
+    // After the ones that are still at it.
+    await (_framing = _framing.then((_) => _frame()));
   }
 
   /// Takes a page added in this editor back out (nothing of it was ever
@@ -1274,6 +1475,7 @@ class _EditScreenState extends ConsumerState<EditScreen> {
       _index = at.clamp(0, _pages.length - 1);
       _panel = _Panel.none;
     });
+    page.looks.dispose();
     unawaited(_saveEditor.discard([page.page]));
     if (_pager.hasClients) {
       _pager.jumpToPage(_index);
@@ -1328,6 +1530,13 @@ class _EditScreenState extends ConsumerState<EditScreen> {
       _panel = _Panel.none;
       _savingWhat = l.editSaving;
     });
+    // Pages at the back of a long scan may still be waiting to be
+    // straightened; none is saved as it was photographed.
+    await _framing;
+    if (!mounted) {
+      return;
+    }
+    _pages.where((page) => page.tracing != null).forEach(_finishTrace);
     final graph = ref.read(appGraphProvider);
     final pages = [for (final p in _pages) p.page];
     void progress(int done, int? total) {
@@ -1377,42 +1586,6 @@ class _EditScreenState extends ConsumerState<EditScreen> {
         });
         _failed(error);
     }
-  }
-
-  /// `true` — every page / both sides; `false` — this one; `null` —
-  /// dismissed, the filter is not applied.
-  Future<bool?> _askFilterScope(int count) {
-    final isId = _type == EntryType.id;
-    return showDialog<bool>(
-      context: context,
-      builder: (context) => QuestionDialog(
-        title: isId
-            ? context.l10n.editApplyBothSidesTitle
-            : context.l10n.editApplyAllPagesTitle,
-        message: isId
-            ? context.l10n.editApplyBothSidesBody
-            : context.l10n.editApplyAllPagesBody(count),
-        answers: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(
-              isId
-                  ? context.l10n.editThisSideOnly
-                  : context.l10n.editThisPageOnly,
-            ),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(
-              isId
-                  ? context.l10n.editBothSides
-                  : context.l10n.editAllPages(count),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 
   Future<void> _close() async {
@@ -1524,18 +1697,59 @@ class _EditScreenState extends ConsumerState<EditScreen> {
                               onPageChanged: (i) {
                                 setState(() {
                                   _index = i;
-                                  _panel = _Panel.none;
+                                  // The looks and the sliders stay up for
+                                  // the next page.
+                                  if (_panel == _Panel.backdrop) {
+                                    _panel = _Panel.none;
+                                  }
                                   _letGo();
                                 });
                                 _warmUp();
                                 unawaited(_show(i));
                               },
-                              itemBuilder: (context, i) => _PageCanvas(
+                              // A finger that stays on the picture asks for
+                              // the same as the Before button.
+                              itemBuilder: (context, i) => GestureDetector(
                                 key: ObjectKey(_pages[i]),
-                                page: _pages[i],
-                                onTraced: () => _finishTrace(_pages[i]),
+                                onLongPressStart: (_) => _showBefore(true),
+                                onLongPressEnd: (_) => _showBefore(false),
+                                onLongPressCancel: () => _showBefore(false),
+                                child: _PageCanvas(
+                                  page: _pages[i],
+                                  before:
+                                      _showsBefore &&
+                                      i == _index &&
+                                      _pages[i].isTouched,
+                                  onTraced: () => _finishTrace(_pages[i]),
+                                ),
                               ),
                             ),
+                            if (!_blocked &&
+                                page != null &&
+                                page.isTouched &&
+                                page.tracing == null)
+                              Positioned.fill(
+                                child: LayoutBuilder(
+                                  builder: (context, canvas) {
+                                    // Where the picture is small the
+                                    // button makes room for it.
+                                    final low = canvas.maxHeight < 260;
+                                    return Align(
+                                      alignment: canvas.maxHeight < 170
+                                          // Beside the + for a page before.
+                                          ? const Alignment(-0.5, 1)
+                                          : low
+                                          ? Alignment.bottomLeft
+                                          : Alignment.bottomCenter,
+                                      child: BeforeButton(
+                                        key: ObjectKey(page),
+                                        compact: low,
+                                        onChanged: _showBefore,
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
                             if (places != null) ...[
                               if (places.before)
                                 Align(
@@ -1604,9 +1818,28 @@ class _EditScreenState extends ConsumerState<EditScreen> {
                   onTouchUp: _touchUp,
                   onRemoveBackdrop: _removeBackdrop,
                   showBackdrop: _type == EntryType.photo,
-                  filters: DocumentFilter.forType(_type),
-                  filter: page?.on<DocumentFilter>(),
-                  onFilter: _chooseFilter,
+                  looks: page == null
+                      ? const SizedBox.shrink()
+                      : _LookPanel(
+                          strip: LookStrip(
+                            key: ObjectKey(page),
+                            looks: _looks,
+                            on: page.on<DocumentFilter>(),
+                            pictures: page.looks,
+                            page: page.preview,
+                            aspect: page.aspect,
+                            enabled: _ready,
+                            onPick: _chooseLook,
+                          ),
+                          pages: _pages.length,
+                          sides: _type == EntryType.id,
+                          on: page.on<DocumentFilter>() != null,
+                          everywhere: _sameEverywhere,
+                          busy: _spreading,
+                          onEverywhere: _ready && !_spreading
+                              ? _lookEverywhere
+                              : null,
+                        ),
                   onCrop: _crop,
                   onRemovePage: (page?.page.isNew ?? false) && _pages.length > 1
                       ? _removePage
@@ -1701,10 +1934,21 @@ class _TopBar extends StatelessWidget {
 /// dimmed under a spinner while it renders, and — on a page just
 /// scanned — the outline of its corners being traced.
 class _PageCanvas extends StatelessWidget {
-  const _PageCanvas({required this.page, required this.onTraced, super.key});
+  const _PageCanvas({
+    required this.page,
+    required this.before,
+    required this.onTraced,
+  });
 
   final _Page page;
+
+  /// Shows the picture as it was instead.
+  final bool before;
   final VoidCallback onTraced;
+
+  /// Nearly square, unlike the app's cards: whether a page was cut right
+  /// shows in its corners.
+  static final _corners = BorderRadius.circular(4);
 
   @override
   Widget build(BuildContext context) {
@@ -1719,18 +1963,36 @@ class _PageCanvas extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final rect = CornerEditor.imageRect(
+          final was = before ? page.before : null;
+          Rect fit(double aspect) => CornerEditor.imageRect(
             constraints.biggest,
-            page.aspect <= 0 ? 3 / 4 : page.aspect,
+            aspect <= 0 ? 3 / 4 : aspect,
           );
+          final rect = fit(page.aspect);
           return Stack(
             fit: StackFit.expand,
             children: [
-              if (preview != null)
+              if (was != null)
+                // At once and in the same place: that is how a difference
+                // is seen.
+                Positioned.fromRect(
+                  rect: fit(was.aspectRatio),
+                  child: ClipRRect(
+                    borderRadius: _corners,
+                    child: Image.memory(
+                      was.bytes,
+                      key: const ValueKey('before'),
+                      fit: BoxFit.fill,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
+                  ),
+                )
+              else if (preview != null)
                 Positioned.fromRect(
                   rect: rect,
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(DokkiRadius.card),
+                    borderRadius: _corners,
                     child: AnimatedSwitcher(
                       duration: DokkiDuration.normal,
                       child: Image.memory(
@@ -2006,46 +2268,111 @@ class _Busy extends StatelessWidget {
   );
 }
 
-/// The looks to pick from, under what they do. Once one is [on], the
-/// picture shows it better than words, and gets their room.
-class _Looks extends StatelessWidget {
-  const _Looks({
-    required this.hint,
+/// The looks as tiles, and with several pages the one button that gives the
+/// chosen look to all of them.
+class _LookPanel extends StatelessWidget {
+  const _LookPanel({
+    required this.strip,
+    required this.pages,
+    required this.sides,
     required this.on,
-    required this.child,
-    super.key,
+    required this.everywhere,
+    required this.busy,
+    required this.onEverywhere,
   });
 
-  final String hint;
+  final Widget strip;
+  final int pages;
+
+  /// The pages are the two sides of a card.
+  final bool sides;
+
+  /// The page in view has a look, and [everywhere]: all of them have the
+  /// same one.
   final bool on;
-  final Widget child;
+  final bool everywhere;
+  final bool busy;
+  final VoidCallback? onEverywhere;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: DokkiSpace.md),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AnimatedSize(
-          duration: DokkiDuration.fast,
-          alignment: Alignment.topCenter,
-          child: on
-              ? const SizedBox(width: double.infinity)
-              : Padding(
-                  padding: const EdgeInsets.only(bottom: DokkiSpace.md),
-                  child: Text(
-                    hint,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    final several = pages > 1 && (on || !everywhere);
+    return Padding(
+      padding: const EdgeInsets.only(top: DokkiSpace.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          strip,
+          AnimatedSize(
+            duration: DokkiDuration.fast,
+            alignment: Alignment.topCenter,
+            child: !several
+                ? const SizedBox(width: double.infinity)
+                : Padding(
+                    padding: const EdgeInsets.only(top: DokkiSpace.sm),
+                    child: AnimatedSwitcher(
+                      duration: DokkiDuration.fast,
+                      child: everywhere
+                          ? SizedBox(
+                              key: const ValueKey('done'),
+                              height: 48,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    Icons.check_rounded,
+                                    size: 18,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: DokkiSpace.sm),
+                                  Flexible(
+                                    child: TightLabel(
+                                      sides
+                                          ? l.editOnBothSides
+                                          : l.editOnAllPages(pages),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelLarge
+                                          ?.copyWith(
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : SizedBox(
+                              key: const ValueKey('offer'),
+                              height: 48,
+                              child: FilledButton.tonalIcon(
+                                onPressed: onEverywhere,
+                                icon: busy
+                                    ? const SizedBox.square(
+                                        dimension: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(
+                                        Icons.library_add_check_outlined,
+                                        size: 20,
+                                      ),
+                                label: TightLabel(
+                                  sides
+                                      ? l.editUseOnBothSides
+                                      : l.editUseOnAllPages(pages),
+                                ),
+                              ),
+                            ),
                     ),
                   ),
-                ),
-        ),
-        child,
-      ],
-    ),
-  );
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _BottomPanel extends StatelessWidget {
@@ -2066,9 +2393,7 @@ class _BottomPanel extends StatelessWidget {
     required this.onTouchUp,
     required this.onRemoveBackdrop,
     required this.showBackdrop,
-    required this.filters,
-    required this.filter,
-    required this.onFilter,
+    required this.looks,
     required this.onCrop,
     required this.onRemovePage,
     required this.hint,
@@ -2098,11 +2423,8 @@ class _BottomPanel extends StatelessWidget {
   /// A backdrop is a portrait idea: only a photo offers it.
   final bool showBackdrop;
 
-  /// The filter chips for this entry's type; a tap applies one, in the
-  /// place of [filter], the one that is on.
-  final List<DocumentFilter> filters;
-  final DocumentFilter? filter;
-  final ValueChanged<DocumentFilter> onFilter;
+  /// What the Filter tool opens.
+  final Widget looks;
 
   /// The frame: crop, rotate and straighten in one place.
   final VoidCallback onCrop;
@@ -2192,7 +2514,9 @@ class _BottomPanel extends StatelessWidget {
                       AnimatedSize(
                         duration: DokkiDuration.fast,
                         alignment: Alignment.topCenter,
-                        child: edits.isEmpty
+                        // The tile with the ring says it, and the
+                        // picture can use the room.
+                        child: edits.isEmpty || panel == _Panel.filter
                             ? const SizedBox(width: double.infinity)
                             : Padding(
                                 padding: const EdgeInsets.only(
@@ -2318,22 +2642,9 @@ class _BottomPanel extends StatelessWidget {
                                 ),
                               ],
                             ),
-                            _Panel.filter => _Looks(
+                            _Panel.filter => KeyedSubtree(
                               key: const ValueKey('filter'),
-                              hint: l.editFilterSubtitle,
-                              on: filter != null,
-                              child: ChipStrip(
-                                children: [
-                                  for (final f in filters)
-                                    ChoiceChip(
-                                      label: Text(l.filterName(f.name)),
-                                      selected: f == filter,
-                                      onSelected: ready
-                                          ? (_) => onFilter(f)
-                                          : null,
-                                    ),
-                                ],
-                              ),
+                              child: looks,
                             ),
                             _Panel.backdrop => BackdropPanel(
                               key: const ValueKey('backdrop'),
@@ -2461,6 +2772,10 @@ class _Tool extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    // Thumb-sized: 60 dp round, like a photo editor's. On a low screen the
+    // picture needs some of it.
+    final low = MediaQuery.sizeOf(context).height < 640;
+    final size = low ? 48.0 : 60.0;
     return Semantics(
       button: true,
       selected: active,
@@ -2480,12 +2795,11 @@ class _Tool extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Thumb-sized: 60 dp round, like a photo editor's.
                   AnimatedContainer(
                     duration: DokkiDuration.normal,
                     curve: DokkiSprings.snappy,
-                    width: 60,
-                    height: 60,
+                    width: size,
+                    height: size,
                     decoration: BoxDecoration(
                       color: active
                           ? scheme.primary
@@ -2494,7 +2808,7 @@ class _Tool extends StatelessWidget {
                     ),
                     child: Icon(
                       icon,
-                      size: 28,
+                      size: low ? 24 : 28,
                       color: active ? scheme.onPrimary : scheme.onSurface,
                     ),
                   ),

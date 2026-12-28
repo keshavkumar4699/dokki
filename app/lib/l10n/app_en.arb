@@ -890,18 +890,48 @@
       }
     }
   },
-  "editFilterSubtitle": "Tap a look to apply it.",
-  "@editFilterSubtitle": {
-    "description": "Explanation in the filter panel before a filter is picked."
-  },
-  "filterName": "{filter, select, magicColor{Magic color} lighten{Lighten} grayscale{Grayscale} blackAndWhite{Black & white} sharpen{Sharpen} other{}}",
+  "filterName": "{filter, select, original{Original} magicColor{Magic color} magicCard{Magic color} noShadow{No shadow} lighten{Lighten} grayscale{Grayscale} blackAndWhite{Black & white} boldPrint{Bold print} inkSaver{Ink saver} cleanInk{Clean ink} blackInk{Black ink} blueInk{Blue ink} sharpen{Sharpen} auto{Auto} bright{Bright} vivid{Vivid} crisp{Crisp} warm{Warm} cool{Cool} monochrome{Black & white} other{}}",
   "@filterName": {
-    "description": "Scanner-style filter names.",
+    "description": "The looks in the editor's Filter tool, under small pictures of the page: one or two short words each. noShadow takes shadows and uneven light away; boldPrint is black and white with faint print made dark; inkSaver prints with little ink; cleanInk, blackInk and blueInk are for a signature or thumb impression.",
     "placeholders": {
       "filter": {
         "type": "String"
       }
     }
+  },
+  "editUseOnAllPages": "{count, plural, other{Use on all {count} pages}}",
+  "@editUseOnAllPages": {
+    "description": "Button under the looks: puts the one on this page on every page of the document.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "editUseOnBothSides": "Use on both sides",
+  "@editUseOnBothSides": {
+    "description": "The same button for an ID card with a front and a back."
+  },
+  "editOnAllPages": "{count, plural, other{On all {count} pages}}",
+  "@editOnAllPages": {
+    "description": "Stands in the place of that button once every page has the look.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "editOnBothSides": "On both sides",
+  "@editOnBothSides": {
+    "description": "The same for an ID card."
+  },
+  "editBefore": "Before",
+  "@editBefore": {
+    "description": "Small button on the picture in the editor: while it is held, the picture shows as it was before the look, the sliders and the backdrop."
+  },
+  "editBeforeHint": "Hold to see the picture as it was",
+  "@editBeforeHint": {
+    "description": "Read out for that button by a screen reader."
   },
   "editBackdropSubtitle": "Finds the person, removes everything behind them and paints the colour you pick in its place. Runs on the phone; the photo is not uploaded anywhere.",
   "@editBackdropSubtitle": {
@@ -977,24 +1007,6 @@
   "@editChipTouchedUp": {
     "description": "Chip in the editor: the user corrected the cut-out person with the brush."
   },
-  "editChipAllPages": "{name} · all pages",
-  "@editChipAllPages": {
-    "description": "Edit chip for a filter applied to every page of a document.",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "editChipBothSides": "{name} · both sides",
-  "@editChipBothSides": {
-    "description": "Edit chip for a filter applied to both sides of an ID.",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "editSaving": "Saving…",
   "@editSaving": {
     "description": "Progress while saving an edit."
@@ -1010,48 +1022,6 @@
         "type": "int"
       }
     }
-  },
-  "editApplyAllPagesTitle": "Use this filter on every page?",
-  "@editApplyAllPagesTitle": {
-    "description": "Dialog after editing one page of a document."
-  },
-  "editApplyAllPagesBody": "{count, plural, other{It is added to all {count} pages when you save. Crops, turns and slider changes stay on this page.}}",
-  "@editApplyAllPagesBody": {
-    "description": "Dialog text.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "editApplyBothSidesTitle": "Use this filter on both sides?",
-  "@editApplyBothSidesTitle": {
-    "description": "Dialog after editing one side of an ID card."
-  },
-  "editApplyBothSidesBody": "It is added to the other side too when you save. Crops, turns and slider changes stay on this side.",
-  "@editApplyBothSidesBody": {
-    "description": "Dialog text."
-  },
-  "editThisPageOnly": "This page only",
-  "@editThisPageOnly": {
-    "description": "Dialog button."
-  },
-  "editThisSideOnly": "This side only",
-  "@editThisSideOnly": {
-    "description": "Dialog button."
-  },
-  "editAllPages": "{count, plural, other{All {count} pages}}",
-  "@editAllPages": {
-    "description": "Dialog button.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "editBothSides": "Both sides",
-  "@editBothSides": {
-    "description": "Dialog button."
   },
   "editDiscardTitle": "Discard the edits?",
   "@editDiscardTitle": {

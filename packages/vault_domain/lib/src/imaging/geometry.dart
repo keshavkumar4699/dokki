@@ -125,6 +125,21 @@ final class Quad {
   bool isProper({double minArea = 0.01}) =>
       isConvex && signedArea > 0 && area >= minArea;
 
+  /// The same sheet with [by] of its width and height gone on every side.
+  ///
+  /// Corners are found to within a few pixels. Where one lies outside the
+  /// paper, a sliver of the desk comes along when the sheet is laid flat,
+  /// and a black-and-white look makes a black line of it.
+  Quad inset(double by) {
+    PointN at(double u, double v) => PointN(
+      (1 - v) * ((1 - u) * topLeft.x + u * topRight.x) +
+          v * ((1 - u) * bottomLeft.x + u * bottomRight.x),
+      (1 - v) * ((1 - u) * topLeft.y + u * topRight.y) +
+          v * ((1 - u) * bottomLeft.y + u * bottomRight.y),
+    );
+    return Quad(at(by, by), at(1 - by, by), at(1 - by, 1 - by), at(by, 1 - by));
+  }
+
   /// Width ÷ height of the flat sheet this quad is the picture of, in a
   /// picture of [frame] (width ÷ height).
   ///

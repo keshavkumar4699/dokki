@@ -371,9 +371,18 @@ class QuestionDialog extends StatelessWidget {
 /// and running on to the edge of the screen instead of stopping dead at
 /// the margin it stands in. It fades out on the side where there is more.
 class ChipStrip extends StatefulWidget {
-  const ChipStrip({required this.children, super.key});
+  const ChipStrip({
+    required this.children,
+    this.height,
+    this.controller,
+    super.key,
+  });
 
   final List<Widget> children;
+
+  /// For what is not a chip, but goes in a line like them.
+  final double? height;
+  final ScrollController? controller;
 
   @override
   State<ChipStrip> createState() => _ChipStripState();
@@ -399,7 +408,9 @@ class _ChipStripState extends State<ChipStrip> {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 20 + 20 * math.max(1, MediaQuery.textScalerOf(context).scale(1)),
+    height:
+        widget.height ??
+        20 + 20 * math.max(1, MediaQuery.textScalerOf(context).scale(1)),
     child: LayoutBuilder(
       builder: (context, box) {
         final width = box.maxWidth + 2 * _margin;
@@ -424,6 +435,7 @@ class _ChipStripState extends State<ChipStrip> {
                 stops: [0, 1.5 * _margin / width, 1 - 1.5 * _margin / width, 1],
               ).createShader(rect),
               child: ListView.separated(
+                controller: widget.controller,
                 scrollDirection: Axis.horizontal,
                 clipBehavior: Clip.none,
                 padding: const EdgeInsets.symmetric(horizontal: _margin),
