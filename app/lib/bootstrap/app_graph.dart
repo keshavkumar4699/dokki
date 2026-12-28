@@ -122,6 +122,7 @@ final class AppGraph {
     required this.kitPlaces,
     required this.signatureInk,
     required this.copyMemory,
+    required this.readPaper,
   });
 
   final VaultContext context;
@@ -152,6 +153,9 @@ final class AppGraph {
 
   /// How the user marks their copies (never synced).
   final CopyMemory copyMemory;
+
+  /// What is printed on a paper, read on the phone and kept nowhere.
+  final ReadPaperUseCase readPaper;
   final VaultQueries queries;
   final CreateEntryUseCase createEntry;
   final AddAssetUseCase addAsset;

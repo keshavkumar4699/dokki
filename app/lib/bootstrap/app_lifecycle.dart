@@ -75,9 +75,12 @@ class _AppLifecycleState extends ConsumerState<AppLifecycle>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Backgrounding does NOT lock: the vault stays open until the phone
-    // locks. Coming back is only a cue to sweep the share cache.
+    // locks. Coming back is only a cue to sweep the share cache, and a
+    // copied number whose time was up while nobody could look.
     if (state == AppLifecycleState.resumed) {
-      unawaited(ref.read(appBootProvider).sweepShareCacheSoon());
+      final boot = ref.read(appBootProvider);
+      unawaited(boot.sweepShareCacheSoon());
+      unawaited(boot.clipboard.resumed());
     }
     // Leaving the app ends every Undo window: what was removed is removed
     // now, while the vault is certainly still open.

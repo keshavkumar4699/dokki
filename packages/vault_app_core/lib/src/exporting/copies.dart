@@ -50,6 +50,52 @@ final class CopyPicture {
 
   double get heightMm => widthMm / aspect;
 
+  /// The bar that covers [place] — a piece of print on picture [index] of
+  /// [sources] — with a little around it, so nothing of it looks out.
+  /// `null` where none of it is on this picture.
+  RectN? cover(int index, Quad place) {
+    final source = sources[index];
+    final wide = sheet?.widthMm ?? source.width.toDouble();
+    final high = sheet?.heightMm ?? source.height.toDouble();
+    final cell = sheet?.cells[index] ?? SheetCell(RectMm(0, 0, wide, high));
+    final frame = cell.frame;
+    final scale = [
+      frame.width / source.width,
+      frame.height / source.height,
+    ].reduce(cell.fit == FitMode.cover ? math.max : math.min);
+    final (width, height) = (source.width * scale, source.height * scale);
+    final corners = [
+      for (final p in place.corners)
+        (
+          frame.left + (frame.width - width) / 2 + p.x * width,
+          frame.top + (frame.height - height) / 2 + p.y * height,
+        ),
+    ];
+    double side((double, double) a, (double, double) b) =>
+        math.sqrt(math.pow(a.$1 - b.$1, 2) + math.pow(a.$2 - b.$2, 2));
+    final around =
+        (side(corners[0], corners[3]) + side(corners[1], corners[2])) /
+        2 *
+        0.12;
+    double x(double at) =>
+        (at.clamp(frame.left, frame.right) / wide).clamp(0, 1);
+    double y(double at) =>
+        (at.clamp(frame.top, frame.bottom) / high).clamp(0, 1);
+    final xs = [for (final (x, _) in corners) x];
+    final ys = [for (final (_, y) in corners) y];
+    final (left, right) = (
+      x(xs.reduce(math.min) - around),
+      x(xs.reduce(math.max) + around),
+    );
+    final (top, bottom) = (
+      y(ys.reduce(math.min) - around),
+      y(ys.reduce(math.max) + around),
+    );
+    return left < right && top < bottom
+        ? RectN(left, top, right, bottom)
+        : null;
+  }
+
   /// How it sits on a PDF's page: two cards like a photocopy, at their
   /// real size from the top-left corner, anything else over the whole
   /// page.

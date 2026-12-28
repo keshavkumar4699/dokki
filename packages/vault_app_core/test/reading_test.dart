@@ -229,6 +229,132 @@ void main() {
     });
   });
 
+  group('addresses', () {
+    List<String> addresses(PaperText paper) => [
+      for (final d in paper.details)
+        if (d.kind == DetailKind.address) d.value,
+    ];
+
+    test('from their label to the PIN code', () {
+      expect(
+        addresses(
+          paper([
+            'Address: C/O Ravi Rao, H No 7,',
+            'MG Road, Near Old Fort,',
+            'Pune, Maharashtra - 411001',
+            '1947 help@example.in',
+          ]),
+        ).single,
+        'C/O Ravi Rao, H No 7, MG Road, Near Old Fort, '
+        'Pune, Maharashtra - 411001',
+      );
+      expect(
+        addresses(paper(['Permanent Address', '12 Hill View, Shimla 171 001'])),
+        ['12 Hill View, Shimla 171 001'],
+      );
+    });
+
+    test('with every piece of a line that was read in pieces', () {
+      final parts = [
+        at(0.10, 0.10, 'Address:'),
+        at(0.10, 0.13, 'S/0 Ravi Rao,'),
+        at(0.24, 0.131, 'H No 7,'),
+        at(0.10, 0.16, 'MG Road,'),
+        at(0.19, 0.159, 'Pune 411001'),
+        // The same again in Hindi, in a column of its own.
+        at(0.60, 0.13, 'nonsense'),
+        at(0.60, 0.16, 'nonsense'),
+      ];
+      final read = PaperText(parts);
+      expect(addresses(read), ['S/O Ravi Rao, H No 7, MG Road, Pune 411001']);
+      expect(read.details.single.parts, hasLength(4));
+    });
+
+    test('an I that was read as an l', () {
+      expect(
+        addresses(
+          paper([
+            'Address: MEENAKSHl PlLLAl, FLAT 5',
+            'lyer Lane, Hill View, Kochi 682001',
+          ]),
+        ),
+        ['MEENAKSHI PILLAI, FLAT 5 Iyer Lane, Hill View, Kochi 682001'],
+      );
+    });
+
+    test('none without its end, nor what is no address of theirs', () {
+      expect(addresses(paper(['Address: H No 7, MG Road, Pune'])), isEmpty);
+      expect(addresses(paper(['Address:'])), isEmpty);
+      expect(
+        addresses(paper(['Branch Address: MG Road, Pune 411001'])),
+        isEmpty,
+      );
+      expect(
+        addresses(paper(['Address: H No 7,', '', 'x', '', 'Pune 411001'])),
+        isEmpty,
+      );
+    });
+
+    test('none with a digit that is in doubt', () {
+      expect(
+        addresses(
+          PaperText([
+            at(
+              0.1,
+              0.1,
+              'Address: MG Road, Pune 411001',
+              unsure: {28: (0.6, '7', 0.3)},
+            ),
+          ]),
+        ),
+        isEmpty,
+      );
+    });
+  });
+
+  group('the eight digits to hide', () {
+    List<String> digits(PaperText paper) => [
+      for (final part in paper.aadhaarDigits) part.text,
+    ];
+
+    test('of every Aadhaar number there is', () {
+      expect(
+        digits(
+          paper(['9999 4105 7058', 'Aadhaar No. 999941057058', 'Roll 1234567']),
+        ),
+        ['9999 4105', '99994105'],
+      );
+    });
+
+    test('also where the reader was not sure of a digit', () {
+      final read = PaperText([
+        at(0.1, 0.1, 'UNIQUE IDENTIFICATION AUTHORITY OF INDIA'),
+        at(0.3, 0.2, '9999 4185 7058', unsure: {7: (0.5, '0', 0.4)}),
+      ]);
+      expect(read.details.where((d) => d.kind == DetailKind.aadhaar), isEmpty);
+      expect(digits(read), ['9999 4185']);
+    });
+
+    test('also of a number printed far apart, as one place', () {
+      final read = PaperText([
+        at(0.30, 0.2, '9999', high: 0.05),
+        at(0.38, 0.201, '4105', high: 0.05),
+        at(0.46, 0.2, '7058', high: 0.05),
+      ]);
+      expect(read.details.single.value, '999941057058');
+      expect(digits(read), ['9999 4105']);
+      final place = read.aadhaarDigits.single.place;
+      expect(place.topLeft.x, closeTo(0.30, 1e-9));
+      expect(place.topRight.x, greaterThanOrEqualTo(0.42));
+      expect(place.topRight.x, lessThan(0.46));
+    });
+
+    test('none of another long number', () {
+      expect(digits(paper(['Account No. 123456789012'])), isEmpty);
+      expect(digits(paper(['VID : 9999 8888 7777 6668'])), isEmpty);
+    });
+  });
+
   group('dates', () {
     test('each by what it is', () {
       expect(
@@ -436,9 +562,9 @@ void main() {
     });
 
     test('a detail knows its place on the paper', () {
-      final detail = paper(['Roll No 1234567']).details.single;
-      expect(detail.place.topLeft.x, closeTo(0.18, 1e-9));
-      expect(detail.line.text.substring(detail.from, detail.to), '1234567');
+      final part = paper(['Roll No 1234567']).details.single.parts.single;
+      expect(part.place.topLeft.x, closeTo(0.18, 1e-9));
+      expect(part.text, '1234567');
     });
   });
 

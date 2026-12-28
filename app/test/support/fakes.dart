@@ -706,6 +706,9 @@ final class FakeClipboard implements SensitiveClipboard {
   final List<String> copied = [];
   int clears = 0;
 
+  /// Android shows no app the clipboard while it is in the background.
+  bool hidden = false;
+
   @override
   Future<void> copy(String text) async {
     current = text;
@@ -714,7 +717,7 @@ final class FakeClipboard implements SensitiveClipboard {
 
   @override
   Future<bool> clearIfStill(String text) async {
-    if (current != text) {
+    if (hidden || current != text) {
       return false;
     }
     current = null;
@@ -761,6 +764,60 @@ final class RecordingSounds implements SoundPlayer {
 }
 
 // ── Scanner ─────────────────────────────────────────────────────────────
+
+/// What a paper says, for widget tests: [papers] by the picture's blob, or
+/// [lines] for every other one.
+final class FakeTextReader implements TextReader {
+  List<PaperLine> lines = const [];
+  final Map<String, List<PaperLine>> papers = {};
+
+  /// What reading fails with (`null`: it works).
+  VaultFailure? fails;
+
+  /// Holds every reading until completed (`null`: at once).
+  Completer<void>? gate;
+
+  /// The pictures that were read, in order.
+  final List<String> asked = [];
+
+  /// A page with [text], one line under the other, each sign one fiftieth
+  /// of it wide.
+  static List<PaperLine> page(List<String> text) => [
+    for (final (i, line) in text.indexed)
+      if (line.isNotEmpty) at(0.1, 0.1 + i * 0.1, line),
+  ];
+
+  static PaperLine at(double x, double y, String text) {
+    final right = (x + text.length / 50).clamp(0.0, 1.0);
+    return PaperLine(
+      text: text,
+      sure: List.filled(text.length, 0.99),
+      rivals: '~' * text.length,
+      rivalSure: List.filled(text.length, 0),
+      at: [for (var i = 0; i < text.length; i++) (i + 0.5) / text.length],
+      place: Quad(
+        PointN(x, y),
+        PointN(right, y),
+        PointN(right, y + 0.05),
+        PointN(x, y + 0.05),
+      ),
+    );
+  }
+
+  @override
+  Future<Result<List<PaperLine>, VaultFailure>> read(
+    BlobHandle source, {
+    CancellationToken? cancel,
+  }) async {
+    asked.add(source.token);
+    await gate?.future;
+    cancel?.throwIfCancelled();
+    if (fails case final failure?) {
+      return Err(failure);
+    }
+    return Ok(papers[source.token] ?? lines);
+  }
+}
 
 /// The camera for widget tests: [start] answers [startResult]; each
 /// [capture] hands out the next of [shots] (a `<w>x<h>` fake image).

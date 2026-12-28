@@ -229,6 +229,14 @@ final class TestGraph {
         images: images,
       ),
       copyMemory: CopyMemory(choices: choices),
+      readPaper: ReadPaperUseCase(
+        reader: reader,
+        blobStore: store,
+        resolver: ExportSourceResolverImpl(
+          entries: repo,
+          rematerialize: RematerializeVersionUseCase(services),
+        ),
+      ),
       folders: FolderUseCases(
         context: context,
         folders: repo,
@@ -253,6 +261,9 @@ final class TestGraph {
 
   /// dokki's camera in tests: hands out the shots tests queue up.
   final FakeDocumentScanner scanner = FakeDocumentScanner();
+
+  /// What is printed on the papers; nothing unless a test says so.
+  final FakeTextReader reader = FakeTextReader();
 
   /// Other apps' shares and the phone's file picker, set up by tests.
   final FakeIntake intake = FakeIntake();

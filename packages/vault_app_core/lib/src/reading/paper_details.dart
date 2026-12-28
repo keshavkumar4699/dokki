@@ -31,6 +31,7 @@ enum DetailKind {
   issueDate,
   expiryDate,
   date,
+  address,
   name,
   fatherName,
   motherName,
@@ -42,9 +43,7 @@ final class PaperDetail {
     required this.value,
     required this.shown,
     required this.label,
-    required this.line,
-    required this.from,
-    required this.to,
+    required this.parts,
   });
 
   final DetailKind kind;
@@ -59,11 +58,9 @@ final class PaperDetail {
   /// its own.
   final String label;
 
-  final PaperLine line;
-  final int from;
-  final int to;
-
-  Quad get place => line.part(from, to);
+  /// Where it is written: a piece of one line, or of several for an
+  /// address.
+  final List<TextLine> parts;
 
   /// Says what sort of thing it is, never what it says.
   @override
@@ -105,7 +102,9 @@ final class _Finder {
       _marks(cell);
       _numbers(cell);
     }
-    layout.cells.forEach(_names);
+    layout.cells
+      ..forEach(_address)
+      ..forEach(_names);
     return _found;
   }
 
@@ -121,18 +120,30 @@ final class _Finder {
     String? shown,
     String label = '',
   }) {
+    _put(kind, value, shown ?? cell.text.substring(from, to), label, [
+      TextLine(cell.line, from, to),
+    ]);
+  }
+
+  void _put(
+    DetailKind kind,
+    String value,
+    String shown,
+    String label,
+    List<TextLine> parts,
+  ) {
     _found.add(
       PaperDetail(
         kind: kind,
         value: value,
-        shown: shown ?? cell.text.substring(from, to),
+        shown: shown,
         label: label,
-        line: cell.line,
-        from: from,
-        to: to,
+        parts: parts,
       ),
     );
-    (_taken[cell.line] ??= []).add((from, to));
+    for (final TextLine(:line, :from, :to) in parts) {
+      (_taken[line] ??= []).add((from, to));
+    }
   }
 
   // ── Numbers with a pattern of their own ───────────────────────────────
@@ -143,7 +154,7 @@ final class _Finder {
       if (!_free(cell.line, signs.at[i], signs.at[i] + 1)) {
         continue;
       }
-      _fit? hit;
+      _Fit? hit;
       if (signs.startsDigits(i)) {
         hit = signs.fit(i, '9999999999999999', repairs: 3);
         if (hit != null && !signs.digitAfter(hit) && verhoeff(hit.value)) {
@@ -214,7 +225,7 @@ final class _Finder {
   }
 
   /// [pattern] at [i], a word or words of their own, and sure enough.
-  _fit? _whole(_Signs signs, int i, String pattern) {
+  _Fit? _whole(_Signs signs, int i, String pattern) {
     final hit = signs.fit(i, pattern, repairs: 2);
     return hit != null && signs.endsWord(hit) && hit.least >= _sure
         ? hit
@@ -223,7 +234,7 @@ final class _Finder {
 
   /// Twelve digits that check: one in ten numbers of that length does, so
   /// it takes more to call it an Aadhaar number.
-  bool _isAadhaar(LayoutCell cell, _fit hit) {
+  bool _isAadhaar(LayoutCell cell, _Fit hit) {
     final label = _labelOf(cell, hit.from, _callsANumber);
     if (label != null) {
       return RegExp('AADHA|ADHAR|UID').hasMatch(bareWords(label));
@@ -501,6 +512,70 @@ final class _Finder {
             _numberWords.contains(word) || _numberStarts.any(word.startsWith),
       );
 
+  // ── The address ───────────────────────────────────────────────────────
+
+  /// Nobody's but the holder's: not "Branch address", "Centre address".
+  static final _addressLabel = RegExp(
+    r'^(?:[^/]*/)?\s*(?:(?:permanent|present|current|residential|postal)\s+)?'
+    r'address\s*[:.-]*\s*',
+    caseSensitive: false,
+  );
+
+  /// What an address ends with: the six digits of its PIN code.
+  static final _pinCode = RegExp('(?<![0-9])[1-9][0-9]{2} ?[0-9]{3}(?![0-9])');
+
+  static const _addressLines = 8;
+
+  void _address(LayoutCell cell) {
+    final label = _addressLabel.firstMatch(cell.text);
+    if (label == null) {
+      return;
+    }
+    final parts = <TextLine>[];
+    if (label.end < cell.text.length) {
+      parts.add(TextLine(cell.line, label.end, cell.text.length));
+    }
+    for (final row in layout.block(cell).take(_addressLines)) {
+      if (parts.isNotEmpty && _pinCode.hasMatch(parts.last.text)) {
+        break;
+      }
+      parts.addAll([
+        for (final piece in row)
+          if (!identical(piece, cell))
+            TextLine(piece.line, 0, piece.text.length),
+      ]);
+    }
+    if (parts.isNotEmpty &&
+        _pinCode.hasMatch(parts.last.text) &&
+        parts.every(_sureOfWords)) {
+      final value = _words(parts.map((part) => part.text.trim()).join(' '));
+      _put(DetailKind.address, value, value, '', parts);
+    }
+  }
+
+  /// Names and addresses with what is easily misread in them put right:
+  /// "S/0", and an I for which no word begins with an l.
+  static String _words(String text) => text
+      .replaceAllMapped(RegExp(r'\b([SDWC])/0(?![0-9])'), (m) => '${m[1]}/O')
+      .replaceAll(RegExp(r'\bl(?=[b-df-hj-np-tv-z])'), 'I')
+      .replaceAllMapped(
+        RegExp(r'\b[A-Zl]*(?:[A-Z]{2}l|l[A-Z]{2})[A-Zl]*\b'),
+        (m) => m[0]!.replaceAll('l', 'I'),
+      );
+
+  /// Every digit is sure, and so are the letters on the whole.
+  static bool _sureOfWords(TextLine part) {
+    final TextLine(:line, :from, :to) = part;
+    for (var i = from; i < to; i++) {
+      final sign = line.text[i];
+      if (sign != ' ' &&
+          line.sure[i] < (isDigit(sign.codeUnitAt(0)) ? _sure : _checked)) {
+        return false;
+      }
+    }
+    return line.sureOf(from, to) >= 0.9;
+  }
+
   // ── Names ─────────────────────────────────────────────────────────────
 
   static const _nameLabels = {
@@ -535,7 +610,9 @@ final class _Finder {
     // birth.
     if (paper == PaperKind.aadhaar &&
         _found.any(
-          (d) => d.kind == DetailKind.birthDate && identical(d.line, cell.line),
+          (d) =>
+              d.kind == DetailKind.birthDate &&
+              identical(d.parts.first.line, cell.line),
         )) {
       if (layout.above(cell) case final name?) {
         _addName(name, 0, DetailKind.name, '');
@@ -597,6 +674,7 @@ final class _Finder {
     final value = match[1]!;
     final start = from + match[0]!.indexOf(value);
     final end = start + value.length;
+    final name = _words(value);
     if (value.length > 40 ||
         !_free(cell.line, start, end) ||
         _nameLabel(value).$2 != null ||
@@ -606,7 +684,7 @@ final class _Finder {
         cell.line.sureOf(start, end) < 0.9) {
       return false;
     }
-    _add(cell, kind, start, end, value: value, label: label);
+    _add(cell, kind, start, end, value: name, shown: name, label: label);
     return true;
   }
 
@@ -710,8 +788,55 @@ final class _Finder {
   }
 }
 
+/// Where the first eight digits of the Aadhaar numbers on a paper are: what
+/// a masked copy leaves out. These are more places than [findDetails] has
+/// numbers for: a digit that is hard to read is no reason not to cover it.
+List<TextLine> findAadhaarDigits(PaperLayout layout, PaperKind? kind) {
+  final known = {
+    for (final detail in findDetails(layout, kind))
+      if (detail.kind == DetailKind.aadhaar) detail.value,
+  };
+  if (known.isEmpty && kind != PaperKind.aadhaar) {
+    return const [];
+  }
+  final found = <TextLine>[];
+  for (final cell in layout.cells) {
+    final signs = _Signs(cell.line);
+    var hit = false;
+    for (var i = 0; i + 12 <= signs.length; i++) {
+      final twelve = signs.startsDigits(i)
+          ? signs.fit(i, '999999999999', repairs: 4)
+          : null;
+      if (twelve != null &&
+          !signs.digitAfter(twelve) &&
+          (known.contains(twelve.value) ||
+              _Finder._inThrees.hasMatch(
+                cell.text.substring(twelve.from, twelve.to),
+              ))) {
+        found.add(TextLine(cell.line, twelve.from, signs.at[i + 7] + 1));
+        hit = true;
+        i += 11;
+      }
+    }
+    // One digit too many or too few was read.
+    if (!hit) {
+      for (final match in _nearlyInThrees.allMatches(cell.text)) {
+        found.add(
+          TextLine(cell.line, match.start, match.start + match[1]!.length),
+        );
+      }
+    }
+  }
+  return found;
+}
+
+final _nearlyInThrees = RegExp(
+  '(?<![0-9A-Za-z] ?)([0-9OoQIlSB]{3,5} [0-9OoQIlSB]{3,5}) [0-9OoQIlSB]{3,5}'
+  '(?! ?[0-9A-Za-z])',
+);
+
 /// A piece of a line that has a number's pattern.
-typedef _fit = ({String value, int from, int to, int end, double least});
+typedef _Fit = ({String value, int from, int to, int end, double least});
 
 /// The signs of a line without its spaces, each knowing where it stood.
 final class _Signs {
@@ -739,19 +864,19 @@ final class _Signs {
 
   bool startsWord(int i) => i == 0 || at[i] > at[i - 1] + 1 || !_alike(i - 1);
 
-  bool endsWord(_fit hit) =>
+  bool endsWord(_Fit hit) =>
       hit.end >= length ||
       at[hit.end] > at[hit.end - 1] + 1 ||
       !_alike(hit.end);
 
-  bool digitAfter(_fit hit) =>
+  bool digitAfter(_Fit hit) =>
       hit.end < length && isDigit(line.text.codeUnitAt(at[hit.end]));
 
   /// The signs from [i] on if they have [pattern]: `A` a letter, `9` a
   /// digit, `0` that digit, `*` either, `-` a dash, slash or dot that may
   /// be missing. At most [repairs] of them are read as the sign they look
   /// like.
-  _fit? fit(int i, String pattern, {required int repairs}) {
+  _Fit? fit(int i, String pattern, {required int repairs}) {
     final value = StringBuffer();
     var next = i;
     var put = 0;

@@ -6,6 +6,7 @@ library;
 
 import 'package:dokki/core_ui/clipboard.dart';
 import 'package:dokki/features/settings/settings_screen.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_domain/vault_domain.dart';
 
@@ -51,6 +52,56 @@ void main() {
       expect(clipboard.current, 'second');
       await tester.pump(const Duration(seconds: 11));
       expect(clipboard.current, isNull);
+    });
+
+    testWidgets('a number for a form has time to get there', (tester) async {
+      final clipboard = FakeClipboard();
+      final fuse = ClipboardFuse(clipboard);
+      addTearDown(fuse.dispose);
+      await fuse.copy('99887766', clearAfter: ClipboardFuse.forForms);
+      await tester.pump(const Duration(seconds: 119));
+      expect(clipboard.current, '99887766');
+      await tester.pump(const Duration(seconds: 2));
+      expect(clipboard.current, isNull);
+    });
+
+    testWidgets('what was due in the background goes when the user is back', (
+      tester,
+    ) async {
+      final g = TestGraph(unlocked: true);
+      await tester.pumpWidget(app(g));
+      await tester.pumpAndSettle();
+      final clipboard = g.fakeClipboard;
+      final states = tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await g.boot.clipboard.copy('99887766');
+      clipboard.hidden = true;
+      states
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump(const Duration(minutes: 5));
+      expect(clipboard.current, '99887766');
+
+      clipboard.hidden = false;
+      states
+        ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(clipboard.current, isNull);
+      expect(g.boot.clipboard.armed, isFalse);
+
+      // Something else the user copied since is theirs, then too.
+      await g.boot.clipboard.copy('55443322');
+      clipboard.current = 'a phone number';
+      await tester.pump(const Duration(minutes: 1));
+      states
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(clipboard.current, 'a phone number');
+      expect(g.boot.clipboard.armed, isFalse);
     });
   });
 

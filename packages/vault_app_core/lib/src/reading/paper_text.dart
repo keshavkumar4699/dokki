@@ -51,6 +51,10 @@ final class PaperText {
   /// first.
   late final List<PaperDetail> details = findDetails(_layout, kind);
 
+  /// Where the first eight digits of an Aadhaar number are, wherever the
+  /// paper has it: what a masked copy leaves out.
+  late final List<TextLine> aadhaarDigits = findAadhaarDigits(_layout, kind);
+
   /// Which paper it is, when it says so plainly; never for a photo.
   late final PaperKind? kind = recognisePaper(_layout);
 

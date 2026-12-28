@@ -490,6 +490,9 @@ Future<AppBoot> composeBoot() async {
       final edgeDetector = nativeImaging
           ? EdgeDetectorImpl(bridge: imagingBridge, files: sealedFiles)
           : null;
+      final textReader = nativeImaging
+          ? TextReaderImpl(bridge: imagingBridge, files: sealedFiles)
+          : null;
       final rasterEngine = nativeImaging
           ? NativeRasterEngine(bridge: imagingBridge, files: sealedFiles)
           : DartRasterEngine(source: plaintext);
@@ -789,6 +792,11 @@ Future<AppBoot> composeBoot() async {
           signatureInk: signatureInk,
           copyMemory: CopyMemory(
             choices: DeviceChoicesRepositoryImpl(database),
+          ),
+          readPaper: ReadPaperUseCase(
+            reader: textReader,
+            blobStore: blobStore,
+            resolver: sources,
           ),
           folders: FolderUseCases(
             context: context,

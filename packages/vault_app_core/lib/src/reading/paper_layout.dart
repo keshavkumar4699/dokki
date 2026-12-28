@@ -39,7 +39,7 @@ final class PaperLayout {
     // A paper is rarely held quite level. Over its width that is easily
     // more than a line, so it is taken out before lines are compared.
     final slope = _slope(placed.map((e) => e.$2));
-    cells = [
+    cells = _withWholeNumbers([
       for (final (line, corners) in placed)
         () {
           final ys = [for (final (x, y) in corners) y - slope * x];
@@ -53,7 +53,67 @@ final class PaperLayout {
             (ys[2] + ys[3]) / 2,
           );
         }(),
-    ];
+    ]);
+  }
+
+  static final _fours = RegExp(r'^[0-9OoQIlSB]{4}(?: [0-9OoQIlSB]{4})*$');
+
+  /// [cells] with the groups of four of one number put together: printed
+  /// large and far apart, as on an Aadhaar card, they may have been read as
+  /// a line each.
+  static List<LayoutCell> _withWholeNumbers(List<LayoutCell> cells) {
+    final groups = [
+      for (final cell in cells)
+        if (_fours.hasMatch(cell.text)) cell,
+    ]..sort((a, b) => a.left.compareTo(b.left));
+    final whole = [...cells];
+    while (groups.isNotEmpty) {
+      var number = groups.removeAt(0);
+      for (final next in [...groups]) {
+        if (number.text.length + next.text.length < 20 &&
+            number.besides(next) &&
+            next.left >= number.right - number.height * 0.5 &&
+            next.left - number.right < number.height * 2) {
+          groups.remove(next);
+          whole.remove(next);
+          final both = _together(number, next);
+          whole[whole.indexOf(number)] = both;
+          number = both;
+        }
+      }
+    }
+    return whole;
+  }
+
+  /// [a] and, to its right, [b] as one line.
+  static LayoutCell _together(LayoutCell a, LayoutCell b) {
+    final (from, to) = (a.line.place, b.line.place);
+    double along(PointN p) => math.sqrt(
+      math.pow(p.x - from.topLeft.x, 2) + math.pow(p.y - from.topLeft.y, 2),
+    );
+    final length = along(to.topRight);
+    final (gap, next) = (
+      along(from.topRight) / length,
+      along(to.topLeft) / length,
+    );
+    return LayoutCell._(
+      PaperLine(
+        text: '${a.text} ${b.text}',
+        sure: [...a.line.sure, 1, ...b.line.sure],
+        rivals: '${a.line.rivals} ${b.line.rivals}',
+        rivalSure: [...a.line.rivalSure, 0, ...b.line.rivalSure],
+        at: [
+          for (final at in a.line.at) at * gap,
+          (gap + next) / 2,
+          for (final at in b.line.at) next + at * (1 - next),
+        ],
+        place: Quad(from.topLeft, to.topRight, to.bottomRight, from.bottomLeft),
+      ),
+      a.left,
+      math.min(a.top, b.top),
+      math.max(a.right, b.right),
+      math.max(a.bottom, b.bottom),
+    );
   }
 
   /// In the order they were read.
@@ -105,6 +165,42 @@ final class PaperLayout {
         _over(other, cell),
     (other) => other.top - cell.bottom,
   );
+
+  /// The rows of a block of text that begins at [cell] or right after it,
+  /// from [cell]'s own row on: pieces close together, in rows close to each
+  /// other, and nothing of the column beside them.
+  Iterable<List<LayoutCell>> block(LayoutCell cell) sync* {
+    var last = cell;
+    var left = cell.left;
+    for (final row in rows.skip(rows.indexWhere((row) => row.contains(cell)))) {
+      final first = row.contains(cell);
+      final size = cell.height;
+      if (row.first.top - last.bottom > size * 1.6) {
+        return;
+      }
+      final pieces = <LayoutCell>[];
+      for (final piece in row) {
+        final before = pieces.lastOrNull;
+        if (first
+            ? piece.left >= cell.left
+            : piece.left >= left - size * 1.5 &&
+                  (before != null || piece.left < cell.right + size * 6)) {
+          if (before != null && piece.left - before.right > size * 2) {
+            break;
+          }
+          pieces.add(piece);
+        }
+      }
+      if (pieces.isEmpty) {
+        continue;
+      }
+      if (!first) {
+        left = math.min(left, pieces.first.left);
+      }
+      last = pieces.first;
+      yield pieces;
+    }
+  }
 
   /// They begin at about the same place, or one lies over the other's
   /// middle.
