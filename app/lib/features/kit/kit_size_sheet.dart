@@ -21,16 +21,41 @@ import 'kit_copy.dart';
 import 'kit_providers.dart';
 
 /// Opens the sizes for [slot]; what is picked is remembered for it.
-Future<void> showKitSizeSheet(BuildContext context, KitSlot slot) =>
-    showModalBottomSheet<void>(
-      context: context,
-      // Over the bar at the foot of the tabs, not above it.
-      useRootNavigator: true,
-      sheetAnimationStyle: DokkiMotion.sheet,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => _KitSizeSheet(slot: slot),
-    );
+Future<void> showKitSizeSheet(BuildContext context, KitSlot slot) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  final sizes = container.read(kitSizesProvider).valueOrNull;
+  final picked = await askSize(
+    context,
+    name: slot.label(context.l10n),
+    now: sizes?[slot] ?? KitSize.defaultFor(slot),
+    choices: KitSize.choicesFor(slot),
+    // Only a photo may be cut to fit; a signature never is.
+    cuts: slot == KitSlot.photo,
+  );
+  if (picked != null) {
+    await container.read(kitSizesProvider.notifier).choose(slot, picked);
+  }
+}
+
+/// Asks what [name] should leave as: one of [choices], or any size typed.
+/// [cuts]: a picture may lose its edges to have the shape. `null`: it
+/// stays at [now].
+Future<KitSize?> askSize(
+  BuildContext context, {
+  required String name,
+  required KitSize now,
+  required List<KitSize> choices,
+  bool cuts = false,
+}) => showModalBottomSheet<KitSize>(
+  context: context,
+  // Over the bar at the foot of the tabs, not above it.
+  useRootNavigator: true,
+  sheetAnimationStyle: DokkiMotion.sheet,
+  isScrollControlled: true,
+  useSafeArea: true,
+  builder: (_) =>
+      _SizeSheet(name: name, now: now, choices: choices, cuts: cuts),
+);
 
 /// The largest side offered, in pixels: far past any form, still a
 /// picture the phone can make.
@@ -39,17 +64,25 @@ const _maxPixels = 6000;
 /// The largest file offered, in KB (20 MB).
 const _maxFileKB = 20480;
 
-class _KitSizeSheet extends ConsumerStatefulWidget {
-  const _KitSizeSheet({required this.slot});
+class _SizeSheet extends StatefulWidget {
+  const _SizeSheet({
+    required this.name,
+    required this.now,
+    required this.choices,
+    required this.cuts,
+  });
 
-  final KitSlot slot;
+  final String name;
+  final KitSize now;
+  final List<KitSize> choices;
+  final bool cuts;
 
   @override
-  ConsumerState<_KitSizeSheet> createState() => _KitSizeSheetState();
+  State<_SizeSheet> createState() => _SizeSheetState();
 }
 
-class _KitSizeSheetState extends ConsumerState<_KitSizeSheet> {
-  late final KitSize _now = ref.readKitSize(widget.slot);
+class _SizeSheetState extends State<_SizeSheet> {
+  late final KitSize _now = widget.now;
 
   /// The user's own size is open: it was picked last time, or just now.
   late bool _own = _now.form?.id == FormSize.customId;
@@ -94,8 +127,7 @@ class _KitSizeSheetState extends ConsumerState<_KitSizeSheet> {
 
   void _pick(KitSize size) {
     unawaited(HapticFeedback.selectionClick());
-    unawaited(ref.read(kitSizesProvider.notifier).choose(widget.slot, size));
-    Navigator.of(context).pop();
+    Navigator.of(context).pop(size);
   }
 
   /// "3,5" is how half of the world writes it.
@@ -136,8 +168,7 @@ class _KitSizeSheetState extends ConsumerState<_KitSizeSheet> {
     if (w == null || h == null || max == null || min == null) {
       return null;
     }
-    // Only a photo may be cut to fit; a signature never is.
-    final fit = widget.slot == KitSlot.photo ? FitMode.cover : FitMode.pad;
+    final fit = widget.cuts ? FitMode.cover : FitMode.pad;
     return KitSize.image(
       _cm
           ? FormSize.centimetres(
@@ -190,7 +221,7 @@ class _KitSizeSheetState extends ConsumerState<_KitSizeSheet> {
       setState(() => _tried = true);
       return;
     }
-    _pick(ref.readKitSize(widget.slot).withMaxKB(max));
+    _pick(_now.withMaxKB(max));
   }
 
   @override
@@ -198,8 +229,7 @@ class _KitSizeSheetState extends ConsumerState<_KitSizeSheet> {
     final l = context.l10n;
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    final now = ref.watchKitSize(widget.slot);
-    final choices = KitSize.choicesFor(widget.slot);
+    final choices = widget.choices;
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         DokkiSpace.gutter,
@@ -214,7 +244,7 @@ class _KitSizeSheetState extends ConsumerState<_KitSizeSheet> {
           Text(l.kitSizeTitle, style: text.headlineSmall),
           const SizedBox(height: 2),
           Text(
-            l.kitSizeBody(widget.slot.label(l)),
+            l.kitSizeBody(widget.name),
             style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: DokkiSpace.lg),
@@ -225,7 +255,7 @@ class _KitSizeSheetState extends ConsumerState<_KitSizeSheet> {
                 padding: const EdgeInsets.only(bottom: DokkiSpace.sm),
                 child: _Choice(
                   size: choice,
-                  selected: !_own && _sameKind(choice, now),
+                  selected: !_own && _sameKind(choice, _now),
                   onTap: () => _pick(choice),
                 ),
               ),

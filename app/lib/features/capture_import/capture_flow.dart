@@ -39,7 +39,9 @@ enum AddFrom { camera, gallery }
 /// or the user's own — once saved: the one way in, beside choosing an item
 /// that is there already. With [open] off, the user is back where they
 /// started, instead of on the new entry's page.
-Future<void> addAnything(
+///
+/// The new entry, or `null` when nothing was added.
+Future<EntryId?> addAnything(
   BuildContext context, {
   FolderId? folderId,
   EntryType? kind,
@@ -66,7 +68,7 @@ Future<void> addAnything(
     ),
   };
   if (outcome == null || outcome.shots.isEmpty) {
-    return;
+    return null;
   }
   final chosen = outcome.type ?? start;
   if (outcome.type != null) {
@@ -74,14 +76,14 @@ Future<void> addAnything(
   }
   if (!navigator.mounted) {
     await outcome.discard?.call();
-    return;
+    return null;
   }
   final saved = await showEntryEditor(
     navigator,
     EditNew(chosen, outcome, folderId: folderId, slot: slot),
   );
   if (saved == null) {
-    return;
+    return null;
   }
   if (slot != null) {
     // The one that had this place leaves it, or it would be back by itself
@@ -100,7 +102,7 @@ Future<void> addAnything(
   }
   if (!open) {
     showDone(messenger, saved.message);
-    return;
+    return saved.entryId;
   }
   // The new entry says it is in the vault and offers the next step (see
   // `EntryDetailScreen`).
@@ -110,4 +112,5 @@ Future<void> addAnything(
       extra: JustSaved(saved.message, folderId: folderId),
     ),
   );
+  return saved.entryId;
 }

@@ -10,6 +10,7 @@ import 'package:dokki/core_ui/widgets/action_dock.dart';
 import 'package:dokki/core_ui/widgets/common.dart';
 import 'package:dokki/features/capture_import/name_sheet.dart';
 import 'package:dokki/features/vault_list/entry_card.dart';
+import 'package:dokki/features/vault_list/files_tab.dart';
 import 'package:dokki/l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -256,6 +257,16 @@ void main() {
     await smallPhone(tester, g);
     await tester.tap(find.byTooltip('Files'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byType(EntryCard),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(FilesTab),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.ensureVisible(find.byType(EntryCard));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(EntryCard));

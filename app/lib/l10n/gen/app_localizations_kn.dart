@@ -2189,6 +2189,182 @@ class AppLocalizationsKn extends AppLocalizations {
   String get homeRecent => 'ಇತ್ತೀಚಿನವು';
 
   @override
+  String get toolsTitle => 'ಪರಿಕರಗಳು';
+
+  @override
+  String toolName(String tool) {
+    String _temp0 = intl.Intl.selectLogic(tool, {
+      'add': 'ಒಂದೇ PDF',
+      'sign': 'ಸ್ವಯಂ ದೃಢೀಕರಣ',
+      'hide': 'ವಿವರ ಮರೆಮಾಡಿ',
+      'named': 'ಫೋಟೋ ಮೇಲೆ ಹೆಸರು',
+      'other': 'ಪರಿಕರ',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String toolBody(String tool) {
+    String _temp0 = intl.Intl.selectLogic(tool, {
+      'add': 'ಹಲವು ದಾಖಲೆಗಳು ಒಂದೇ ಫೈಲ್‌ನಲ್ಲಿ',
+      'sign': 'ಪ್ರತಿಯ ಮೇಲೆ ನಿಮ್ಮ ಸಹಿ',
+      'hide': 'ಪ್ರತಿಯಲ್ಲಿ ಸಂಖ್ಯೆ ಮುಚ್ಚಿ',
+      'named': 'ದಿನಾಂಕದೊಂದಿಗೆ, ಫಾರ್ಮ್ ಕೇಳುವಂತೆ',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get copyOpen => 'ಪ್ರತಿಗೆ ಸಹಿ ಅಥವಾ ಗುರುತು ಹಾಕಿ';
+
+  @override
+  String get copyOpenBody =>
+      'ಸ್ವಯಂ ದೃಢೀಕೃತ, “Only for KYC”, ಅಥವಾ ಸಂಖ್ಯೆ ಮರೆಮಾಡಿ';
+
+  @override
+  String get copyOpenPhoto => 'ಇದರ ಮೇಲೆ ಹೆಸರು, ದಿನಾಂಕ ಅಥವಾ ಸಹಿ';
+
+  @override
+  String get copyOpenPhotoBody => 'ಕೆಲವು ಪರೀಕ್ಷೆಗಳು ಇವನ್ನು ಫೋಟೋ ಮೇಲೆ ಕೇಳುತ್ತವೆ';
+
+  @override
+  String get copyPickPapers => 'ಯಾವ ದಾಖಲೆಗಳು?';
+
+  @override
+  String get copyPickPaper => 'ಯಾವ ದಾಖಲೆ?';
+
+  @override
+  String get copyPickPhoto => 'ಯಾವ ಫೋಟೋ?';
+
+  @override
+  String get copyPickOrder => 'ಬೇಕಾದ ಕ್ರಮದಲ್ಲಿ ಟ್ಯಾಪ್ ಮಾಡಿ.';
+
+  @override
+  String copyContinue(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'ಮುಂದುವರಿಸಿ ($count)',
+      zero: 'ಮುಂದುವರಿಸಿ',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyKept => 'ಇದು ಪ್ರತಿ ಮಾತ್ರ: ಮೂಲ ಹಾಗೆಯೇ ಇರುತ್ತದೆ';
+
+  @override
+  String get copyFileName => 'ಫೈಲ್ ಹೆಸರು';
+
+  @override
+  String get copySeveral => 'ಹಲವು ದಾಖಲೆಗಳು';
+
+  @override
+  String copyTool(String tool) {
+    String _temp0 = intl.Intl.selectLogic(tool, {
+      'sign': 'ಸಹಿ',
+      'purpose': 'ಇದಕ್ಕೆ ಮಾತ್ರ…',
+      'hide': 'ಮರೆಮಾಡಿ',
+      'add': 'ದಾಖಲೆ ಸೇರಿಸಿ',
+      'named': 'ಹೆಸರು, ದಿನಾಂಕ',
+      'under': 'ಸಹಿ',
+      'other': 'ಪರಿಕರ',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String copyPurpose(String purpose) {
+    String _temp0 = intl.Intl.selectLogic(purpose, {
+      'kyc': 'KYC',
+      'bank': 'ಬ್ಯಾಂಕ್ ಖಾತೆ',
+      'sim': 'ಸಿಮ್ ಕಾರ್ಡ್',
+      'exam': 'ಪರೀಕ್ಷಾ ಫಾರ್ಮ್',
+      'job': 'ಉದ್ಯೋಗ ಅರ್ಜಿ',
+      'loan': 'ಸಾಲ',
+      'other': 'ಇತರೆ',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get copyPurposeOwn => 'ನಿಮ್ಮ ಪದಗಳು…';
+
+  @override
+  String get copyPurposeTitle => 'ಈ ಪ್ರತಿ ಯಾವುದಕ್ಕಾಗಿ?';
+
+  @override
+  String get copyPurposeField => 'ಪ್ರತಿಯ ಉದ್ದಕ್ಕೂ ಬರೆಯಲಾಗುತ್ತದೆ';
+
+  @override
+  String get copyWhichSignature => 'ಪ್ರತಿಯ ಮೇಲೆ ಯಾವುದು ಹಾಕಬೇಕು?';
+
+  @override
+  String get copyOtherSignature => 'ಬೇರೆ ಸಹಿ';
+
+  @override
+  String get copyEditWords => 'ಪದಗಳನ್ನು ಬದಲಿಸಿ';
+
+  @override
+  String get copyStampWords => 'ಸಹಿಯ ಕೆಳಗೆ';
+
+  @override
+  String get copyNameField => 'ಪೂರ್ಣ ಹೆಸರು';
+
+  @override
+  String get copyNameTitle => 'ಹೆಸರು, ದಾಖಲೆಗಳಲ್ಲಿ ಇರುವಂತೆ';
+
+  @override
+  String get copyNameAdd => 'ಹೆಸರು ಸೇರಿಸಿ';
+
+  @override
+  String get copyNameChange => 'ಹೆಸರು ಬದಲಿಸಿ';
+
+  @override
+  String get copyDateChange => 'ದಿನಾಂಕ ಬದಲಿಸಿ';
+
+  @override
+  String get copyStampHere => 'ಈ ಪುಟಕ್ಕೆ ಸಹಿ';
+
+  @override
+  String get copyStamp => 'ಪುಟದ ಮೇಲಿನ ಸಹಿ';
+
+  @override
+  String get copyStampHint => 'ಎಳೆದು ಸರಿಸಿ';
+
+  @override
+  String get copyStampUp => 'ಮೇಲಕ್ಕೆ ಸರಿಸಿ';
+
+  @override
+  String get copyStampDown => 'ಕೆಳಕ್ಕೆ ಸರಿಸಿ';
+
+  @override
+  String get copyStampOff => 'ಈ ಪುಟದಿಂದ ತೆಗೆಯಿರಿ';
+
+  @override
+  String get copyHideTitle => 'ವಿವರ ಮರೆಮಾಡಿ';
+
+  @override
+  String get copyHideHint =>
+      'ಯಾರೂ ನೋಡಬೇಕಿಲ್ಲದ ಕಡೆ ಬೆರಳು ಎಳೆಯಿರಿ: ಅದು ಪ್ರತಿಯಲ್ಲಿ ಇರುವುದೇ ಇಲ್ಲ. ಎರಡು ಬೆರಳಿನಿಂದ ಜೂಮ್ ಮಾಡಿ.';
+
+  @override
+  String get copyHideRemove => 'ಈ ಪಟ್ಟಿ ತೆಗೆಯಿರಿ';
+
+  @override
+  String get copyHideDiscard => 'ನೀವು ಮರೆಮಾಡಿದ್ದು ಉಳಿಯುವುದಿಲ್ಲ.';
+
+  @override
+  String get copyLeaveTitle => 'ಪ್ರತಿ ತೆಗೆದುಕೊಳ್ಳದೆ ಹೊರಡುವುದೇ?';
+
+  @override
+  String get closeUpOpen => 'ಹತ್ತಿರದಿಂದ ನೋಡಿ';
+
+  @override
+  String get closeUpHint => 'ಎರಡು ಬೆರಳು ಅಥವಾ ಡಬಲ್ ಟ್ಯಾಪ್‌ನಿಂದ ಜೂಮ್ ಮಾಡಿ';
+
+  @override
   String get homeAllFiles => 'ಎಲ್ಲ ಫೈಲ್‌ಗಳು';
 
   @override

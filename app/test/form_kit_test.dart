@@ -7,7 +7,7 @@ import 'package:dokki/bootstrap/providers.dart';
 import 'package:dokki/bootstrap/sounds.dart';
 import 'package:dokki/core_ui/widgets/surfaces.dart';
 import 'package:dokki/features/exporting/deliver.dart';
-import 'package:dokki/features/kit/kit_progress_card.dart';
+import 'package:dokki/features/home/home_tab.dart';
 import 'package:dokki/features/kit/kit_providers.dart';
 import 'package:dokki/features/settings/settings_screen.dart';
 import 'package:dokki/main.dart' show DokkiApp;
@@ -47,7 +47,7 @@ void main() {
   }
 
   ProviderContainer container(WidgetTester tester) =>
-      ProviderScope.containerOf(tester.element(find.byType(KitProgressCard)));
+      ProviderScope.containerOf(tester.element(find.byType(HomeTab)));
 
   Future<void> openSizes(WidgetTester tester) async {
     await tester.tap(find.bySemanticsLabel(RegExp('^Size: ')));

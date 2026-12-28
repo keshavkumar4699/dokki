@@ -22,6 +22,7 @@ import '../../core_ui/theme.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/action_button.dart';
 import '../../core_ui/widgets/action_dock.dart';
+import '../../core_ui/widgets/close_up.dart';
 import '../../core_ui/widgets/common.dart';
 import '../../core_ui/widgets/item_cover.dart';
 import '../../core_ui/widgets/stat_row.dart';
@@ -523,6 +524,7 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
               aspectRatio: _aspectOf(assets[i]),
               type: entry.type,
               heroTag: i == 0 ? coverHeroTag(entry.id) : null,
+              onTap: () => unawaited(_lookCloser(entry.type, assets, i)),
             ),
           ),
         ),
@@ -537,6 +539,27 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
         ),
     ],
   );
+
+  /// The pages over the whole screen, to read what is on them.
+  Future<void> _lookCloser(EntryType type, List<Asset> assets, int index) {
+    final l = context.l10n;
+    return showCloseUp(
+      context,
+      count: assets.length,
+      index: index,
+      aspectOf: (i) => _aspectOf(assets[i]),
+      labelOf: assets.length == 1
+          ? null
+          : (i) => _slotLabel(l, assets[i], i, assets.length),
+      picture: (_, i) => ThumbnailImage(
+        versionId: assets[i].currentVersionId,
+        size: ThumbnailSizeClass.l,
+        standIn: ThumbnailSizeClass.m,
+        type: type,
+        fit: BoxFit.contain,
+      ),
+    );
+  }
 
   static double _aspectOf(Asset asset) {
     final meta = asset.currentVersion?.meta;
@@ -686,6 +709,24 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
           child: _KitPlaces(entry: entry, folder: folder),
         ),
       ),
+      if (entry.type != EntryType.signature &&
+          entry.type != EntryType.thumbprint)
+        FadeSlideIn.staggered(
+          2,
+          child: Padding(
+            padding: gutter.copyWith(top: DokkiSpace.sm),
+            child: _KitRow(
+              icon: Icons.draw_rounded,
+              title: entry.type == EntryType.photo
+                  ? l.copyOpenPhoto
+                  : l.copyOpen,
+              detail: entry.type == EntryType.photo
+                  ? l.copyOpenPhotoBody
+                  : l.copyOpenBody,
+              onTap: () => unawaited(context.push(Routes.copy([entry.id]))),
+            ),
+          ),
+        ),
       // ── Pages strip (documents) ───────────────────────────────────────
       if (entry.type == EntryType.document && assets.length > 1) ...[
         _Title(l.detailSectionPages),
@@ -1310,6 +1351,7 @@ class _AssetViewer extends ConsumerStatefulWidget {
     required this.versionId,
     required this.aspectRatio,
     required this.type,
+    required this.onTap,
     this.heroTag,
     super.key,
   });
@@ -1317,6 +1359,7 @@ class _AssetViewer extends ConsumerStatefulWidget {
   final VersionId versionId;
   final double aspectRatio;
   final EntryType type;
+  final VoidCallback onTap;
   final String? heroTag;
 
   @override
@@ -1354,27 +1397,34 @@ class _AssetViewerState extends ConsumerState<_AssetViewer> {
         key: ValueKey(shown),
         child: AspectRatio(
           aspectRatio: _shownAspect,
-          child: CoverHero(
-            tag: widget.heroTag,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: corners,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.24),
-                    blurRadius: 22,
-                    offset: const Offset(-3, 10),
+          child: Semantics(
+            button: true,
+            label: context.l10n.closeUpOpen,
+            child: GestureDetector(
+              onTap: widget.onTap,
+              child: CoverHero(
+                tag: widget.heroTag,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: corners,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.24),
+                        blurRadius: 22,
+                        offset: const Offset(-3, 10),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              child: ThumbnailImage(
-                versionId: shown,
-                size: ThumbnailSizeClass.l,
-                standIn: ThumbnailSizeClass.m,
-                type: widget.type,
-                fit: BoxFit.contain,
-                borderRadius: corners,
+                  child: ThumbnailImage(
+                    versionId: shown,
+                    size: ThumbnailSizeClass.l,
+                    standIn: ThumbnailSizeClass.m,
+                    type: widget.type,
+                    fit: BoxFit.contain,
+                    borderRadius: corners,
+                  ),
+                ),
               ),
             ),
           ),

@@ -11,7 +11,6 @@
 library;
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -21,8 +20,7 @@ import '../../core_ui/motion.dart';
 import '../../core_ui/search_query.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
-import '../../core_ui/widgets/surfaces.dart';
-import '../../core_ui/widgets/tight_label.dart';
+import '../../core_ui/widgets/search_field.dart';
 import '../../l10n/l10n.dart';
 import '../../routing/routes.dart';
 
@@ -305,16 +303,12 @@ class _Bar extends StatelessWidget {
   static const _above = DokkiSpace.sm;
   static const _below = DokkiSpace.md;
 
-  static double _fieldHeight(BuildContext context) =>
-      math.max(50, 26 + MediaQuery.textScalerOf(context).scale(24));
-
   /// Without the status bar.
   static double heightOf(BuildContext context) =>
-      _above + _fieldHeight(context) + _below;
+      _above + CreamSearchField.heightOf(context) + _below;
 
   @override
   Widget build(BuildContext context) {
-    final l = context.l10n;
     final action = this.action;
     return Stack(
       children: [
@@ -348,14 +342,13 @@ class _Bar extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
-                child: CreamZone(
-                  borderRadius: BorderRadius.circular(DokkiRadius.button),
-                  child: SizedBox(
-                    height: _fieldHeight(context),
-                    child: Center(
-                      child: Builder(builder: (context) => _field(context, l)),
-                    ),
-                  ),
+                child: CreamSearchField(
+                  hint: hint,
+                  words: words,
+                  focus: focus,
+                  open: open,
+                  onChanged: onChanged,
+                  onClose: onClose,
                 ),
               ),
               if (action != null) ...[
@@ -368,54 +361,6 @@ class _Bar extends StatelessWidget {
       ],
     );
   }
-
-  Widget _field(BuildContext context, AppLocalizations l) => TextField(
-    controller: words,
-    focusNode: focus,
-    textInputAction: TextInputAction.search,
-    // Names of papers and people are nobody else's to learn.
-    enableIMEPersonalizedLearning: false,
-    onChanged: (_) => onChanged(),
-    decoration: InputDecoration(
-      // Made smaller where it has to be, but in the middle of its line.
-      hint: Stack(
-        alignment: AlignmentDirectional.centerStart,
-        children: [const Text(' '), FieldLabel(hint)],
-      ),
-      isDense: true,
-      filled: false,
-      border: InputBorder.none,
-      enabledBorder: InputBorder.none,
-      focusedBorder: InputBorder.none,
-      contentPadding: const EdgeInsetsDirectional.only(
-        top: DokkiSpace.md,
-        bottom: DokkiSpace.md,
-        end: DokkiSpace.lg,
-      ),
-      prefixIcon: AnimatedSwitcher(
-        duration: DokkiDuration.fast,
-        child: open
-            ? IconButton(
-                key: const ValueKey('back'),
-                tooltip: l.commonBack,
-                onPressed: onClose,
-                icon: const Icon(Icons.arrow_back_rounded),
-              )
-            : const Icon(Icons.search_rounded, key: ValueKey('search')),
-      ),
-      suffixIcon: words.text.isEmpty
-          ? null
-          : IconButton(
-              tooltip: l.commonClear,
-              onPressed: () {
-                words.clear();
-                focus.requestFocus();
-                onChanged();
-              },
-              icon: const Icon(Icons.cancel_rounded, size: 20),
-            ),
-    ),
-  );
 }
 
 /// The answers, one below the other, clear of the bar above and the tabs

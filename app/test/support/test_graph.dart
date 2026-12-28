@@ -219,6 +219,15 @@ final class TestGraph {
       recents: RecentsUseCases(context: context, recents: recents),
       kitSizes: KitSizes(choices: choices),
       kitPlaces: KitPlaces(context: context, entries: repo),
+      signatureInk: SignatureInk(
+        resolver: ExportSourceResolverImpl(
+          entries: repo,
+          rematerialize: RematerializeVersionUseCase(services),
+        ),
+        blobStore: store,
+        images: images,
+      ),
+      copyMemory: CopyMemory(choices: choices),
       folders: FolderUseCases(
         context: context,
         folders: repo,

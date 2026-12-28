@@ -21,6 +21,8 @@ import '../../core_ui/widgets/surfaces.dart';
 import '../../l10n/l10n.dart';
 import '../../routing/routes.dart';
 import '../capture_import/capture_flow.dart';
+import '../copies/choose_items.dart';
+import '../copies/copy_tools.dart';
 import '../kit/kit_copy.dart';
 import '../shell/search_tab.dart';
 import 'entry_card.dart';
@@ -243,7 +245,6 @@ class _Panel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
-    final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     void layout({required bool rows}) =>
         ref.read(filesAsRowsProvider.notifier).state = rows;
@@ -253,18 +254,12 @@ class _Panel extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l.filesPanelTitle, style: text.titleLarge),
-          AnimatedSwitcher(
-            duration: DokkiDuration.normal,
-            layoutBuilder: (current, previous) => Stack(
-              alignment: AlignmentDirectional.centerStart,
-              children: [...previous, ?current],
-            ),
-            child: Text(
-              l.peopleItemCount(count),
-              key: ValueKey(count),
-              style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-            ),
+          PillHeading(
+            title: l.filesPanelTitle,
+            style: text.titleLarge,
+            detail: l.peopleItemCount(count),
+            action: l.toolName(CopyTool.add.name),
+            onAction: () => unawaited(startCopy(context, CopyTool.add)),
           ),
           const SizedBox(height: DokkiSpace.lg),
           Row(

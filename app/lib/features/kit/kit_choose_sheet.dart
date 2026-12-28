@@ -6,7 +6,6 @@
 library;
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,11 +17,9 @@ import '../../core_ui/insets.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
-import '../../core_ui/widgets/item_cover.dart';
-import '../../core_ui/widgets/surfaces.dart';
-import '../../core_ui/widgets/tight_label.dart';
 import '../../l10n/l10n.dart';
 import '../capture_import/capture_flow.dart';
+import '../vault_list/pick_card.dart';
 import 'kit_actions.dart';
 import 'kit_copy.dart';
 import 'kit_providers.dart';
@@ -36,14 +33,13 @@ Future<void> chooseForKit(
   FolderId? person,
   bool open = true,
 }) async {
-  final picked = await showModalBottomSheet<Object>(
-    context: context,
-    // Over the bar at the foot of the tabs, not above it.
-    useRootNavigator: true,
-    isScrollControlled: true,
-    useSafeArea: true,
-    sheetAnimationStyle: DokkiMotion.sheet,
-    builder: (_) => _ChooseSheet(slot: slot, person: person),
+  final now = ref.read(kitProvider(person))[slot]?.id;
+  final picked = await askForItem(
+    context,
+    slot,
+    person: person,
+    now: now,
+    question: context.l10n.kitChooseBody,
   );
   if (!context.mounted) {
     return;
@@ -51,10 +47,30 @@ Future<void> chooseForKit(
   switch (picked) {
     case final AddFrom from:
       await addForKit(context, slot, person: person, from: from, open: open);
-    case final EntryId id when id != ref.read(kitProvider(person))[slot]?.id:
+    case final EntryId id when id != now:
       await putInKit(context, ref, id, slot, person: person);
   }
 }
+
+/// Shows what would suit [slot], those of [person] first, under
+/// [question]. An item's id, or where the user wants a new one from
+/// ([AddFrom]); `null` when they thought better of it.
+Future<Object?> askForItem(
+  BuildContext context,
+  KitSlot slot, {
+  required String question,
+  FolderId? person,
+  EntryId? now,
+}) => showModalBottomSheet<Object>(
+  context: context,
+  // Over the bar at the foot of the tabs, not above it.
+  useRootNavigator: true,
+  isScrollControlled: true,
+  useSafeArea: true,
+  sheetAnimationStyle: DokkiMotion.sheet,
+  builder: (_) =>
+      _ChooseSheet(slot: slot, person: person, now: now, question: question),
+);
 
 /// The button beside the camera, on an empty place: choosing among the
 /// items that would suit it — or, while there is none, straight to the
@@ -76,10 +92,19 @@ Future<void> chooseOrPick(
     : chooseForKit(context, ref, slot, person: person, open: open);
 
 class _ChooseSheet extends ConsumerStatefulWidget {
-  const _ChooseSheet({required this.slot, required this.person});
+  const _ChooseSheet({
+    required this.slot,
+    required this.person,
+    required this.now,
+    required this.question,
+  });
 
   final KitSlot slot;
   final FolderId? person;
+
+  /// The one there is.
+  final EntryId? now;
+  final String question;
 
   @override
   ConsumerState<_ChooseSheet> createState() => _ChooseSheetState();
@@ -97,16 +122,11 @@ class _ChooseSheetState extends ConsumerState<_ChooseSheet> {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final offer = ref.watch(kitOfferProvider((widget.slot, widget.person)));
-    final now = ref.watch(kitProvider(widget.person))[widget.slot]?.id;
     final people = {
       for (final folder in ref.watch(foldersProvider).valueOrNull ?? <Folder>[])
         folder.id: folder,
     };
     final shown = [...offer.suiting, if (_all) ...offer.others];
-    final scaler = MediaQuery.textScalerOf(
-      context,
-    ).clamp(maxScaleFactor: cardTextScale);
-
     Widget row(Widget child, {double bottom = 0}) => SliverToBoxAdapter(
       child: Padding(
         padding: EdgeInsets.fromLTRB(
@@ -130,7 +150,7 @@ class _ChooseSheetState extends ConsumerState<_ChooseSheet> {
               const SizedBox(height: 2),
               Text(
                 // With nothing to choose from: how to get a good one.
-                offer.suiting.isEmpty ? widget.slot.tip(l) : l.kitChooseBody,
+                offer.suiting.isEmpty ? widget.slot.tip(l) : widget.question,
                 style: text.bodyMedium?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -143,7 +163,7 @@ class _ChooseSheetState extends ConsumerState<_ChooseSheet> {
           Row(
             children: [
               Expanded(
-                child: _Source(
+                child: SourceButton(
                   label: l.sourceCamera,
                   icon: Icons.photo_camera_rounded,
                   onTap: () => Navigator.of(context).pop(AddFrom.camera),
@@ -151,7 +171,7 @@ class _ChooseSheetState extends ConsumerState<_ChooseSheet> {
               ),
               const SizedBox(width: _gap),
               Expanded(
-                child: _Source(
+                child: SourceButton(
                   label: l.sourceGallery,
                   icon: Icons.photo_library_rounded,
                   onTap: () => Navigator.of(context).pop(AddFrom.gallery),
@@ -167,36 +187,11 @@ class _ChooseSheetState extends ConsumerState<_ChooseSheet> {
             bottom: DokkiSpace.md,
           ),
         if (shown.isNotEmpty)
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.gutter),
-            sliver: SliverLayoutBuilder(
-              builder: (context, box) {
-                final across = math.max(3, box.crossAxisExtent ~/ 130);
-                final width =
-                    (box.crossAxisExtent - _gap * (across - 1)) / across;
-                return SliverGrid.builder(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: across,
-                    crossAxisSpacing: _gap,
-                    mainAxisSpacing: DokkiSpace.lg,
-                    mainAxisExtent: _Offer.heightFor(width, scaler),
-                  ),
-                  itemCount: shown.length,
-                  itemBuilder: (context, i) {
-                    final entry = shown[i];
-                    return MediaQuery.withClampedTextScaling(
-                      maxScaleFactor: cardTextScale,
-                      child: _Offer(
-                        entry: entry,
-                        person: people[entry.folderId],
-                        chosen: entry.id == now,
-                        onTap: () => Navigator.of(context).pop(entry.id),
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
+          PickGrid(
+            entries: shown,
+            people: people,
+            isChosen: (entry) => entry.id == widget.now,
+            onTap: (entry) => Navigator.of(context).pop(entry.id),
           ),
         if (!_all && offer.others.isNotEmpty)
           row(
@@ -212,125 +207,6 @@ class _ChooseSheetState extends ConsumerState<_ChooseSheet> {
           child: SizedBox(height: DokkiSpace.lg + sheetBottomInset(context)),
         ),
       ],
-    );
-  }
-}
-
-/// Camera, or Gallery.
-class _Source extends StatelessWidget {
-  const _Source({required this.label, required this.icon, required this.onTap});
-
-  final String label;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => DokkiPanel(
-    tone: PanelTone.haze,
-    radius: DokkiRadius.tile,
-    padding: const EdgeInsets.symmetric(
-      horizontal: DokkiSpace.md,
-      vertical: DokkiSpace.lg,
-    ),
-    onTap: onTap,
-    semanticLabel: label,
-    child: Column(
-      children: [
-        Icon(icon, size: 28, color: DokkiColors.sky),
-        const SizedBox(height: DokkiSpace.sm),
-        TightLabel(label, style: Theme.of(context).textTheme.titleSmall),
-      ],
-    ),
-  );
-}
-
-/// One of the vault's items: its cover, its name, and whose it is.
-class _Offer extends StatelessWidget {
-  const _Offer({
-    required this.entry,
-    required this.person,
-    required this.chosen,
-    required this.onTap,
-  });
-
-  final VaultEntrySummary entry;
-  final Folder? person;
-
-  /// It is the one in this place now.
-  final bool chosen;
-  final VoidCallback onTap;
-
-  static double heightFor(double width, TextScaler scaler) =>
-      width * coverRatio +
-      DokkiSpace.sm +
-      scaler.scale(15) * 1.3 * cardNameLines(scaler) +
-      scaler.scale(13) * 1.3 +
-      4;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    final text = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    final whose = person?.name ?? EntryTypeStyle.of(entry.type).label(l);
-    final title = titleOf(l, entry);
-    return Semantics(
-      button: true,
-      selected: chosen,
-      label: '$title, $whose',
-      excludeSemantics: true,
-      onTap: onTap,
-      child: PressScale(
-        scale: 0.95,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AspectRatio(
-                aspectRatio: 1 / coverRatio,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    ItemCover(
-                      type: entry.type,
-                      versionId: entry.coverVersionId,
-                      shadow: false,
-                    ),
-                    if (chosen)
-                      const Positioned(
-                        right: 6,
-                        top: 6,
-                        child: PopIn(
-                          child: Icon(
-                            Icons.check_circle_rounded,
-                            size: 26,
-                            color: DokkiColors.sky,
-                            shadows: [
-                              Shadow(color: DokkiColors.ink, blurRadius: 6),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: DokkiSpace.sm),
-              CardName(title),
-              Text(
-                whose,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: text.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  height: 1.3,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

@@ -2179,6 +2179,181 @@ class AppLocalizationsBn extends AppLocalizations {
   String get homeRecent => 'সাম্প্রতিক';
 
   @override
+  String get toolsTitle => 'টুল';
+
+  @override
+  String toolName(String tool) {
+    String _temp0 = intl.Intl.selectLogic(tool, {
+      'add': 'একটি PDF',
+      'sign': 'স্ব-প্রত্যয়ন',
+      'hide': 'তথ্য লুকান',
+      'named': 'ছবিতে নাম',
+      'other': 'টুল',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String toolBody(String tool) {
+    String _temp0 = intl.Intl.selectLogic(tool, {
+      'add': 'অনেক কাগজ এক ফাইলে',
+      'sign': 'কপিতে আপনার স্বাক্ষর',
+      'hide': 'কপিতে নম্বর ঢাকুন',
+      'named': 'তারিখ সহ, ফর্ম যেমন চায়',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get copyOpen => 'কপিতে স্বাক্ষর বা চিহ্ন দিন';
+
+  @override
+  String get copyOpenBody => 'স্ব-প্রত্যয়িত, “Only for KYC”, বা নম্বর লুকানো';
+
+  @override
+  String get copyOpenPhoto => 'এতে নাম, তারিখ বা স্বাক্ষর';
+
+  @override
+  String get copyOpenPhotoBody => 'কিছু পরীক্ষা এগুলো ছবিতে চায়';
+
+  @override
+  String get copyPickPapers => 'কোন কাগজগুলো?';
+
+  @override
+  String get copyPickPaper => 'কোন কাগজটি?';
+
+  @override
+  String get copyPickPhoto => 'কোন ছবিটি?';
+
+  @override
+  String get copyPickOrder => 'যে ক্রমে চান, সেই ক্রমে ট্যাপ করুন।';
+
+  @override
+  String copyContinue(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'এগিয়ে যান ($count)',
+      zero: 'এগিয়ে যান',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyKept => 'এটি শুধু কপি: আসলটি যেমন আছে তেমনই থাকবে';
+
+  @override
+  String get copyFileName => 'ফাইলের নাম';
+
+  @override
+  String get copySeveral => 'একাধিক কাগজ';
+
+  @override
+  String copyTool(String tool) {
+    String _temp0 = intl.Intl.selectLogic(tool, {
+      'sign': 'স্বাক্ষর',
+      'purpose': 'শুধু এর জন্য…',
+      'hide': 'লুকান',
+      'add': 'কাগজ যোগ',
+      'named': 'নাম, তারিখ',
+      'under': 'স্বাক্ষর',
+      'other': 'টুল',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String copyPurpose(String purpose) {
+    String _temp0 = intl.Intl.selectLogic(purpose, {
+      'kyc': 'KYC',
+      'bank': 'ব্যাঙ্ক অ্যাকাউন্ট',
+      'sim': 'সিম কার্ড',
+      'exam': 'পরীক্ষার ফর্ম',
+      'job': 'চাকরির আবেদন',
+      'loan': 'ঋণ',
+      'other': 'অন্যান্য',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get copyPurposeOwn => 'নিজের কথায়…';
+
+  @override
+  String get copyPurposeTitle => 'এই কপি কীসের জন্য?';
+
+  @override
+  String get copyPurposeField => 'কপি জুড়ে লেখা থাকবে';
+
+  @override
+  String get copyWhichSignature => 'কপিতে কোনটি বসবে?';
+
+  @override
+  String get copyOtherSignature => 'অন্য স্বাক্ষর';
+
+  @override
+  String get copyEditWords => 'কথা বদলান';
+
+  @override
+  String get copyStampWords => 'স্বাক্ষরের নিচে';
+
+  @override
+  String get copyNameField => 'পুরো নাম';
+
+  @override
+  String get copyNameTitle => 'নাম, কাগজে যেমন আছে';
+
+  @override
+  String get copyNameAdd => 'নাম যোগ করুন';
+
+  @override
+  String get copyNameChange => 'নাম বদলান';
+
+  @override
+  String get copyDateChange => 'তারিখ বদলান';
+
+  @override
+  String get copyStampHere => 'এই পাতায় স্বাক্ষর';
+
+  @override
+  String get copyStamp => 'পাতার উপর স্বাক্ষর';
+
+  @override
+  String get copyStampHint => 'টেনে সরান';
+
+  @override
+  String get copyStampUp => 'উপরে সরান';
+
+  @override
+  String get copyStampDown => 'নিচে সরান';
+
+  @override
+  String get copyStampOff => 'এই পাতা থেকে সরান';
+
+  @override
+  String get copyHideTitle => 'তথ্য লুকান';
+
+  @override
+  String get copyHideHint =>
+      'যা কারও দেখার দরকার নেই, তার উপর আঙুল টানুন: কপিতে তা থাকবেই না। দুই আঙুলে জুম করুন।';
+
+  @override
+  String get copyHideRemove => 'এই পট্টি সরান';
+
+  @override
+  String get copyHideDiscard => 'আপনি যা লুকিয়েছেন তা থাকবে না।';
+
+  @override
+  String get copyLeaveTitle => 'কপি না নিয়েই চলে যাবেন?';
+
+  @override
+  String get closeUpOpen => 'কাছ থেকে দেখুন';
+
+  @override
+  String get closeUpHint => 'দুই আঙুল বা ডবল ট্যাপে জুম করুন';
+
+  @override
   String get homeAllFiles => 'সব ফাইল';
 
   @override

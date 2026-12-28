@@ -22,7 +22,7 @@ abstract final class DokkiColors {
   static const ground = Color(0xFF1B1B1C);
   static const groundBottom = Color(0xFF26252C);
 
-  /// The bottom bar.
+  /// The bottom bar, and the canvas behind a picture that is judged.
   static const bar = Color(0xFF111113);
 
   /// Panels on the ground: the lighter one for what a screen is about,

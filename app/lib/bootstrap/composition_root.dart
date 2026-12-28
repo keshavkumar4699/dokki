@@ -43,6 +43,7 @@ import 'app_boot.dart';
 import 'app_graph.dart';
 import 'boot_failure.dart';
 import 'error_boundary.dart';
+import 'mark_painter.dart';
 import 'scanner.dart';
 import 'share_names.dart';
 import 'sounds.dart';
@@ -522,20 +523,27 @@ Future<AppBoot> composeBoot() async {
         images: images,
         thumbnails: thumbnails,
       );
+      final sources = ExportSourceResolverImpl(
+        entries: entries,
+        rematerialize: RematerializeVersionUseCase(versionServices),
+      );
+      final signatureInk = SignatureInk(
+        resolver: sources,
+        blobStore: blobStore,
+        images: images,
+      );
       final exports = ExportUseCases(
         context: context,
         engine: ExportEngineImpl(
           entries: entries,
           blobStore: blobStore,
           raster: rasterEngine,
-          resolver: ExportSourceResolverImpl(
-            entries: entries,
-            rematerialize: RematerializeVersionUseCase(versionServices),
-          ),
+          resolver: sources,
           clock: clock,
           ids: ids,
           deviceId: deviceId,
           pdf: const PdfComposerImpl(),
+          painter: CopyMarkPainter(ink: signatureInk.of),
         ),
         entries: entries,
         blobStore: blobStore,
@@ -777,6 +785,10 @@ Future<AppBoot> composeBoot() async {
           ),
           kitSizes: KitSizes(choices: DeviceChoicesRepositoryImpl(database)),
           kitPlaces: KitPlaces(context: context, entries: entries),
+          signatureInk: signatureInk,
+          copyMemory: CopyMemory(
+            choices: DeviceChoicesRepositoryImpl(database),
+          ),
           folders: FolderUseCases(
             context: context,
             folders: FolderRepositoryImpl(

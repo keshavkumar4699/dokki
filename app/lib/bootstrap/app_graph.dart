@@ -120,6 +120,8 @@ final class AppGraph {
     required this.recents,
     required this.kitSizes,
     required this.kitPlaces,
+    required this.signatureInk,
+    required this.copyMemory,
   });
 
   final VaultContext context;
@@ -144,6 +146,12 @@ final class AppGraph {
 
   /// What the user put into the form kits.
   final KitPlaces kitPlaces;
+
+  /// The ink of a signature, for the copies that are signed.
+  final SignatureInk signatureInk;
+
+  /// How the user marks their copies (never synced).
+  final CopyMemory copyMemory;
   final VaultQueries queries;
   final CreateEntryUseCase createEntry;
   final AddAssetUseCase addAsset;

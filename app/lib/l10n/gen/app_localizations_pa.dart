@@ -2186,6 +2186,181 @@ class AppLocalizationsPa extends AppLocalizations {
   String get homeRecent => 'ਹਾਲੀਆ';
 
   @override
+  String get toolsTitle => 'ਟੂਲ';
+
+  @override
+  String toolName(String tool) {
+    String _temp0 = intl.Intl.selectLogic(tool, {
+      'add': 'ਇੱਕ PDF',
+      'sign': 'ਸਵੈ-ਤਸਦੀਕ',
+      'hide': 'ਵੇਰਵੇ ਲੁਕਾਓ',
+      'named': 'ਫ਼ੋਟੋ ਉੱਤੇ ਨਾਮ',
+      'other': 'ਟੂਲ',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String toolBody(String tool) {
+    String _temp0 = intl.Intl.selectLogic(tool, {
+      'add': 'ਕਈ ਕਾਗ਼ਜ਼ ਇੱਕ ਫ਼ਾਈਲ ਵਿੱਚ',
+      'sign': 'ਕਾਪੀ ਉੱਤੇ ਤੁਹਾਡੇ ਦਸਤਖ਼ਤ',
+      'hide': 'ਕਾਪੀ ਉੱਤੇ ਨੰਬਰ ਢਕੋ',
+      'named': 'ਤਾਰੀਖ਼ ਨਾਲ, ਜਿਵੇਂ ਫ਼ਾਰਮ ਮੰਗੇ',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get copyOpen => 'ਕਾਪੀ ਉੱਤੇ ਦਸਤਖ਼ਤ ਜਾਂ ਨਿਸ਼ਾਨ ਲਗਾਓ';
+
+  @override
+  String get copyOpenBody => 'ਸਵੈ-ਤਸਦੀਕ, “Only for KYC”, ਜਾਂ ਨੰਬਰ ਲੁਕਿਆ';
+
+  @override
+  String get copyOpenPhoto => 'ਇਸ ਉੱਤੇ ਨਾਮ, ਤਾਰੀਖ਼ ਜਾਂ ਦਸਤਖ਼ਤ';
+
+  @override
+  String get copyOpenPhotoBody => 'ਕੁਝ ਪ੍ਰੀਖਿਆਵਾਂ ਇਹ ਫ਼ੋਟੋ ਉੱਤੇ ਮੰਗਦੀਆਂ ਹਨ';
+
+  @override
+  String get copyPickPapers => 'ਕਿਹੜੇ ਕਾਗ਼ਜ਼?';
+
+  @override
+  String get copyPickPaper => 'ਕਿਹੜਾ ਕਾਗ਼ਜ਼?';
+
+  @override
+  String get copyPickPhoto => 'ਕਿਹੜੀ ਫ਼ੋਟੋ?';
+
+  @override
+  String get copyPickOrder => 'ਜਿਸ ਤਰਤੀਬ ਵਿੱਚ ਚਾਹੀਦੇ ਹਨ, ਉਸੇ ਵਿੱਚ ਛੂਹੋ।';
+
+  @override
+  String copyContinue(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'ਅੱਗੇ ਵਧੋ ($count)',
+      zero: 'ਅੱਗੇ ਵਧੋ',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyKept => 'ਇਹ ਸਿਰਫ਼ ਕਾਪੀ ਹੈ: ਅਸਲ ਉਵੇਂ ਹੀ ਰਹੇਗਾ';
+
+  @override
+  String get copyFileName => 'ਫ਼ਾਈਲ ਦਾ ਨਾਮ';
+
+  @override
+  String get copySeveral => 'ਕਈ ਕਾਗ਼ਜ਼';
+
+  @override
+  String copyTool(String tool) {
+    String _temp0 = intl.Intl.selectLogic(tool, {
+      'sign': 'ਦਸਤਖ਼ਤ',
+      'purpose': 'ਸਿਰਫ਼ ਇਸ ਲਈ…',
+      'hide': 'ਲੁਕਾਓ',
+      'add': 'ਕਾਗ਼ਜ਼ ਜੋੜੋ',
+      'named': 'ਨਾਮ, ਤਾਰੀਖ਼',
+      'under': 'ਦਸਤਖ਼ਤ',
+      'other': 'ਟੂਲ',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String copyPurpose(String purpose) {
+    String _temp0 = intl.Intl.selectLogic(purpose, {
+      'kyc': 'KYC',
+      'bank': 'ਬੈਂਕ ਖਾਤਾ',
+      'sim': 'ਸਿਮ ਕਾਰਡ',
+      'exam': 'ਪ੍ਰੀਖਿਆ ਫ਼ਾਰਮ',
+      'job': 'ਨੌਕਰੀ ਦੀ ਅਰਜ਼ੀ',
+      'loan': 'ਕਰਜ਼ਾ',
+      'other': 'ਹੋਰ',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get copyPurposeOwn => 'ਆਪਣੇ ਸ਼ਬਦ…';
+
+  @override
+  String get copyPurposeTitle => 'ਇਹ ਕਾਪੀ ਕਿਸ ਲਈ ਹੈ?';
+
+  @override
+  String get copyPurposeField => 'ਪੂਰੀ ਕਾਪੀ ਉੱਤੇ ਲਿਖਿਆ ਜਾਵੇਗਾ';
+
+  @override
+  String get copyWhichSignature => 'ਕਾਪੀ ਉੱਤੇ ਕਿਹੜਾ ਲਗਾਉਣਾ ਹੈ?';
+
+  @override
+  String get copyOtherSignature => 'ਹੋਰ ਦਸਤਖ਼ਤ';
+
+  @override
+  String get copyEditWords => 'ਸ਼ਬਦ ਬਦਲੋ';
+
+  @override
+  String get copyStampWords => 'ਦਸਤਖ਼ਤ ਦੇ ਹੇਠਾਂ';
+
+  @override
+  String get copyNameField => 'ਪੂਰਾ ਨਾਮ';
+
+  @override
+  String get copyNameTitle => 'ਨਾਮ, ਜਿਵੇਂ ਕਾਗ਼ਜ਼ਾਂ ਉੱਤੇ ਹੈ';
+
+  @override
+  String get copyNameAdd => 'ਨਾਮ ਜੋੜੋ';
+
+  @override
+  String get copyNameChange => 'ਨਾਮ ਬਦਲੋ';
+
+  @override
+  String get copyDateChange => 'ਤਾਰੀਖ਼ ਬਦਲੋ';
+
+  @override
+  String get copyStampHere => 'ਇਸ ਪੰਨੇ ਉੱਤੇ ਦਸਤਖ਼ਤ';
+
+  @override
+  String get copyStamp => 'ਪੰਨੇ ਉੱਤੇ ਦਸਤਖ਼ਤ';
+
+  @override
+  String get copyStampHint => 'ਖਿੱਚ ਕੇ ਹਿਲਾਓ';
+
+  @override
+  String get copyStampUp => 'ਉੱਪਰ ਲਿਜਾਓ';
+
+  @override
+  String get copyStampDown => 'ਹੇਠਾਂ ਲਿਜਾਓ';
+
+  @override
+  String get copyStampOff => 'ਇਸ ਪੰਨੇ ਤੋਂ ਹਟਾਓ';
+
+  @override
+  String get copyHideTitle => 'ਵੇਰਵੇ ਲੁਕਾਓ';
+
+  @override
+  String get copyHideHint =>
+      'ਜੋ ਕਿਸੇ ਨੂੰ ਨਹੀਂ ਦਿਸਣਾ ਚਾਹੀਦਾ, ਉਸ ਉੱਤੇ ਉਂਗਲ ਫੇਰੋ: ਉਹ ਕਾਪੀ ਵਿੱਚ ਹੋਵੇਗਾ ਹੀ ਨਹੀਂ। ਦੋ ਉਂਗਲਾਂ ਨਾਲ ਜ਼ੂਮ ਕਰੋ।';
+
+  @override
+  String get copyHideRemove => 'ਇਹ ਪੱਟੀ ਹਟਾਓ';
+
+  @override
+  String get copyHideDiscard => 'ਤੁਸੀਂ ਜੋ ਲੁਕਾਇਆ ਹੈ, ਉਹ ਨਹੀਂ ਰਹੇਗਾ।';
+
+  @override
+  String get copyLeaveTitle => 'ਕਾਪੀ ਲਏ ਬਿਨਾਂ ਜਾਣਾ ਹੈ?';
+
+  @override
+  String get closeUpOpen => 'ਨੇੜਿਓਂ ਦੇਖੋ';
+
+  @override
+  String get closeUpHint => 'ਦੋ ਉਂਗਲਾਂ ਜਾਂ ਡਬਲ ਟੈਪ ਨਾਲ ਜ਼ੂਮ ਕਰੋ';
+
+  @override
   String get homeAllFiles => 'ਸਾਰੀਆਂ ਫ਼ਾਈਲਾਂ';
 
   @override

@@ -78,7 +78,12 @@ void main() {
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
     expect(find.text('ID deleted'), findsNothing);
-    expect(find.widgetWithText(EntryCard, 'Lease'), findsOneWidget);
+    // Home is long with words this large.
+    await tester.scrollUntilVisible(
+      find.widgetWithText(EntryCard, 'Lease'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pump(const Duration(seconds: 8));
     await tester.pumpAndSettle();
     expect(await deleted(lease.id), isFalse);

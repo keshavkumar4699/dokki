@@ -34,6 +34,14 @@ abstract final class Routes {
   /// That person's form kit.
   static String kitOf(String id) => '/folder/$id/kit';
 
+  /// A copy of [items], to be marked before it leaves; [start] is what the
+  /// user came for (`CopyTool`).
+  static String copy(List<String> items, {String? start}) => Uri(
+    path: copyPattern,
+    queryParameters: {'of': items.join(','), 'start': ?start},
+  ).toString();
+
+  static const copyPattern = '/copy';
   static const entryPattern = '/entry/:id';
   static const folderPattern = '/folder/:id';
   static const kitOfPattern = '/folder/:id/kit';

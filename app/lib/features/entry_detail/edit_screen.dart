@@ -37,6 +37,7 @@ import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
 import '../../core_ui/widgets/tight_label.dart';
+import '../../core_ui/widgets/tool_button.dart';
 import '../../l10n/l10n.dart';
 import '../capture_import/name_sheet.dart';
 import '../capture_import/scanner_screen.dart';
@@ -2471,30 +2472,30 @@ class _BottomPanel extends StatelessWidget {
       // A page just added (and so never saved) can go again; first in the
       // row, where a retake is looked for.
       if (onRemovePage != null)
-        _Tool(
+        ToolButton(
           icon: Icons.delete_outline_rounded,
           label: l.editorRemovePage,
           onTap: ready ? onRemovePage : null,
         ),
-      _Tool(
+      ToolButton(
         icon: Icons.crop_rotate_rounded,
         label: l.editToolCrop,
         onTap: ready ? onCrop : null,
       ),
-      _Tool(
+      ToolButton(
         icon: Icons.auto_fix_high_outlined,
         label: l.editToolFilter,
         active: panel == _Panel.filter,
         onTap: ready ? () => onToggle(_Panel.filter) : null,
       ),
-      _Tool(
+      ToolButton(
         icon: Icons.tune_rounded,
         label: l.adjustTool('adjust'),
         active: panel == _Panel.adjust,
         onTap: sliderEnabled ? () => onToggle(_Panel.adjust) : null,
       ),
       if (showBackdrop)
-        _Tool(
+        ToolButton(
           icon: Icons.format_paint_outlined,
           label: l.editToolBackdrop,
           active: panel == _Panel.backdrop,
@@ -2766,91 +2767,6 @@ class _AdjustPanel extends StatelessWidget {
             onChangeEnd: enabled ? onChangeEnd : null,
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// A round tool button with its name under it; [active] while its
-/// panel is open. Fixed width, so a row of them can scroll.
-class _Tool extends StatelessWidget {
-  const _Tool({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.active = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
-  final bool active;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    // Thumb-sized: 60 dp round, like a photo editor's. On a low screen the
-    // picture needs some of it.
-    final low = MediaQuery.sizeOf(context).height < 640;
-    final size = low ? 48.0 : 60.0;
-    return Semantics(
-      button: true,
-      selected: active,
-      label: label,
-      excludeSemantics: true,
-      child: PressScale(
-        scale: 0.9,
-        enabled: onTap != null,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(DokkiRadius.tile),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: DokkiSpace.xs),
-            child: AnimatedOpacity(
-              duration: DokkiDuration.fast,
-              opacity: onTap == null ? 0.4 : 1,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedContainer(
-                    duration: DokkiDuration.normal,
-                    curve: DokkiSprings.snappy,
-                    width: size,
-                    height: size,
-                    decoration: BoxDecoration(
-                      color: active
-                          ? scheme.primary
-                          : scheme.surfaceContainerHighest,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      icon,
-                      size: low ? 24 : 28,
-                      color: active ? scheme.onPrimary : scheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: DokkiSpace.xs),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        label,
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(
-                              fontWeight: active
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                            ),
-                        maxLines: 1,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

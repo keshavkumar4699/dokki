@@ -2180,6 +2180,182 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeRecent => 'Recent';
 
   @override
+  String get toolsTitle => 'Tools';
+
+  @override
+  String toolName(String tool) {
+    String _temp0 = intl.Intl.selectLogic(tool, {
+      'add': 'One PDF',
+      'sign': 'Self-attest',
+      'hide': 'Hide details',
+      'named': 'Name on photo',
+      'other': 'Tool',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String toolBody(String tool) {
+    String _temp0 = intl.Intl.selectLogic(tool, {
+      'add': 'Several papers in one file',
+      'sign': 'Your signature on a copy',
+      'hide': 'Cover a number on a copy',
+      'named': 'With the date, as forms ask',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get copyOpen => 'Sign or mark a copy';
+
+  @override
+  String get copyOpenBody =>
+      'Self attested, “Only for KYC”, or a number hidden';
+
+  @override
+  String get copyOpenPhoto => 'Name, date or signature on it';
+
+  @override
+  String get copyOpenPhotoBody => 'Some exams want them on the photo';
+
+  @override
+  String get copyPickPapers => 'Which papers?';
+
+  @override
+  String get copyPickPaper => 'Which paper?';
+
+  @override
+  String get copyPickPhoto => 'Which photo?';
+
+  @override
+  String get copyPickOrder => 'Tap them in the order you want them.';
+
+  @override
+  String copyContinue(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Continue ($count)',
+      zero: 'Continue',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyKept => 'Only a copy: the original stays as it is';
+
+  @override
+  String get copyFileName => 'File name';
+
+  @override
+  String get copySeveral => 'Several papers';
+
+  @override
+  String copyTool(String tool) {
+    String _temp0 = intl.Intl.selectLogic(tool, {
+      'sign': 'Sign',
+      'purpose': 'Only for…',
+      'hide': 'Hide',
+      'add': 'Add papers',
+      'named': 'Name, date',
+      'under': 'Signature',
+      'other': 'Tool',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String copyPurpose(String purpose) {
+    String _temp0 = intl.Intl.selectLogic(purpose, {
+      'kyc': 'KYC',
+      'bank': 'Bank account',
+      'sim': 'SIM card',
+      'exam': 'Exam form',
+      'job': 'Job application',
+      'loan': 'Loan',
+      'other': 'Other',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get copyPurposeOwn => 'Own words…';
+
+  @override
+  String get copyPurposeTitle => 'What is this copy for?';
+
+  @override
+  String get copyPurposeField => 'Written across the copy';
+
+  @override
+  String get copyWhichSignature => 'Which one goes on the copy?';
+
+  @override
+  String get copyOtherSignature => 'Other signature';
+
+  @override
+  String get copyEditWords => 'Change the words';
+
+  @override
+  String get copyStampWords => 'Under the signature';
+
+  @override
+  String get copyNameField => 'Full name';
+
+  @override
+  String get copyNameTitle => 'The name, as on your papers';
+
+  @override
+  String get copyNameAdd => 'Add the name';
+
+  @override
+  String get copyNameChange => 'Change the name';
+
+  @override
+  String get copyDateChange => 'Change the date';
+
+  @override
+  String get copyStampHere => 'Sign this page';
+
+  @override
+  String get copyStamp => 'Signature on the page';
+
+  @override
+  String get copyStampHint => 'Drag to move it';
+
+  @override
+  String get copyStampUp => 'Move up';
+
+  @override
+  String get copyStampDown => 'Move down';
+
+  @override
+  String get copyStampOff => 'Take it off this page';
+
+  @override
+  String get copyHideTitle => 'Hide details';
+
+  @override
+  String get copyHideHint =>
+      'Draw over what nobody needs to see: it is not in the copy at all. Two fingers zoom in.';
+
+  @override
+  String get copyHideRemove => 'Remove this bar';
+
+  @override
+  String get copyHideDiscard => 'What you hid is not kept.';
+
+  @override
+  String get copyLeaveTitle => 'Leave without the copy?';
+
+  @override
+  String get closeUpOpen => 'Look closer';
+
+  @override
+  String get closeUpHint => 'Two fingers or a double tap zoom in';
+
+  @override
   String get homeAllFiles => 'All files';
 
   @override

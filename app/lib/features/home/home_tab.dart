@@ -5,9 +5,9 @@
 /// People open dokki in the middle of filling a form, so the first thing
 /// on it is the form kit — photo, signature, thumb impression, ID,
 /// marksheets, certificate — each already in the size forms want, with
-/// Download and Share right on the card. Below it: the people whose
-/// papers are here, whether everything is backed up, how complete the kit
-/// is, and what was used last.
+/// Download and Share right on the card. Below it: the tools for what else
+/// a form may ask, the people whose papers are here, whether everything is
+/// backed up, how complete the kit is, and what was used last.
 ///
 /// The kit is the welcome as well: in a new vault its cards are empty
 /// places, each one tap from the camera.
@@ -35,6 +35,7 @@ import '../../core_ui/widgets/tight_label.dart';
 import '../../l10n/l10n.dart';
 import '../../routing/routes.dart';
 import '../capture_import/capture_flow.dart';
+import '../copies/copy_tools_card.dart';
 import '../folders/own_face.dart';
 import '../folders/person_avatar.dart';
 import '../folders/person_card.dart';
@@ -182,12 +183,13 @@ class _HomeTabState extends ConsumerState<HomeTab> {
                 child: FadeSlideIn.staggered(2, child: KitCarousel(kit: kit)),
               ),
             ),
-            row(3, _PeopleRow(folders: folders)),
-            row(4, _BackupCard(items: entries.length)),
-            row(5, KitProgressCard(kit: kit, onReady: _showSlot)),
+            row(3, const CopyToolsCard(), top: DokkiSpace.xl),
+            row(4, _PeopleRow(folders: folders), top: DokkiSpace.xl),
+            row(5, _BackupCard(items: entries.length)),
+            row(6, KitProgressCard(kit: kit, onReady: _showSlot)),
             if (recent.isNotEmpty) ...[
               row(
-                6,
+                7,
                 _Heading(
                   title: l.homeRecent,
                   action: l.homeAllFiles,

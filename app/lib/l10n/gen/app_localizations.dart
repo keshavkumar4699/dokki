@@ -3149,6 +3149,258 @@ abstract class AppLocalizations {
   /// **'Recent'**
   String get homeRecent;
 
+  /// Heading on Home above four tiles: One PDF, Self-attest, Hide details, Name on photo.
+  ///
+  /// In en, this message translates to:
+  /// **'Tools'**
+  String get toolsTitle;
+
+  /// A tile on Home. add: puts several papers in one PDF; sign: puts the user's signature with "Self attested" on a copy; hide: covers details such as a number on a copy; named: puts name and date on a photo.
+  ///
+  /// In en, this message translates to:
+  /// **'{tool, select, add{One PDF} sign{Self-attest} hide{Hide details} named{Name on photo} other{Tool}}'**
+  String toolName(String tool);
+
+  /// The line under toolName on the tile: a few words on what the tool does.
+  ///
+  /// In en, this message translates to:
+  /// **'{tool, select, add{Several papers in one file} sign{Your signature on a copy} hide{Cover a number on a copy} named{With the date, as forms ask} other{}}'**
+  String toolBody(String tool);
+
+  /// A row on a paper's page: opens a copy of it to sign, mark or hide something on.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign or mark a copy'**
+  String get copyOpen;
+
+  /// Under copyOpen: what can be done there.
+  ///
+  /// In en, this message translates to:
+  /// **'Self attested, “Only for KYC”, or a number hidden'**
+  String get copyOpenBody;
+
+  /// A row on a photo's page: opens it to put the name, the date or the signature on the copy a form gets.
+  ///
+  /// In en, this message translates to:
+  /// **'Name, date or signature on it'**
+  String get copyOpenPhoto;
+
+  /// Under copyOpenPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Some exams want them on the photo'**
+  String get copyOpenPhotoBody;
+
+  /// Title of the page where the user picks one or more papers for a file.
+  ///
+  /// In en, this message translates to:
+  /// **'Which papers?'**
+  String get copyPickPapers;
+
+  /// The same page when only one paper is needed.
+  ///
+  /// In en, this message translates to:
+  /// **'Which paper?'**
+  String get copyPickPaper;
+
+  /// The same page when one photo is needed.
+  ///
+  /// In en, this message translates to:
+  /// **'Which photo?'**
+  String get copyPickPhoto;
+
+  /// Under copyPickPapers.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap them in the order you want them.'**
+  String get copyPickOrder;
+
+  /// The button under the papers to pick from. 0: nothing picked yet (the button is off).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Continue} other{Continue ({count})}}'**
+  String copyContinue(int count);
+
+  /// On top of the copy, under the name of the file: nothing done here changes what is stored.
+  ///
+  /// In en, this message translates to:
+  /// **'Only a copy: the original stays as it is'**
+  String get copyKept;
+
+  /// Title of the sheet, and what the pencil beside the file's name says: change what the file is called.
+  ///
+  /// In en, this message translates to:
+  /// **'File name'**
+  String get copyFileName;
+
+  /// What the size sheet calls a file made of several papers; it stands before ": pick what your form asks for".
+  ///
+  /// In en, this message translates to:
+  /// **'Several papers'**
+  String get copySeveral;
+
+  /// A round button under the copy, one or two words. sign: put the signature on it; purpose: write what the copy is for across it; hide: cover details; add: more papers; named: name and date on the photo; under: the signature below the photo.
+  ///
+  /// In en, this message translates to:
+  /// **'{tool, select, sign{Sign} purpose{Only for…} hide{Hide} add{Add papers} named{Name, date} under{Signature} other{Tool}}'**
+  String copyTool(String tool);
+
+  /// What a copy is given out for; a chip under the copy. The words written on the copy itself are English.
+  ///
+  /// In en, this message translates to:
+  /// **'{purpose, select, kyc{KYC} bank{Bank account} sim{SIM card} exam{Exam form} job{Job application} loan{Loan} other{Other}}'**
+  String copyPurpose(String purpose);
+
+  /// The last chip after copyPurpose: the user writes what the copy is for.
+  ///
+  /// In en, this message translates to:
+  /// **'Own words…'**
+  String get copyPurposeOwn;
+
+  /// Title of the sheet behind copyPurposeOwn.
+  ///
+  /// In en, this message translates to:
+  /// **'What is this copy for?'**
+  String get copyPurposeTitle;
+
+  /// The field on that sheet: what is written faintly across the whole copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Written across the copy'**
+  String get copyPurposeField;
+
+  /// Under "Signature" on the sheet that asks which of the user's signatures goes on the copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Which one goes on the copy?'**
+  String get copyWhichSignature;
+
+  /// A chip: use another signature.
+  ///
+  /// In en, this message translates to:
+  /// **'Other signature'**
+  String get copyOtherSignature;
+
+  /// A chip, and the title of the sheet it opens: change the words and the name under the signature.
+  ///
+  /// In en, this message translates to:
+  /// **'Change the words'**
+  String get copyEditWords;
+
+  /// A field: what stands under the signature on the copy ("Self attested").
+  ///
+  /// In en, this message translates to:
+  /// **'Under the signature'**
+  String get copyStampWords;
+
+  /// A field: a person's full name.
+  ///
+  /// In en, this message translates to:
+  /// **'Full name'**
+  String get copyNameField;
+
+  /// Title of the sheet that asks for the name to put on the photo.
+  ///
+  /// In en, this message translates to:
+  /// **'The name, as on your papers'**
+  String get copyNameTitle;
+
+  /// A chip while there is no name for the photo yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Add the name'**
+  String get copyNameAdd;
+
+  /// A chip: write the name on the photo another way.
+  ///
+  /// In en, this message translates to:
+  /// **'Change the name'**
+  String get copyNameChange;
+
+  /// A chip: another date on the photo (the day it was taken).
+  ///
+  /// In en, this message translates to:
+  /// **'Change the date'**
+  String get copyDateChange;
+
+  /// A chip while the page in view has no signature on it: put it there as well.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign this page'**
+  String get copyStampHere;
+
+  /// Read by screen readers: the signature that lies on the page.
+  ///
+  /// In en, this message translates to:
+  /// **'Signature on the page'**
+  String get copyStamp;
+
+  /// Read by screen readers after copyStamp.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag to move it'**
+  String get copyStampHint;
+
+  /// An action for screen readers: move the signature up the page.
+  ///
+  /// In en, this message translates to:
+  /// **'Move up'**
+  String get copyStampUp;
+
+  /// An action for screen readers: move the signature down the page.
+  ///
+  /// In en, this message translates to:
+  /// **'Move down'**
+  String get copyStampDown;
+
+  /// An action for screen readers: take the signature off this page.
+  ///
+  /// In en, this message translates to:
+  /// **'Take it off this page'**
+  String get copyStampOff;
+
+  /// Title of the page where a finger draws bars over details of a copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide details'**
+  String get copyHideTitle;
+
+  /// Under the page: how to hide something, and that it is really gone from the copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Draw over what nobody needs to see: it is not in the copy at all. Two fingers zoom in.'**
+  String get copyHideHint;
+
+  /// Button: take away the black bar that is selected.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this bar'**
+  String get copyHideRemove;
+
+  /// In the question before leaving: the black bars the user drew would be lost.
+  ///
+  /// In en, this message translates to:
+  /// **'What you hid is not kept.'**
+  String get copyHideDiscard;
+
+  /// The question itself: leave the copy, which was not downloaded or shared yet?
+  ///
+  /// In en, this message translates to:
+  /// **'Leave without the copy?'**
+  String get copyLeaveTitle;
+
+  /// Read by screen readers on a picture: a tap shows it on the whole screen, to zoom in.
+  ///
+  /// In en, this message translates to:
+  /// **'Look closer'**
+  String get closeUpOpen;
+
+  /// At the foot of a picture that fills the screen: how to zoom in.
+  ///
+  /// In en, this message translates to:
+  /// **'Two fingers or a double tap zoom in'**
+  String get closeUpHint;
+
   /// Button beside the Recent heading: opens the Files tab.
   ///
   /// In en, this message translates to:

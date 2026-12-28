@@ -2461,6 +2461,199 @@
   "@homeRecent": {
     "description": "Home heading: items opened or added lately."
   },
+  "toolsTitle": "Tools",
+  "@toolsTitle": {
+    "description": "Heading on Home above four tiles: One PDF, Self-attest, Hide details, Name on photo."
+  },
+  "toolName": "{tool, select, add{One PDF} sign{Self-attest} hide{Hide details} named{Name on photo} other{Tool}}",
+  "@toolName": {
+    "description": "A tile on Home. add: puts several papers in one PDF; sign: puts the user's signature with \"Self attested\" on a copy; hide: covers details such as a number on a copy; named: puts name and date on a photo.",
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      }
+    }
+  },
+  "toolBody": "{tool, select, add{Several papers in one file} sign{Your signature on a copy} hide{Cover a number on a copy} named{With the date, as forms ask} other{}}",
+  "@toolBody": {
+    "description": "The line under toolName on the tile: a few words on what the tool does.",
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      }
+    }
+  },
+  "copyOpen": "Sign or mark a copy",
+  "@copyOpen": {
+    "description": "A row on a paper's page: opens a copy of it to sign, mark or hide something on."
+  },
+  "copyOpenBody": "Self attested, “Only for KYC”, or a number hidden",
+  "@copyOpenBody": {
+    "description": "Under copyOpen: what can be done there."
+  },
+  "copyOpenPhoto": "Name, date or signature on it",
+  "@copyOpenPhoto": {
+    "description": "A row on a photo's page: opens it to put the name, the date or the signature on the copy a form gets."
+  },
+  "copyOpenPhotoBody": "Some exams want them on the photo",
+  "@copyOpenPhotoBody": {
+    "description": "Under copyOpenPhoto."
+  },
+  "copyPickPapers": "Which papers?",
+  "@copyPickPapers": {
+    "description": "Title of the page where the user picks one or more papers for a file."
+  },
+  "copyPickPaper": "Which paper?",
+  "@copyPickPaper": {
+    "description": "The same page when only one paper is needed."
+  },
+  "copyPickPhoto": "Which photo?",
+  "@copyPickPhoto": {
+    "description": "The same page when one photo is needed."
+  },
+  "copyPickOrder": "Tap them in the order you want them.",
+  "@copyPickOrder": {
+    "description": "Under copyPickPapers."
+  },
+  "copyContinue": "{count, plural, =0{Continue} other{Continue ({count})}}",
+  "@copyContinue": {
+    "description": "The button under the papers to pick from. 0: nothing picked yet (the button is off).",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "copyKept": "Only a copy: the original stays as it is",
+  "@copyKept": {
+    "description": "On top of the copy, under the name of the file: nothing done here changes what is stored."
+  },
+  "copyFileName": "File name",
+  "@copyFileName": {
+    "description": "Title of the sheet, and what the pencil beside the file's name says: change what the file is called."
+  },
+  "copySeveral": "Several papers",
+  "@copySeveral": {
+    "description": "What the size sheet calls a file made of several papers; it stands before \": pick what your form asks for\"."
+  },
+  "copyTool": "{tool, select, sign{Sign} purpose{Only for…} hide{Hide} add{Add papers} named{Name, date} under{Signature} other{Tool}}",
+  "@copyTool": {
+    "description": "A round button under the copy, one or two words. sign: put the signature on it; purpose: write what the copy is for across it; hide: cover details; add: more papers; named: name and date on the photo; under: the signature below the photo.",
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      }
+    }
+  },
+  "copyPurpose": "{purpose, select, kyc{KYC} bank{Bank account} sim{SIM card} exam{Exam form} job{Job application} loan{Loan} other{Other}}",
+  "@copyPurpose": {
+    "description": "What a copy is given out for; a chip under the copy. The words written on the copy itself are English.",
+    "placeholders": {
+      "purpose": {
+        "type": "String"
+      }
+    }
+  },
+  "copyPurposeOwn": "Own words…",
+  "@copyPurposeOwn": {
+    "description": "The last chip after copyPurpose: the user writes what the copy is for."
+  },
+  "copyPurposeTitle": "What is this copy for?",
+  "@copyPurposeTitle": {
+    "description": "Title of the sheet behind copyPurposeOwn."
+  },
+  "copyPurposeField": "Written across the copy",
+  "@copyPurposeField": {
+    "description": "The field on that sheet: what is written faintly across the whole copy."
+  },
+  "copyWhichSignature": "Which one goes on the copy?",
+  "@copyWhichSignature": {
+    "description": "Under \"Signature\" on the sheet that asks which of the user's signatures goes on the copy."
+  },
+  "copyOtherSignature": "Other signature",
+  "@copyOtherSignature": {
+    "description": "A chip: use another signature."
+  },
+  "copyEditWords": "Change the words",
+  "@copyEditWords": {
+    "description": "A chip, and the title of the sheet it opens: change the words and the name under the signature."
+  },
+  "copyStampWords": "Under the signature",
+  "@copyStampWords": {
+    "description": "A field: what stands under the signature on the copy (\"Self attested\")."
+  },
+  "copyNameField": "Full name",
+  "@copyNameField": {
+    "description": "A field: a person's full name."
+  },
+  "copyNameTitle": "The name, as on your papers",
+  "@copyNameTitle": {
+    "description": "Title of the sheet that asks for the name to put on the photo."
+  },
+  "copyNameAdd": "Add the name",
+  "@copyNameAdd": {
+    "description": "A chip while there is no name for the photo yet."
+  },
+  "copyNameChange": "Change the name",
+  "@copyNameChange": {
+    "description": "A chip: write the name on the photo another way."
+  },
+  "copyDateChange": "Change the date",
+  "@copyDateChange": {
+    "description": "A chip: another date on the photo (the day it was taken)."
+  },
+  "copyStampHere": "Sign this page",
+  "@copyStampHere": {
+    "description": "A chip while the page in view has no signature on it: put it there as well."
+  },
+  "copyStamp": "Signature on the page",
+  "@copyStamp": {
+    "description": "Read by screen readers: the signature that lies on the page."
+  },
+  "copyStampHint": "Drag to move it",
+  "@copyStampHint": {
+    "description": "Read by screen readers after copyStamp."
+  },
+  "copyStampUp": "Move up",
+  "@copyStampUp": {
+    "description": "An action for screen readers: move the signature up the page."
+  },
+  "copyStampDown": "Move down",
+  "@copyStampDown": {
+    "description": "An action for screen readers: move the signature down the page."
+  },
+  "copyStampOff": "Take it off this page",
+  "@copyStampOff": {
+    "description": "An action for screen readers: take the signature off this page."
+  },
+  "copyHideTitle": "Hide details",
+  "@copyHideTitle": {
+    "description": "Title of the page where a finger draws bars over details of a copy."
+  },
+  "copyHideHint": "Draw over what nobody needs to see: it is not in the copy at all. Two fingers zoom in.",
+  "@copyHideHint": {
+    "description": "Under the page: how to hide something, and that it is really gone from the copy."
+  },
+  "copyHideRemove": "Remove this bar",
+  "@copyHideRemove": {
+    "description": "Button: take away the black bar that is selected."
+  },
+  "copyHideDiscard": "What you hid is not kept.",
+  "@copyHideDiscard": {
+    "description": "In the question before leaving: the black bars the user drew would be lost."
+  },
+  "copyLeaveTitle": "Leave without the copy?",
+  "@copyLeaveTitle": {
+    "description": "The question itself: leave the copy, which was not downloaded or shared yet?"
+  },
+  "closeUpOpen": "Look closer",
+  "@closeUpOpen": {
+    "description": "Read by screen readers on a picture: a tap shows it on the whole screen, to zoom in."
+  },
+  "closeUpHint": "Two fingers or a double tap zoom in",
+  "@closeUpHint": {
+    "description": "At the foot of a picture that fills the screen: how to zoom in."
+  },
   "homeAllFiles": "All files",
   "@homeAllFiles": {
     "description": "Button beside the Recent heading: opens the Files tab."

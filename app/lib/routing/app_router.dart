@@ -13,6 +13,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../bootstrap/providers.dart';
+import '../features/copies/copy_screen.dart';
+import '../features/copies/copy_tools.dart';
 import '../features/entry_detail/entry_detail_screen.dart';
 import '../features/folders/folder_screen.dart';
 import '../features/folders/people_screen.dart';
@@ -146,6 +148,18 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.folderPattern,
         builder: (_, state) =>
             FolderScreen(folderId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: Routes.copyPattern,
+        builder: (_, state) => CopyScreen(
+          items: [
+            ...?state.uri.queryParameters['of']
+                ?.split(',')
+                .where((id) => id.isNotEmpty),
+          ],
+          start: CopyTool.values
+              .asNameMap()[state.uri.queryParameters['start']],
+        ),
       ),
       GoRoute(path: Routes.kit, builder: (_, _) => const KitScreen()),
       GoRoute(

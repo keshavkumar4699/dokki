@@ -2185,6 +2185,182 @@ class AppLocalizationsMr extends AppLocalizations {
   String get homeRecent => 'अलीकडील';
 
   @override
+  String get toolsTitle => 'टूल्स';
+
+  @override
+  String toolName(String tool) {
+    String _temp0 = intl.Intl.selectLogic(tool, {
+      'add': 'एकच PDF',
+      'sign': 'स्व-साक्षांकित',
+      'hide': 'माहिती लपवा',
+      'named': 'फोटोवर नाव',
+      'other': 'टूल',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String toolBody(String tool) {
+    String _temp0 = intl.Intl.selectLogic(tool, {
+      'add': 'अनेक कागद एका फाइलमध्ये',
+      'sign': 'प्रतीवर तुमची सही',
+      'hide': 'प्रतीवरील नंबर झाका',
+      'named': 'तारखेसह, फॉर्म मागतो तसे',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get copyOpen => 'प्रतीवर सही किंवा खूण करा';
+
+  @override
+  String get copyOpenBody =>
+      'स्व-साक्षांकित, “Only for KYC”, किंवा नंबर लपवलेला';
+
+  @override
+  String get copyOpenPhoto => 'त्यावर नाव, तारीख किंवा सही';
+
+  @override
+  String get copyOpenPhotoBody => 'काही परीक्षा ते फोटोवर मागतात';
+
+  @override
+  String get copyPickPapers => 'कोणते कागद?';
+
+  @override
+  String get copyPickPaper => 'कोणता कागद?';
+
+  @override
+  String get copyPickPhoto => 'कोणता फोटो?';
+
+  @override
+  String get copyPickOrder => 'हव्या त्या क्रमाने टॅप करा.';
+
+  @override
+  String copyContinue(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'पुढे जा ($count)',
+      zero: 'पुढे जा',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyKept => 'ही फक्त प्रत आहे: मूळ तसेच राहील';
+
+  @override
+  String get copyFileName => 'फाइलचे नाव';
+
+  @override
+  String get copySeveral => 'अनेक कागद';
+
+  @override
+  String copyTool(String tool) {
+    String _temp0 = intl.Intl.selectLogic(tool, {
+      'sign': 'सही',
+      'purpose': 'फक्त यासाठी…',
+      'hide': 'लपवा',
+      'add': 'कागद जोडा',
+      'named': 'नाव, तारीख',
+      'under': 'सही',
+      'other': 'टूल',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String copyPurpose(String purpose) {
+    String _temp0 = intl.Intl.selectLogic(purpose, {
+      'kyc': 'KYC',
+      'bank': 'बँक खाते',
+      'sim': 'सिम कार्ड',
+      'exam': 'परीक्षा फॉर्म',
+      'job': 'नोकरीचा अर्ज',
+      'loan': 'कर्ज',
+      'other': 'इतर',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get copyPurposeOwn => 'स्वतःचे शब्द…';
+
+  @override
+  String get copyPurposeTitle => 'ही प्रत कशासाठी आहे?';
+
+  @override
+  String get copyPurposeField => 'पूर्ण प्रतीवर लिहिले जाईल';
+
+  @override
+  String get copyWhichSignature => 'प्रतीवर कोणती लावायची?';
+
+  @override
+  String get copyOtherSignature => 'दुसरी सही';
+
+  @override
+  String get copyEditWords => 'शब्द बदला';
+
+  @override
+  String get copyStampWords => 'सहीच्या खाली';
+
+  @override
+  String get copyNameField => 'पूर्ण नाव';
+
+  @override
+  String get copyNameTitle => 'नाव, कागदपत्रांवर आहे तसे';
+
+  @override
+  String get copyNameAdd => 'नाव जोडा';
+
+  @override
+  String get copyNameChange => 'नाव बदला';
+
+  @override
+  String get copyDateChange => 'तारीख बदला';
+
+  @override
+  String get copyStampHere => 'या पानावर सही';
+
+  @override
+  String get copyStamp => 'पानावरील सही';
+
+  @override
+  String get copyStampHint => 'ओढून हलवा';
+
+  @override
+  String get copyStampUp => 'वर हलवा';
+
+  @override
+  String get copyStampDown => 'खाली हलवा';
+
+  @override
+  String get copyStampOff => 'या पानावरून काढा';
+
+  @override
+  String get copyHideTitle => 'माहिती लपवा';
+
+  @override
+  String get copyHideHint =>
+      'जे कोणी पाहायची गरज नाही त्यावर बोट फिरवा: ते प्रतीत असणारच नाही. दोन बोटांनी झूम करा.';
+
+  @override
+  String get copyHideRemove => 'ही पट्टी काढा';
+
+  @override
+  String get copyHideDiscard => 'तुम्ही लपवलेले जपले जाणार नाही.';
+
+  @override
+  String get copyLeaveTitle => 'प्रत न घेता जायचे?';
+
+  @override
+  String get closeUpOpen => 'जवळून पाहा';
+
+  @override
+  String get closeUpHint => 'दोन बोटांनी किंवा डबल टॅपने झूम करा';
+
+  @override
   String get homeAllFiles => 'सर्व फाइल्स';
 
   @override

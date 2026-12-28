@@ -591,7 +591,14 @@ class PillHeading extends StatelessWidget {
       children: [
         Text(title, style: style),
         const SizedBox(height: 2),
-        Text(detail, style: quiet),
+        AnimatedSwitcher(
+          duration: DokkiDuration.normal,
+          layoutBuilder: (current, previous) => Stack(
+            alignment: AlignmentDirectional.centerStart,
+            children: [...previous, ?current],
+          ),
+          child: Text(detail, key: ValueKey(detail), style: quiet),
+        ),
       ],
     );
     final pill = OutlinePill(label: action, onPressed: onAction);

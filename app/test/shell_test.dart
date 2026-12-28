@@ -152,8 +152,6 @@ void main() {
   testWidgets('a new vault welcomes with the form kit, each empty place one '
       'tap from its own camera', (tester) async {
     await start(tester);
-    expect(find.text('0 of 7 ready. Next: Passport photo'), findsOneWidget);
-    expect(find.text('Recent'), findsNothing);
 
     // The card in front is the photo: every form asks for one.
     await tester.tap(find.text('Scan now').hitTestable());
@@ -168,8 +166,19 @@ void main() {
 
     // A bar of the kit asks where what it stands for is to come from.
     final bar = find.bySemanticsLabel('Signature: not added yet');
-    await tester.ensureVisible(bar);
+    await tester.scrollUntilVisible(
+      bar,
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(HomeTab),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.pumpAndSettle();
+    expect(find.text('0 of 7 ready. Next: Passport photo'), findsOneWidget);
+    expect(find.text('Recent'), findsNothing);
     await tester.tap(bar);
     await tester.pumpAndSettle();
     expect(
