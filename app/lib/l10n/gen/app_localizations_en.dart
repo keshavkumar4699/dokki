@@ -271,6 +271,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'The image operation couldn’t be applied. Nothing was changed.';
 
   @override
+  String get failureNobodyInPictureTitle => 'Nobody found in this photo';
+
+  @override
+  String get failureNobodyInPictureDetail =>
+      'A backdrop needs a photo of a person, with the face and shoulders in view.';
+
+  @override
   String get failureSyncAuthRequiredTitle => 'Sign in again';
 
   @override
@@ -827,10 +834,40 @@ class AppLocalizationsEn extends AppLocalizations {
       'offWhite': 'Off-white',
       'grey': 'Grey',
       'red': 'Red',
+      'own': 'Own colour',
       'other': '',
     });
     return '$_temp0';
   }
+
+  @override
+  String get backdropTouchUp => 'Erase or restore';
+
+  @override
+  String get backdropRemove => 'Remove';
+
+  @override
+  String get backdropWorking => 'Finding the person…';
+
+  @override
+  String get brushErase => 'Erase';
+
+  @override
+  String get brushRestore => 'Restore';
+
+  @override
+  String get brushSize => 'Brush size';
+
+  @override
+  String get brushWhole => 'Show the whole picture';
+
+  @override
+  String get brushEraseHint =>
+      'Paint over what should go. Two fingers zoom in.';
+
+  @override
+  String get brushRestoreHint =>
+      'Paint over what is missing: it shows faintly. Two fingers zoom in.';
 
   @override
   String get editChipRotated => 'Rotated';
@@ -845,6 +882,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String editChipBackdrop(String color) {
     return 'Backdrop: $color';
   }
+
+  @override
+  String get editChipTouchedUp => 'Cut-out corrected';
 
   @override
   String editChipAllPages(String name) {

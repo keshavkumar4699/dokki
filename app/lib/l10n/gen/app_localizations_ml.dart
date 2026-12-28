@@ -274,6 +274,13 @@ class AppLocalizationsMl extends AppLocalizations {
       'ചിത്രത്തിൽ മാറ്റം പ്രയോഗിക്കാൻ കഴിഞ്ഞില്ല. ഒന്നും മാറിയിട്ടില്ല.';
 
   @override
+  String get failureNobodyInPictureTitle => 'ഈ ഫോട്ടോയിൽ ആരെയും കണ്ടെത്തിയില്ല';
+
+  @override
+  String get failureNobodyInPictureDetail =>
+      'പശ്ചാത്തലത്തിന് വ്യക്തിയുടെ മുഖവും തോളുകളും കാണുന്ന ഫോട്ടോ വേണം.';
+
+  @override
   String get failureSyncAuthRequiredTitle => 'വീണ്ടും സൈൻ ഇൻ ചെയ്യുക';
 
   @override
@@ -833,10 +840,40 @@ class AppLocalizationsMl extends AppLocalizations {
       'offWhite': 'മങ്ങിയ വെള്ള',
       'grey': 'ചാരനിറം',
       'red': 'ചുവപ്പ്',
+      'own': 'സ്വന്തം നിറം',
       'other': '',
     });
     return '$_temp0';
   }
+
+  @override
+  String get backdropTouchUp => 'തിരുത്തുക';
+
+  @override
+  String get backdropRemove => 'നീക്കുക';
+
+  @override
+  String get backdropWorking => 'വ്യക്തിയെ കണ്ടെത്തുന്നു…';
+
+  @override
+  String get brushErase => 'മായ്ക്കുക';
+
+  @override
+  String get brushRestore => 'തിരികെയെടുക്കുക';
+
+  @override
+  String get brushSize => 'ബ്രഷിന്റെ വലുപ്പം';
+
+  @override
+  String get brushWhole => 'മുഴുവൻ ചിത്രം കാണിക്കുക';
+
+  @override
+  String get brushEraseHint =>
+      'നീക്കേണ്ട ഭാഗത്ത് വിരലോടിക്കുക. രണ്ട് വിരൽ കൊണ്ട് സൂം ചെയ്യാം.';
+
+  @override
+  String get brushRestoreHint =>
+      'നഷ്ടപ്പെട്ട ഭാഗത്ത് വിരലോടിക്കുക: അത് മങ്ങിയതായി കാണാം. രണ്ട് വിരൽ കൊണ്ട് സൂം ചെയ്യാം.';
 
   @override
   String get editChipRotated => 'തിരിച്ചു';
@@ -851,6 +888,9 @@ class AppLocalizationsMl extends AppLocalizations {
   String editChipBackdrop(String color) {
     return 'പശ്ചാത്തലം: $color';
   }
+
+  @override
+  String get editChipTouchedUp => 'കട്ടൗട്ട് ശരിയാക്കി';
 
   @override
   String editChipAllPages(String name) {

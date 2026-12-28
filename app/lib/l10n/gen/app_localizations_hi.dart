@@ -270,6 +270,14 @@ class AppLocalizationsHi extends AppLocalizations {
       'इमेज पर बदलाव लागू नहीं हो सका। कुछ भी नहीं बदला।';
 
   @override
+  String get failureNobodyInPictureTitle =>
+      'इस फ़ोटो में कोई व्यक्ति नहीं मिला';
+
+  @override
+  String get failureNobodyInPictureDetail =>
+      'बैकग्राउंड के लिए ऐसी फ़ोटो चाहिए जिसमें व्यक्ति का चेहरा और कंधे दिखें।';
+
+  @override
   String get failureSyncAuthRequiredTitle => 'फिर से साइन इन करें';
 
   @override
@@ -827,10 +835,40 @@ class AppLocalizationsHi extends AppLocalizations {
       'offWhite': 'ऑफ़-व्हाइट',
       'grey': 'ग्रे',
       'red': 'लाल',
+      'own': 'अपना रंग',
       'other': '',
     });
     return '$_temp0';
   }
+
+  @override
+  String get backdropTouchUp => 'मिटाएँ या वापस लाएँ';
+
+  @override
+  String get backdropRemove => 'हटाएँ';
+
+  @override
+  String get backdropWorking => 'व्यक्ति को ढूँढा जा रहा है…';
+
+  @override
+  String get brushErase => 'मिटाएँ';
+
+  @override
+  String get brushRestore => 'वापस लाएँ';
+
+  @override
+  String get brushSize => 'ब्रश का आकार';
+
+  @override
+  String get brushWhole => 'पूरी तस्वीर दिखाएँ';
+
+  @override
+  String get brushEraseHint =>
+      'जो हटाना है उस पर उँगली फेरें। दो उँगलियों से ज़ूम करें।';
+
+  @override
+  String get brushRestoreHint =>
+      'जो छूट गया है उस पर उँगली फेरें: वह हल्का दिखता है। दो उँगलियों से ज़ूम करें।';
 
   @override
   String get editChipRotated => 'घुमाया गया';
@@ -845,6 +883,9 @@ class AppLocalizationsHi extends AppLocalizations {
   String editChipBackdrop(String color) {
     return 'बैकग्राउंड: $color';
   }
+
+  @override
+  String get editChipTouchedUp => 'कटआउट ठीक किया';
 
   @override
   String editChipAllPages(String name) {

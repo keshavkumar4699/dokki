@@ -271,7 +271,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Backdrop'));
     await tester.pumpAndSettle();
-    for (final colour in ['Light blue', 'White', 'Off-white', 'Grey', 'Red']) {
+    for (final colour in [
+      'Light blue',
+      'White',
+      'Off-white',
+      'Grey',
+      'Red',
+      'Own colour',
+    ]) {
       expectWhole(
         tester,
         find.descendant(

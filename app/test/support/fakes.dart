@@ -200,11 +200,29 @@ final class FakeImageProcessor implements ImageProcessor {
   final InMemoryBlobStore store;
   final List<List<ImageOp>> applied = [];
 
+  /// What its results look like, for the tests that show them: a picture
+  /// goes in front of the text.
+  Future<List<int>> Function(List<ImageOp> ops)? picture;
+
+  /// What a recipe fails with, or `null` where it does not.
+  VaultFailure? Function(List<ImageOp> ops)? refuses;
+
   static List<int> encode(int w, int h, [String ops = '']) =>
       utf8.encode('${w}x$h|$ops');
 
+  /// Two by two grey pixels (BMP).
+  static final List<int> grey = [
+    ...[0x42, 0x4D, 70, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0],
+    ...[40, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 1, 0, 24, 0],
+    ...List.filled(24, 0),
+    for (var row = 0; row < 2; row++) ...[...List.filled(6, 128), 0, 0],
+  ];
+
+  static const _textFollows = [0, 0x7C, 0, 0x7C, 0];
+
   static (int, int, String) decode(List<int> bytes) {
-    final text = utf8.decode(bytes);
+    final last = bytes.lastIndexOf(0);
+    final text = utf8.decode(last < 0 ? bytes : bytes.sublist(last + 1));
     final bar = text.indexOf('|');
     final dims = text.substring(0, bar).split('x');
     return (int.parse(dims[0]), int.parse(dims[1]), text.substring(bar + 1));
@@ -244,6 +262,9 @@ final class FakeImageProcessor implements ImageProcessor {
     var (w, h, log) = FakeImageProcessor.decode(bytes);
     for (final ops in chain) {
       applied.add(ops);
+      if (refuses?.call(ops) case final failure?) {
+        return Err(failure);
+      }
       for (final op in ops) {
         cancel?.throwIfCancelled();
         if (op is RotateOp && op.quarterTurns.isOdd) {
@@ -270,8 +291,12 @@ final class FakeImageProcessor implements ImageProcessor {
         log = '$log${op.opType};';
       }
     }
+    final looks = await picture?.call(chain.expand((ops) => ops).toList());
     final written = await store.write(
-      Stream.value(encode(w, h, log)),
+      Stream.value([
+        if (looks != null) ...[...looks, ..._textFollows],
+        ...encode(w, h, log),
+      ]),
       storageClass: StorageClass.asset,
       expectedSize: 0,
     );

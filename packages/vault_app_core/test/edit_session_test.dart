@@ -278,6 +278,90 @@ void main() {
     await session.discard();
   });
 
+  test('a backdrop is painted after the looks, whenever they were chosen, '
+      'and what moves pixels keeps its side of it', () async {
+    final session = unwrap(await start.execute(asset.id));
+    const backdrop = BackgroundOp(
+      BackgroundSpec(color: 0xFFFFFFFF, method: BackgroundMethod.segment),
+    );
+    const crop = CropOp(RectN(0.1, 0.1, 0.9, 0.9));
+    session
+      ..add(const RotateOp(1))
+      ..add(backdrop)
+      ..add(crop)
+      ..addAll(const [BrightnessOp(0.1), FilterOp('grayscale')])
+      ..setAdjustments(const AdjustOp(warmth: 0.2));
+    expect(session.ops, const [
+      RotateOp(1),
+      BrightnessOp(0.1),
+      FilterOp('grayscale'),
+      AdjustOp(warmth: 0.2),
+      backdrop,
+      crop,
+    ]);
+    // A thumb's filter also cuts the picture: that is no look.
+    session
+      ..setOps(const [backdrop, FilterOp('thumb'), SharpenOp(0.2)])
+      ..setAdjustments(const AdjustOp());
+    expect(session.ops, const [SharpenOp(0.2), backdrop, FilterOp('thumb')]);
+    await session.discard();
+  });
+
+  test('the brush sees the picture as far as the backdrop, with any backdrop '
+      'or none, and leaves nothing behind', () async {
+    final session = unwrap(await start.execute(asset.id));
+    const white = BackgroundOp(
+      BackgroundSpec(color: 0xFFFFFFFF, method: BackgroundMethod.segment),
+    );
+    final brushed = BackgroundOp(
+      white.spec.copyWith(
+        strokes: const [
+          MatteStroke(keep: false, radius: 0.02, points: [0.1, 0.1, 0.2, 0.2]),
+        ],
+      ),
+    );
+    // Before there is one, it goes at the end.
+    session.add(const RotateOp(1));
+    unwrap(await session.viewBackdrop(white));
+    expect(images.applied.last, const [RotateOp(1), white]);
+
+    session
+      ..add(white)
+      ..add(const CropOp(RectN(0, 0, 0.5, 1)))
+      ..add(const BrightnessOp(0.1));
+    unwrap(await session.preview());
+    final before = store.blobs.length;
+    final view = unwrap(await session.viewBackdrop(brushed));
+    expect(images.applied.last, [
+      const RotateOp(1),
+      const BrightnessOp(0.1),
+      brushed,
+    ]);
+    expect(view.aspectRatio, 300 / 400);
+    expect(view.bytes, isNotEmpty);
+    unwrap(await session.viewBackdrop(null));
+    expect(images.applied.last, const [RotateOp(1), BrightnessOp(0.1)]);
+    expect(store.blobs.length, before);
+    // Nothing was lined up by looking.
+    expect(session.ops, contains(white));
+    expect(session.ops, isNot(contains(brushed)));
+    await session.discard();
+  });
+
+  test('a glance shows every pending op at once, and leaves nothing behind '
+      'it', () async {
+    final session = unwrap(await start.execute(asset.id))
+      ..add(const RotateOp(1))
+      ..setAdjustments(const AdjustOp(warmth: 0.3));
+    unwrap(await session.preview());
+    final before = store.blobs.length;
+    final view = unwrap(await session.glance());
+    expect(images.applied.last, session.ops);
+    expect(view.aspectRatio, session.aspectRatio);
+    expect(store.blobs.length, before);
+    await session.discard();
+  });
+
   test('resume after a lock carries the unsaved edits to a fresh session '
       'and leaves no scratch behind', () async {
     final before = store.blobs.length;

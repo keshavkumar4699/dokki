@@ -67,6 +67,11 @@ final class NativeUnsupportedOp extends NativeFailure {
   const NativeUnsupportedOp() : super('UNSUPPORTED_OP');
 }
 
+/// A backdrop's networks found nobody in the picture.
+final class NativeNobody extends NativeFailure {
+  const NativeNobody() : super('NOBODY');
+}
+
 /// The native heap could not hold the bitmap.
 final class NativeOutOfMemory extends NativeFailure {
   const NativeOutOfMemory() : super('OUT_OF_MEMORY');

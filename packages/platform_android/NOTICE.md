@@ -1,5 +1,8 @@
 # Third-party files in this package
 
+[LICENSE](LICENSE) holds the licence texts in the form Flutter's licence page
+reads (Settings → Open-source licences).
+
 ## Sounds — `android/src/main/res/raw/dokki_*.ogg`
 
 Four files of the UI SFX library's "soft" set, unchanged except for their
@@ -18,6 +21,34 @@ names:
 - Licence: CC0 1.0 (public domain dedication); no attribution required.
   <https://creativecommons.org/publicdomain/zero/1.0/legalcode>
 
+## Cutting a person out — `android/src/main/assets/birefnet_lite.tflite`
+
+The network that draws the line round a person for the backdrop (BiRefNet
+Lite, 48 MB), used by `CutoutNet`.
+
+- By Peng Zheng and others: <https://github.com/ZhengPeng7/BiRefNet>, paper
+  <https://arxiv.org/abs/2401.03407>. The version for pictures of 512 × 512 is
+  Studio Ludens': <https://huggingface.co/studioludens/birefnet-lite-512>,
+  revision `962e67969ec6acec9c19fab76acee4f5e22e990c`.
+- Taken from the npm package `icun-pin-birefnet-lite` 1.0.0, which carries that
+  file unmodified in twelve parts (joined: SHA-256 `eff9216b…44ffc516`).
+- Changed here: written anew for LiteRT with weights in 8 bits, and two wide
+  kernels evaluated at every second place (`tool/models/birefnet.py` says what
+  and why). The result is `36625d11…7916c8d5`.
+- Licence: MIT, Copyright (c) 2024 ZhengPeng, Copyright (c) 2026 Studio Ludens
+  V.O.F. The text is in [LICENSE](LICENSE).
+
+## Finding the person — `android/src/main/assets/selfie_segmenter.tflite`
+
+The small network that says where in a photo people are (250 KB), used by
+`CutoutNet` to know where to look, and to check the answer.
+
+- MediaPipe's selfie segmenter (Google), unchanged:
+  <https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter>, from
+  `storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/`,
+  SHA-256 `191ac952…6658b`.
+- Licence: Apache License 2.0. The text is in [LICENSE](LICENSE).
+
 ## Page corners — `android/src/main/assets/doc_corners.tflite`
 
 The network that says where a page's four corners are (DocCornerNet "lean",
@@ -29,26 +60,5 @@ The network that says where a page's four corners are (DocCornerNet "lean",
   <https://github.com/mapo80/DocCornerNet-CoordClass>.
 - Changed here: only the file format, from ONNX Runtime's to LiteRT's
   (`tool/models/corners.py`). The weights are as published.
-- Licence: MIT.
-
-  > MIT License
-  >
-  > Copyright (c) 2025 marquaye
-  >
-  > Permission is hereby granted, free of charge, to any person obtaining a copy
-  > of this software and associated documentation files (the "Software"), to deal
-  > in the Software without restriction, including without limitation the rights
-  > to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-  > copies of the Software, and to permit persons to whom the Software is
-  > furnished to do so, subject to the following conditions:
-  >
-  > The above copyright notice and this permission notice shall be included in all
-  > copies or substantial portions of the Software.
-  >
-  > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-  > IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-  > FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-  > AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-  > LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-  > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-  > SOFTWARE.
+- Licence: MIT, Copyright (c) 2025 marquaye. The text is in
+  [LICENSE](LICENSE).

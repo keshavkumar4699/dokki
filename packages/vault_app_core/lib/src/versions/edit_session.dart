@@ -164,6 +164,16 @@ final class EditSaved {
   final Map<AssetId, VaultFailure> failed;
 }
 
+/// A picture to look at that is not the session's preview.
+final class EditView {
+  const EditView({required this.bytes, required this.aspectRatio});
+
+  final Uint8List bytes;
+
+  /// Width ÷ height.
+  final double aspectRatio;
+}
+
 final class EditSession {
   EditSession._({
     required VersionServices services,
@@ -212,8 +222,26 @@ final class EditSession {
 
   /// The pending recipe for this image, in order: the ops as added, then
   /// the sliders.
-  List<ImageOp> get ops =>
-      List.unmodifiable([for (final pending in _ops) pending.op, ?_adjust]);
+  ///
+  /// Only a backdrop waits for the looks — filters and sliders — chosen
+  /// after it. Its colour is then the one that was picked, however dark
+  /// the photo is made, and the person is cut out once for all of them.
+  /// What moves pixels (a crop, a turn) keeps its side of the backdrop:
+  /// the brush's strokes are places on the picture as it was there.
+  List<ImageOp> get ops {
+    final ops = [for (final pending in _ops) pending.op, ?_adjust];
+    final at = ops.lastIndexWhere((op) => op is BackgroundOp);
+    if (at < 0) {
+      return List.unmodifiable(ops);
+    }
+    final after = ops.skip(at + 1);
+    return List.unmodifiable([
+      ...ops.take(at),
+      ...after.where((op) => !op.reframes),
+      ops[at],
+      ...after.where((op) => op.reframes),
+    ]);
+  }
 
   /// What the siblings get on [save]: the ops added with
   /// `alsoToSiblings`, in order. Never the sliders, a crop or a turn —
@@ -293,6 +321,70 @@ final class EditSession {
           .map(Uint8List.fromList),
     );
   });
+
+  /// The preview at half its size: quick enough to follow a finger on a
+  /// slider. The full [preview] takes over when the finger lifts.
+  Future<Result<EditView, VaultFailure>> glance({CancellationToken? cancel}) =>
+      guardUseCase(() async {
+        _assertOpen();
+        return _view(ops, decode: _half, cancel: cancel);
+      });
+
+  /// The decoder halves as long as this many pixels are left: once, for a
+  /// 1024 px preview of any usual shape.
+  static const _half = DecodeSpec(targetMaxPixels: 100 * 1000);
+
+  /// The picture as far as its backdrop, for the brush over the cut-out:
+  /// every op up to there, with [backdrop] in the place of the one that is
+  /// on (at the end, when none is) — or without any, for the picture
+  /// nobody was cut out of. A crop made after the backdrop is left out, so
+  /// a place on this picture is a place in [BackgroundSpec.strokes].
+  ///
+  /// The pending ops stay as they are. The first picture with a backdrop
+  /// takes the phone a second or more; it remembers the cut, and those
+  /// after it are quick.
+  Future<Result<EditView, VaultFailure>> viewBackdrop(
+    BackgroundOp? backdrop, {
+    CancellationToken? cancel,
+  }) => guardUseCase(() async {
+    _assertOpen();
+    final ops = this.ops;
+    final at = ops.lastIndexWhere((op) => op is BackgroundOp);
+    return _view([...at < 0 ? ops : ops.take(at), ?backdrop], cancel: cancel);
+  });
+
+  /// The preview with [ops] applied, as bytes; its scratch copy is gone
+  /// again when this returns.
+  Future<Result<EditView, VaultFailure>> _view(
+    List<ImageOp> ops, {
+    DecodeSpec? decode,
+    CancellationToken? cancel,
+  }) async {
+    final opened = await _services.blobStore.openRead(_basePreview);
+    return opened.asyncFlatMap((handle) async {
+      cancel?.throwIfCancelled();
+      final applied = await _services.images.apply(
+        handle,
+        ops: ops,
+        decode: decode,
+        cancel: cancel,
+      );
+      return applied.asyncFlatMap((image) async {
+        try {
+          return await _services.blobStore
+              .readSmall(image.blobRef.id, maxBytes: previewReadCapBytes)
+              .map(
+                (bytes) => EditView(
+                  bytes: Uint8List.fromList(bytes),
+                  aspectRatio: image.meta.width / image.meta.height,
+                ),
+              );
+        } finally {
+          await _services.blobStore.purge(image.blobRef.id);
+        }
+      });
+    });
+  }
 
   /// Runs the edge detector over the picture as it stands — after the
   /// pending ops, so the quad it returns is in the frame the user sees

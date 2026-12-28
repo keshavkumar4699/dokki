@@ -8,6 +8,7 @@ library;
 import 'dart:convert';
 
 import 'geometry.dart';
+import 'matte_stroke.dart';
 
 /// Denoise strength levels.
 enum DenoiseStrength { light, medium, strong }
@@ -40,10 +41,11 @@ enum BackgroundMethod {
   /// version carrying it can be rebuilt.
   floodFill,
 
-  /// A learned matte: the segmenter is asked which pixels are the
-  /// subject, and everything else takes the new colour. It is the only
+  /// A learned matte: networks on the phone are asked which pixels are
+  /// the person, and everything else takes the new colour. It is the only
   /// method that copes with a busy background, because it recognises the
-  /// person rather than guessing from the border inward.
+  /// person rather than guessing from the border inward. What they got
+  /// wrong is put right by hand, with [BackgroundSpec.strokes].
   ///
   /// A model is not arithmetic — another device or model revision may
   /// answer slightly differently — so a version carrying this can never
@@ -59,12 +61,14 @@ final class BackgroundSpec {
     this.blurRadius = 0,
     this.tolerance = 0.18,
     this.method = BackgroundMethod.floodFill,
+    this.strokes = const [],
   });
 
   /// Fill color as ARGB.
   final int color;
 
-  /// Optional edge blur in pixels (0 = hard edge).
+  /// Optional edge blur in pixels (0 = hard edge). Only
+  /// [BackgroundMethod.floodFill] reads it: a matte has soft edges.
   final double blurRadius;
 
   /// How far a pixel's colour may sit from the border's average and
@@ -74,11 +78,25 @@ final class BackgroundSpec {
 
   final BackgroundMethod method;
 
+  /// The brush over the matte, in the order it was painted. Only
+  /// [BackgroundMethod.segment] reads them.
+  final List<MatteStroke> strokes;
+
+  BackgroundSpec copyWith({int? color, List<MatteStroke>? strokes}) =>
+      BackgroundSpec(
+        color: color ?? this.color,
+        blurRadius: blurRadius,
+        tolerance: tolerance,
+        method: method,
+        strokes: strokes ?? this.strokes,
+      );
+
   Map<String, Object?> toJson() => {
     'color': color,
     'blurRadius': blurRadius,
     'tolerance': tolerance,
     'method': method.name,
+    if (strokes.isNotEmpty) 'strokes': [for (final s in strokes) s.toJson()],
   };
 
   static BackgroundSpec fromJson(Map<String, Object?> json) => BackgroundSpec(
@@ -88,6 +106,10 @@ final class BackgroundSpec {
     method:
         BackgroundMethod.values.asNameMap()[json['method']] ??
         BackgroundMethod.floodFill,
+    strokes: [
+      for (final s in json['strokes'] as List<Object?>? ?? const [])
+        MatteStroke.fromJson((s! as Map<Object?, Object?>).cast()),
+    ],
   );
 
   @override
@@ -96,10 +118,18 @@ final class BackgroundSpec {
       other.color == color &&
       other.blurRadius == blurRadius &&
       other.tolerance == tolerance &&
-      other.method == method;
+      other.method == method &&
+      other.strokes.length == strokes.length &&
+      strokes.indexed.every((s) => other.strokes[s.$1] == s.$2);
 
   @override
-  int get hashCode => Object.hash(color, blurRadius, tolerance, method);
+  int get hashCode => Object.hash(
+    color,
+    blurRadius,
+    tolerance,
+    method,
+    Object.hashAll(strokes),
+  );
 }
 
 /// One declarative image operation.
@@ -108,6 +138,10 @@ sealed class ImageOp {
 
   /// Non-deterministic ops (ML) cannot be re-materialized (§5.3).
   bool get deterministic => true;
+
+  /// Whether pixels move: a crop, a turn. Everything else only changes
+  /// what they look like, and a place on the picture stays that place.
+  bool get reframes => false;
 
   /// Stable op tag, used in serialisation.
   String get opType;
@@ -151,6 +185,9 @@ final class CropOp extends ImageOp {
   @override
   String get opType => 'crop';
 
+  @override
+  bool get reframes => true;
+
   final RectN rect;
 
   @override
@@ -190,6 +227,9 @@ final class PerspectiveOp extends ImageOp {
 
   @override
   String get opType => 'perspective';
+
+  @override
+  bool get reframes => true;
 
   final Quad quad;
 
@@ -236,6 +276,9 @@ final class RotateOp extends ImageOp {
 
   @override
   String get opType => 'rotate';
+
+  @override
+  bool get reframes => true;
 
   final int quarterTurns;
 
@@ -494,6 +537,9 @@ final class ResizeOp extends ImageOp {
   @override
   String get opType => 'resize';
 
+  @override
+  bool get reframes => true;
+
   final int? width;
   final int? height;
   final FitMode fit;
@@ -529,6 +575,10 @@ final class FilterOp extends ImageOp {
 
   @override
   String get opType => 'filter';
+
+  /// A thumb impression is also cut square.
+  @override
+  bool get reframes => id == 'thumb';
 
   final FilterId id;
 

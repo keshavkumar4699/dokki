@@ -5,7 +5,9 @@
 library;
 
 import 'package:dokki/bootstrap/providers.dart';
+import 'package:dokki/features/entry_detail/backdrop_panel.dart';
 import 'package:dokki/features/entry_detail/entry_detail_screen.dart';
+import 'package:dokki/features/entry_detail/matte_brush.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -350,11 +352,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.widgetWithText(Chip, 'Lighten'), findsOneWidget);
 
-    // Undo takes the look off; it does not bring the one before back.
+    // Undo goes back one step at a time, through the looks tried.
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    expect(isOn(tester, 'Lighten'), isFalse);
+    expect(isOn(tester, 'Magic color'), isTrue);
+    expect(find.byType(Chip), findsOneWidget);
     await tester.tap(find.byTooltip('Undo'));
     await tester.pumpAndSettle();
     expect(find.byType(Chip), findsNothing);
-    expect(isOn(tester, 'Lighten'), isFalse);
+    expect(isOn(tester, 'Magic color'), isFalse);
 
     // A turn made in between stays where it was.
     await tester.tap(look('Lighten'));
@@ -506,6 +513,14 @@ void main() {
     await tester.pumpAndSettle();
     Slider slider() => tester.widget<Slider>(find.byType(Slider));
     expect(slider().value, 0);
+    // The picture follows the finger; the edit is made when it lifts.
+    slider().onChanged!(15);
+    await tester.pumpAndSettle();
+    expect(slider().value, 15);
+    expect(g.images.applied.last, const [AdjustOp(shadows: 0.15)]);
+    expect(find.byType(Chip), findsNothing);
+    slider().onChanged!(40);
+    await tester.pumpAndSettle();
     slider().onChangeEnd!(40);
     await tester.pumpAndSettle();
     expect(find.widgetWithText(Chip, 'Shadows +40'), findsOneWidget);
@@ -514,6 +529,23 @@ void main() {
     expect(find.widgetWithText(Chip, 'Shadows +40'), findsNothing);
     expect(find.widgetWithText(Chip, 'Shadows −25'), findsOneWidget);
     expect(find.byType(Chip), findsOneWidget);
+    // Left halfway, it goes back.
+    slider().onChanged!(90);
+    await tester.pumpAndSettle();
+    expect(g.images.applied.last, const [AdjustOp(shadows: 0.9)]);
+    await tester.tap(find.text('Adjust'));
+    await tester.pumpAndSettle();
+    expect(g.images.applied.last, const [AdjustOp(shadows: -0.25)]);
+    await tester.tap(find.text('Adjust'));
+    await tester.pumpAndSettle();
+    expect(slider().value, -25);
+    // A finger that brings it back to where it was changed nothing.
+    slider().onChanged!(60);
+    await tester.pumpAndSettle();
+    slider().onChangeEnd!(-25);
+    await tester.pumpAndSettle();
+    expect(g.images.applied.last, const [AdjustOp(shadows: -0.25)]);
+    expect(find.widgetWithText(Chip, 'Shadows −25'), findsOneWidget);
     await tester.tap(find.byTooltip('Undo'));
     await tester.pumpAndSettle();
     expect(find.byType(Chip), findsNothing);
@@ -570,28 +602,44 @@ void main() {
     );
   });
 
-  testWidgets('a photo can swap its backdrop; other types cannot', (
-    tester,
-  ) async {
+  /// The editor on a new photo, with the colours of a backdrop up.
+  Future<VaultEntry> showBackdrops(WidgetTester tester) async {
     final entry = await create(EntryType.photo);
     await show(tester, entry);
     await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Backdrop'));
     await tester.pumpAndSettle();
+    return entry;
+  }
+
+  testWidgets('a photo can swap its backdrop', (tester) async {
+    final entry = await showBackdrops(tester);
+    // The person is being cut out before a colour is picked.
+    expect(g.images.applied.last.single, isA<BackgroundOp>());
+    expect(find.byType(Chip), findsNothing);
     // Every colour is in sight, and one tap paints it.
-    final colours = ['Light blue', 'White', 'Off-white', 'Grey', 'Red'];
+    final colours = [
+      'Light blue',
+      'White',
+      'Off-white',
+      'Grey',
+      'Red',
+      'Own colour',
+    ];
     for (final colour in colours) {
       expect(find.text(colour).hitTestable(), findsOneWidget, reason: colour);
     }
     // What it does is said until it has been done; then the photo gets
     // the room.
     expect(find.textContaining('Finds the person'), findsOneWidget);
+    expect(find.text('Erase or restore'), findsNothing);
     final spot = tester.getCenter(find.text('White'));
     await tester.tap(find.text('White'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(Chip, 'Backdrop: White'), findsOneWidget);
     expect(find.textContaining('Finds the person'), findsNothing);
+    expect(find.text('Erase or restore').hitTestable(), findsOneWidget);
     // The colours stay under the finger.
     expect(tester.getCenter(find.text('White')), spot);
     // Another colour takes its place, whatever was done since: the person
@@ -604,13 +652,10 @@ void main() {
     expect(find.widgetWithText(Chip, 'Backdrop: Light blue'), findsOneWidget);
     expect(find.widgetWithText(Chip, 'Backdrop: White'), findsNothing);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
-    await tester.pumpAndSettle();
-    final asset = unwrap(await g.repo.findEntry(entry.id)).liveAssets.single;
-    final ops = asset.currentVersion!.recipe!.ops;
+    final ops = await savedOps(tester, entry);
     expect(ops, hasLength(2));
-    expect(ops.first, const RotateOp(1));
-    final op = ops.last as BackgroundOp;
+    expect(ops.last, const RotateOp(1));
+    final op = ops.first as BackgroundOp;
     expect(op.spec.color, 0xFFADD8E6);
     // The matte, not the border flood fill: it is the only one that
     // survives a busy background.
@@ -618,7 +663,169 @@ void main() {
     // A model is not arithmetic, so the version it makes can never be
     // replayed — which is exactly why retention must keep it.
     expect(op.deterministic, isFalse);
+    final asset = unwrap(await g.repo.findEntry(entry.id)).liveAssets.single;
     expect(asset.currentVersion!.recipe!.isDeterministic, isFalse);
+  });
+
+  testWidgets('any colour can be mixed: the photo follows the finger, and '
+      'one Undo takes the whole drag back', (tester) async {
+    final entry = await showBackdrops(tester);
+    await tester.tap(find.text('Grey'));
+    await tester.pumpAndSettle();
+    final spot = tester.getCenter(find.text('Own colour'));
+    await tester.tap(find.text('Own colour'));
+    await tester.pumpAndSettle();
+    // One tap is enough for a colour; the pad is there to change it.
+    expect(tester.getCenter(find.text('Own colour')), spot);
+    int painted() => (g.images.applied.last.single as BackgroundOp).spec.color;
+    final began = painted();
+    final pad = tester.getRect(find.byType(ColorPad));
+    final finger = await tester.startGesture(
+      pad.topLeft + Offset(pad.width / 3, pad.height / 2),
+    );
+    await tester.pumpAndSettle();
+    final green = painted();
+    expect(green, isNot(began));
+    expect(Color(green).g, greaterThan(Color(green).r + 0.4));
+    await finger.moveTo(pad.topLeft + Offset(pad.width / 3, 2));
+    await tester.pumpAndSettle();
+    expect(Color(painted()).computeLuminance(), greaterThan(0.8));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(Chip, 'Backdrop: Own colour'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    expect(painted(), began);
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    expect(painted(), 0xFFBFBFBF);
+    expect(find.byType(ColorPad), findsNothing);
+    expect(find.widgetWithText(Chip, 'Backdrop: Grey'), findsOneWidget);
+    final op = (await savedOps(tester, entry)).single as BackgroundOp;
+    expect(op.spec.color, 0xFFBFBFBF);
+  });
+
+  testWidgets('the photo\'s own background comes back with Remove', (
+    tester,
+  ) async {
+    await showBackdrops(tester);
+    await tester.tap(find.text('White'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Chip), findsNothing);
+    expect(find.textContaining('Finds the person'), findsOneWidget);
+    final save = find.widgetWithText(FilledButton, 'Save');
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+    // One step like any other.
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(Chip, 'Backdrop: White'), findsOneWidget);
+  });
+
+  testWidgets('where nobody is found, no backdrop goes on and the reason is '
+      'said', (tester) async {
+    g.images.refuses = (ops) =>
+        ops.any((op) => op is BackgroundOp) ? const NobodyInPicture() : null;
+    await showBackdrops(tester);
+    // Not before it was asked for.
+    expect(find.text('Nobody found in this photo'), findsNothing);
+    await tester.tap(find.text('White'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Nobody found in this photo'), findsOneWidget);
+    expect(find.byType(Chip), findsNothing);
+    final undo = find.ancestor(
+      of: find.byTooltip('Undo'),
+      matching: find.byType(IconButton),
+    );
+    expect(tester.widget<IconButton>(undo).onPressed, isNull);
+    // The photo is as usable as before.
+    g.images.refuses = null;
+    await tester.pump(const Duration(seconds: 8));
+    await tester.pumpAndSettle();
+    await turn(tester);
+    expect(find.widgetWithText(Chip, 'Rotated'), findsOneWidget);
+  });
+
+  /// Lets the engine decode the brush's pictures, which takes real time.
+  Future<void> decoded(WidgetTester tester) async {
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  testWidgets('the cut-out is corrected with the brush: strokes go into the '
+      'recipe, stay under another colour, and Undo takes only them', (
+    tester,
+  ) async {
+    g.images.picture = (_) async => FakeImageProcessor.grey;
+    final entry = await showBackdrops(tester);
+    await tester.tap(find.text('White'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Erase or restore'));
+    await decoded(tester);
+    expect(find.byType(BrushCanvas), findsOneWidget);
+    expect(tester.widget<BrushCanvas>(find.byType(BrushCanvas)).cut, isNotNull);
+    final middle = tester.getCenter(find.byType(BrushCanvas));
+    await tester.dragFrom(middle, const Offset(80, 0));
+    await decoded(tester);
+    await tester.tap(find.text('Restore'));
+    await tester.pump();
+    await tester.tapAt(middle);
+    await decoded(tester);
+    List<MatteStroke> strokes() =>
+        g.images.applied.last.whereType<BackgroundOp>().single.spec.strokes;
+    expect([for (final s in strokes()) s.keep], [false, true]);
+    expect(strokes().first.points.take(2), [0.5, 0.5]);
+    // A third, taken back in the brush.
+    await tester.tapAt(middle + const Offset(0, 60));
+    await decoded(tester);
+    expect(strokes(), hasLength(3));
+    await tester.tap(find.byTooltip('Undo').last);
+    await decoded(tester);
+    expect(strokes(), hasLength(2));
+    await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+    await decoded(tester);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(Chip, 'Cut-out corrected'), findsOneWidget);
+    expect(strokes(), hasLength(2));
+
+    await tester.tap(find.text('Red'));
+    await tester.pumpAndSettle();
+    expect(strokes(), hasLength(2));
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(Chip, 'Cut-out corrected'), findsNothing);
+    expect(find.widgetWithText(Chip, 'Backdrop: White'), findsOneWidget);
+    expect(strokes(), isEmpty);
+    final op = (await savedOps(tester, entry)).single as BackgroundOp;
+    expect(op.spec.color, 0xFFFFFFFF);
+  });
+
+  testWidgets('leaving the brush with work in it asks first', (tester) async {
+    g.images.picture = (_) async => FakeImageProcessor.grey;
+    await showBackdrops(tester);
+    await tester.tap(find.text('White'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Erase or restore'));
+    await decoded(tester);
+    await tester.tapAt(tester.getCenter(find.byType(BrushCanvas)));
+    await decoded(tester);
+    await tester.tap(find.byTooltip('Close').last);
+    await decoded(tester);
+    expect(find.text('Discard the edits?'), findsOneWidget);
+    await tester.tap(find.text('Discard'));
+    await decoded(tester);
+    await tester.pumpAndSettle();
+    expect(find.byType(BrushCanvas), findsNothing);
+    expect(find.widgetWithText(Chip, 'Cut-out corrected'), findsNothing);
+    expect(find.widgetWithText(Chip, 'Backdrop: White'), findsOneWidget);
   });
 
   testWidgets('a document has no backdrop tool', (tester) async {

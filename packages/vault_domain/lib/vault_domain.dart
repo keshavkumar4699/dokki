@@ -22,6 +22,7 @@ export 'src/imaging/decode_spec.dart';
 export 'src/imaging/geometry.dart';
 export 'src/imaging/image_meta.dart';
 export 'src/imaging/image_op.dart';
+export 'src/imaging/matte_stroke.dart';
 export 'src/logging/vault_log.dart';
 export 'src/ports/account_auth.dart';
 export 'src/ports/analytics_port.dart';

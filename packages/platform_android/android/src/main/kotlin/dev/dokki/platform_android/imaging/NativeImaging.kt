@@ -40,9 +40,18 @@ class DecodedImage(val bitmap: Bitmap, val mime: String, val sourceWidth: Int, v
  * [memoryCeilingPixels] caps every decode below what the device can hold
  * (two ARGB bitmaps at once), whatever the caller asked for.
  */
-class NativeImaging(session: KeySession, private val memoryCeilingPixels: () -> Long = { Long.MAX_VALUE }) {
+class NativeImaging(
+    session: KeySession,
+    private val memoryCeilingPixels: () -> Long = { Long.MAX_VALUE },
+    /** Bytes the phone can spare, for the backdrop's network. */
+    spareBytes: () -> Long = { Long.MAX_VALUE },
+) {
     private val reader = EnvelopeReader(session)
     private val writer = EnvelopeWriter(session)
+    private val cutouts = CutoutNet(spareBytes)
+
+    /** What is remembered of pictures goes with the keys. */
+    fun forget() = cutouts.forget()
 
     // ── Inspection ──────────────────────────────────────────────────────────
 
@@ -185,9 +194,19 @@ class NativeImaging(session: KeySession, private val memoryCeilingPixels: () -> 
             // Cancellation is cooperative and checked between stages
             // (§11.3): after the decode, between ops, before the encode
             // and before the seal — never mid-kernel.
-            for (op in ImageOps.parse(opsJson)) {
+            val ops = ImageOps.parse(opsJson)
+            // A backdrop's mask is taken earlier than its colour is painted.
+            val places = CutPlaces.of(ops.map(ImageOps::step))
+            val masks = HashMap<Int, CutoutMemory.Held>()
+            for ((i, op) in ops.withIndex()) {
                 checkpoint()
-                bitmap = ImageOps.apply(bitmap, op)
+                places[i]?.let { masks[it] = ImageOps.mask(bitmap, ops[it].getJSONObject("spec"), cutouts, ::checkpoint) }
+                val mask = masks.remove(i)
+                bitmap = if (mask == null) {
+                    ImageOps.apply(bitmap, op)
+                } else {
+                    ImageOps.backdrop(bitmap, mask, op.getJSONObject("spec").getInt("color"))
+                }
             }
             checkpoint()
             if (maxEdge > 0) {

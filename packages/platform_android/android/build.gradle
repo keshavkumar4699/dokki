@@ -70,14 +70,15 @@ android {
         implementation("androidx.fragment:fragment:1.8.5")
         // FileProvider for the share sheet (§7.1 export output).
         implementation("androidx.core:core:1.13.1")
-        // On-device person matte for BackgroundMethod.segment (§5.3): LiteRT,
-        // the open-source TensorFlow Lite runtime, running rembg's
-        // u2net_human_seg model (converted, src/main/assets). Not ML Kit:
-        // ML Kit reports device and per-install diagnostics to Google with
-        // no opt-out, and this vault promises that nothing leaves the phone
-        // unless sync is on. LiteRT has no telemetry dependency at all. Pinned to the 1.4 line: 2.x ships `litert` and
-        // `litert-api` under one namespace, which AGP 9 rejects outright,
-        // and 1.4 carries a single CPU runtime (no GPU accelerator to strip).
+        // Runs the app's own networks (src/main/assets: a page's corners, a
+        // person and their outline) on the phone's processor: LiteRT, the
+        // open-source TensorFlow Lite runtime. Not ML Kit: ML Kit reports
+        // device and per-install diagnostics to Google with no opt-out,
+        // and this vault promises that nothing leaves the phone unless
+        // sync is on. LiteRT has no telemetry dependency at all. Pinned to
+        // the 1.4 line: 2.x ships `litert` and `litert-api` under one
+        // namespace, which AGP 9 rejects outright, and 1.4 carries a
+        // single CPU runtime (no GPU accelerator to strip).
         implementation("com.google.ai.edge.litert:litert:1.4.2")
         // Finding and following a page (PageFinder, PageTracker): OpenCV's
         // Android release — edges, lines, thresholds, feature points and the

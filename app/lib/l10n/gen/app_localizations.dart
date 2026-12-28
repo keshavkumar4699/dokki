@@ -564,6 +564,18 @@ abstract class AppLocalizations {
   /// **'The image operation couldn’t be applied. Nothing was changed.'**
   String get failureImageProcessingFailedDetail;
 
+  /// Error title shown to the user (NobodyInPicture).
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody found in this photo'**
+  String get failureNobodyInPictureTitle;
+
+  /// Error explanation shown under the title (NobodyInPicture).
+  ///
+  /// In en, this message translates to:
+  /// **'A backdrop needs a photo of a person, with the face and shoulders in view.'**
+  String get failureNobodyInPictureDetail;
+
   /// Error title shown to the user (SyncAuthRequired).
   ///
   /// In en, this message translates to:
@@ -1299,8 +1311,62 @@ abstract class AppLocalizations {
   /// Background colours for passport-style photos.
   ///
   /// In en, this message translates to:
-  /// **'{color, select, lightBlue{Light blue} white{White} offWhite{Off-white} grey{Grey} red{Red} other{}}'**
+  /// **'{color, select, lightBlue{Light blue} white{White} offWhite{Off-white} grey{Grey} red{Red} own{Own colour} other{}}'**
   String backdropColor(String color);
+
+  /// Button under the backdrop colours, and the title of the screen it opens: a brush that takes parts of the cut-out away or brings them back.
+  ///
+  /// In en, this message translates to:
+  /// **'Erase or restore'**
+  String get backdropTouchUp;
+
+  /// Button: takes the painted backdrop off again; the photo keeps its own background.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get backdropRemove;
+
+  /// Shown over the photo while the phone cuts the person out, which can take a few seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'Finding the person…'**
+  String get backdropWorking;
+
+  /// One of two brushes over a person cut out of a photo: takes away what is painted over.
+  ///
+  /// In en, this message translates to:
+  /// **'Erase'**
+  String get brushErase;
+
+  /// One of two brushes over a person cut out of a photo: brings back what is painted over.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore'**
+  String get brushRestore;
+
+  /// Name of the slider for the size of the brush, for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'Brush size'**
+  String get brushSize;
+
+  /// Tooltip of the button that zooms out until the whole picture shows.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the whole picture'**
+  String get brushWhole;
+
+  /// Under the brush that takes parts of the cut-out away.
+  ///
+  /// In en, this message translates to:
+  /// **'Paint over what should go. Two fingers zoom in.'**
+  String get brushEraseHint;
+
+  /// Under the brush that brings parts of the cut-out back. What was cut away shows faintly behind the backdrop.
+  ///
+  /// In en, this message translates to:
+  /// **'Paint over what is missing: it shows faintly. Two fingers zoom in.'**
+  String get brushRestoreHint;
 
   /// Label of a pending edit in the editor's list.
   ///
@@ -1325,6 +1391,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Backdrop: {color}'**
   String editChipBackdrop(String color);
+
+  /// Chip in the editor: the user corrected the cut-out person with the brush.
+  ///
+  /// In en, this message translates to:
+  /// **'Cut-out corrected'**
+  String get editChipTouchedUp;
 
   /// Edit chip for a filter applied to every page of a document.
   ///

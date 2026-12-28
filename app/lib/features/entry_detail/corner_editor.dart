@@ -20,6 +20,7 @@ import '../../core_ui/insets.dart';
 import '../../core_ui/tokens.dart';
 import '../../l10n/l10n.dart';
 import 'crop_editor.dart' show FrameAction;
+import 'loupe.dart';
 
 /// What the corner screen hands back: quarter turns clockwise, then the
 /// page's corners in the turned picture's frame.
@@ -342,6 +343,17 @@ class _CornerEditorState extends State<CornerEditor> {
 
   void _end() => setState(() => _dragging = null);
 
+  /// Above the finger, and inside the box.
+  static Offset _above(Offset target, Size box) {
+    const half = Loupe.usualSize / 2;
+    double within(double v, double room) =>
+        v.clamp(half, math.max(half, room - half));
+    return Offset(
+      within(target.dx, box.width),
+      within(target.dy - 84, box.height),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -386,56 +398,18 @@ class _CornerEditorState extends State<CornerEditor> {
               ),
               // A loupe over the corner being dragged, held above the
               // finger so the edge under it stays visible.
-              if (activePx != null) _Loupe(target: activePx, box: box),
+              if (activePx != null)
+                Loupe(
+                  target: activePx,
+                  centre: _above(activePx, box),
+                  child: Center(
+                    child: Icon(Icons.add, size: 16, color: scheme.tertiary),
+                  ),
+                ),
             ],
           ),
         );
       },
-    );
-  }
-}
-
-class _Loupe extends StatelessWidget {
-  const _Loupe({required this.target, required this.box});
-
-  final Offset target;
-  final Size box;
-
-  static const size = 104.0;
-  static const lift = 84.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    // Centre the loupe above the target, kept inside the box; the focal
-    // offset then points it back at the corner wherever it ended up.
-    final cx = target.dx.clamp(
-      size / 2,
-      math.max(size / 2, box.width - size / 2),
-    );
-    final cy = (target.dy - lift).clamp(
-      size / 2,
-      math.max(size / 2, box.height - size / 2),
-    );
-    return Positioned(
-      left: cx - size / 2,
-      top: cy - size / 2,
-      child: IgnorePointer(
-        child: RawMagnifier(
-          size: const Size(size, size),
-          magnificationScale: 2.5,
-          focalPointOffset: Offset(target.dx - cx, target.dy - cy),
-          decoration: MagnifierDecoration(
-            shape: CircleBorder(
-              side: BorderSide(color: scheme.tertiary, width: 2),
-            ),
-            shadows: const [BoxShadow(blurRadius: 8, color: Color(0x40000000))],
-          ),
-          child: Center(
-            child: Icon(Icons.add, size: 16, color: scheme.tertiary),
-          ),
-        ),
-      ),
     );
   }
 }

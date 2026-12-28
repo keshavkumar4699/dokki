@@ -11,8 +11,9 @@ import dev.dokki.platform_android.crypto.Primitives
 import dev.dokki.platform_android.crypto.TagVerificationFailed
 import dev.dokki.platform_android.imaging.DecodeTooLargeException
 import dev.dokki.platform_android.imaging.JobCancelledException
+import dev.dokki.platform_android.imaging.ModelAsset
 import dev.dokki.platform_android.imaging.NativeImaging
-import dev.dokki.platform_android.imaging.PortraitMatte
+import dev.dokki.platform_android.imaging.NobodyException
 import dev.dokki.platform_android.imaging.UndecodableImageException
 import dev.dokki.platform_android.imaging.UnsupportedOpException
 import dev.dokki.platform_android.keystore.AuthFailedException
@@ -83,6 +84,7 @@ abstract class WorkerChannel : MethodChannel.MethodCallHandler {
         is DecodeTooLargeException -> "DECODE_TOO_LARGE"
         is UnsupportedOpException -> "UNSUPPORTED_OP"
         is JobCancelledException -> "CANCELLED"
+        is NobodyException -> "NOBODY"
         is OutOfMemoryError -> "OUT_OF_MEMORY"
         is java.io.IOException -> "STORAGE_IO"
         else -> "NATIVE_${e::class.java.simpleName.uppercase()}"
@@ -281,10 +283,14 @@ class CryptoChannel(private val session: KeySession) : WorkerChannel() {
  * on lock, since they are plaintext pixels.
  */
 class ImagingChannel(private val session: KeySession, private val context: Context) : WorkerChannel() {
-    private val imaging = NativeImaging(session) { memoryCeiling() }
+    private val imaging = NativeImaging(
+        session,
+        memoryCeilingPixels = { NativeImaging.memoryCeilingFor(freeMemory()) },
+        spareBytes = ::freeMemory,
+    )
 
-    /** Rasters are plaintext pixels: they go with the keys. */
-    private val dropRasters = KeySession.LockListener { clearRasters() }
+    /** Rasters are plaintext pixels, a backdrop's mask is somebody's outline: they go with the keys. */
+    private val dropPictures = KeySession.LockListener { clearPictures() }
     private val rasters = HashMap<Int, NativeImaging.Raster>()
     private var nextRasterId = 1
 
@@ -294,21 +300,21 @@ class ImagingChannel(private val session: KeySession, private val context: Conte
     override val immediateMethods = setOf("ping", "cancelJob")
 
     init {
-        session.onLock(dropRasters)
-        // The backdrop's person matte loads its model from the app's assets.
-        PortraitMatte.install(context.assets)
+        session.onLock(dropPictures)
+        // The backdrop's networks are in the app's assets.
+        ModelAsset.install(context.assets)
     }
 
     /**
      * R2: what the device can hold right now. Bitmaps live in native
      * memory on API 26+, so the Java heap is not the limit — free RAM is.
      */
-    private fun memoryCeiling(): Long {
+    private fun freeMemory(): Long {
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
             ?: return Long.MAX_VALUE
         val info = ActivityManager.MemoryInfo()
         manager.getMemoryInfo(info)
-        return NativeImaging.memoryCeilingFor(info.availMem)
+        return info.availMem
     }
 
     override fun handle(call: MethodCall): Any? = when (call.method) {
@@ -433,15 +439,20 @@ class ImagingChannel(private val session: KeySession, private val context: Conte
     }
 
     @Synchronized
-    fun clearRasters() {
+    private fun clearRasters() {
         rasters.values.forEach { it.bitmap.recycle() }
         rasters.clear()
     }
 
-    /** The engine is going: its rasters and its place on the session's list too. */
-    fun close() {
-        session.removeOnLock(dropRasters)
+    private fun clearPictures() {
         clearRasters()
+        imaging.forget()
+    }
+
+    /** The engine is going: its pictures and its place on the session's list too. */
+    fun close() {
+        session.removeOnLock(dropPictures)
+        clearPictures()
         shutdown()
     }
 

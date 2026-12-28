@@ -445,98 +445,6 @@ class CvOpsTest {
         assertEquals(0, mask[row + w / 2].toInt() and 0xFF)
     }
 
-    // ── The matte path (BackgroundMethod.segment) ───────────────────────────
-    //
-    // The model itself needs a device, so these cover the half that does
-    // not: turning a confidence matte into a blended image.
-
-    @Test
-    fun `a matte paints the background and leaves the subject alone`() {
-        val w = 8
-        val h = 8
-        val fg = 0xFF203040.toInt()
-        val clutter = 0xFF8844AA.toInt()
-        val blue = 0xFFADD8E6.toInt()
-        // A busy background — the very case the flood fill could not do.
-        val src = IntArray(w * h) { if (it % 3 == 0) clutter else 0xFF227711.toInt() }
-        val matte = FloatArray(w * h)
-        for (y in 2 until 6) {
-            for (x in 2 until 6) {
-                src[y * w + x] = fg
-                matte[y * w + x] = 1f
-            }
-        }
-        val out = CvOps.compositeOverColor(src, w, h, matte, w, h, blue, 0)
-        assertEquals(blue, out[0], "a corner is background")
-        assertEquals(blue, out[w - 1], "clutter is background too")
-        assertEquals(fg, out[3 * w + 3], "the subject is untouched")
-    }
-
-    @Test
-    fun `a matte smaller than the image is sampled up`() {
-        val w = 8
-        val h = 8
-        val red = 0xFFFF0000.toInt()
-        val src = IntArray(w * h) { 0xFF000000.toInt() }
-        // 2x2 matte: the right-hand half is subject.
-        val matte = floatArrayOf(0f, 1f, 0f, 1f)
-        val out = CvOps.compositeOverColor(src, w, h, matte, 2, 2, red, 0)
-        assertEquals(red, out[0], "left edge takes the colour")
-        assertEquals(0xFF000000.toInt(), out[w - 1], "right edge is kept")
-        // Bilinear, not nearest-neighbour: the boundary is a gradient,
-        // centred on the middle and symmetric about it.
-        val row = 3 * w
-        val reds = (0 until w).map { (out[row + it] shr 16) and 0xFF }
-        assertTrue(reds.zipWithNext().all { (a, b) -> a >= b }, "monotonic: $reds")
-        assertTrue(reds[3] in 1..254 && reds[4] in 1..254, "a soft edge: $reds")
-        assertEquals(255, reds[3] + reds[4], "symmetric about the centre: $reds")
-    }
-
-    @Test
-    fun `a matte the size of the image is used as-is`() {
-        val w = 4
-        val h = 1
-        val src = IntArray(w * h) { 0xFF000000.toInt() }
-        val matte = floatArrayOf(0f, 0.5f, 1f, 1f)
-        val alpha = CvOps.matteToBackgroundAlpha(matte, w, h, w, h, 0).map { it.toInt() and 0xFF }
-        // No interpolation between cells when there is nothing to stretch.
-        assertEquals(listOf(255, 127, 0, 0), alpha)
-    }
-
-    @Test
-    fun `feathering a matte gives a ramp at the edge`() {
-        val w = 20
-        val h = 20
-        val matte = FloatArray(w * h)
-        for (y in 0 until h) {
-            for (x in 6 until 14) {
-                matte[y * w + x] = 1f
-            }
-        }
-        val hard = CvOps.matteToBackgroundAlpha(matte, w, h, w, h, 0)
-        val soft = CvOps.matteToBackgroundAlpha(matte, w, h, w, h, 2)
-        val row = (h / 2) * w
-        assertTrue(
-            (4..8).map { hard[row + it].toInt() and 0xFF }.all { it == 0 || it == 255 },
-            "unfeathered should be a step",
-        )
-        assertTrue(
-            (4..8).map { soft[row + it].toInt() and 0xFF }.any { it in 1..254 },
-            "feathered should ramp",
-        )
-        assertEquals(0, soft[row + w / 2].toInt() and 0xFF, "centre stays subject")
-    }
-
-    @Test
-    fun `an all-background matte repaints everything`() {
-        val w = 4
-        val h = 4
-        val green = 0xFF00FF00.toInt()
-        val src = IntArray(w * h) { 0xFF123456.toInt() }
-        val out = CvOps.compositeOverColor(src, w, h, FloatArray(w * h), w, h, green, 0)
-        assertTrue(out.all { it == green or 0xFF000000.toInt() })
-    }
-
     @Test
     fun `a frame with no plain border keeps its pixels`() {
         val w = 8
@@ -634,29 +542,7 @@ class CvOpsTest {
 
     private fun rgb(r: Int, g: Int, b: Int): Int = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
 
-    // ── rembg's portrait matte: pre/post-processing and edge refinement ────
-
-    @Test
-    fun `u2net input is rembg's normalisation, NHWC`() {
-        val red = CvOps.u2netInput(intArrayOf(rgb(255, 0, 0)))
-        assertEquals((1f - 0.485f) / 0.229f, red[0], 1e-5f)
-        assertEquals((0f - 0.456f) / 0.224f, red[1], 1e-5f)
-        assertEquals((0f - 0.406f) / 0.225f, red[2], 1e-5f)
-        // rembg divides by the image's brightest channel, not by 255.
-        val dim = CvOps.u2netInput(intArrayOf(rgb(128, 64, 0)))
-        assertEquals((1f - 0.485f) / 0.229f, dim[0], 1e-5f)
-        assertEquals((0.5f - 0.456f) / 0.224f, dim[1], 1e-5f)
-    }
-
-    @Test
-    fun `the prediction is stretched to fill 0 to 1`() {
-        val values = floatArrayOf(2f, 4f, 6f)
-        CvOps.minMaxNormalize(values)
-        assertContentEquals(floatArrayOf(0f, 0.5f, 1f), values)
-        val flat = floatArrayOf(3f, 3f)
-        CvOps.minMaxNormalize(flat)
-        assertContentEquals(floatArrayOf(0f, 0f), flat)
-    }
+    // ── A rough mask, its edge refined against the photo ────────────────────
 
     @Test
     fun `refinement pulls a soft matte edge onto the photo's own edge`() {
@@ -675,7 +561,10 @@ class CvOpsTest {
                 else -> if (cx > 32) 0f else 1f
             }
         }
-        val naive = CvOps.matteToBackgroundAlpha(matte, mw, 4, w, h, 0)
+        val naive = ByteArray(w * h) {
+            val on = CvOps.sampleMatte(matte, mw, 4, (it % w + 0.5f) / w, (it / w + 0.5f) / h)
+            (255 - (on * 255f).roundToInt()).toByte()
+        }
         val refined = CvOps.refinedBackgroundAlpha(src, w, h, matte, mw, 4, 0)
         fun soft(mask: ByteArray) = (0 until w).count {
             val a = mask[(h / 2) * w + it].toInt() and 0xFF
@@ -729,16 +618,5 @@ class CvOpsTest {
         }
         assertEquals(0, residue)
         assertTrue((alpha[150 * w + 60].toInt() and 0xFF) < 5, "person stays")
-    }
-
-    @Test
-    fun `a refined composite paints only the background`() {
-        val w = 64
-        val h = 64
-        val src = IntArray(w * h) { i -> if (i % w < 32) grey(30) else grey(230) }
-        val matte = FloatArray(16 * 16) { i -> if (i % 16 < 8) 1f else 0f }
-        val out = CvOps.compositeRefined(src, w, h, matte, 16, 16, rgb(0, 0, 255), 0)
-        assertEquals(grey(30), out[32 * w + 2])
-        assertEquals(rgb(0, 0, 255), out[32 * w + w - 3])
     }
 }

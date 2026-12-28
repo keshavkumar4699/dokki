@@ -208,6 +208,12 @@ FailureCopy describeFailure(AppLocalizations l, VaultFailure failure) =>
         fix: FailureFix.retry,
         safe: l.failureSafeOriginal,
       ),
+      // Nothing to try again: it takes another photo.
+      NobodyInPicture() => FailureCopy(
+        title: l.failureNobodyInPictureTitle,
+        detail: l.failureNobodyInPictureDetail,
+        safe: l.failureSafeOriginal,
+      ),
       SyncAuthRequired() => FailureCopy(
         title: l.failureSyncAuthRequiredTitle,
         detail: l.failureSyncAuthRequiredDetail,

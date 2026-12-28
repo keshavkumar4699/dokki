@@ -271,6 +271,13 @@ class AppLocalizationsTe extends AppLocalizations {
       'చిత్రంపై మార్పును వర్తింపజేయలేకపోయాము. ఏదీ మారలేదు.';
 
   @override
+  String get failureNobodyInPictureTitle => 'ఈ ఫోటోలో ఎవరూ కనిపించలేదు';
+
+  @override
+  String get failureNobodyInPictureDetail =>
+      'నేపథ్యం కోసం వ్యక్తి ముఖం, భుజాలు కనిపించే ఫోటో కావాలి.';
+
+  @override
   String get failureSyncAuthRequiredTitle => 'మళ్లీ సైన్ ఇన్ చేయండి';
 
   @override
@@ -831,10 +838,40 @@ class AppLocalizationsTe extends AppLocalizations {
       'offWhite': 'ఆఫ్-వైట్',
       'grey': 'బూడిద',
       'red': 'ఎరుపు',
+      'own': 'మీ రంగు',
       'other': '',
     });
     return '$_temp0';
   }
+
+  @override
+  String get backdropTouchUp => 'చెరిపివేయండి లేదా తిరిగి తెండి';
+
+  @override
+  String get backdropRemove => 'తీసివేయండి';
+
+  @override
+  String get backdropWorking => 'వ్యక్తిని గుర్తిస్తోంది…';
+
+  @override
+  String get brushErase => 'చెరిపివేయండి';
+
+  @override
+  String get brushRestore => 'తిరిగి తెండి';
+
+  @override
+  String get brushSize => 'బ్రష్ పరిమాణం';
+
+  @override
+  String get brushWhole => 'మొత్తం చిత్రాన్ని చూపించండి';
+
+  @override
+  String get brushEraseHint =>
+      'తీసివేయాల్సిన చోట వేలితో రుద్దండి. రెండు వేళ్లతో జూమ్ చేయండి.';
+
+  @override
+  String get brushRestoreHint =>
+      'మిస్ అయిన చోట వేలితో రుద్దండి: అది మసకగా కనిపిస్తుంది. రెండు వేళ్లతో జూమ్ చేయండి.';
 
   @override
   String get editChipRotated => 'తిప్పబడింది';
@@ -849,6 +886,9 @@ class AppLocalizationsTe extends AppLocalizations {
   String editChipBackdrop(String color) {
     return 'నేపథ్యం: $color';
   }
+
+  @override
+  String get editChipTouchedUp => 'కటౌట్ సరిచేయబడింది';
 
   @override
   String editChipAllPages(String name) {

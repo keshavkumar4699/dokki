@@ -271,6 +271,13 @@ class AppLocalizationsPa extends AppLocalizations {
       'ਤਸਵੀਰ \'ਤੇ ਤਬਦੀਲੀ ਲਾਗੂ ਨਹੀਂ ਹੋ ਸਕੀ। ਕੁਝ ਨਹੀਂ ਬਦਲਿਆ।';
 
   @override
+  String get failureNobodyInPictureTitle => 'ਇਸ ਫ਼ੋਟੋ ਵਿੱਚ ਕੋਈ ਨਹੀਂ ਮਿਲਿਆ';
+
+  @override
+  String get failureNobodyInPictureDetail =>
+      'ਪਿਛੋਕੜ ਲਈ ਅਜਿਹੀ ਫ਼ੋਟੋ ਚਾਹੀਦੀ ਹੈ ਜਿਸ ਵਿੱਚ ਵਿਅਕਤੀ ਦਾ ਚਿਹਰਾ ਅਤੇ ਮੋਢੇ ਦਿਸਣ।';
+
+  @override
   String get failureSyncAuthRequiredTitle => 'ਦੁਬਾਰਾ ਸਾਈਨ ਇਨ ਕਰੋ';
 
   @override
@@ -828,10 +835,40 @@ class AppLocalizationsPa extends AppLocalizations {
       'offWhite': 'ਮੱਧਮ ਚਿੱਟਾ',
       'grey': 'ਸਲੇਟੀ',
       'red': 'ਲਾਲ',
+      'own': 'ਆਪਣਾ ਰੰਗ',
       'other': '',
     });
     return '$_temp0';
   }
+
+  @override
+  String get backdropTouchUp => 'ਮਿਟਾਓ ਜਾਂ ਵਾਪਸ ਲਿਆਓ';
+
+  @override
+  String get backdropRemove => 'ਹਟਾਓ';
+
+  @override
+  String get backdropWorking => 'ਵਿਅਕਤੀ ਨੂੰ ਲੱਭਿਆ ਜਾ ਰਿਹਾ ਹੈ…';
+
+  @override
+  String get brushErase => 'ਮਿਟਾਓ';
+
+  @override
+  String get brushRestore => 'ਵਾਪਸ ਲਿਆਓ';
+
+  @override
+  String get brushSize => 'ਬੁਰਸ਼ ਦਾ ਆਕਾਰ';
+
+  @override
+  String get brushWhole => 'ਪੂਰੀ ਤਸਵੀਰ ਦਿਖਾਓ';
+
+  @override
+  String get brushEraseHint =>
+      'ਜੋ ਹਟਾਉਣਾ ਹੈ ਉਸ ਉੱਤੇ ਉਂਗਲ ਫੇਰੋ। ਦੋ ਉਂਗਲਾਂ ਨਾਲ ਜ਼ੂਮ ਕਰੋ।';
+
+  @override
+  String get brushRestoreHint =>
+      'ਜੋ ਰਹਿ ਗਿਆ ਹੈ ਉਸ ਉੱਤੇ ਉਂਗਲ ਫੇਰੋ: ਉਹ ਫਿੱਕਾ ਦਿਸਦਾ ਹੈ। ਦੋ ਉਂਗਲਾਂ ਨਾਲ ਜ਼ੂਮ ਕਰੋ।';
 
   @override
   String get editChipRotated => 'ਘੁਮਾਇਆ';
@@ -846,6 +883,9 @@ class AppLocalizationsPa extends AppLocalizations {
   String editChipBackdrop(String color) {
     return 'ਪਿਛੋਕੜ: $color';
   }
+
+  @override
+  String get editChipTouchedUp => 'ਕੱਟਆਊਟ ਠੀਕ ਕੀਤਾ';
 
   @override
   String editChipAllPages(String name) {

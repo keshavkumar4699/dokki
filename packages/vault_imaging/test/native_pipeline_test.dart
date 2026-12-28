@@ -372,6 +372,7 @@ void main() {
           const NativeDecodeTooLarge(): ImageProcessingFailed,
           const NativeUnsupportedOp(): ImageProcessingFailed,
           const NativeOutOfMemory(): ImageProcessingFailed,
+          const NativeNobody(): NobodyInPicture,
           const NativeStorageIo(): StorageIoFailure,
           const NativeCancelled(): OperationCancelled,
           const NativeLocked(): KeyUnavailable,

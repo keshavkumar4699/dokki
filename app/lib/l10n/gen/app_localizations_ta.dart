@@ -274,6 +274,14 @@ class AppLocalizationsTa extends AppLocalizations {
       'படத்தில் மாற்றத்தைப் பயன்படுத்த முடியவில்லை. எதுவும் மாறவில்லை.';
 
   @override
+  String get failureNobodyInPictureTitle =>
+      'இந்தப் படத்தில் யாரையும் கண்டறிய முடியவில்லை';
+
+  @override
+  String get failureNobodyInPictureDetail =>
+      'பின்னணிக்கு, நபரின் முகமும் தோள்களும் தெரியும் படம் தேவை.';
+
+  @override
   String get failureSyncAuthRequiredTitle => 'மீண்டும் உள்நுழையவும்';
 
   @override
@@ -837,10 +845,40 @@ class AppLocalizationsTa extends AppLocalizations {
       'offWhite': 'மங்கிய வெள்ளை',
       'grey': 'சாம்பல்',
       'red': 'சிவப்பு',
+      'own': 'உங்கள் நிறம்',
       'other': '',
     });
     return '$_temp0';
   }
+
+  @override
+  String get backdropTouchUp => 'அழி அல்லது மீட்டெடு';
+
+  @override
+  String get backdropRemove => 'நீக்கு';
+
+  @override
+  String get backdropWorking => 'நபரைக் கண்டறிகிறது…';
+
+  @override
+  String get brushErase => 'அழி';
+
+  @override
+  String get brushRestore => 'மீட்டெடு';
+
+  @override
+  String get brushSize => 'பிரஷ் அளவு';
+
+  @override
+  String get brushWhole => 'முழுப் படத்தையும் காட்டு';
+
+  @override
+  String get brushEraseHint =>
+      'நீக்க வேண்டியதன் மேல் விரலால் தடவவும். இரண்டு விரல்களால் பெரிதாக்கவும்.';
+
+  @override
+  String get brushRestoreHint =>
+      'விடுபட்டதன் மேல் விரலால் தடவவும்: அது மங்கலாகத் தெரியும். இரண்டு விரல்களால் பெரிதாக்கவும்.';
 
   @override
   String get editChipRotated => 'சுழற்றப்பட்டது';
@@ -855,6 +893,9 @@ class AppLocalizationsTa extends AppLocalizations {
   String editChipBackdrop(String color) {
     return 'பின்னணி: $color';
   }
+
+  @override
+  String get editChipTouchedUp => 'கட்அவுட் சரிசெய்யப்பட்டது';
 
   @override
   String editChipAllPages(String name) {
