@@ -258,7 +258,9 @@ object ImageOps {
         "invert" -> pixels(input, PixelOps::invert)
         "bw" -> pixels(input, PixelOps::blackAndWhite)
         "thumb" -> thumbImpression(input)
-        else -> throw UnsupportedOpException("filter:$id")
+        else -> pixels(input) {
+            Looks.apply(it, input.width, input.height, id) ?: throw UnsupportedOpException("filter:$id")
+        }
     }
 
     /** `FilterOp('thumb')`: ink cleanup and a square crop (CvOps). */
