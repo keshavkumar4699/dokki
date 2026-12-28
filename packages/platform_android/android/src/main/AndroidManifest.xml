@@ -33,5 +33,30 @@
     <receiver
       android:name="dev.dokki.platform_android.ShareTargetReceiver"
       android:exported="false" />
+    <!-- dokki in other apps' share sheets (2026-12-28): pictures and PDFs.
+         It has no window; it brings dokki to the front and is gone. Not
+         offered for opening files: dokki keeps papers, it is no viewer. -->
+    <activity
+      android:name="dev.dokki.platform_android.intake.IntakeActivity"
+      android:excludeFromRecents="true"
+      android:exported="true"
+      android:noHistory="true"
+      android:taskAffinity=""
+      android:theme="@android:style/Theme.NoDisplay">
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <action android:name="android.intent.action.SEND_MULTIPLE" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="image/*" />
+        <data android:mimeType="application/pdf" />
+      </intent-filter>
+    </activity>
+    <!-- Draws PDF pages in a process with no files, no network and no
+         permissions: a PDF comes from anywhere. -->
+    <service
+      android:name="dev.dokki.platform_android.pdf.PdfPagesService"
+      android:exported="false"
+      android:isolatedProcess="true"
+      android:process=":pdf" />
   </application>
 </manifest>

@@ -2,6 +2,7 @@ package dev.dokki.platform_android
 
 import android.app.ActivityManager
 import android.content.Context
+import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
@@ -17,6 +18,7 @@ import dev.dokki.platform_android.imaging.NobodyException
 import dev.dokki.platform_android.imaging.Patch
 import dev.dokki.platform_android.imaging.UndecodableImageException
 import dev.dokki.platform_android.imaging.UnsupportedOpException
+import dev.dokki.platform_android.intake.IntakeChannel
 import dev.dokki.platform_android.keystore.AuthFailedException
 import dev.dokki.platform_android.keystore.KeyInvalidatedException
 import dev.dokki.platform_android.keystore.KeySession
@@ -59,21 +61,24 @@ abstract class WorkerChannel : MethodChannel.MethodCallHandler {
             )
             return
         }
-        worker.execute {
-            val outcome = runCatching { handle(call) }
-            main.post {
-                outcome.fold(
-                    onSuccess = { result.success(it) },
-                    onFailure = { e ->
-                        if (e is NotImplementedError) result.notImplemented()
-                        else result.error(codeFor(e), null, null)
-                    },
-                )
-            }
+        onWorker(result) { handle(call) }
+    }
+
+    /** Runs [job] on the worker and answers [result] with what comes of it. */
+    protected fun onWorker(result: MethodChannel.Result, job: () -> Any?) = worker.execute {
+        val outcome = runCatching(job)
+        main.post {
+            outcome.fold(
+                onSuccess = { result.success(it) },
+                onFailure = { e ->
+                    if (e is NotImplementedError) result.notImplemented()
+                    else result.error(codeFor(e), null, null)
+                },
+            )
         }
     }
 
-    private fun codeFor(e: Throwable): String = when (e) {
+    protected open fun codeFor(e: Throwable): String = when (e) {
         is TagVerificationFailed -> "TAG_VERIFICATION_FAILED"
         is AuthFailedException -> "AUTH_FAILED"
         is KeyInvalidatedException -> "KEY_INVALIDATED"
@@ -490,6 +495,9 @@ class ImagingChannel(private val session: KeySession, private val context: Conte
         clearRasters()
         imaging.forget()
     }
+
+    /** A picture that is not in the vault yet, upright and with about [pixels] pixels: see [IntakeChannel]. */
+    fun decode(bytes: ByteArray, pixels: Long): Bitmap = imaging.decodeBytes(bytes, pixels, Long.MAX_VALUE).bitmap
 
     /** The engine is going: its pictures and its place on the session's list too. */
     fun close() {

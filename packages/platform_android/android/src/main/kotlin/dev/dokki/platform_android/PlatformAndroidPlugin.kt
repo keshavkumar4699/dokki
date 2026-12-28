@@ -18,6 +18,7 @@ import android.provider.Settings
 import android.os.Build
 import android.view.WindowManager
 import androidx.fragment.app.FragmentActivity
+import dev.dokki.platform_android.intake.IntakeChannel
 import dev.dokki.platform_android.keystore.KeySession
 import dev.dokki.platform_android.keystore.KeystoreKek
 import dev.dokki.platform_android.keystore.UserAuthGate
@@ -46,6 +47,8 @@ import io.flutter.plugin.common.MethodChannel.Result
  *    the phone is.
  *  - `dokki/scanner` (+ `/events`) — dokki's own camera: preview texture,
  *    live document corners, full-resolution stills.
+ *  - `dokki/intake`           — pictures and PDFs shared to dokki or picked
+ *    from the phone's files, and the `arrived` event (native → Dart).
  */
 class PlatformAndroidPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
     private lateinit var securityChannel: MethodChannel
@@ -56,12 +59,14 @@ class PlatformAndroidPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
     private lateinit var soundChannel: MethodChannel
     private lateinit var scannerChannel: MethodChannel
     private lateinit var scannerEvents: EventChannel
+    private lateinit var intakeChannel: MethodChannel
     private var scannerHandler: ScannerChannel? = null
     private var keyManagerHandler: KeyManagerChannel? = null
     private var cryptoHandler: CryptoChannel? = null
     private var imagingHandler: ImagingChannel? = null
     private var shareHandler: ShareChannel? = null
     private var soundHandler: SoundChannel? = null
+    private var intakeHandler: IntakeChannel? = null
     private var context: Context? = null
     private var activity: Activity? = null
     private var activityBinding: ActivityPluginBinding? = null
@@ -101,7 +106,8 @@ class PlatformAndroidPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
         cryptoHandler = CryptoChannel(session)
         cryptoChannel = MethodChannel(binding.binaryMessenger, "dokki/vault_crypto")
         cryptoChannel.setMethodCallHandler(cryptoHandler)
-        imagingHandler = ImagingChannel(session, binding.applicationContext)
+        val imaging = ImagingChannel(session, binding.applicationContext)
+        imagingHandler = imaging
         imagingChannel = MethodChannel(binding.binaryMessenger, "dokki/vault_imaging")
         imagingChannel.setMethodCallHandler(imagingHandler)
         shareHandler = ShareChannel(binding.applicationContext)
@@ -116,6 +122,11 @@ class PlatformAndroidPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
         scannerChannel.setMethodCallHandler(scanner)
         scannerEvents = EventChannel(binding.binaryMessenger, "dokki/scanner/events")
         scannerEvents.setStreamHandler(scanner)
+        val intake = IntakeChannel(binding.applicationContext, imaging::decode)
+        intakeHandler = intake
+        intakeChannel = MethodChannel(binding.binaryMessenger, "dokki/intake")
+        intakeChannel.setMethodCallHandler(intake)
+        intake.onArrived = { intakeChannel.invokeMethod("arrived", null) }
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -127,7 +138,9 @@ class PlatformAndroidPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
         soundChannel.setMethodCallHandler(null)
         scannerChannel.setMethodCallHandler(null)
         scannerEvents.setStreamHandler(null)
+        intakeChannel.setMethodCallHandler(null)
         scannerHandler?.shutdown()
+        intakeHandler?.close()
         keyManagerHandler?.shutdown()
         cryptoHandler?.shutdown()
         imagingHandler?.close()
@@ -148,6 +161,7 @@ class PlatformAndroidPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
         activityBinding = binding
         shareHandler?.attach(binding)
         scannerHandler?.attach(binding)
+        intakeHandler?.attach(binding)
         // §8.5: applied ALWAYS, from the moment the activity exists, so no
         // screen can ever be captured before Dart gets a chance to ask.
         applySecureWindow()
@@ -156,6 +170,7 @@ class PlatformAndroidPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
     override fun onDetachedFromActivityForConfigChanges() {
         shareHandler?.detach(activityBinding)
         scannerHandler?.detach()
+        intakeHandler?.detach(activityBinding)
         activityBinding = null
         activity = null
     }
@@ -165,12 +180,14 @@ class PlatformAndroidPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
         activityBinding = binding
         shareHandler?.attach(binding)
         scannerHandler?.attach(binding)
+        intakeHandler?.attach(binding)
         applySecureWindow()
     }
 
     override fun onDetachedFromActivity() {
         shareHandler?.detach(activityBinding)
         scannerHandler?.detach()
+        intakeHandler?.detach(activityBinding)
         activityBinding = null
         activity = null
     }

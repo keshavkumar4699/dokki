@@ -17,6 +17,7 @@ import android.provider.MediaStore
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import dev.dokki.platform_android.intake.IntakeActivity
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -293,6 +294,8 @@ class ShareChannel(private val context: Context) :
             PendingIntent.FLAG_UPDATE_CURRENT or mutableFlag(),
         ).intentSender
         val chooser = Intent.createChooser(send, null, chosenSender)
+            // Handing a file from dokki to dokki helps nobody.
+            .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(context, IntakeActivity::class.java)))
         ShareTargetReceiver.chosen = null
         pending = result
         current.startActivityForResult(chooser, REQUEST_CODE)
