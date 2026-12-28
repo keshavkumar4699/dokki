@@ -731,6 +731,8 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                               ),
                             ),
                           ),
+                          if (view == null)
+                            const SizedBox(width: DokkiSpace.md),
                           if (_traces && view != null)
                             IconButton(
                               tooltip: l.scanAutoCapture,

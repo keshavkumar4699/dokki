@@ -2,6 +2,7 @@
 /// button — so a long one breaks before it shrinks.
 library;
 
+import 'package:dokki/core_ui/widgets/even_row.dart';
 import 'package:dokki/core_ui/widgets/tight_label.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -136,5 +137,49 @@ void main() {
       expect(await set(tester, 'ABCD EFGHIJ', 80, lines: 2), (10, false));
       expect(await set(tester, 'ABCD EFGHIJKLM', 80, lines: 2), (8.5, false));
     });
+  });
+
+  testWidgets('tiles beside each other are one size, though one has its '
+      'words on two lines', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 320,
+            child: EvenRow(
+              spacing: 10,
+              children: [
+                for (final words in ['Photo', 'Left thumb impression', 'ID'])
+                  GestureDetector(
+                    key: ValueKey(words),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => taps++,
+                    child: TightLabel(
+                      words,
+                      style: const TextStyle(
+                        fontSize: 10,
+                        height: 1,
+                        letterSpacing: 0,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    Rect at(String words) => tester.getRect(find.byKey(ValueKey(words)));
+    expect(at('Photo').size, at('Left thumb impression').size);
+    expect(at('ID').size, at('Photo').size);
+    expect(at('Photo').width, 100);
+    // Two lines of 10.
+    expect(at('Photo').height, 20);
+    expect([at('Photo').left, at('ID').left], [0, 220]);
+    // The room that a short one was given is its own.
+    await tester.tapAt(at('ID').bottomLeft + const Offset(2, -2));
+    expect(taps, 1);
   });
 }

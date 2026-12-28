@@ -19,6 +19,7 @@ import '../../core_ui/insets.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
+import '../../core_ui/widgets/even_row.dart';
 import '../../core_ui/widgets/item_cover.dart' show coverRatio;
 import '../../l10n/l10n.dart';
 import '../capture_import/scan_outcome.dart';
@@ -330,16 +331,14 @@ class _Kinds extends StatelessWidget {
             for (final (i, row) in _rows.indexed)
               FadeSlideIn.staggered(
                 i,
-                child: Row(
+                child: EvenRow(
                   spacing: DokkiSpace.md,
                   children: [
                     for (final type in row)
-                      Expanded(
-                        child: SourceButton(
-                          label: EntryTypeStyle.of(type).label(context.l10n),
-                          icon: EntryTypeStyle.of(type).icon,
-                          onTap: () => onTake?.call(type),
-                        ),
+                      SourceButton(
+                        label: EntryTypeStyle.of(type).label(context.l10n),
+                        icon: EntryTypeStyle.of(type).icon,
+                        onTap: () => onTake?.call(type),
                       ),
                   ],
                 ),
@@ -595,9 +594,21 @@ class _LockedState extends State<_Locked> {
       return;
     }
     await widget.onOpen(_password.text);
-    if (mounted) {
-      setState(() => _changed = false);
-      _focus.requestFocus();
+    if (!mounted) {
+      return;
+    }
+    setState(() => _changed = false);
+    _focus.requestFocus();
+    // On a small screen the button is at the foot, and what was wrong out
+    // of sight above it.
+    final field = _focus.context;
+    if (field != null && field.mounted) {
+      await Scrollable.ensureVisible(
+        field,
+        alignment: 0.5,
+        duration: DokkiDuration.normal,
+        curve: DokkiCurves.enter,
+      );
     }
   }
 
@@ -633,6 +644,7 @@ class _LockedState extends State<_Locked> {
             onSubmitted: (_) => _open(),
             decoration: InputDecoration(
               labelText: l.intakePassword,
+              errorMaxLines: 3,
               errorText: widget.lot.wrong && !_changed
                   ? l.intakeWrongPassword
                   : null,

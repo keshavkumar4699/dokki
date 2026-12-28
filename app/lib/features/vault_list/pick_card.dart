@@ -10,6 +10,7 @@ import 'package:vault_domain/vault_domain.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
+import '../../core_ui/widgets/even_row.dart';
 import '../../core_ui/widgets/item_cover.dart';
 import '../../core_ui/widgets/surfaces.dart';
 import '../../core_ui/widgets/tight_label.dart';
@@ -234,7 +235,7 @@ class SourceButtons extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return Row(
+    return EvenRow(
       spacing: DokkiSpace.md,
       children: [
         for (final (from, label, icon) in [
@@ -243,19 +244,13 @@ class SourceButtons extends StatelessWidget {
           if (papers)
             (AddFrom.files, l.sourcePdf, Icons.picture_as_pdf_rounded),
         ])
-          Expanded(
-            child: SourceButton(
-              label: label,
-              icon: icon,
-              onTap: () => onPick(from),
-            ),
-          ),
+          SourceButton(label: label, icon: icon, onTap: () => onPick(from)),
       ],
     );
   }
 }
 
-/// One large button of a few beside each other: an icon over a word.
+/// An icon over a word: one large button of a few in an [EvenRow].
 class SourceButton extends StatelessWidget {
   const SourceButton({
     required this.label,
@@ -279,6 +274,7 @@ class SourceButton extends StatelessWidget {
     onTap: onTap,
     semanticLabel: label,
     child: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Icon(icon, size: 28, color: DokkiColors.sky),
         const SizedBox(height: DokkiSpace.sm),

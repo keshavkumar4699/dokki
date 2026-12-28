@@ -897,20 +897,20 @@ final class FakeIncoming implements IncomingFile {
 /// Other apps and the phone's file picker, for widget tests.
 final class FakeIntake implements FileIntake {
   /// What the next [pick]s answer, in order; nothing left: backed out.
-  final List<List<FakeIncoming>> picks = [];
+  final List<List<IncomingFile>> picks = [];
 
   /// Whether several could be picked, each time.
   final List<bool> asked = [];
   IntakeProblem? pickProblem;
 
-  final List<FakeIncoming> _waiting = [];
+  final List<IncomingFile> _waiting = [];
 
   // Lives as long as the test graph; nothing to close in a test.
   // ignore: close_sinks
   final StreamController<void> _arrivals = StreamController<void>.broadcast();
 
   /// Another app shares [files].
-  void share(List<FakeIncoming> files) {
+  void share(List<IncomingFile> files) {
     _waiting.addAll(files);
     _arrivals.add(null);
   }
