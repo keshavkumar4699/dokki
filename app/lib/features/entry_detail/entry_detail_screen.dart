@@ -34,6 +34,7 @@ import '../exporting/export_sheet.dart';
 import '../folders/move_to_folder_sheet.dart';
 import '../folders/person_avatar.dart';
 import '../kit/kit_actions.dart';
+import '../kit/kit_choose_sheet.dart';
 import '../kit/kit_copy.dart';
 import '../kit/kit_providers.dart';
 import '../kit/kit_size_sheet.dart';
@@ -85,6 +86,14 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
   void dispose() {
     _pages.dispose();
     super.dispose();
+  }
+
+  /// Whether the vault's list has the item yet: what is said about a new
+  /// one counts what is in the form kit, and that comes from the list.
+  bool get _isListed {
+    final all = ref.watch(entriesProvider(null));
+    return all.hasError ||
+        (all.valueOrNull?.any((other) => other.id == widget.entryId) ?? false);
   }
 
   /// The place whose size this item leaves in.
@@ -160,8 +169,9 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
     }
   }
 
-  /// "Saved", and what comes next: the first thing still missing from the
-  /// user's form kit; with nothing missing, whose this is.
+  /// "Saved", and what comes next. For the form kit: the first thing still
+  /// missing from it. Of a kind the kit has no one of yet: the offer to put
+  /// it there. Otherwise: whose this is.
   void _announce(String message) {
     if (!mounted) {
       return;
@@ -169,36 +179,49 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
     final l = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
     final entry = ref.read(entryProvider(widget.entryId)).valueOrNull;
-    final folderId = entry?.folderId;
-    final kit = folderId == null || folderId == ref.read(ownFolderProvider)?.id
-        ? ref.read(ownKitProvider)
-        : ref.read(personKitProvider(folderId));
-    final next = kit.next;
-    if (entry == null || (next == null && folderId != null)) {
+    if (entry == null) {
       showDone(messenger, message);
-    } else if (next != null) {
+      return;
+    }
+    final person = entry.folderId;
+    final kit = ref.read(kitProvider(person));
+    final place = KitSlot.ofItem(entry.type, entry.title, entry.tags);
+    final next = kit.next;
+    void once(VoidCallback act) => mounted ? act() : null;
+    if (kit.placesOf(entry.id).isNotEmpty) {
       showDone(
         messenger,
         '$message ${l.kitReady(kit.ready, kit.total)}.',
-        nextLabel: l.kitScanNext(next.shortLabel(l)),
-        onNext: () {
-          if (mounted) {
-            unawaited(scanForKit(context, next, folderId: folderId));
-          }
-        },
+        nextLabel: next == null ? null : l.kitScanNext(next.shortLabel(l)),
+        onNext: next == null
+            ? null
+            : () => once(
+                () => unawaited(addForKit(context, next, person: person)),
+              ),
       );
-    } else {
+    } else if (place != null && kit[place] == null) {
+      showDone(
+        messenger,
+        message,
+        nextLabel: l.savedNextKit,
+        onNext: () => once(
+          () => unawaited(
+            putInKit(context, ref, entry.id, place, person: person),
+          ),
+        ),
+      );
+    } else if (person == null) {
       showDone(
         messenger,
         message,
         nextLabel: l.savedNextAddPerson,
-        onNext: () {
+        onNext: () => once(() {
           final current = ref.read(entryProvider(widget.entryId)).valueOrNull;
-          if (mounted) {
-            unawaited(showMoveToFolderSheet(context, current ?? entry));
-          }
-        },
+          unawaited(showMoveToFolderSheet(context, current ?? entry));
+        }),
       );
+    } else {
+      showDone(messenger, message);
     }
   }
 
@@ -283,7 +306,8 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
             ),
           );
         }
-        if (widget.justSaved case final message? when !_announced) {
+        if (widget.justSaved case final message?
+            when !_announced && _isListed) {
           _announced = true;
           WidgetsBinding.instance.addPostFrameCallback(
             (_) => _announce(message),
@@ -316,7 +340,7 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
       fill: wide,
       children: _facts(entry, assets, index, current, folder),
     );
-    final below = _details(entry, assets, index);
+    final below = _details(entry, assets, index, folder);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       // The status bar sits on cream.
       value: SystemUiOverlayStyle.dark,
@@ -596,9 +620,7 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
             : _PersonPill(
                 key: ValueKey(folder.id),
                 folder: folder,
-                face: facesFor(
-                  ref.watch(entriesProvider(null)).valueOrNull ?? const [],
-                )[folder.id],
+                face: ref.watch(facesProvider)[folder.id],
                 onTap: () => widget.fromFolder == folder.id
                     ? context.pop()
                     : context.push(Routes.folder(folder.id)),
@@ -634,9 +656,15 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
   }
 
   // ── Everything on the dark ────────────────────────────────────────────
-  List<Widget> _details(VaultEntry entry, List<Asset> assets, int index) {
+  List<Widget> _details(
+    VaultEntry entry,
+    List<Asset> assets,
+    int index,
+    Folder? folder,
+  ) {
     final l = context.l10n;
     final hasNote = entry.note?.isNotEmpty ?? false;
+    final tags = visibleTags(entry.tags);
     const gutter = EdgeInsets.symmetric(horizontal: DokkiSpace.gutter);
     return [
       FadeSlideIn.staggered(
@@ -649,6 +677,13 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
             0,
           ),
           child: _ForForms(slot: _slotOf(entry)),
+        ),
+      ),
+      FadeSlideIn.staggered(
+        2,
+        child: Padding(
+          padding: gutter.copyWith(top: DokkiSpace.md),
+          child: _KitPlaces(entry: entry, folder: folder),
         ),
       ),
       // ── Pages strip (documents) ───────────────────────────────────────
@@ -685,7 +720,7 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
           onPressed: () => showEditDetailsSheet(context, entry, note: true),
         ),
       ),
-      if (hasNote || entry.tags.isNotEmpty)
+      if (hasNote || tags.isNotEmpty)
         FadeSlideIn.staggered(
           3,
           child: Padding(
@@ -703,12 +738,12 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
                         entry.note!,
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
-                    if (entry.tags.isNotEmpty) ...[
+                    if (tags.isNotEmpty) ...[
                       if (hasNote) const SizedBox(height: DokkiSpace.md),
                       Wrap(
                         spacing: DokkiSpace.sm,
                         runSpacing: DokkiSpace.sm,
-                        children: [for (final tag in entry.tags) _TagPill(tag)],
+                        children: [for (final tag in tags) _TagPill(tag)],
                       ),
                     ],
                   ],
@@ -799,42 +834,145 @@ class _ForForms extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
     final size = ref.watchKitSize(slot);
-    final words = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(l.detailForForms, style: text.titleMedium),
-        const SizedBox(height: 2),
-        Text(
-          size.label(l),
-          style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-        ),
-      ],
-    );
-    final change = OutlinePill(
-      label: l.kitSizeChange,
-      onPressed: () => showKitSizeSheet(context, slot),
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (largeText(MediaQuery.textScalerOf(context))) ...[
-          words,
-          const SizedBox(height: DokkiSpace.md),
-          Align(alignment: AlignmentDirectional.centerStart, child: change),
-        ] else
-          Row(
-            children: [
-              Expanded(child: words),
-              const SizedBox(width: DokkiSpace.md),
-              change,
-            ],
-          ),
+        PillHeading(
+          title: l.detailForForms,
+          detail: size.label(l),
+          action: l.kitSizeChange,
+          onAction: () => showKitSizeSheet(context, slot),
+        ),
         const SizedBox(height: DokkiSpace.lg),
         _LimitCard(slot: slot, size: size),
       ],
+    );
+  }
+}
+
+/// The form kits this item is in, each with the way out — and, while it is
+/// not in the kit of the one it belongs to, the one tap that puts it
+/// there. Nothing gets into a kit without that tap.
+class _KitPlaces extends ConsumerWidget {
+  const _KitPlaces({required this.entry, required this.folder});
+
+  final VaultEntry entry;
+  final Folder? folder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final folder = this.folder;
+    final holder = folder == null || isOwnFolder(folder) ? null : folder;
+    final kits = ref.watch(kitsProvider);
+    final people = {
+      for (final other in ref.watch(foldersProvider).valueOrNull ?? <Folder>[])
+        other.id: other,
+    };
+    final mine = [
+      for (final MapEntry(key: whose, value: kit) in kits.entries)
+        for (final slot in kit.placesOf(entry.id)) (whose, slot),
+    ];
+    final place = KitSlot.ofItem(entry.type, entry.title, entry.tags);
+    final there = place == null ? null : kits[holder?.id]?[place];
+
+    Future<void> use() async {
+      final slot = place ?? await askKitPlace(context);
+      if (slot != null && context.mounted) {
+        await putInKit(context, ref, entry.id, slot, person: holder?.id);
+      }
+    }
+
+    return Column(
+      children: [
+        for (final (whose, slot) in mine) ...[
+          _KitRow(
+            icon: Icons.check_circle_rounded,
+            title: switch (people[whose]) {
+              null => l.kitUsed,
+              final person => l.kitUsedFor(firstNameOf(person)),
+            },
+            detail: slot.label(l),
+            onTap: () =>
+                context.push(whose == null ? Routes.kit : Routes.kitOf(whose)),
+            onTakeOut: () => takeOutOfKit(context, ref, slot, person: whose),
+          ),
+          const SizedBox(height: DokkiSpace.sm),
+        ],
+        if (!mine.any((place) => place.$1 == holder?.id))
+          _KitRow(
+            icon: Icons.add_circle_outline_rounded,
+            title: holder == null ? l.kitUse : l.kitUseFor(firstNameOf(holder)),
+            detail: [
+              if (place != null) place.label(l),
+              if (there != null) l.kitInsteadOf(titleOf(l, there)),
+            ].join(' · '),
+            onTap: () => unawaited(use()),
+          ),
+      ],
+    );
+  }
+}
+
+class _KitRow extends StatelessWidget {
+  const _KitRow({
+    required this.icon,
+    required this.title,
+    required this.detail,
+    required this.onTap,
+    this.onTakeOut,
+  });
+
+  final IconData icon;
+  final String title;
+  final String detail;
+  final VoidCallback onTap;
+  final VoidCallback? onTakeOut;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final onTakeOut = this.onTakeOut;
+    return DokkiPanel(
+      radius: DokkiRadius.tile,
+      padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          children: [
+            Icon(icon, size: 26, color: DokkiColors.sky),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: text.titleSmall),
+                  if (detail.isNotEmpty)
+                    Text(
+                      detail,
+                      style: text.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (onTakeOut != null)
+              IconButton(
+                icon: const Icon(Icons.remove_circle_outline_rounded),
+                tooltip: l.kitTakeOut,
+                onPressed: onTakeOut,
+              )
+            else
+              const SizedBox(width: DokkiSpace.sm),
+          ],
+        ),
+      ),
     );
   }
 }

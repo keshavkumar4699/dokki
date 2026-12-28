@@ -37,7 +37,7 @@ bool entryMatches(AppLocalizations l, VaultEntrySummary entry, String query) {
         kind.label(l),
         kind.pluralLabel(l),
         ?KitSlot.of(entry)?.label(l),
-        ...entry.tags,
+        ...visibleTags(entry.tags),
       ]
       .map((words) => words.toLowerCase())
       .any(
@@ -82,7 +82,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         const <VaultEntrySummary>[];
     final folders = ref.watch(foldersProvider).valueOrNull ?? const <Folder>[];
     final byId = {for (final f in folders) f.id: f};
-    final faces = facesFor(everything);
+    final faces = ref.watch(facesProvider);
     final people = [
       for (final f in folders)
         if (search.isNotEmpty && f.matches(query)) f,
@@ -260,7 +260,7 @@ class _Start extends ConsumerWidget {
     final l = context.l10n;
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    final kit = ref.watch(ownKitProvider);
+    final kit = ref.watch(kitProvider(null));
     final ready = [
       for (final slot in KitSlot.values)
         if (kit[slot] case final entry?) (slot, entry),

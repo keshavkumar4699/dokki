@@ -12,6 +12,7 @@ VaultEntrySummary item(
   String? title,
   List<String> tags = const [],
   int day = 1,
+  FolderId? folderId,
 }) => VaultEntrySummary(
   id: id,
   type: type,
@@ -22,6 +23,7 @@ VaultEntrySummary item(
   assetCount: 1,
   hasOpenConflict: false,
   coverVersionId: 'v-$id',
+  folderId: folderId,
 );
 
 final class _Choices implements DeviceChoicesRepository {
@@ -44,29 +46,224 @@ final class _Choices implements DeviceChoicesRepository {
 
 void main() {
   group('FormKit', () {
-    test('the type settles photo, signature, thumb and ID', () {
+    /// [slot] of [person]'s kit, chosen on [day] for an item in [folder].
+    String chosen(
+      KitSlot slot, {
+      int day = 1,
+      FolderId? person,
+      FolderId? folder,
+    }) => KitMark(
+      slot: slot,
+      at: DateTime.utc(2026, 12, day),
+      person: person,
+      folder: folder,
+    ).tag;
+
+    test('dokki never fills a place by itself: not by kind, name, tag or '
+        'age', () {
       final kit = FormKit.of([
-        item('p', EntryType.photo),
+        item('p', EntryType.photo, title: 'Passport photo', day: 20),
         item('s', EntryType.signature),
         item('t', EntryType.thumbprint),
-        item('i', EntryType.id),
+        item('i', EntryType.id, title: 'Aadhaar'),
+        item('d', EntryType.document, title: 'Marks', tags: ['10th']),
       ]);
-      expect(kit[KitSlot.photo]!.id, 'p');
+      expect(kit.items, isEmpty);
+      expect(kit.ready, 0);
+      expect(kit.next, KitSlot.photo);
+    });
+
+    test('a place holds what was chosen for it, whatever it is', () {
+      final kit = FormKit.of([
+        item('newer', EntryType.photo, day: 20),
+        item('mine', EntryType.photo, tags: [chosen(KitSlot.photo)]),
+        // A signature that was saved as a photo.
+        item('s', EntryType.photo, tags: ['ink', chosen(KitSlot.signature)]),
+      ]);
+      expect(kit[KitSlot.photo]!.id, 'mine');
       expect(kit[KitSlot.signature]!.id, 's');
-      expect(kit[KitSlot.thumb]!.id, 't');
-      expect(kit[KitSlot.id]!.id, 'i');
-      expect(kit.ready, 4);
-      expect(kit.next, KitSlot.marks10);
+      expect(kit.ready, 2);
+      expect(kit.next, KitSlot.thumb);
+      expect(kit.nextAfter(KitSlot.thumb), KitSlot.id);
       expect(kit.isComplete, isFalse);
+      expect(kit.placesOf('s'), [KitSlot.signature]);
+      expect(kit.placesOf('newer'), isEmpty);
+    });
+
+    test('two phones that chose while apart end up with the same one', () {
+      final older = item(
+        'a',
+        EntryType.photo,
+        day: 28,
+        tags: [chosen(KitSlot.photo, day: 3)],
+      );
+      final later = item(
+        'b',
+        EntryType.photo,
+        tags: [chosen(KitSlot.photo, day: 5)],
+      );
+      final same = item(
+        'c',
+        EntryType.photo,
+        tags: [chosen(KitSlot.photo, day: 5)],
+      );
+      for (final order in [
+        [older, later],
+        [later, older],
+      ]) {
+        expect(FormKit.of(order)[KitSlot.photo]!.id, 'b');
+      }
+      for (final order in [
+        [later, same],
+        [same, later],
+      ]) {
+        expect(FormKit.of(order)[KitSlot.photo]!.id, 'c');
+      }
+    });
+
+    test('everybody has their own kit', () {
+      final entries = [
+        item('me', EntryType.photo, tags: [chosen(KitSlot.photo)]),
+        item(
+          'asha',
+          EntryType.photo,
+          folderId: 'f-asha',
+          tags: [chosen(KitSlot.photo, person: 'f-asha', folder: 'f-asha')],
+        ),
+        // Hers, but the one I picked for a form of mine.
+        item(
+          'id',
+          EntryType.id,
+          folderId: 'f-asha',
+          tags: [chosen(KitSlot.id, folder: 'f-asha')],
+        ),
+      ];
+      final mine = FormKit.of(entries);
+      expect(mine[KitSlot.photo]!.id, 'me');
+      expect(mine[KitSlot.id]!.id, 'id');
+      final hers = FormKit.of(entries, person: 'f-asha');
+      expect(hers.items.keys, [KitSlot.photo]);
+      expect(hers[KitSlot.photo]!.id, 'asha');
+    });
+
+    test('my own folder and no folder are both me', () {
+      final entries = [
+        // Chosen before I had a folder, and filed in it since.
+        item(
+          'photo',
+          EntryType.photo,
+          folderId: 'f-me',
+          tags: [chosen(KitSlot.photo)],
+        ),
+        item(
+          'sign',
+          EntryType.signature,
+          tags: [chosen(KitSlot.signature, person: 'f-me', folder: 'f-me')],
+        ),
+      ];
+      for (final person in [null, 'f-me']) {
+        final kit = FormKit.of(entries, person: person, own: {'f-me'});
+        expect(kit.items.map((slot, e) => MapEntry(slot, e.id)), {
+          KitSlot.photo: 'photo',
+          KitSlot.signature: 'sign',
+        });
+      }
+    });
+
+    test('moved to somebody else, an item is in nobody’s kit; moved back, '
+        'it is in mine again', () {
+      final mine = [chosen(KitSlot.photo)];
+      final moved = item('p', EntryType.photo, folderId: 'f-asha', tags: mine);
+      expect(FormKit.of([moved]).ready, 0);
+      expect(FormKit.of([moved], person: 'f-asha').ready, 0);
+      final back = item('p', EntryType.photo, tags: mine);
+      expect(FormKit.of([back])[KitSlot.photo]!.id, 'p');
+    });
+
+    test('an item chosen for somebody stays in their kit when it is filed '
+        'under them', () {
+      final mine = item(
+        'p',
+        EntryType.id,
+        folderId: 'f-asha',
+        tags: [chosen(KitSlot.id, person: 'f-asha')],
+      );
+      expect(FormKit.of([mine], person: 'f-asha')[KitSlot.id]!.id, 'p');
+    });
+
+    test('everybody’s in one go: only those with something in them', () {
+      final kits = FormKit.everyones([
+        item('a', EntryType.photo, tags: [chosen(KitSlot.photo)]),
+        item(
+          'b',
+          EntryType.id,
+          folderId: 'f-asha',
+          tags: [chosen(KitSlot.id, person: 'f-asha', folder: 'f-asha')],
+        ),
+        item('c', EntryType.id, folderId: 'f-ravi'),
+      ]);
+      expect(kits.keys, unorderedEquals([null, 'f-asha']));
+      expect(kits[null]![KitSlot.photo]!.id, 'a');
+      expect(kits['f-asha']![KitSlot.id]!.id, 'b');
+    });
+
+    test('a person who is gone leaves nothing in my kit', () {
+      final hers = [chosen(KitSlot.photo, person: 'f-1', folder: 'f-1')];
+      expect(FormKit.of([item('p', EntryType.photo, tags: hers)]).ready, 0);
+    });
+  });
+
+  group('KitMark', () {
+    test('survives being written down, and is never shown as a tag', () {
+      for (final person in [null, 'f-asha']) {
+        for (final folder in [null, 'f-asha']) {
+          final mark = KitMark(
+            slot: KitSlot.marks12,
+            at: DateTime.utc(2026, 12, 28, 9, 30),
+            person: person,
+            folder: folder,
+          );
+          final read = KitMark.parse(mark.tag)!;
+          expect(read.slot, mark.slot);
+          expect(read.at, mark.at);
+          expect(read.person, person);
+          expect(read.folder, folder);
+          expect(visibleTags(['10th', mark.tag, 'bank']), ['10th', 'bank']);
+        }
+      }
+    });
+
+    test('a tag of the user’s, or of a later dokki, is no mark', () {
+      for (final tag in [
+        '10th',
+        'kit',
+        'kit:photo:5::',
+        'dokki:kit:',
+        'dokki:kit:photo',
+        'dokki:kit:photo:soon::',
+        'dokki:kit:selfie:5::',
+        'dokki:kit:photo:5:::',
+      ]) {
+        expect(KitMark.parse(tag), isNull, reason: tag);
+      }
+    });
+  });
+
+  group('the place an item would suit', () {
+    test('its kind settles photo, signature, thumb and ID', () {
+      KitSlot? of(EntryType type) => KitSlot.of(item('x', type));
+      expect(of(EntryType.photo), KitSlot.photo);
+      expect(of(EntryType.signature), KitSlot.signature);
+      expect(of(EntryType.thumbprint), KitSlot.thumb);
+      expect(of(EntryType.id), KitSlot.id);
+      expect(of(EntryType.document), isNull);
     });
 
     test('a document by its tag, whatever it is called', () {
-      final kit = FormKit.of([
-        item('a', EntryType.document, title: 'दसवीं', tags: ['10th']),
-        item('b', EntryType.document, title: 'Marks', tags: ['x', '12th']),
-      ]);
-      expect(kit[KitSlot.marks10]!.id, 'a');
-      expect(kit[KitSlot.marks12]!.id, 'b');
+      KitSlot? of(String title, List<String> tags) =>
+          KitSlot.of(item('d', EntryType.document, title: title, tags: tags));
+      expect(of('दसवीं', ['10th']), KitSlot.marks10);
+      expect(of('Marks', ['x', '12th']), KitSlot.marks12);
     });
 
     test('or by a name that says it plainly', () {
@@ -82,6 +279,16 @@ void main() {
       expect(of('Rent, 12 months'), isNull);
     });
 
+    test('the one the user gave it, before anything it looks like', () {
+      final mark = KitMark(slot: KitSlot.signature, at: DateTime.utc(2026));
+      expect(
+        KitSlot.of(
+          item('p', EntryType.photo, title: 'Passport', tags: [mark.tag]),
+        ),
+        KitSlot.signature,
+      );
+    });
+
     test('a signature added as a photo is still the signature', () {
       KitSlot? of(String title) =>
           KitSlot.of(item('d', EntryType.photo, title: title));
@@ -91,14 +298,74 @@ void main() {
       expect(of('Passport photo'), KitSlot.photo);
       expect(of('Signpost'), KitSlot.photo);
     });
+  });
 
-    test('the newest one counts: forms want a recent photo', () {
-      final kit = FormKit.of([
-        item('new', EntryType.photo, day: 20),
+  group('what the user is offered for a place', () {
+    List<EntryId> ids(List<VaultEntrySummary> of) => [
+      for (final entry in of) entry.id,
+    ];
+
+    test('the kind it is for first, everything else apart', () {
+      final offer = FormKit.offerFor(KitSlot.photo, [
+        item('sign', EntryType.signature),
         item('old', EntryType.photo, day: 2),
+        item('new', EntryType.photo, day: 9),
+        item('page', EntryType.document),
       ]);
-      expect(kit[KitSlot.photo]!.id, 'new');
-      expect(kit.ready, 1);
+      expect(ids(offer.suiting), ['new', 'old']);
+      expect(ids(offer.others), ['page', 'sign']);
+    });
+
+    test('mine before anybody else’s, however old', () {
+      final all = [
+        item('mothers', EntryType.photo, day: 20, folderId: 'mother'),
+        item('mine', EntryType.photo, folderId: 'me'),
+        item('loose', EntryType.photo, day: 5),
+      ];
+      expect(ids(FormKit.offerFor(KitSlot.photo, all, own: {'me'}).suiting), [
+        'loose',
+        'mine',
+        'mothers',
+      ]);
+      expect(
+        ids(
+          FormKit.offerFor(
+            KitSlot.photo,
+            all,
+            person: 'mother',
+            own: {'me'},
+          ).suiting,
+        ),
+        ['mothers', 'loose', 'mine'],
+      );
+    });
+
+    test('a photo that is called a signature is one; any other is not', () {
+      final offer = FormKit.offerFor(KitSlot.signature, [
+        item('photo', EntryType.photo, day: 9),
+        item('named', EntryType.photo, title: 'My signature', day: 2),
+        item('sign', EntryType.signature),
+        item('id', EntryType.id),
+      ]);
+      expect(ids(offer.suiting), ['named', 'sign']);
+      expect(ids(offer.others), ['photo', 'id']);
+    });
+
+    test('a document that says what it is goes nowhere else', () {
+      final offer = FormKit.offerFor(KitSlot.marks10, [
+        item('twelfth', EntryType.document, tags: ['12th'], day: 9),
+        item('paper', EntryType.document, title: 'Scan', day: 9),
+        item('tenth', EntryType.document, title: 'Class 10 marks'),
+        item('photo', EntryType.photo, day: 9),
+      ]);
+      expect(ids(offer.suiting), ['tenth', 'paper']);
+      expect(ids(offer.others), ['photo', 'twelfth']);
+    });
+
+    test('an empty vault offers nothing', () {
+      final offer = FormKit.offerFor(KitSlot.id, const []);
+      expect(offer.suiting, isEmpty);
+      expect(offer.others, isEmpty);
     });
   });
 

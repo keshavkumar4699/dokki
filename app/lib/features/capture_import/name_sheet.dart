@@ -1,6 +1,7 @@
 /// "What is this?" — asked of every new item before it is saved
 /// (2026-12-22), because the answer is also the file's name when it is
-/// shared or downloaded, and what puts it in its place in the form kit.
+/// shared or downloaded. A name says what kind of thing it is; it never
+/// puts anything in the form kit.
 ///
 /// The names nearly everyone gives are one tap each, and the tap saves
 /// the item too. Anything else is typed.
@@ -22,6 +23,7 @@ import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
 import '../../core_ui/widgets/item_cover.dart';
 import '../../l10n/l10n.dart';
+import '../folders/person_avatar.dart' show firstNameOf;
 
 /// What the user called it, and what that says it is.
 final class NamedItem {
@@ -63,34 +65,37 @@ enum NameIdea {
 
   final EntryType type;
 
-  /// The place in the kit this name puts it in.
+  /// The place in the kit a thing of this name would suit.
   final KitSlot? slot;
 
+  /// What the item is found by, whatever it is called later.
   List<String> get tags => slot?.tags ?? const [];
 
   String label(AppLocalizations l) => l.nameIdea(name);
 
-  /// What to offer for a new [type]: the ones for [slot] first. A photo
-  /// may be a signature or a thumb impression as well — they are shot the
-  /// same way.
-  static List<NameIdea> offeredFor(EntryType type, KitSlot? slot) {
-    final fits = switch (type) {
-      EntryType.photo => const [passportPhoto, signature, leftThumb],
-      _ => [
-        for (final idea in values)
-          if (idea.type == type) idea,
-      ],
-    };
-    if (slot == null) {
-      return fits;
-    }
-    return [
-      for (final idea in fits)
-        if (idea.slot == slot) idea,
-      for (final idea in fits)
-        if (idea.slot != slot) idea,
-    ];
-  }
+  /// What to offer for a new [type]. A photo may be a signature or a thumb
+  /// impression as well — they are shot the same way. Shot for a [slot] in
+  /// the kit, it is one of the things that go there.
+  static List<NameIdea> offeredFor(EntryType type, KitSlot? slot) =>
+      switch (slot) {
+        KitSlot.id => _of(EntryType.id),
+        KitSlot.thumb => _of(EntryType.thumbprint),
+        final slot? => [
+          for (final idea in values)
+            if (idea.slot == slot) idea,
+        ],
+        null when type == EntryType.photo => const [
+          passportPhoto,
+          signature,
+          leftThumb,
+        ],
+        null => _of(type),
+      };
+
+  static List<NameIdea> _of(EntryType type) => [
+    for (final idea in values)
+      if (idea.type == type) idea,
+  ];
 }
 
 /// Asks what the new item is. `null`: the user went back to the editor.
@@ -155,10 +160,11 @@ class _NameSheetState extends ConsumerState<_NameSheet> {
       return;
     }
     _started = true;
-    // Shot for a place in the kit, or a kind with one obvious name: the
-    // field already says it, and Save is all that is left.
+    // A kind, or a place in the kit, with one obvious name: the field
+    // already says it, and Save is all that is left. Which ID or which
+    // certificate it is, only the user knows.
     final obvious =
-        widget.slot != null ||
+        _ideas.length == 1 ||
         widget.type == EntryType.photo ||
         widget.type == EntryType.signature ||
         widget.type == EntryType.thumbprint;
@@ -180,7 +186,8 @@ class _NameSheetState extends ConsumerState<_NameSheet> {
   /// photo 2" when there is one already.
   String _titleFor(NameIdea idea) {
     final label = idea.label(context.l10n);
-    final first = widget.folder?.name.trim().split(RegExp(r'\s+')).first;
+    final folder = widget.folder;
+    final first = folder == null ? null : firstNameOf(folder);
     final taken =
         ref.read(entriesProvider(null)).valueOrNull ??
         const <VaultEntrySummary>[];
@@ -266,26 +273,29 @@ class _NameSheetState extends ConsumerState<_NameSheet> {
               ),
             ],
           ),
-          const SizedBox(height: DokkiSpace.lg),
-          ChipRows(
-            children: [
-              for (final (i, idea) in _ideas.indexed)
-                FadeSlideIn.staggered(
-                  i,
-                  offset: const Offset(0, 0.4),
-                  curve: DokkiSprings.snappy,
-                  child: PressScale(
-                    child: ActionChip(
-                      avatar: idea.type == widget.type
-                          ? null
-                          : Icon(EntryTypeStyle.of(idea.type).icon),
-                      label: Text(idea.label(l)),
-                      onPressed: () => _use(idea),
+          // A single one is in the field already.
+          if (_ideas.length > 1) ...[
+            const SizedBox(height: DokkiSpace.lg),
+            ChipRows(
+              children: [
+                for (final (i, idea) in _ideas.indexed)
+                  FadeSlideIn.staggered(
+                    i,
+                    offset: const Offset(0, 0.4),
+                    curve: DokkiSprings.snappy,
+                    child: PressScale(
+                      child: ActionChip(
+                        avatar: idea.type == widget.type
+                            ? null
+                            : Icon(EntryTypeStyle.of(idea.type).icon),
+                        label: Text(idea.label(l)),
+                        onPressed: () => _use(idea),
+                      ),
                     ),
                   ),
-                ),
-            ],
-          ),
+              ],
+            ),
+          ],
         ],
       ),
     );

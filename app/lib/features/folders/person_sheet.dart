@@ -17,6 +17,7 @@ import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
 import '../../l10n/l10n.dart';
 import '../capture_import/scanner_screen.dart';
+import '../kit/kit_providers.dart';
 import 'person_avatar.dart';
 
 /// Opens the sheet; resolves to the person as saved, or `null`. With
@@ -123,7 +124,7 @@ class _PersonSheetState extends ConsumerState<_PersonSheet> {
     }
     final outcome = choice == 'camera'
         ? await showScanner(Navigator.of(context), type: EntryType.photo)
-        : await pickFromGallery(ref);
+        : await pickFromGallery(ref.read(imageSourcePickerProvider));
     if (outcome == null || outcome.shots.isEmpty || !mounted) {
       return;
     }
@@ -214,11 +215,9 @@ class _PersonSheetState extends ConsumerState<_PersonSheet> {
       originDevice: '',
     );
     final born = DateTime.tryParse(_birthDate ?? '');
-    // Without a photo of their own the app shows their newest photo file;
-    // so does this preview.
-    final face = facesFor(
-      ref.watch(entriesProvider(null)).valueOrNull ?? const [],
-    )[widget.existing?.id];
+    // Without a picture of their own the app shows the photo in their form
+    // kit; so does this preview.
+    final face = ref.watch(facesProvider)[widget.existing?.id];
     return Padding(
       padding: EdgeInsets.fromLTRB(
         DokkiSpace.gutter,

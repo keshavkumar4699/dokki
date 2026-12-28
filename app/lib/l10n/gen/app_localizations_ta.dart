@@ -1917,6 +1917,9 @@ class AppLocalizationsTa extends AppLocalizations {
   String get savedNextAddPerson => 'ஒருவரிடம் சேர்';
 
   @override
+  String get savedNextKit => 'படிவக் கிட்டில் வை';
+
+  @override
   String get editorNoEdges =>
       'பக்கத்தின் விளிம்புகள் கிடைக்கவில்லை. மூலைகளை அமைக்க செதுக்கு என்பதைத் தட்டவும்.';
 
@@ -2131,6 +2134,16 @@ class AppLocalizationsTa extends AppLocalizations {
   String get onboardingOtherAccount => 'வேறு Google கணக்கைத் தேர்ந்தெடு';
 
   @override
+  String get setupTitle => 'உங்கள் புகைப்படமும் ஆவணங்களும்';
+
+  @override
+  String get setupBody =>
+      'படிவங்கள் கேட்பவற்றைச் சேர்க்கவும். அடுத்த முறை ஒரே தட்டு. எதையும் தவிர்த்துப் பின்னர் சேர்க்கலாம்.';
+
+  @override
+  String get setupSkip => 'இப்போதைக்குத் தவிர்';
+
+  @override
   String get unlockNoBackup =>
       'அந்தக் கணக்கில் dokki காப்புப்பிரதி எதுவும் இல்லை. உங்கள் காப்புப்பிரதி உள்ள Google கணக்கைத் தேர்ந்தெடுக்கவும்.';
 
@@ -2186,6 +2199,21 @@ class AppLocalizationsTa extends AppLocalizations {
 
   @override
   String get kitTitle => 'படிவக் கிட்';
+
+  @override
+  String get kitSeeAll => 'எல்லாம் காண்';
+
+  @override
+  String get kitSetUp => 'அமை';
+
+  @override
+  String kitOf(String name) {
+    return '$name-இன் படிவக் கிட்';
+  }
+
+  @override
+  String get kitBody =>
+      'நீங்கள் இங்கே வைப்பது மட்டுமே படிவங்களுக்குச் செல்லும். ஒவ்வொன்றும் தனிக் கோப்பாகப் பதிவிறங்கும்.';
 
   @override
   String kitSlotName(String slot) {
@@ -2265,6 +2293,57 @@ class AppLocalizationsTa extends AppLocalizations {
   String get kitScan => 'ஸ்கேன் செய்';
 
   @override
+  String get kitChoose => 'தேர்ந்தெடு';
+
+  @override
+  String get kitChooseBody => 'உங்கள் படிவங்களுக்கு எது செல்ல வேண்டும்?';
+
+  @override
+  String get kitChooseFiles => 'dokki-இல் ஏற்கெனவே உள்ளவை';
+
+  @override
+  String get kitChooseAll => 'எல்லாக் கோப்புகளையும் காட்டு';
+
+  @override
+  String kitPut(String name) {
+    return 'படிவக் கிட்டில் வைக்கப்பட்டது: $name';
+  }
+
+  @override
+  String get kitChange => 'வேறொன்றைத் தேர்ந்தெடு';
+
+  @override
+  String get kitTakeOut => 'கிட்டிலிருந்து எடு';
+
+  @override
+  String get kitTakenOut =>
+      'கிட்டிலிருந்து எடுக்கப்பட்டது. அது உங்கள் கோப்புகளில் இன்னும் உள்ளது.';
+
+  @override
+  String get kitUse => 'என் படிவக் கிட்டில் வை';
+
+  @override
+  String kitUseFor(String name) {
+    return '$name-இன் படிவக் கிட்டில் வை';
+  }
+
+  @override
+  String get kitUsed => 'என் படிவக் கிட்டில் உள்ளது';
+
+  @override
+  String kitUsedFor(String name) {
+    return '$name-இன் படிவக் கிட்டில் உள்ளது';
+  }
+
+  @override
+  String kitInsteadOf(String name) {
+    return '“$name”-க்குப் பதிலாக';
+  }
+
+  @override
+  String get kitWhichPlace => 'படிவங்களுக்கு இது என்ன?';
+
+  @override
   String kitScanNext(String name) {
     return '$name சேர்';
   }
@@ -2276,14 +2355,19 @@ class AppLocalizationsTa extends AppLocalizations {
   String get kitDownloaded => 'பதிவிறக்கப்பட்டது';
 
   @override
-  String kitDownloadAll(int count) {
+  String kitDownloadEach(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'தயாராக உள்ள $count கோப்புகளையும் பதிவிறக்கு',
-      one: 'தயாராக உள்ள கோப்பைப் பதிவிறக்கு',
+      other: '$count கோப்புகளைப் பதிவிறக்கு',
+      one: '1 கோப்பைப் பதிவிறக்கு',
     );
     return '$_temp0';
+  }
+
+  @override
+  String kitDownloadingOf(int at, int total) {
+    return '$total-இல் $at பதிவிறங்குகிறது';
   }
 
   @override

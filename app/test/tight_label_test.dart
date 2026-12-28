@@ -62,12 +62,13 @@ void main() {
     expect(await lay(tester, 'ABCDEFGHIJKLMNOP', 80), (1, 0.5));
   });
 
-  testWidgets('three lines’ worth is smaller on one, not cut after two', (
+  testWidgets('three lines’ worth: a little smaller on two, nothing cut', (
     tester,
   ) async {
     final (lines, scale) = await lay(tester, 'ABCDE FGHIJ KLMNO', 80);
-    expect(lines, 1);
-    expect(scale, closeTo(80 / 170, 0.001));
+    expect(lines, 2);
+    // Two of the words beside each other take 110.
+    expect(scale, inInclusiveRange(0.65, 80 / 110));
   });
 
   testWidgets('the longest word says how narrow a name can stand', (

@@ -12,6 +12,7 @@ import '../../core_ui/insets.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
 import '../../l10n/l10n.dart';
+import '../kit/kit_providers.dart';
 import 'person_avatar.dart';
 import 'person_sheet.dart';
 
@@ -93,9 +94,7 @@ class _MoveSheetState extends ConsumerState<_MoveSheet> {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final folders = ref.watch(foldersProvider).valueOrNull ?? const [];
-    final faces = facesFor(
-      ref.watch(entriesProvider(null)).valueOrNull ?? const [],
-    );
+    final faces = ref.watch(facesProvider);
     final current = widget.entry.folderId;
 
     Widget trailing(Object id, {required bool selected}) => AnimatedSwitcher(

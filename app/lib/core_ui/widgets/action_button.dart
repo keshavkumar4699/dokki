@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import '../motion.dart';
 import '../tokens.dart';
 import 'sparkle.dart';
+import 'tight_label.dart';
 
 enum _Phase { idle, busy, done }
 
@@ -40,6 +41,16 @@ class ActionButton extends StatefulWidget {
 
   /// The second choice beside a filled one.
   final bool quiet;
+
+  /// The width a [compact] one takes with [label] at its full size.
+  static double compactWidth(BuildContext context, String label) =>
+      2 * _compactInset +
+      _compactIcon +
+      DokkiSpace.sm +
+      lineWidth(context, label, Theme.of(context).textTheme.labelLarge);
+
+  static const _compactInset = 14.0;
+  static const _compactIcon = 18.0;
 
   @override
   State<ActionButton> createState() => _ActionButtonState();
@@ -90,12 +101,14 @@ class _ActionButtonState extends State<ActionButton> {
     final compact = widget.compact;
     final fill = widget.quiet ? scheme.secondaryContainer : scheme.primary;
     final on = widget.quiet ? scheme.onSecondaryContainer : scheme.onPrimary;
-    final size = compact ? 18.0 : 20.0;
+    final size = compact ? ActionButton._compactIcon : 20.0;
     final style = FilledButton.styleFrom(
       backgroundColor: fill,
       foregroundColor: on,
       minimumSize: compact ? const Size(0, 44) : const Size.fromHeight(54),
-      padding: EdgeInsets.symmetric(horizontal: compact ? 14 : DokkiSpace.xl),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? ActionButton._compactInset : DokkiSpace.xl,
+      ),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(
           compact ? DokkiRadius.chip : DokkiRadius.button,

@@ -1,5 +1,5 @@
-/// The form kit as the screens read it: whose items fill it, and the size
-/// picked for each place.
+/// The form kits as the screens read them: what the user put in each, and
+/// the size picked for each place.
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,29 +29,65 @@ final ownFolderProvider = Provider<Folder?>((ref) {
   return folders.where(isOwnFolder).firstOrNull;
 });
 
-/// The user's own kit: what is in no one's folder, or in theirs.
-final ownKitProvider = Provider<FormKit>((ref) {
-  final entries =
-      ref.watch(entriesProvider(null)).valueOrNull ??
-      const <VaultEntrySummary>[];
+/// The folders that are the user's own.
+final ownFoldersProvider = Provider<Set<FolderId>>((ref) {
   final folders = ref.watch(foldersProvider).valueOrNull ?? const <Folder>[];
-  final own = {
+  return {
     for (final folder in folders)
       if (isOwnFolder(folder)) folder.id,
   };
-  return FormKit.of([
-    for (final entry in entries)
-      if (entry.folderId == null || own.contains(entry.folderId)) entry,
-  ]);
 });
 
-/// One person's kit.
-final personKitProvider = Provider.family<FormKit, FolderId>((ref, id) {
-  final entries =
-      ref.watch(entriesProvider(null)).valueOrNull ??
-      const <VaultEntrySummary>[];
-  return FormKit.of(entries.where((e) => e.folderId == id));
+/// Everybody's kit that has something in it; the user's own under `null`.
+final kitsProvider = Provider<Map<FolderId?, FormKit>>(
+  (ref) => FormKit.everyones(
+    ref.watch(entriesProvider(null)).valueOrNull ?? const [],
+    own: ref.watch(ownFoldersProvider),
+  ),
+);
+
+/// One person's kit; the user's own for `null` and for their own folder.
+final kitProvider = Provider.family<FormKit, FolderId?>(
+  (ref, person) =>
+      ref.watch(kitsProvider)[ownerOf(person, ref.watch(ownFoldersProvider))] ??
+      FormKit.empty,
+);
+
+/// What of the vault could go in one place of one person's kit, for the
+/// user to choose from.
+final kitOfferProvider = Provider.autoDispose
+    .family<KitOffer, (KitSlot, FolderId?)>(
+      (ref, place) => FormKit.offerFor(
+        place.$1,
+        ref.watch(entriesProvider(null)).valueOrNull ?? const [],
+        person: place.$2,
+        own: ref.watch(ownFoldersProvider),
+      ),
+    );
+
+/// The passport photo in each person's kit: the face shown for someone
+/// with no picture of their own on their page. Only ever one the user put
+/// there: the newest photo filed under somebody may show anyone.
+final facesProvider = Provider<Map<FolderId, VersionId>>((ref) {
+  final folders = ref.watch(foldersProvider).valueOrNull ?? const <Folder>[];
+  return {
+    for (final folder in folders)
+      folder.id: ?ref
+          .watch(kitProvider(folder.id))[KitSlot.photo]
+          ?.coverVersionId,
+  };
 });
+
+/// Which filled places have had their sound: a kit is on several screens,
+/// and the same place fills on each of them as it comes into view.
+final kitCheersProvider = Provider<KitCheers>((_) => KitCheers());
+
+final class KitCheers {
+  final Set<(KitSlot, EntryId)> _heard = {};
+
+  /// Whether this is the first anyone sees of [place] being filled.
+  bool isNews((KitSlot, EntryId) place) => _heard.add(place);
+}
 
 /// The place whose card is in front on Home. For this run only: dokki
 /// opens on the photo.
@@ -90,7 +126,7 @@ extension KitSizeReader on WidgetRef {
       read(kitSizesProvider).valueOrNull?[slot] ?? KitSize.defaultFor(slot);
 }
 
-/// The place whose size an item uses: its own, or — for a document that is
-/// no part of the kit — the certificates', since forms take both alike.
+/// The place whose size an item uses: the one it is in or would suit, or —
+/// for any other document — the certificates', since forms take both alike.
 KitSlot sizeSlotOf(EntryType type, String? title, List<String> tags) =>
     KitSlot.ofItem(type, title, tags) ?? KitSlot.certificate;

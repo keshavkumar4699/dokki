@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vault_app_core/vault_app_core.dart';
 import 'package:vault_domain/vault_domain.dart';
 
 import '../../bootstrap/providers.dart';
@@ -38,7 +39,9 @@ class _EditDetailsSheet extends ConsumerStatefulWidget {
 class _EditDetailsSheetState extends ConsumerState<_EditDetailsSheet> {
   late final _title = TextEditingController(text: widget.entry.title ?? '');
   late final _note = TextEditingController(text: widget.entry.note ?? '');
-  late final _tags = TextEditingController(text: widget.entry.tags.join(', '));
+  late final _tags = TextEditingController(
+    text: visibleTags(widget.entry.tags).join(', '),
+  );
   bool _saving = false;
 
   @override
@@ -58,7 +61,11 @@ class _EditDetailsSheetState extends ConsumerState<_EditDetailsSheet> {
           widget.entry.id,
           title: _title.text,
           note: _note.text,
-          tags: _tags.text.split(',').map((t) => t.trim()).toList(),
+          tags: [
+            ..._tags.text.split(',').map((t) => t.trim()),
+            // The form kits it is in: not on show here, and not lost.
+            ...widget.entry.tags.where(KitMark.isMark),
+          ],
         );
     if (!mounted) {
       return;

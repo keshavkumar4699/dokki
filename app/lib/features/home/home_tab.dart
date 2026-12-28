@@ -114,7 +114,7 @@ class _HomeTabState extends ConsumerState<HomeTab> {
     final folders = ref.watch(foldersProvider).valueOrNull ?? const <Folder>[];
     final visits =
         ref.watch(recentsProvider).valueOrNull ?? const <RecentVisit>[];
-    final kit = ref.watch(ownKitProvider);
+    final kit = ref.watch(kitProvider(null));
     final recent = recentFiles(visits, entries);
     // A list that could not be read is said so, never shown as an empty
     // vault (which would invite adding everything again).
@@ -166,7 +166,7 @@ class _HomeTabState extends ConsumerState<HomeTab> {
                     ),
                   ),
                 ),
-                row(3, _PeopleRow(folders: folders, entries: entries)),
+                row(3, _PeopleRow(folders: folders)),
                 row(4, _BackupCard(items: entries.length)),
                 row(5, KitProgressCard(kit: kit, onReady: _showSlot)),
                 if (recent.isNotEmpty) ...[
@@ -229,7 +229,7 @@ class _Greeting extends ConsumerWidget {
         ? 'afternoon'
         : 'evening';
     final me = ref.watch(ownFolderProvider);
-    final name = me?.name.trim().split(RegExp(r'\s+')).first;
+    final name = me == null ? null : firstNameOf(me);
     return Row(
       children: [
         _Me(folder: me, face: kit[KitSlot.photo]?.coverVersionId),
@@ -281,8 +281,8 @@ class _Greeting extends ConsumerWidget {
   }
 }
 
-/// The user's own face — their photo in the kit — and the way to their
-/// own page.
+/// The user's own face — the photo they put in their kit, never one dokki
+/// picked — and the way to their own page.
 class _Me extends StatelessWidget {
   const _Me({required this.folder, required this.face});
 
@@ -379,21 +379,20 @@ class _Shortcuts extends ConsumerWidget {
 }
 
 /// "3 people", and their faces; a face opens that person.
-class _PeopleRow extends StatelessWidget {
-  const _PeopleRow({required this.folders, required this.entries});
+class _PeopleRow extends ConsumerWidget {
+  const _PeopleRow({required this.folders});
 
   final List<Folder> folders;
-  final List<VaultEntrySummary> entries;
 
   static const _shown = 4;
   static const _face = 42.0;
   static const _step = 28.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
     final text = Theme.of(context).textTheme;
-    final faces = facesFor(entries);
+    final faces = ref.watch(facesProvider);
     final shown = folders.take(_shown).toList();
     void open() => folders.isEmpty
         ? unawaited(showPersonSheet(context))
@@ -403,8 +402,8 @@ class _PeopleRow extends StatelessWidget {
       radius: DokkiRadius.bar,
       padding: const EdgeInsets.fromLTRB(DokkiSpace.xl, 9, DokkiSpace.md, 9),
       onTap: open,
-      child: SizedBox(
-        height: 46,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 46),
         child: Row(
           children: [
             Expanded(
@@ -412,7 +411,7 @@ class _PeopleRow extends StatelessWidget {
                 folders.isEmpty
                     ? l.homeAddFamily
                     : l.homeStatusPeople(folders.length),
-                maxLines: 2,
+                maxLines: largeText(MediaQuery.textScalerOf(context)) ? 4 : 2,
                 overflow: TextOverflow.ellipsis,
                 style: text.titleSmall?.copyWith(
                   fontSize: 16,
@@ -428,6 +427,7 @@ class _PeopleRow extends StatelessWidget {
             else
               SizedBox(
                 width: _face + _step * (shown.length - 1),
+                height: 46,
                 child: Stack(
                   children: [
                     for (final (i, folder) in shown.indexed)

@@ -1892,6 +1892,9 @@ class AppLocalizationsGu extends AppLocalizations {
   String get savedNextAddPerson => 'કોઈ વ્યક્તિમાં ઉમેરો';
 
   @override
+  String get savedNextKit => 'ફૉર્મ કિટમાં મૂકો';
+
+  @override
   String get editorNoEdges =>
       'પાનાની કિનારીઓ મળી નહીં. ખૂણા ગોઠવવા ક્રૉપ પર ટૅપ કરો.';
 
@@ -2102,6 +2105,16 @@ class AppLocalizationsGu extends AppLocalizations {
   String get onboardingOtherAccount => 'બીજું Google એકાઉન્ટ પસંદ કરો';
 
   @override
+  String get setupTitle => 'તમારો ફોટો અને કાગળો';
+
+  @override
+  String get setupBody =>
+      'ફૉર્મમાં જે માગે છે તે ઉમેરો. આગલી વખતે એક ટૅપમાં મળશે. કંઈ પણ છોડીને પછી ઉમેરી શકો છો.';
+
+  @override
+  String get setupSkip => 'હમણાં છોડો';
+
+  @override
   String get unlockNoBackup =>
       'તે એકાઉન્ટમાં dokkiનો કોઈ બૅકઅપ નથી. જે Google એકાઉન્ટમાં તમારો બૅકઅપ છે તે પસંદ કરો.';
 
@@ -2157,6 +2170,21 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get kitTitle => 'ફૉર્મ કિટ';
+
+  @override
+  String get kitSeeAll => 'બધું જુઓ';
+
+  @override
+  String get kitSetUp => 'સેટ કરો';
+
+  @override
+  String kitOf(String name) {
+    return '$nameની ફૉર્મ કિટ';
+  }
+
+  @override
+  String get kitBody =>
+      'તમે અહીં જે મૂકો તે જ ફૉર્મમાં જાય છે. દરેક અલગ ફાઇલ તરીકે ડાઉનલોડ થાય છે.';
 
   @override
   String kitSlotName(String slot) {
@@ -2236,6 +2264,56 @@ class AppLocalizationsGu extends AppLocalizations {
   String get kitScan => 'હમણાં સ્કેન કરો';
 
   @override
+  String get kitChoose => 'પસંદ કરો';
+
+  @override
+  String get kitChooseBody => 'તમારા ફૉર્મમાં કયું જાય?';
+
+  @override
+  String get kitChooseFiles => 'dokkiમાં પહેલેથી છે';
+
+  @override
+  String get kitChooseAll => 'બધી ફાઇલો બતાવો';
+
+  @override
+  String kitPut(String name) {
+    return 'ફૉર્મ કિટમાં મૂક્યું: $name';
+  }
+
+  @override
+  String get kitChange => 'બીજું પસંદ કરો';
+
+  @override
+  String get kitTakeOut => 'કિટમાંથી કાઢો';
+
+  @override
+  String get kitTakenOut => 'કિટમાંથી કાઢ્યું. તે તમારી ફાઇલોમાં હજુ છે.';
+
+  @override
+  String get kitUse => 'મારી ફૉર્મ કિટમાં મૂકો';
+
+  @override
+  String kitUseFor(String name) {
+    return '$nameની ફૉર્મ કિટમાં મૂકો';
+  }
+
+  @override
+  String get kitUsed => 'મારી ફૉર્મ કિટમાં છે';
+
+  @override
+  String kitUsedFor(String name) {
+    return '$nameની ફૉર્મ કિટમાં છે';
+  }
+
+  @override
+  String kitInsteadOf(String name) {
+    return '“$name”ની જગ્યાએ';
+  }
+
+  @override
+  String get kitWhichPlace => 'ફૉર્મ માટે આ શું છે?';
+
+  @override
   String kitScanNext(String name) {
     return '$name ઉમેરો';
   }
@@ -2247,14 +2325,19 @@ class AppLocalizationsGu extends AppLocalizations {
   String get kitDownloaded => 'ડાઉનલોડ થયું';
 
   @override
-  String kitDownloadAll(int count) {
+  String kitDownloadEach(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'તૈયાર બધી $count ફાઇલો ડાઉનલોડ કરો',
-      one: 'તૈયાર એક ફાઇલ ડાઉનલોડ કરો',
+      other: '$count ફાઇલો ડાઉનલોડ કરો',
+      one: '1 ફાઇલ ડાઉનલોડ કરો',
     );
     return '$_temp0';
+  }
+
+  @override
+  String kitDownloadingOf(int at, int total) {
+    return '$total માંથી $at ડાઉનલોડ થાય છે';
   }
 
   @override

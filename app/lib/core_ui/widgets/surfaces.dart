@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import '../motion.dart';
 import '../theme.dart';
 import '../tokens.dart';
+import 'common.dart' show largeText;
 import 'tight_label.dart';
 
 /// The ground of a full screen: charcoal, violet at both ends, with a
@@ -500,6 +501,16 @@ class OutlinePill extends StatelessWidget {
   final String label;
   final VoidCallback onPressed;
 
+  static const _padding = EdgeInsets.fromLTRB(DokkiSpace.lg, 0, 10, 0);
+  static const _arrow = 22.0;
+
+  /// The width it takes with [label] at its full size.
+  static double widthOf(BuildContext context, String label) =>
+      _padding.horizontal +
+      DokkiSpace.md +
+      _arrow +
+      lineWidth(context, label, Theme.of(context).textTheme.labelMedium);
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -516,20 +527,25 @@ class OutlinePill extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 44),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(DokkiSpace.lg, 0, 10, 0),
+              padding: _padding,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    label,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.labelMedium?.copyWith(color: scheme.onSurface),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(color: scheme.onSurface),
+                      ),
+                    ),
                   ),
                   const SizedBox(width: DokkiSpace.md),
                   Icon(
                     Icons.chevron_right_rounded,
-                    size: 22,
+                    size: _arrow,
                     color: scheme.onSurface,
                   ),
                 ],
@@ -538,6 +554,73 @@ class OutlinePill extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A heading with a quiet line under it, and an [OutlinePill] beside the
+/// two — or below them, with large text or where a long word would have to
+/// be cut in two.
+class PillHeading extends StatelessWidget {
+  const PillHeading({
+    required this.title,
+    required this.detail,
+    required this.action,
+    required this.onAction,
+    this.style,
+    super.key,
+  });
+
+  final String title;
+  final String detail;
+  final String action;
+  final VoidCallback onAction;
+
+  /// The title's.
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final style = this.style ?? text.titleMedium;
+    final quiet = text.bodyMedium?.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: style),
+        const SizedBox(height: 2),
+        Text(detail, style: quiet),
+      ],
+    );
+    final pill = OutlinePill(label: action, onPressed: onAction);
+    final needed =
+        math.max(
+          longestWord(context, title, style),
+          longestWord(context, detail, quiet),
+        ) +
+        DokkiSpace.md +
+        OutlinePill.widthOf(context, action);
+    return LayoutBuilder(
+      builder: (context, box) =>
+          largeText(MediaQuery.textScalerOf(context)) || needed > box.maxWidth
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                words,
+                const SizedBox(height: DokkiSpace.md),
+                pill,
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: words),
+                const SizedBox(width: DokkiSpace.md),
+                pill,
+              ],
+            ),
     );
   }
 }

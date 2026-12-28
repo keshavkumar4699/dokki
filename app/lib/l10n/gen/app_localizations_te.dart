@@ -1902,6 +1902,9 @@ class AppLocalizationsTe extends AppLocalizations {
   String get savedNextAddPerson => 'ఒక వ్యక్తికి జోడించండి';
 
   @override
+  String get savedNextKit => 'ఫారమ్ కిట్‌లో పెట్టండి';
+
+  @override
   String get editorNoEdges =>
       'పేజీ అంచులు కనిపించలేదు. మూలలను సెట్ చేయడానికి క్రాప్ నొక్కండి.';
 
@@ -2113,6 +2116,16 @@ class AppLocalizationsTe extends AppLocalizations {
   String get onboardingOtherAccount => 'మరో Google ఖాతాను ఎంచుకోండి';
 
   @override
+  String get setupTitle => 'మీ ఫోటో, పత్రాలు';
+
+  @override
+  String get setupBody =>
+      'ఫారమ్‌లు అడిగేవి జోడించండి. తర్వాతిసారి ఒక్క ట్యాప్ చాలు. ఏదైనా వదిలేసి తర్వాత జోడించవచ్చు.';
+
+  @override
+  String get setupSkip => 'ఇప్పటికి వదిలేయండి';
+
+  @override
   String get unlockNoBackup =>
       'ఆ ఖాతాలో dokki బ్యాకప్ లేదు. మీ బ్యాకప్ ఉన్న Google ఖాతాను ఎంచుకోండి.';
 
@@ -2168,6 +2181,21 @@ class AppLocalizationsTe extends AppLocalizations {
 
   @override
   String get kitTitle => 'ఫారమ్ కిట్';
+
+  @override
+  String get kitSeeAll => 'అన్నీ చూడండి';
+
+  @override
+  String get kitSetUp => 'సెట్ చేయండి';
+
+  @override
+  String kitOf(String name) {
+    return '$name ఫారమ్ కిట్';
+  }
+
+  @override
+  String get kitBody =>
+      'మీరు ఇక్కడ పెట్టినవి మాత్రమే ఫారమ్‌లకు వెళ్తాయి. ఒక్కొక్కటి వేరే ఫైల్‌గా డౌన్‌లోడ్ అవుతుంది.';
 
   @override
   String kitSlotName(String slot) {
@@ -2247,6 +2275,57 @@ class AppLocalizationsTe extends AppLocalizations {
   String get kitScan => 'ఇప్పుడే స్కాన్ చేయండి';
 
   @override
+  String get kitChoose => 'ఎంచుకోండి';
+
+  @override
+  String get kitChooseBody => 'మీ ఫారమ్‌లకు ఏది వెళ్లాలి?';
+
+  @override
+  String get kitChooseFiles => 'dokki లో ఇప్పటికే ఉన్నవి';
+
+  @override
+  String get kitChooseAll => 'అన్ని ఫైళ్లూ చూపించు';
+
+  @override
+  String kitPut(String name) {
+    return 'ఫారమ్ కిట్‌లో పెట్టబడింది: $name';
+  }
+
+  @override
+  String get kitChange => 'మరొకటి ఎంచుకోండి';
+
+  @override
+  String get kitTakeOut => 'కిట్ నుండి తీసివేయండి';
+
+  @override
+  String get kitTakenOut =>
+      'కిట్ నుండి తీసివేయబడింది. అది మీ ఫైళ్లలో ఇంకా ఉంది.';
+
+  @override
+  String get kitUse => 'నా ఫారమ్ కిట్‌లో పెట్టండి';
+
+  @override
+  String kitUseFor(String name) {
+    return '$name ఫారమ్ కిట్‌లో పెట్టండి';
+  }
+
+  @override
+  String get kitUsed => 'నా ఫారమ్ కిట్‌లో ఉంది';
+
+  @override
+  String kitUsedFor(String name) {
+    return '$name ఫారమ్ కిట్‌లో ఉంది';
+  }
+
+  @override
+  String kitInsteadOf(String name) {
+    return '“$name”కు బదులుగా';
+  }
+
+  @override
+  String get kitWhichPlace => 'ఫారమ్‌లకు ఇది ఏమిటి?';
+
+  @override
   String kitScanNext(String name) {
     return '$name జోడించండి';
   }
@@ -2258,14 +2337,19 @@ class AppLocalizationsTe extends AppLocalizations {
   String get kitDownloaded => 'డౌన్‌లోడ్ అయింది';
 
   @override
-  String kitDownloadAll(int count) {
+  String kitDownloadEach(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'సిద్ధంగా ఉన్న $count ఫైళ్లనూ డౌన్‌లోడ్ చేయండి',
-      one: 'సిద్ధంగా ఉన్న ఫైల్‌ను డౌన్‌లోడ్ చేయండి',
+      other: '$count ఫైళ్లు డౌన్‌లోడ్ చేయండి',
+      one: '1 ఫైల్ డౌన్‌లోడ్ చేయండి',
     );
     return '$_temp0';
+  }
+
+  @override
+  String kitDownloadingOf(int at, int total) {
+    return '$totalలో $at డౌన్‌లోడ్ అవుతోంది';
   }
 
   @override

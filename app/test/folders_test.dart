@@ -123,14 +123,17 @@ void main() {
     );
 
     await tab(tester, 'People');
-    // A passport is an ID: that place in her form kit is filled.
-    expect(find.text('1 of 7 ready'), findsOneWidget);
+    // Filed under her — not put into her form kit: nobody said so.
+    expect(find.text('0 of 7 ready'), findsOneWidget);
     await tester.tap(find.text('Asha'));
     await tester.pumpAndSettle();
     expect(find.byType(FolderScreen), findsOneWidget);
     await tester.tap(find.text('Passport'));
     await tester.pumpAndSettle();
-    // Opened from the folder, the pill leads back to it rather than
+    // Once the message about the move is gone from over it …
+    await tester.pump(const Duration(seconds: 8));
+    await tester.pumpAndSettle();
+    // … the pill leads back to the folder this was opened from, rather than
     // stacking it again.
     await tester.tap(find.text('Asha'));
     await tester.pumpAndSettle();

@@ -32,29 +32,45 @@ Future<bool> saveExportToDownloads(
   WidgetRef ref,
   List<ExportId> exportIds, {
   String? title,
-  Map<ExportId, String>? titles,
 }) async {
-  void again() => unawaited(
-    saveExportToDownloads(
-      context,
-      ref,
-      exportIds,
-      title: title,
-      titles: titles,
-    ),
+  final names = await writeToDownloads(
+    context,
+    ref,
+    exportIds,
+    title: title,
+    onRetry: () =>
+        unawaited(saveExportToDownloads(context, ref, exportIds, title: title)),
   );
-  void share() => unawaited(
-    shareExport(context, ref, exportIds, title: title, titles: titles),
-  );
-  final prepared = await ref
-      .read(appGraphProvider)
-      .prepareShare(exportIds, title: title, titles: titles);
-  if (!context.mounted) {
+  if (names == null || !context.mounted) {
     return false;
   }
+  sayDownloaded(
+    context,
+    names,
+    onShare: () =>
+        unawaited(shareExport(context, ref, exportIds, title: title)),
+  );
+  return true;
+}
+
+/// The writing alone: the files' names, or `null` when it did not work —
+/// which has been said by then, with [onRetry] as the way on.
+Future<List<String>?> writeToDownloads(
+  BuildContext context,
+  WidgetRef ref,
+  List<ExportId> exportIds, {
+  required VoidCallback onRetry,
+  String? title,
+}) async {
+  final prepared = await ref
+      .read(appGraphProvider)
+      .prepareShare(exportIds, title: title);
+  if (!context.mounted) {
+    return null;
+  }
   if (prepared case Err(:final error)) {
-    showFailureSnack(context, error, onRetry: again);
-    return false;
+    showFailureSnack(context, error, onRetry: onRetry);
+    return null;
   }
   final handle = prepared.okOrNull!;
   final save = handle.saveToDownloads;
@@ -66,36 +82,46 @@ Future<bool> saveExportToDownloads(
         context.l10n.downloadsUnavailable,
         icon: Icons.info_outline_rounded,
         nextLabel: context.l10n.exportShareInstead,
-        onNext: share,
+        onNext: () =>
+            unawaited(shareExport(context, ref, exportIds, title: title)),
       );
     }
-    return false;
+    return null;
   }
   final saved = await save();
   // The file is in Downloads now; the share-cache copy has done its job
   // either way.
   await handle.discard();
   if (!context.mounted) {
-    return false;
+    return null;
   }
   switch (saved) {
     case Ok(value: final names):
-      unawaited(HapticFeedback.mediumImpact());
-      playSound(context, DokkiSound.done);
-      showDone(
-        ScaffoldMessenger.of(context),
-        names.length == 1
-            ? context.l10n.downloadsSaved(names.single)
-            : context.l10n.downloadsSavedMany(names.length),
-        icon: Icons.download_done_rounded,
-        nextLabel: context.l10n.commonShare,
-        onNext: share,
-      );
-      return true;
+      return names;
     case Err(:final error):
-      showFailureSnack(context, error, onRetry: again);
-      return false;
+      showFailureSnack(context, error, onRetry: onRetry);
+      return null;
   }
+}
+
+/// Says that [names] are in Downloads: a sound, a message, and Share as
+/// the next step.
+void sayDownloaded(
+  BuildContext context,
+  List<String> names, {
+  required VoidCallback onShare,
+}) {
+  unawaited(HapticFeedback.mediumImpact());
+  playSound(context, DokkiSound.done);
+  showDone(
+    ScaffoldMessenger.of(context),
+    names.length == 1
+        ? context.l10n.downloadsSaved(names.single)
+        : context.l10n.downloadsSavedMany(names.length),
+    icon: Icons.download_done_rounded,
+    nextLabel: context.l10n.commonShare,
+    onNext: onShare,
+  );
 }
 
 /// Decrypts exports into the share cache and hands them to the system

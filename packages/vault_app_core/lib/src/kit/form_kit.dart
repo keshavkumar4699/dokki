@@ -5,6 +5,11 @@
 /// government form need the same few files again and again — a passport
 /// photo, a signature, the left thumb, an ID, the 10th and 12th
 /// marksheets, a certificate — each at a size the form dictates.
+///
+/// Which item is which, only the user says (2026-12-28): the newest
+/// passport photo in the vault may be anybody's. An item is in the kit
+/// because it was scanned for it or chosen for it ([KitMark]) — never
+/// because of its kind, its name or its age.
 library;
 
 import 'dart:convert';
@@ -34,14 +39,20 @@ enum KitSlot {
 
   List<String> get tags => tag == null ? const [] : [tag!];
 
-  /// Which place [entry] fills, if any. Its type settles most; a document
-  /// is told by its tag, or by a name that says it plainly. A signature
-  /// or thumb impression that was added as a photo is told by its name.
+  /// The place [entry] would suit, if any: what to offer it for, and the
+  /// size it leaves in. A guess, never a choice — nothing is put into the
+  /// kit by it. The type settles most; a document is told by its tag, or
+  /// by a name that says it plainly. A signature or thumb impression that
+  /// was added as a photo is told by its name. One the user did put in a
+  /// place suits that one, whatever it looks like.
   static KitSlot? of(VaultEntrySummary entry) =>
       ofItem(entry.type, entry.title, entry.tags);
 
   /// [of], for an item that is not a list row.
   static KitSlot? ofItem(EntryType type, String? name, List<String> tags) {
+    for (final mark in tags.map(KitMark.parse).nonNulls) {
+      return mark.slot;
+    }
     final title = name?.toLowerCase() ?? '';
     return switch (type) {
       EntryType.photo =>
@@ -79,27 +90,185 @@ enum KitSlot {
   static final _certificate = RegExp(r'\b(certificate|degree|diploma)\b');
 }
 
-/// What of the kit is in the vault.
+/// "This is the one": the user put an item in a place of a kit.
+///
+/// Kept among the item's own tags, so the choice is sealed, backed up and
+/// restored with the item and needs no table of its own. Never shown as a
+/// tag ([visibleTags]).
+final class KitMark {
+  const KitMark({
+    required this.slot,
+    required this.at,
+    this.person,
+    this.folder,
+  });
+
+  final KitSlot slot;
+
+  /// When it was chosen. The latest choice for a place holds, so two
+  /// phones that chose while apart end up with the same one.
+  final DateTime at;
+
+  /// Whose kit: a person's, or the user's own for `null`.
+  final FolderId? person;
+
+  /// Whose the item was then. Once it is moved to somebody else the
+  /// choice no longer counts: it is their paper now.
+  final FolderId? folder;
+
+  static const _prefix = 'dokki:kit:';
+
+  String get tag =>
+      '$_prefix${slot.name}:${at.millisecondsSinceEpoch}'
+      ':${person ?? ''}:${folder ?? ''}';
+
+  /// `null` for a tag of the user's, or one a later dokki wrote.
+  static KitMark? parse(String tag) {
+    if (!isMark(tag)) {
+      return null;
+    }
+    final parts = tag.substring(_prefix.length).split(':');
+    if (parts.length != 4) {
+      return null;
+    }
+    final [name, time, person, folder] = parts;
+    final slot = KitSlot.values.where((slot) => slot.name == name).firstOrNull;
+    final at = int.tryParse(time);
+    if (slot == null || at == null) {
+      return null;
+    }
+    return KitMark(
+      slot: slot,
+      at: DateTime.fromMillisecondsSinceEpoch(at, isUtc: true),
+      person: person.isEmpty ? null : person,
+      folder: folder.isEmpty ? null : folder,
+    );
+  }
+
+  static bool isMark(String tag) => tag.startsWith(_prefix);
+}
+
+/// [tags] as the user knows them: without dokki's own marks.
+List<String> visibleTags(Iterable<String> tags) => [
+  for (final tag in tags)
+    if (!KitMark.isMark(tag)) tag,
+];
+
+/// Whose papers are in [folder]: that person's, or the user's (`null`) for
+/// one of their [own] folders and for none at all.
+FolderId? ownerOf(FolderId? folder, Set<FolderId> own) =>
+    own.contains(folder) ? null : folder;
+
+/// What the vault has for one place in a kit, for the user to choose from.
+typedef KitOffer = ({
+  /// The kind of thing the place is for, the likeliest first.
+  List<VaultEntrySummary> suiting,
+
+  /// Everything else: nobody but the user knows what is on a picture.
+  List<VaultEntrySummary> others,
+});
+
+/// Which of the vault's items are in one person's kit.
 final class FormKit {
   const FormKit(this.items);
 
-  /// The newest item for each place: forms want a recent photo.
-  factory FormKit.of(Iterable<VaultEntrySummary> entries) {
-    final items = <KitSlot, VaultEntrySummary>{};
+  /// The kit of [person] — the user's own for `null` — out of [entries].
+  factory FormKit.of(
+    Iterable<VaultEntrySummary> entries, {
+    FolderId? person,
+    Set<FolderId> own = const {},
+  }) => everyones(entries, own: own)[ownerOf(person, own)] ?? empty;
+
+  /// Everybody's kit that has something in it — the user's own under
+  /// `null` — out of [entries]: what the user put there, and nothing else.
+  /// [own] are the folders that are the user's; what is in one of them, or
+  /// in none, is theirs.
+  static Map<FolderId?, FormKit> everyones(
+    Iterable<VaultEntrySummary> entries, {
+    Set<FolderId> own = const {},
+  }) {
+    final kits = <FolderId?, Map<KitSlot, VaultEntrySummary>>{};
+    final chosen = <(FolderId?, KitSlot), DateTime>{};
     for (final entry in entries) {
-      final slot = KitSlot.of(entry);
-      if (slot == null) {
-        continue;
-      }
-      final seen = items[slot];
-      if (seen == null || entry.createdAt.isAfter(seen.createdAt)) {
-        items[slot] = entry;
+      final holder = ownerOf(entry.folderId, own);
+      for (final mark in entry.tags.map(KitMark.parse).nonNulls) {
+        final whose = ownerOf(mark.person, own);
+        // Moved to somebody else since — and not to the one whose kit it
+        // is in.
+        if (holder != ownerOf(mark.folder, own) && holder != whose) {
+          continue;
+        }
+        final kit = kits[whose] ??= {};
+        final before = chosen[(whose, mark.slot)];
+        final later = before == null ? 1 : mark.at.compareTo(before);
+        if (later > 0 ||
+            // Chosen in the same instant on two phones: both must agree.
+            later == 0 && entry.id.compareTo(kit[mark.slot]!.id) > 0) {
+          chosen[(whose, mark.slot)] = mark.at;
+          kit[mark.slot] = entry;
+        }
       }
     }
-    return FormKit(items);
+    return kits.map((whose, items) => MapEntry(whose, FormKit(items)));
   }
 
   static const empty = FormKit({});
+
+  /// What of [entries] could go in [slot] of [person]'s kit. What is that
+  /// person's comes before what is somebody else's, and the newest first;
+  /// the order is all dokki has to say about it.
+  static KitOffer offerFor(
+    KitSlot slot,
+    Iterable<VaultEntrySummary> entries, {
+    FolderId? person,
+    Set<FolderId> own = const {},
+  }) {
+    final whose = ownerOf(person, own);
+    int rank(VaultEntrySummary entry) {
+      final suits = KitSlot.of(entry);
+      return suits == slot
+          ? 0
+          : switch (slot) {
+              // A document that does not say which one it is.
+              KitSlot.id ||
+              KitSlot.marks10 ||
+              KitSlot.marks12 ||
+              KitSlot.certificate
+                  when entry.type == EntryType.document && suits == null =>
+                1,
+              _ => 2,
+            };
+    }
+
+    final all =
+        [
+          for (final entry in entries)
+            (
+              entry: entry,
+              rank: rank(entry),
+              theirs: ownerOf(entry.folderId, own) == whose,
+            ),
+        ]..sort((a, b) {
+          if (a.rank != b.rank) {
+            return a.rank.compareTo(b.rank);
+          }
+          if (a.theirs != b.theirs) {
+            return a.theirs ? -1 : 1;
+          }
+          final newer = b.entry.updatedAt.compareTo(a.entry.updatedAt);
+          return newer != 0 ? newer : a.entry.id.compareTo(b.entry.id);
+        });
+    return (
+      suiting: [
+        for (final (:entry, :rank, theirs: _) in all)
+          if (rank < 2) entry,
+      ],
+      others: [
+        for (final (:entry, :rank, theirs: _) in all)
+          if (rank == 2) entry,
+      ],
+    );
+  }
 
   final Map<KitSlot, VaultEntrySummary> items;
 
@@ -110,8 +279,18 @@ final class FormKit {
   bool get isComplete => ready == total;
 
   /// The first place still empty, in the order forms ask.
-  KitSlot? get next =>
-      KitSlot.values.where((slot) => !items.containsKey(slot)).firstOrNull;
+  KitSlot? get next => nextAfter(null);
+
+  /// The first empty place other than [slot], which is being filled.
+  KitSlot? nextAfter(KitSlot? slot) => KitSlot.values
+      .where((other) => other != slot && !items.containsKey(other))
+      .firstOrNull;
+
+  /// The places [id] is in.
+  Iterable<KitSlot> placesOf(EntryId id) => [
+    for (final slot in KitSlot.values)
+      if (items[slot]?.id == id) slot,
+  ];
 }
 
 /// How a kit item leaves the vault.

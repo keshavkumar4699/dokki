@@ -129,8 +129,9 @@ final class VaultEntrySummary {
   final EntryType type;
   final String? title;
 
-  /// Which of a form's documents this is, among other things: "10th",
-  /// "certificate" (`KitSlot`).
+  /// The user's own words for it, among them which of a form's documents
+  /// it is ("10th", "certificate") — and dokki's note of the form kits it
+  /// was put in (`KitMark`), which is never shown.
   final List<String> tags;
   final DateTime createdAt;
   final DateTime updatedAt;

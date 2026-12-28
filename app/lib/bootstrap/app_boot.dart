@@ -159,6 +159,12 @@ final class AppBoot {
   /// Mutable because it is a hand-off between two screens that never
   /// share a widget tree.
   bool connectSyncOnOpen = false;
+
+  /// Set by onboarding when it made a new vault: once it is open, the user
+  /// is asked for their own photo and papers (`KitScreen.first`), before
+  /// Home. Cleared when they are through with that, or skip it. A vault
+  /// that was brought back has them already.
+  bool introduceKit = false;
 }
 
 Future<bool> _noSystemSettings(SystemSettingsPage page) async => false;

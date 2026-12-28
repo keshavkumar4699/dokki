@@ -16,8 +16,8 @@ import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
 import '../../core_ui/widgets/surfaces.dart';
 import '../../l10n/l10n.dart';
+import '../kit/kit_providers.dart' show facesProvider;
 import '../shell/app_shell.dart' show TabTop;
-import 'person_avatar.dart' show facesFor;
 import 'person_card.dart';
 
 class PeopleTab extends ConsumerWidget {
@@ -28,9 +28,6 @@ class PeopleTab extends ConsumerWidget {
     final l = context.l10n;
     final read = ref.watch(foldersProvider);
     final folders = read.valueOrNull ?? const <Folder>[];
-    final entries =
-        ref.watch(entriesProvider(null)).valueOrNull ??
-        const <VaultEntrySummary>[];
     return TabTop(
       index: 1,
       child: Scaffold(
@@ -89,7 +86,7 @@ class PeopleTab extends ConsumerWidget {
                 ),
               )
             else
-              PeopleGrid(folders: folders, faces: facesFor(entries)),
+              PeopleGrid(folders: folders, faces: ref.watch(facesProvider)),
             // Clear of the bar (the shell's padding counts it).
             SliverToBoxAdapter(
               child: SizedBox(

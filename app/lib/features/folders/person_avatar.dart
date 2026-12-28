@@ -1,7 +1,7 @@
 /// A person's face: their folder photo in a circle; without one, the
-/// newest photo filed under them (a passport photo, usually); failing
-/// both, their initials on a soft tint picked from the name, so two people
-/// never look alike.
+/// passport photo in their form kit (`facesProvider`); failing both, their
+/// initials on a soft tint picked from the name, so two people never look
+/// alike.
 library;
 
 import 'package:flutter/material.dart';
@@ -12,27 +12,9 @@ import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/thumbnail_image.dart';
 import '../../l10n/l10n.dart';
 
-/// Per person, the cover of the newest photo filed under them — the face
-/// shown for someone with no photo of their own.
-Map<FolderId, VersionId> facesFor(List<VaultEntrySummary> entries) {
-  final newest = <FolderId, VaultEntrySummary>{};
-  for (final e in entries) {
-    final folder = e.folderId;
-    if (folder == null ||
-        e.type != EntryType.photo ||
-        e.coverVersionId == null) {
-      continue;
-    }
-    final seen = newest[folder];
-    if (seen == null || e.updatedAt.isAfter(seen.updatedAt)) {
-      newest[folder] = e;
-    }
-  }
-  return {
-    for (final MapEntry(:key, :value) in newest.entries)
-      key: value.coverVersionId!,
-  };
-}
+/// What a person is called where their whole name is too long.
+String firstNameOf(Folder folder) =>
+    folder.name.trim().split(RegExp(r'\s+')).first;
 
 /// The hero tag a person's avatar flies under between screens.
 String personHeroTag(FolderId id) => 'person-$id';
@@ -48,8 +30,8 @@ class PersonAvatar extends StatelessWidget {
   final Folder folder;
   final double size;
 
-  /// A photo entry's cover to show when the person has no photo of
-  /// their own.
+  /// What to show when the person has no picture of their own: the photo
+  /// in their form kit.
   final VersionId? fallback;
 
   static String initials(String name) {

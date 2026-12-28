@@ -1898,6 +1898,9 @@ class AppLocalizationsMr extends AppLocalizations {
   String get savedNextAddPerson => 'एखाद्या व्यक्तीमध्ये जोडा';
 
   @override
+  String get savedNextKit => 'फॉर्म किटमध्ये ठेवा';
+
+  @override
   String get editorNoEdges =>
       'पानाच्या कडा सापडल्या नाहीत. कोपरे सेट करण्यासाठी क्रॉप वर टॅप करा.';
 
@@ -2108,6 +2111,16 @@ class AppLocalizationsMr extends AppLocalizations {
   String get onboardingOtherAccount => 'दुसरे Google खाते निवडा';
 
   @override
+  String get setupTitle => 'तुमचा फोटो आणि कागदपत्रे';
+
+  @override
+  String get setupBody =>
+      'फॉर्मला जे लागते ते जोडा. पुढच्या वेळी एका टॅपमध्ये मिळेल. काहीही वगळून नंतर जोडू शकता.';
+
+  @override
+  String get setupSkip => 'आत्ता नको';
+
+  @override
   String get unlockNoBackup =>
       'त्या खात्यात dokki चा बॅकअप नाही. ज्या Google खात्यात तुमचा बॅकअप आहे ते निवडा.';
 
@@ -2163,6 +2176,21 @@ class AppLocalizationsMr extends AppLocalizations {
 
   @override
   String get kitTitle => 'फॉर्म किट';
+
+  @override
+  String get kitSeeAll => 'सर्व पाहा';
+
+  @override
+  String get kitSetUp => 'तयार करा';
+
+  @override
+  String kitOf(String name) {
+    return '$name यांचे फॉर्म किट';
+  }
+
+  @override
+  String get kitBody =>
+      'तुम्ही इथे ठेवता तेच फॉर्ममध्ये जाते. प्रत्येक गोष्ट वेगळी फाइल म्हणून डाउनलोड होते.';
 
   @override
   String kitSlotName(String slot) {
@@ -2242,6 +2270,56 @@ class AppLocalizationsMr extends AppLocalizations {
   String get kitScan => 'आत्ता स्कॅन करा';
 
   @override
+  String get kitChoose => 'निवडा';
+
+  @override
+  String get kitChooseBody => 'तुमच्या फॉर्ममध्ये कोणते जावे?';
+
+  @override
+  String get kitChooseFiles => 'dokki मध्ये आधीपासून';
+
+  @override
+  String get kitChooseAll => 'सर्व फाइल्स दाखवा';
+
+  @override
+  String kitPut(String name) {
+    return 'फॉर्म किटमध्ये ठेवले: $name';
+  }
+
+  @override
+  String get kitChange => 'दुसरे निवडा';
+
+  @override
+  String get kitTakeOut => 'किटमधून काढा';
+
+  @override
+  String get kitTakenOut => 'किटमधून काढले. ते तुमच्या फाइल्समध्ये अजून आहे.';
+
+  @override
+  String get kitUse => 'माझ्या फॉर्म किटमध्ये ठेवा';
+
+  @override
+  String kitUseFor(String name) {
+    return '$name यांच्या फॉर्म किटमध्ये ठेवा';
+  }
+
+  @override
+  String get kitUsed => 'माझ्या फॉर्म किटमध्ये आहे';
+
+  @override
+  String kitUsedFor(String name) {
+    return '$name यांच्या फॉर्म किटमध्ये आहे';
+  }
+
+  @override
+  String kitInsteadOf(String name) {
+    return '“$name” ऐवजी';
+  }
+
+  @override
+  String get kitWhichPlace => 'फॉर्मसाठी हे काय आहे?';
+
+  @override
   String kitScanNext(String name) {
     return '$name जोडा';
   }
@@ -2253,14 +2331,19 @@ class AppLocalizationsMr extends AppLocalizations {
   String get kitDownloaded => 'डाउनलोड झाले';
 
   @override
-  String kitDownloadAll(int count) {
+  String kitDownloadEach(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'तयार असलेल्या सर्व $count फाइल्स डाउनलोड करा',
-      one: 'तयार असलेली एक फाइल डाउनलोड करा',
+      other: '$count फाइल्स डाउनलोड करा',
+      one: '1 फाइल डाउनलोड करा',
     );
     return '$_temp0';
+  }
+
+  @override
+  String kitDownloadingOf(int at, int total) {
+    return '$total पैकी $at डाउनलोड होत आहे';
   }
 
   @override

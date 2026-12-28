@@ -1,7 +1,7 @@
 /// One person's page (2026-12-22): their face and name on cream, then
-/// their own form kit — what is ready, what is missing, all of it into
-/// Downloads at once — and everything filed under them, the first of it
-/// in view without scrolling. Whatever is added here is filed here.
+/// their own form kit — what is ready and what is missing — and everything
+/// filed under them, the first of it in view without scrolling. Whatever
+/// is added here is filed here.
 library;
 
 import 'dart:async';
@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:vault_app_core/vault_app_core.dart';
 import 'package:vault_domain/vault_domain.dart';
 
 import '../../bootstrap/providers.dart';
@@ -123,7 +124,7 @@ class _FolderScreenState extends ConsumerState<FolderScreen> {
     // Straight to the camera, on the kind in view.
     void add() =>
         unawaited(addAnything(context, folderId: folder.id, kind: filter));
-    final kit = ref.watch(personKitProvider(folder.id));
+    final kit = ref.watch(kitProvider(folder.id));
     const gutter = EdgeInsets.symmetric(horizontal: DokkiSpace.gutter);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -138,7 +139,7 @@ class _FolderScreenState extends ConsumerState<FolderScreen> {
                 SliverToBoxAdapter(
                   child: _Top(
                     folder: folder,
-                    face: facesFor(all)[folder.id],
+                    face: kit[KitSlot.photo]?.coverVersionId,
                     items: all.length,
                     leaving: _leaving,
                     onEdit: () =>
@@ -225,9 +226,7 @@ class _FolderScreenState extends ConsumerState<FolderScreen> {
                         onPressed: _leaving ? null : add,
                         icon: const Icon(Icons.photo_camera_rounded),
                         label: Text(
-                          l.folderAddFor(
-                            folder.name.trim().split(RegExp(r'\s+')).first,
-                          ),
+                          l.folderAddFor(firstNameOf(folder)),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),

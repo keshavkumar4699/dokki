@@ -13,24 +13,17 @@ import 'package:dokki/features/vault_list/entry_card.dart';
 import 'package:dokki/l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_app_core/vault_app_core.dart';
 import 'package:vault_domain/vault_domain.dart';
 
 import 'lock_gate_test.dart' show app;
 import 'support/fakes.dart';
+import 'support/fonts.dart';
 import 'support/test_graph.dart';
 
 void main() {
-  // Measured in the letters dokki is really set in.
-  setUpAll(() async {
-    final outfit = FontLoader(DokkiFont.family);
-    for (final weight in ['Regular', 'Medium', 'SemiBold']) {
-      outfit.addFont(rootBundle.load('assets/fonts/Outfit-$weight.ttf'));
-    }
-    await outfit.load();
-  });
+  setUpAll(loadDokkiFonts);
 
   /// The whole app on a small phone at the largest text.
   Future<void> smallPhone(WidgetTester tester, TestGraph g) async {

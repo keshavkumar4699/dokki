@@ -52,14 +52,18 @@ void main() {
     await tester.tap(find.text('Continue with Google'));
     await tester.pumpAndSettle();
     expect(g.signInCalls, 1);
-    // No PIN to choose, nothing to write down or confirm: Home.
-    expect(find.byType(HomeTab), findsOneWidget);
+    // No PIN to choose, nothing to write down or confirm: the vault is
+    // open, and asks for its owner's photo and papers.
+    expect(find.text('Your photo and papers'), findsOneWidget);
     expect(g.keys.hasVault, isTrue);
     expect(g.restoreCalls, 0);
     // The vault opened, so the account chosen at the first screen is the
     // one the keyring was published to — exactly once.
     expect(g.syncLink.connected, [g.graph.context.deviceId]);
     expect(g.boot.connectSyncOnOpen, isFalse);
+    await tester.tap(find.text('Skip for now'));
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeTab), findsOneWidget);
   });
 
   testWidgets('dismissing the phone\'s prompt makes no vault; Try again picks '
@@ -72,13 +76,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(g.keys.hasVault, isFalse);
     expect(g.boot.connectSyncOnOpen, isFalse);
+    expect(g.boot.introduceKit, isFalse);
     // Still signed in: not asked for the account a second time.
     g.keys.promptAnswer = true;
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(g.signInCalls, 1);
     expect(g.keys.hasVault, isTrue);
-    expect(find.byType(HomeTab), findsOneWidget);
+    expect(find.text('Your photo and papers'), findsOneWidget);
     expect(g.syncLink.connected, [g.graph.context.deviceId]);
   });
 
@@ -200,7 +205,7 @@ void main() {
     expect(g.anotherAccountAsked, isTrue);
     expect(g.restoreCalls, 0);
     expect(g.keys.hasVault, isTrue);
-    expect(find.byType(HomeTab), findsOneWidget);
+    expect(find.text('Your photo and papers'), findsOneWidget);
   });
 
   testWidgets('a backup from before 2026-12-22 asks for the PIN its owner '

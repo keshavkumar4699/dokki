@@ -119,6 +119,7 @@ final class AppGraph {
     required this.folders,
     required this.recents,
     required this.kitSizes,
+    required this.kitPlaces,
   });
 
   final VaultContext context;
@@ -140,6 +141,9 @@ final class AppGraph {
 
   /// The size picked for each place in the form kit (never synced).
   final KitSizes kitSizes;
+
+  /// What the user put into the form kits.
+  final KitPlaces kitPlaces;
   final VaultQueries queries;
   final CreateEntryUseCase createEntry;
   final AddAssetUseCase addAsset;

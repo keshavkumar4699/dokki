@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vault_app_core/vault_app_core.dart';
 
 import '../../core_ui/motion.dart';
@@ -16,8 +17,9 @@ import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/sparkle.dart';
 import '../../l10n/l10n.dart';
 import 'kit_copy.dart';
+import 'kit_providers.dart';
 
-class KitBars extends StatefulWidget {
+class KitBars extends ConsumerStatefulWidget {
   const KitBars({
     required this.kit,
     required this.onTap,
@@ -30,10 +32,10 @@ class KitBars extends StatefulWidget {
   final double height;
 
   @override
-  State<KitBars> createState() => _KitBarsState();
+  ConsumerState<KitBars> createState() => _KitBarsState();
 }
 
-class _KitBarsState extends State<KitBars> {
+class _KitBarsState extends ConsumerState<KitBars> {
   /// What the bars show as filled. Lags the kit until the bars can be
   /// seen, so a place filled on another screen fills here on the way back.
   late Set<KitSlot> _shown = widget.kit.items.keys.toSet();
@@ -57,13 +59,17 @@ class _KitBarsState extends State<KitBars> {
         (now.length == _shown.length && now.containsAll(_shown))) {
       return;
     }
-    final gained = now.difference(_shown).isNotEmpty;
+    final cheers = ref.read(kitCheersProvider);
+    final news = [
+      for (final slot in now.difference(_shown))
+        if (cheers.isNews((slot, widget.kit[slot]!.id))) slot,
+    ];
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
         return;
       }
       setState(() => _shown = now);
-      if (gained) {
+      if (news.isNotEmpty) {
         unawaited(HapticFeedback.mediumImpact());
         playSound(context, DokkiSound.ready);
       }

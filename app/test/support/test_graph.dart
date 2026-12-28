@@ -218,6 +218,7 @@ final class TestGraph {
       ),
       recents: RecentsUseCases(context: context, recents: recents),
       kitSizes: KitSizes(choices: choices),
+      kitPlaces: KitPlaces(context: context, entries: repo),
       folders: FolderUseCases(
         context: context,
         folders: repo,

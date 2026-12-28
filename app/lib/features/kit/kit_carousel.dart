@@ -1,7 +1,8 @@
 /// The card at the top of Home (2026-12-22): one thing forms ask for at a
 /// time — what it is, the size it leaves in, and Download and Share, one
 /// tap each. Swiping or the arrows go round through all seven; a place
-/// that is still empty offers the camera instead. The slider under the
+/// that is still empty offers the camera instead, and what is there
+/// already to choose from. The slider under the
 /// card is the file-size limit of the one in front, because that is what
 /// changes from form to form.
 library;
@@ -26,9 +27,13 @@ import '../../l10n/l10n.dart';
 import '../../routing/routes.dart';
 import '../vault_list/entry_card.dart' show coverHeroTag;
 import 'kit_actions.dart';
+import 'kit_choose_sheet.dart';
 import 'kit_copy.dart';
 import 'kit_providers.dart';
 import 'kit_size_sheet.dart';
+
+/// Phones narrower than this get a taller card.
+const _narrow = 340.0;
 
 class KitCarousel extends ConsumerStatefulWidget {
   const KitCarousel({required this.kit, super.key});
@@ -116,8 +121,12 @@ class _KitCarouselState extends ConsumerState<KitCarousel> {
     final l = context.l10n;
     final front = ref.watch(kitFrontProvider);
     final scale = MediaQuery.textScalerOf(context).scale(1);
-    final height = 222 + math.max<double>(0, scale - 1) * 120;
     final width = MediaQuery.sizeOf(context).width;
+    // On the narrowest phones the words need a line more.
+    final height =
+        222 +
+        math.max<double>(0, scale - 1) * 120 +
+        (width < _narrow ? 18 * scale : 0);
     final side = (width - _cardWidth(width)) / 2;
     return Column(
       children: [
@@ -268,7 +277,7 @@ class _KitCard extends ConsumerWidget {
     final entry = this.entry;
     final quiet = scheme.onSurfaceVariant;
     void open() => entry == null
-        ? unawaited(scanForKit(context, slot))
+        ? unawaited(chooseForKit(context, ref, slot))
         : unawaited(context.push(Routes.entry(entry.id)));
     return DokkiPanel(
       tone: PanelTone.haze,
@@ -294,24 +303,20 @@ class _KitCard extends ConsumerWidget {
                     const SizedBox(height: 2),
                     Text(
                       entry == null ? slot.tip(l) : _nameLine(l, ref, entry),
-                      maxLines: entry == null ? 3 : 1,
+                      maxLines: entry != null
+                          ? 1
+                          : MediaQuery.sizeOf(context).width < _narrow
+                          ? 4
+                          : 3,
                       overflow: TextOverflow.ellipsis,
                       style: text.bodySmall?.copyWith(color: quiet),
                     ),
                     const Spacer(),
-                    _SizeLine(slot: slot, size: size),
-                    const SizedBox(height: DokkiSpace.md),
                     if (entry == null)
-                      ActionButton(
-                        compact: true,
-                        label: l.kitScan,
-                        icon: Icons.photo_camera_rounded,
-                        onPressed: () async {
-                          await scanForKit(context, slot);
-                          return false;
-                        },
-                      )
-                    else
+                      _GetIt(slot: slot)
+                    else ...[
+                      _SizeLine(slot: slot, size: size),
+                      const SizedBox(height: DokkiSpace.md),
                       ActionButton(
                         compact: true,
                         label: l.kitDownload,
@@ -325,6 +330,7 @@ class _KitCard extends ConsumerWidget {
                           size: size,
                         ),
                       ),
+                    ],
                   ],
                 ),
               ),
@@ -332,7 +338,8 @@ class _KitCard extends ConsumerWidget {
               SizedBox.fromSize(
                 size: _coverSize(
                   box,
-                  MediaQuery.textScalerOf(context).scale(1),
+                  words: entry == null ? _GetIt.widthOf(context, ref, slot) : 0,
+                  textScale: MediaQuery.textScalerOf(context).scale(1),
                 ),
                 child: _LeaningCover(
                   pages: pages,
@@ -373,15 +380,78 @@ class _KitCard extends ConsumerWidget {
     );
   }
 
-  /// As big as in the design where there is room; on a narrow phone, or
-  /// with large text, it gives way to the words and the button.
-  static Size _coverSize(BoxConstraints box, double textScale) {
-    final words = 134 * math.max<double>(1, textScale);
+  /// As big as in the design where there is room; on a narrow phone, with
+  /// large text or in a language of long words it gives way to the words
+  /// and the buttons.
+  static Size _coverSize(
+    BoxConstraints box, {
+    required double words,
+    required double textScale,
+  }) {
+    final beside = math.max(134 * math.max<double>(1, textScale), words);
     final width = math.min<double>(
       math.min<double>(box.maxHeight - 6, 176) / coverRatio,
-      math.max<double>(box.maxWidth - DokkiSpace.md - words, 84),
+      math.max<double>(box.maxWidth - DokkiSpace.md - beside, 84),
     );
     return Size(width, width * coverRatio);
+  }
+}
+
+/// The two ways to fill the place on the card: the camera; and the
+/// phone's gallery — or what dokki has already, once something there
+/// would suit.
+class _GetIt extends ConsumerWidget {
+  const _GetIt({required this.slot});
+
+  final KitSlot slot;
+
+  /// The room the two of them would like.
+  static double widthOf(BuildContext context, WidgetRef ref, KitSlot slot) {
+    final l = context.l10n;
+    return math.max(
+      ActionButton.compactWidth(context, l.kitScan),
+      ActionButton.compactWidth(
+        context,
+        _nothingSuits(ref, slot) ? l.sourceGallery : l.kitChoose,
+      ),
+    );
+  }
+
+  static bool _nothingSuits(WidgetRef ref, KitSlot slot) =>
+      ref.watch(kitOfferProvider((slot, null))).suiting.isEmpty;
+
+  /// Another screen, not work to wait for: the button is ready again at
+  /// once.
+  static Future<bool> _open(Future<void> screen) async {
+    unawaited(screen);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final none = _nothingSuits(ref, slot);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ActionButton(
+          compact: true,
+          label: l.kitScan,
+          icon: Icons.photo_camera_rounded,
+          onPressed: () => _open(addForKit(context, slot)),
+        ),
+        const SizedBox(height: DokkiSpace.xs),
+        ActionButton(
+          compact: true,
+          quiet: true,
+          label: none ? l.sourceGallery : l.kitChoose,
+          icon: none
+              ? Icons.photo_library_rounded
+              : Icons.auto_awesome_motion_rounded,
+          onPressed: () => _open(chooseOrPick(context, ref, slot)),
+        ),
+      ],
+    );
   }
 }
 

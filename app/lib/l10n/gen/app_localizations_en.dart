@@ -1894,6 +1894,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get savedNextAddPerson => 'Add to a person';
 
   @override
+  String get savedNextKit => 'Use in form kit';
+
+  @override
   String get editorNoEdges =>
       'Couldn’t find the page’s edges. Tap Crop to set the corners.';
 
@@ -2103,6 +2106,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingOtherAccount => 'Use another Google account';
 
   @override
+  String get setupTitle => 'Your photo and papers';
+
+  @override
+  String get setupBody =>
+      'Add what forms ask you for. Next time it is one tap. Skip anything and add it later.';
+
+  @override
+  String get setupSkip => 'Skip for now';
+
+  @override
   String get unlockNoBackup =>
       'There is no dokki backup in that account. Pick the Google account you back up to.';
 
@@ -2157,6 +2170,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get kitTitle => 'Form kit';
+
+  @override
+  String get kitSeeAll => 'See all';
+
+  @override
+  String get kitSetUp => 'Set up';
+
+  @override
+  String kitOf(String name) {
+    return '$name’s form kit';
+  }
+
+  @override
+  String get kitBody =>
+      'Only what you put here goes to your forms. Each one downloads as its own file.';
 
   @override
   String kitSlotName(String slot) {
@@ -2236,6 +2264,56 @@ class AppLocalizationsEn extends AppLocalizations {
   String get kitScan => 'Scan now';
 
   @override
+  String get kitChoose => 'Choose';
+
+  @override
+  String get kitChooseBody => 'Which one should your forms get?';
+
+  @override
+  String get kitChooseFiles => 'Already in dokki';
+
+  @override
+  String get kitChooseAll => 'Show all files';
+
+  @override
+  String kitPut(String name) {
+    return 'In the form kit: $name';
+  }
+
+  @override
+  String get kitChange => 'Choose another';
+
+  @override
+  String get kitTakeOut => 'Take out of the kit';
+
+  @override
+  String get kitTakenOut => 'Taken out of the kit. It is still in your files.';
+
+  @override
+  String get kitUse => 'Use in my form kit';
+
+  @override
+  String kitUseFor(String name) {
+    return 'Use in $name’s form kit';
+  }
+
+  @override
+  String get kitUsed => 'In my form kit';
+
+  @override
+  String kitUsedFor(String name) {
+    return 'In $name’s form kit';
+  }
+
+  @override
+  String kitInsteadOf(String name) {
+    return 'Instead of “$name”';
+  }
+
+  @override
+  String get kitWhichPlace => 'What is it for your forms?';
+
+  @override
   String kitScanNext(String name) {
     return 'Add $name';
   }
@@ -2247,14 +2325,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get kitDownloaded => 'Downloaded';
 
   @override
-  String kitDownloadAll(int count) {
+  String kitDownloadEach(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Download all $count files that are ready',
-      one: 'Download the one file that is ready',
+      other: 'Download $count files',
+      one: 'Download 1 file',
     );
     return '$_temp0';
+  }
+
+  @override
+  String kitDownloadingOf(int at, int total) {
+    return 'Downloading $at of $total';
   }
 
   @override

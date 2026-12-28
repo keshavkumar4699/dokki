@@ -18,6 +18,7 @@ import 'package:vault_domain/vault_domain.dart';
 
 import 'lock_gate_test.dart' show app;
 import 'support/fakes.dart';
+import 'support/kit.dart';
 import 'support/test_graph.dart';
 
 void main() {
@@ -25,22 +26,12 @@ void main() {
 
   setUp(() => g = TestGraph(unlocked: true));
 
+  /// An item the user put into [slot] of the kit of whoever it belongs to.
   Future<VaultEntry> add(
     String? title, {
-    EntryType type = EntryType.photo,
-    List<String> tags = const [],
+    KitSlot slot = KitSlot.photo,
     FolderId? folderId,
-  }) async => unwrap(
-    await g.graph.createEntry.execute(
-      CreateEntryCommand(
-        type: type,
-        title: title,
-        tags: tags,
-        source: sourceOf(700, 900),
-        folderId: folderId,
-      ),
-    ),
-  );
+  }) => addTo(g, title, slot: slot, folderId: folderId);
 
   /// The app in a phone-shaped window (a Pixel's 411 × 891).
   Future<void> start(WidgetTester tester) async {
@@ -196,8 +187,7 @@ void main() {
     expect(find.text('500 KB'), findsOneWidget);
   });
 
-  testWidgets('the kit is mine: what is in somebody else’s folder fills '
-      'theirs', (tester) async {
+  testWidgets('everybody’s kit is their own', (tester) async {
     final me = unwrap(
       await g.graph.folders.create(name: 'Keya', relation: 'Me'),
     );
@@ -206,45 +196,21 @@ void main() {
     );
     await add('Mine', folderId: me.id);
     await add('Hers', folderId: asha.id);
-    await add('Her sign', type: EntryType.signature, folderId: asha.id);
-    await add('No one’s', type: EntryType.id);
+    await add('Her sign', slot: KitSlot.signature, folderId: asha.id);
+    await add('No one’s', slot: KitSlot.id);
     await start(tester);
     final read = container(tester);
-    expect(
-      read.read(ownKitProvider).items.map((k, v) => MapEntry(k, v.title)),
-      {KitSlot.photo: 'Mine', KitSlot.id: 'No one’s'},
-    );
-    expect(
-      read
-          .read(personKitProvider(asha.id))
-          .items
-          .map((k, v) => MapEntry(k, v.title)),
-      {KitSlot.photo: 'Hers', KitSlot.signature: 'Her sign'},
-    );
+    Map<KitSlot, String?> kit(FolderId? person) => read
+        .read(kitProvider(person))
+        .items
+        .map((slot, entry) => MapEntry(slot, entry.title));
+    expect(kit(null), {KitSlot.photo: 'Mine', KitSlot.id: 'No one’s'});
+    expect(kit(me.id), kit(null));
+    expect(kit(asha.id), {
+      KitSlot.photo: 'Hers',
+      KitSlot.signature: 'Her sign',
+    });
     expect(find.text('Hi, Keya'), findsOneWidget);
-  });
-
-  testWidgets('the whole kit at once, each file in its own size and under '
-      'its own name', (tester) async {
-    await add('Asha 2026');
-    await add('Asha sign', type: EntryType.signature);
-    await add('Marks', type: EntryType.document, tags: ['10th']);
-    await start(tester);
-    final all = find.byTooltip('Download all 3 files that are ready');
-    await tester.scrollUntilVisible(
-      all,
-      120,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(all);
-    await tester.pumpAndSettle();
-    expect(g.downloadNames, ['Asha 2026.bin', 'Asha sign.bin', 'Marks.bin']);
-    expect(find.text('3 files saved to Downloads'), findsOneWidget);
-    expect(
-      [for (final r in g.exportEngine.requests) r.format],
-      [OutputFormat.jpeg, OutputFormat.jpeg, OutputFormat.pdf],
-    );
   });
 
   testWidgets('sounds off in Settings: dokki is silent', (tester) async {

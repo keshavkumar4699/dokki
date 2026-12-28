@@ -2161,6 +2161,10 @@
   "@savedNextAddPerson": {
     "description": "Snackbar action right after a new item is saved: file it under a person."
   },
+  "savedNextKit": "Use in form kit",
+  "@savedNextKit": {
+    "description": "Button on the \"Saved\" message after adding something that would fit an empty place of the form kit."
+  },
   "editorNoEdges": "Couldn’t find the page’s edges. Tap Crop to set the corners.",
   "@editorNoEdges": {
     "description": "Editor hint when the page's edges were not found; Crop opens the corners."
@@ -2375,6 +2379,18 @@
   "@onboardingOtherAccount": {
     "description": "Button: opens the Google account chooser again."
   },
+  "setupTitle": "Your photo and papers",
+  "@setupTitle": {
+    "description": "First page after signing up: asks for the user's own photo, signature and papers. Everything on it can be skipped."
+  },
+  "setupBody": "Add what forms ask you for. Next time it is one tap. Skip anything and add it later.",
+  "@setupBody": {
+    "description": "Under that title."
+  },
+  "setupSkip": "Skip for now",
+  "@setupSkip": {
+    "description": "Button that leaves that page with nothing added."
+  },
   "unlockNoBackup": "There is no dokki backup in that account. Pick the Google account you back up to.",
   "@unlockNoBackup": {
     "description": "Unlock screen: the chosen Google account holds no backup."
@@ -2447,6 +2463,27 @@
   "kitTitle": "Form kit",
   "@kitTitle": {
     "description": "The seven things an application form asks for, shown together with how many are ready."
+  },
+  "kitSeeAll": "See all",
+  "@kitSeeAll": {
+    "description": "Button on the form kit card on Home: opens the page with everything in the kit."
+  },
+  "kitSetUp": "Set up",
+  "@kitSetUp": {
+    "description": "The same button while nothing is in the kit yet."
+  },
+  "kitOf": "{name}’s form kit",
+  "@kitOf": {
+    "description": "Title of another person's form kit.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "kitBody": "Only what you put here goes to your forms. Each one downloads as its own file.",
+  "@kitBody": {
+    "description": "Under the title of the form kit page: dokki never puts anything in the kit by itself, and files are never bundled."
   },
   "kitSlotName": "{slot, select, photo{Passport photo} signature{Signature} thumb{Thumb impression} id{ID card} marks10{10th marksheet} marks12{12th marksheet} certificate{Certificate} other{Item}}",
   "@kitSlotName": {
@@ -2536,6 +2573,82 @@
   "@kitScan": {
     "description": "Button on an empty place in the form kit: opens the camera."
   },
+  "kitChoose": "Choose",
+  "@kitChoose": {
+    "description": "Button beside \"Scan now\" on an empty place of the form kit: pick a picture or an item that is already on the phone or in dokki."
+  },
+  "kitChooseBody": "Which one should your forms get?",
+  "@kitChooseBody": {
+    "description": "In the sheet that fills a place of the form kit; the sheet is titled with the place, such as \"Passport photo\"."
+  },
+  "kitChooseFiles": "Already in dokki",
+  "@kitChooseFiles": {
+    "description": "Heading in that sheet, over the items already in the user's vault."
+  },
+  "kitChooseAll": "Show all files",
+  "@kitChooseAll": {
+    "description": "Button in that sheet: list every item, not only the kind that fits the place."
+  },
+  "kitPut": "In the form kit: {name}",
+  "@kitPut": {
+    "description": "Said after an item was put into the form kit; name is the place, such as \"Passport photo\".",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "kitChange": "Choose another",
+  "@kitChange": {
+    "description": "In the menu of a filled place: pick another item for it."
+  },
+  "kitTakeOut": "Take out of the kit",
+  "@kitTakeOut": {
+    "description": "Takes an item out of the form kit; the item itself stays."
+  },
+  "kitTakenOut": "Taken out of the kit. It is still in your files.",
+  "@kitTakenOut": {
+    "description": "Said after that."
+  },
+  "kitUse": "Use in my form kit",
+  "@kitUse": {
+    "description": "On an item's page: put it into the user's own form kit."
+  },
+  "kitUseFor": "Use in {name}’s form kit",
+  "@kitUseFor": {
+    "description": "The same for the person whose folder the item is in.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "kitUsed": "In my form kit",
+  "@kitUsed": {
+    "description": "On the page of an item that is in the user's own form kit."
+  },
+  "kitUsedFor": "In {name}’s form kit",
+  "@kitUsedFor": {
+    "description": "The same for another person's kit.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "kitInsteadOf": "Instead of “{name}”",
+  "@kitInsteadOf": {
+    "description": "Under \"Use in my form kit\" when that place already holds another item; name is that item's name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "kitWhichPlace": "What is it for your forms?",
+  "@kitWhichPlace": {
+    "description": "Title of the sheet that asks which place of the form kit a document goes in: 10th marksheet, 12th marksheet or certificate."
+  },
   "kitScanNext": "Add {name}",
   "@kitScanNext": {
     "description": "Button after saving an item: opens the camera for the next thing missing from the form kit. {name} is like 'Sign' or '10th'.",
@@ -2553,11 +2666,23 @@
   "@kitDownloaded": {
     "description": "The same button for two seconds after it worked."
   },
-  "kitDownloadAll": "{count, plural, =1{Download the one file that is ready} other{Download all {count} files that are ready}}",
-  "@kitDownloadAll": {
-    "description": "Round button on the form-kit card: everything that is ready, into Downloads. Read out by screen readers and shown on a long press.",
+  "kitDownloadEach": "{count, plural, =1{Download 1 file} other{Download {count} files}}",
+  "@kitDownloadEach": {
+    "description": "Button at the foot of the form kit page: downloads the items that are ready one after another, each as a file of its own.",
     "placeholders": {
       "count": {
+        "type": "int"
+      }
+    }
+  },
+  "kitDownloadingOf": "Downloading {at} of {total}",
+  "@kitDownloadingOf": {
+    "description": "On that button while it works.",
+    "placeholders": {
+      "at": {
+        "type": "int"
+      },
+      "total": {
         "type": "int"
       }
     }

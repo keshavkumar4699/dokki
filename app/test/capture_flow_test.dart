@@ -15,6 +15,7 @@ import 'package:dokki/features/entry_detail/look_strip.dart';
 import 'package:dokki/features/home/home_tab.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vault_app_core/vault_app_core.dart';
 import 'package:vault_domain/vault_domain.dart';
 
 import 'lock_gate_test.dart' show app;
@@ -99,17 +100,17 @@ void main() {
     expect(saved.single.type, EntryType.document);
     expect(saved.single.title, 'Rent agreement');
     // The new entry opens, says it is saved, and offers the next step:
-    // the first thing the form kit still misses.
+    // whose it is.
     expect(find.byType(EntryDetailScreen), findsOneWidget);
     expect(find.text('Rent agreement'), findsOneWidget);
-    expect(find.text('Saved in your vault. 0 of 7 ready.'), findsOneWidget);
-    await tester.tap(find.widgetWithText(SnackBarAction, 'Add Photo'));
+    expect(find.text('Saved in your vault.'), findsOneWidget);
+    await tester.tap(find.widgetWithText(SnackBarAction, 'Add to a person'));
     await tester.pumpAndSettle();
-    expect(find.text('Take a photo'), findsOneWidget);
+    expect(find.text('Move to a folder'), findsOneWidget);
   });
 
-  testWidgets('a name most people give is one tap: it saves, and fills that '
-      'place in the form kit', (tester) async {
+  testWidgets('a name most people give is one tap: it saves — and offers '
+      'that place in the form kit, without taking it', (tester) async {
     g.scanner.shots.add((400, 560));
     await openCamera(tester, type: 'Document');
     await tester.tap(find.bySemanticsLabel('Take picture'));
@@ -118,8 +119,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ActionChip, '10th marksheet'));
     await tester.pumpAndSettle();
-    expect((await entries()).single.title, '10th marksheet');
-    expect(find.text('Saved in your vault. 1 of 7 ready.'), findsOneWidget);
+    final saved = (await entries()).single;
+    expect(saved.title, '10th marksheet');
+    expect(FormKit.of([saved]).items, isEmpty);
+    expect(find.text('Saved in your vault.'), findsOneWidget);
+    await tester.tap(find.widgetWithText(SnackBarAction, 'Use in form kit'));
+    await tester.pumpAndSettle();
+    expect(find.text('In the form kit: 10th marksheet'), findsOneWidget);
+    expect(FormKit.of(await entries())[KitSlot.marks10]?.id, saved.id);
   });
 
   testWidgets('going back from the name keeps the editor, and saves nothing', (

@@ -1,5 +1,7 @@
 /// GoRouter configuration (§15.2). One `redirect`: no vault exists →
-/// onboarding; a vault exists → never onboarding. Locking is not a place
+/// onboarding; a vault exists → never onboarding, but on to Home — or, for
+/// a vault made a moment ago, to the page that asks for the user's own
+/// photo and papers. Locking is not a place
 /// any more (2026-12-22): `LockGate` draws the lock over whatever screen
 /// is open and keeps it for the next unlock.
 library;
@@ -15,6 +17,7 @@ import '../features/entry_detail/entry_detail_screen.dart';
 import '../features/folders/folder_screen.dart';
 import '../features/folders/people_screen.dart';
 import '../features/home/home_tab.dart';
+import '../features/kit/kit_screen.dart';
 import '../features/onboarding/onboarding_flow.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/shell/app_shell.dart';
@@ -45,7 +48,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         return at == Routes.onboarding ? null : Routes.onboarding;
       }
       if (at == Routes.onboarding) {
-        return Routes.vault;
+        return ref.read(appBootProvider).introduceKit
+            ? Routes.start
+            : Routes.vault;
       }
       return null;
     },
@@ -54,6 +59,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.onboarding,
         pageBuilder: (_, state) =>
             FadeThroughPage(key: state.pageKey, child: const OnboardingFlow()),
+      ),
+      GoRoute(
+        path: Routes.start,
+        pageBuilder: (_, state) => FadeThroughPage(
+          key: state.pageKey,
+          child: const KitScreen(first: true),
+        ),
       ),
       // The three tabs (2026-12-22): each keeps its own stack and scroll
       // position while another is in front.
@@ -123,6 +135,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.folderPattern,
         builder: (_, state) =>
             FolderScreen(folderId: state.pathParameters['id']!),
+      ),
+      GoRoute(path: Routes.kit, builder: (_, _) => const KitScreen()),
+      GoRoute(
+        path: Routes.kitOfPattern,
+        builder: (_, state) => KitScreen(person: state.pathParameters['id']),
       ),
       GoRoute(path: Routes.settings, builder: (_, _) => const SettingsScreen()),
       GoRoute(path: Routes.search, builder: (_, _) => const SearchScreen()),

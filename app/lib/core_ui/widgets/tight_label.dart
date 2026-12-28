@@ -61,20 +61,39 @@ class TightLabel extends StatelessWidget {
       locale: Localizations.maybeLocaleOf(context),
     )..layout();
     final oneLine = painter.maxIntrinsicWidth;
-    // No narrower than the longest word: a word is never cut in two.
-    final broken = math.max(room, painter.minIntrinsicWidth);
-    painter.layout(maxWidth: broken);
-    final lines = painter.computeLineMetrics().length;
+    double? broken;
+    if (oneLine * _nearly > room) {
+      // No narrower than the longest word: a word is never cut in two. Then
+      // as little wider as makes two lines of it.
+      final least = math.max(room, painter.minIntrinsicWidth);
+      for (var width = least; width < oneLine; width += least / 10) {
+        painter.layout(maxWidth: width);
+        if (painter.computeLineMetrics().length == 2) {
+          broken = width;
+          break;
+        }
+      }
+    }
     painter.dispose();
-    return oneLine * _nearly > room && broken < oneLine && lines == 2
-        ? broken
-        : null;
+    return broken;
   }
 }
 
 /// The width [text]'s longest word takes. In less than that, the word
 /// would be broken in its middle.
-double longestWord(BuildContext context, String text, TextStyle? style) {
+double longestWord(BuildContext context, String text, TextStyle? style) =>
+    _measured(context, text, style, (painter) => painter.minIntrinsicWidth);
+
+/// The width [text] takes on one line.
+double lineWidth(BuildContext context, String text, TextStyle? style) =>
+    _measured(context, text, style, (painter) => painter.maxIntrinsicWidth);
+
+double _measured(
+  BuildContext context,
+  String text,
+  TextStyle? style,
+  double Function(TextPainter painter) width,
+) {
   final painter = TextPainter(
     text: TextSpan(
       text: text,
@@ -84,9 +103,9 @@ double longestWord(BuildContext context, String text, TextStyle? style) {
     textScaler: MediaQuery.textScalerOf(context),
     locale: Localizations.maybeLocaleOf(context),
   )..layout();
-  final width = painter.minIntrinsicWidth;
+  final measured = width(painter);
   painter.dispose();
-  return width;
+  return measured;
 }
 
 /// A field's name inside the field: smaller in a narrow one, instead of

@@ -2771,6 +2771,12 @@ abstract class AppLocalizations {
   /// **'Add to a person'**
   String get savedNextAddPerson;
 
+  /// Button on the "Saved" message after adding something that would fit an empty place of the form kit.
+  ///
+  /// In en, this message translates to:
+  /// **'Use in form kit'**
+  String get savedNextKit;
+
   /// Editor hint when the page's edges were not found; Crop opens the corners.
   ///
   /// In en, this message translates to:
@@ -3035,6 +3041,24 @@ abstract class AppLocalizations {
   /// **'Use another Google account'**
   String get onboardingOtherAccount;
 
+  /// First page after signing up: asks for the user's own photo, signature and papers. Everything on it can be skipped.
+  ///
+  /// In en, this message translates to:
+  /// **'Your photo and papers'**
+  String get setupTitle;
+
+  /// Under that title.
+  ///
+  /// In en, this message translates to:
+  /// **'Add what forms ask you for. Next time it is one tap. Skip anything and add it later.'**
+  String get setupBody;
+
+  /// Button that leaves that page with nothing added.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip for now'**
+  String get setupSkip;
+
   /// Unlock screen: the chosen Google account holds no backup.
   ///
   /// In en, this message translates to:
@@ -3137,6 +3161,30 @@ abstract class AppLocalizations {
   /// **'Form kit'**
   String get kitTitle;
 
+  /// Button on the form kit card on Home: opens the page with everything in the kit.
+  ///
+  /// In en, this message translates to:
+  /// **'See all'**
+  String get kitSeeAll;
+
+  /// The same button while nothing is in the kit yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up'**
+  String get kitSetUp;
+
+  /// Title of another person's form kit.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}’s form kit'**
+  String kitOf(String name);
+
+  /// Under the title of the form kit page: dokki never puts anything in the kit by itself, and files are never bundled.
+  ///
+  /// In en, this message translates to:
+  /// **'Only what you put here goes to your forms. Each one downloads as its own file.'**
+  String get kitBody;
+
   /// One of the seven things in the form kit. 10th and 12th are the Indian school board exams.
   ///
   /// In en, this message translates to:
@@ -3203,6 +3251,90 @@ abstract class AppLocalizations {
   /// **'Scan now'**
   String get kitScan;
 
+  /// Button beside "Scan now" on an empty place of the form kit: pick a picture or an item that is already on the phone or in dokki.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose'**
+  String get kitChoose;
+
+  /// In the sheet that fills a place of the form kit; the sheet is titled with the place, such as "Passport photo".
+  ///
+  /// In en, this message translates to:
+  /// **'Which one should your forms get?'**
+  String get kitChooseBody;
+
+  /// Heading in that sheet, over the items already in the user's vault.
+  ///
+  /// In en, this message translates to:
+  /// **'Already in dokki'**
+  String get kitChooseFiles;
+
+  /// Button in that sheet: list every item, not only the kind that fits the place.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all files'**
+  String get kitChooseAll;
+
+  /// Said after an item was put into the form kit; name is the place, such as "Passport photo".
+  ///
+  /// In en, this message translates to:
+  /// **'In the form kit: {name}'**
+  String kitPut(String name);
+
+  /// In the menu of a filled place: pick another item for it.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose another'**
+  String get kitChange;
+
+  /// Takes an item out of the form kit; the item itself stays.
+  ///
+  /// In en, this message translates to:
+  /// **'Take out of the kit'**
+  String get kitTakeOut;
+
+  /// Said after that.
+  ///
+  /// In en, this message translates to:
+  /// **'Taken out of the kit. It is still in your files.'**
+  String get kitTakenOut;
+
+  /// On an item's page: put it into the user's own form kit.
+  ///
+  /// In en, this message translates to:
+  /// **'Use in my form kit'**
+  String get kitUse;
+
+  /// The same for the person whose folder the item is in.
+  ///
+  /// In en, this message translates to:
+  /// **'Use in {name}’s form kit'**
+  String kitUseFor(String name);
+
+  /// On the page of an item that is in the user's own form kit.
+  ///
+  /// In en, this message translates to:
+  /// **'In my form kit'**
+  String get kitUsed;
+
+  /// The same for another person's kit.
+  ///
+  /// In en, this message translates to:
+  /// **'In {name}’s form kit'**
+  String kitUsedFor(String name);
+
+  /// Under "Use in my form kit" when that place already holds another item; name is that item's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Instead of “{name}”'**
+  String kitInsteadOf(String name);
+
+  /// Title of the sheet that asks which place of the form kit a document goes in: 10th marksheet, 12th marksheet or certificate.
+  ///
+  /// In en, this message translates to:
+  /// **'What is it for your forms?'**
+  String get kitWhichPlace;
+
   /// Button after saving an item: opens the camera for the next thing missing from the form kit. {name} is like 'Sign' or '10th'.
   ///
   /// In en, this message translates to:
@@ -3221,11 +3353,17 @@ abstract class AppLocalizations {
   /// **'Downloaded'**
   String get kitDownloaded;
 
-  /// Round button on the form-kit card: everything that is ready, into Downloads. Read out by screen readers and shown on a long press.
+  /// Button at the foot of the form kit page: downloads the items that are ready one after another, each as a file of its own.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{Download the one file that is ready} other{Download all {count} files that are ready}}'**
-  String kitDownloadAll(int count);
+  /// **'{count, plural, =1{Download 1 file} other{Download {count} files}}'**
+  String kitDownloadEach(int count);
+
+  /// On that button while it works.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading {at} of {total}'**
+  String kitDownloadingOf(int at, int total);
 
   /// The slider under the form-kit card and the bar on an item: how many KB the file may have, like 20–50 KB or Up to 20 KB.
   ///

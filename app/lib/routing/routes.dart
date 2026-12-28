@@ -17,6 +17,12 @@ abstract final class Routes {
   /// The three tabs, in the bar's order.
   static const tabs = [vault, people, files];
 
+  /// Asked once, right after signing up: the user's own photo and papers.
+  static const start = '/start';
+
+  /// The user's own form kit, place by place.
+  static const kit = '/kit';
+
   static const settings = '/settings';
 
   /// Search over titles and people.
@@ -27,8 +33,12 @@ abstract final class Routes {
   /// A person's folder.
   static String folder(String id) => '/folder/$id';
 
+  /// That person's form kit.
+  static String kitOf(String id) => '/folder/$id/kit';
+
   static const entryPattern = '/entry/:id';
   static const folderPattern = '/folder/:id';
+  static const kitOfPattern = '/folder/:id/kit';
 }
 
 /// The route extra for an entry the user has just saved: its screen says

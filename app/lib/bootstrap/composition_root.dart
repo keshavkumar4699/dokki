@@ -776,6 +776,7 @@ Future<AppBoot> composeBoot() async {
             recents: RecentsRepositoryImpl(database),
           ),
           kitSizes: KitSizes(choices: DeviceChoicesRepositoryImpl(database)),
+          kitPlaces: KitPlaces(context: context, entries: entries),
           folders: FolderUseCases(
             context: context,
             folders: FolderRepositoryImpl(

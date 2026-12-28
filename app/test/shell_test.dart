@@ -165,11 +165,18 @@ void main() {
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
 
-    // A bar of the kit does the same for what it stands for.
+    // A bar of the kit asks where what it stands for is to come from.
     final bar = find.bySemanticsLabel('Signature: not added yet');
     await tester.ensureVisible(bar);
     await tester.pumpAndSettle();
     await tester.tap(bar);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Sign with a dark pen on plain white paper.').hitTestable(),
+      findsOneWidget,
+    );
+    expect(find.text('Gallery').hitTestable(), findsWidgets);
+    await tester.tap(find.text('Camera'));
     await tester.pumpAndSettle();
     expect(find.text('Scan a signature'), findsOneWidget);
   });

@@ -110,10 +110,20 @@ Future<ScanOutcome?> showScanner(
   ),
 );
 
+/// How many pictures one item of [type] is made of at most: any number for
+/// a document's pages, two for a card.
+int? mostPicturesOf(EntryType type) => switch (type) {
+  EntryType.document => null,
+  EntryType.id => 2,
+  _ => 1,
+};
+
 /// Picks from the gallery straight away — up to [most] images at once — as
 /// the same outcome the scanner gives.
-Future<ScanOutcome?> pickFromGallery(WidgetRef ref, {int? most = 1}) async {
-  final picker = ref.read(imageSourcePickerProvider);
+Future<ScanOutcome?> pickFromGallery(
+  ImageSourcePicker picker, {
+  int? most = 1,
+}) async {
   if (most == 1) {
     final one = await picker.pick(CaptureSource.gallery);
     return one == null ? null : ScanOutcome([ScanShot(one)]);
@@ -551,14 +561,12 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
   }
 
   Future<void> _gallery() async {
-    final most = !_several
-        ? 1
-        : switch (_type) {
-            EntryType.document => null,
-            EntryType.id => 2 - _shots.length,
-            _ => 1,
-          };
-    final picked = await pickFromGallery(ref, most: most);
+    final most = _several ? mostPicturesOf(_type) : 1;
+    final picked = await pickFromGallery(
+      ref.read(imageSourcePickerProvider),
+      // The side of a card that is taken already needs no second one.
+      most: _type == EntryType.id && most != null ? most - _shots.length : most,
+    );
     if (picked != null && mounted) {
       _finish(picked.shots, discard: picked.discard);
     }

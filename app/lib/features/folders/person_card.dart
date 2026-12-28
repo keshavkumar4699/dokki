@@ -41,7 +41,7 @@ class PeopleGrid extends StatelessWidget {
 
   final List<Folder> folders;
 
-  /// For people without a photo of their own: their newest photo's cover.
+  /// For people without a picture of their own: the photo in their kit.
   final Map<FolderId, VersionId> faces;
   final bool showAdd;
 
@@ -183,7 +183,7 @@ class PersonCard extends ConsumerWidget {
     final l = context.l10n;
     final text = Theme.of(context).textTheme;
     const quiet = Color(0xFF5E595F);
-    final kit = ref.watch(personKitProvider(folder.id));
+    final kit = ref.watch(kitProvider(folder.id));
     final relation = folder.relation ?? '';
     return _Standing(
       label: '${folder.name}, $relation, ${l.kitReady(kit.ready, kit.total)}',
@@ -257,8 +257,8 @@ class _KitLine extends StatelessWidget {
   );
 }
 
-/// The face as a cover: the person's own photo, else their newest one in
-/// the vault, else their initials on a colour of their own.
+/// The face as a cover: the person's own picture, else the photo in their
+/// form kit, else their initials on a colour of their own.
 class PersonCover extends StatelessWidget {
   const PersonCover({
     required this.folder,

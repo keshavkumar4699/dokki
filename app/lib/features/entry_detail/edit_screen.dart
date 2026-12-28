@@ -40,6 +40,7 @@ import '../../core_ui/widgets/tight_label.dart';
 import '../../l10n/l10n.dart';
 import '../capture_import/name_sheet.dart';
 import '../capture_import/scanner_screen.dart';
+import '../kit/kit_providers.dart' show ownFoldersProvider;
 import 'backdrop_panel.dart';
 import 'corner_editor.dart';
 import 'crop_editor.dart';
@@ -533,7 +534,13 @@ class _EditScreenState extends ConsumerState<EditScreen> {
         _toPrepare = outcome.shots.length;
     }
     _pager = PageController(initialPage: _index);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _boot());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        // The message about the item before would lie over Save.
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        unawaited(_boot());
+      }
+    });
     // Kept under the lock (LockGate): the previews are decrypted pixels
     // and go with the keys; the unsaved edits stay, and carry over to the
     // fresh graph once the vault opens again.
@@ -1547,12 +1554,22 @@ class _EditScreenState extends ConsumerState<EditScreen> {
 
     final Result<EditorSaved, VaultFailure> saved;
     switch (widget.target) {
-      case EditNew(:final folderId):
+      case EditNew(:final folderId, :final slot):
         saved = await graph.saveEditor.createEntry(
           type: named!.type,
           pages: pages,
           title: named.title,
-          tags: named.tags,
+          tags: [
+            ...named.tags,
+            // Made for this place of the kit, so it is in it.
+            if (slot != null)
+              graph.kitPlaces.tagFor(
+                slot,
+                person: folderId,
+                folder: folderId,
+                own: ref.read(ownFoldersProvider),
+              ),
+          ],
           folderId: folderId,
           progress: progress,
         );

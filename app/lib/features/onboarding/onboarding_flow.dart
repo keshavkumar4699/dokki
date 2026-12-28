@@ -137,13 +137,16 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
     final boot = ref.read(appBootProvider)
       // The opening screen follows as soon as the keys are there, and
       // connects the backup to the account just signed in.
-      ..connectSyncOnOpen = _signedIn;
+      ..connectSyncOnOpen = _signedIn
+      ..introduceKit = true;
     final created = await boot.createVault();
     if (!mounted) {
       return;
     }
     if (created case Err(:final error)) {
-      boot.connectSyncOnOpen = false;
+      boot
+        ..connectSyncOnOpen = false
+        ..introduceKit = false;
       _stop(error);
     }
   }
