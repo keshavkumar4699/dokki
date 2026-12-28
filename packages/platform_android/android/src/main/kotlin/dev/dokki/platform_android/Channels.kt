@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.util.Base64
 import dev.dokki.platform_android.crypto.EnvelopeFormatException
 import dev.dokki.platform_android.crypto.EnvelopePurposeMismatch
@@ -32,6 +33,7 @@ import dev.dokki.platform_android.keystore.UserCancelledException
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
@@ -64,8 +66,12 @@ abstract class WorkerChannel : MethodChannel.MethodCallHandler {
         onWorker(result) { handle(call) }
     }
 
-    /** Runs [job] on the worker and answers [result] with what comes of it. */
-    protected fun onWorker(result: MethodChannel.Result, job: () -> Any?) = worker.execute {
+    /** Runs [job] on the worker, or another [thread], and answers [result] with what comes of it. */
+    protected fun onWorker(
+        result: MethodChannel.Result,
+        thread: ExecutorService = worker,
+        job: () -> Any?,
+    ) = thread.execute {
         val outcome = runCatching(job)
         main.post {
             outcome.fold(
@@ -96,7 +102,9 @@ abstract class WorkerChannel : MethodChannel.MethodCallHandler {
         else -> "NATIVE_${e::class.java.simpleName.uppercase()}"
     }
 
-    fun shutdown() = worker.shutdownNow()
+    open fun shutdown() {
+        worker.shutdownNow()
+    }
 
     protected fun MethodCall.bytes(key: String): ByteArray = Base64.decode(argument<String>(key)!!, Base64.NO_WRAP)
     protected fun MethodCall.string(key: String): String = argument<String>(key)!!
@@ -303,6 +311,18 @@ class ImagingChannel(private val session: KeySession, private val context: Conte
     /** Jobs cancelled from Dart while (or before) they run on the worker. */
     private val cancelled = java.util.Collections.synchronizedSet(HashSet<Int>())
 
+    /**
+     * Reading a paper takes a second or two, and nobody should wait for it
+     * to save a file: it has a thread of its own, one that gives way to
+     * what is on the screen. The networks' threads take after it.
+     */
+    private val reader = Executors.newSingleThreadExecutor { job ->
+        Thread {
+            Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT + 5)
+            job.run()
+        }
+    }
+
     override val immediateMethods = setOf("ping", "cancelJob")
 
     init {
@@ -321,6 +341,14 @@ class ImagingChannel(private val session: KeySession, private val context: Conte
         val info = ActivityManager.MemoryInfo()
         manager.getMemoryInfo(info)
         return info.availMem
+    }
+
+    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        if (call.method == "readText") {
+            onWorker(result, reader) { readText(call) }
+        } else {
+            super.onMethodCall(call, result)
+        }
     }
 
     override fun handle(call: MethodCall): Any? = when (call.method) {
@@ -357,6 +385,26 @@ class ImagingChannel(private val session: KeySession, private val context: Conte
                 "p3" to mapOf("x" to quad[6].toDouble(), "y" to quad[7].toDouble()),
             ),
         )
+    }
+
+    /** What is printed on a paper, line by line. */
+    private fun readText(call: MethodCall): List<Map<String, Any?>> {
+        val jobId = call.int("jobId")
+        val lines = try {
+            imaging.read(File(call.string("inputPath")), call.int("purpose")) { jobId in cancelled }
+        } finally {
+            cancelled.remove(jobId)
+        }
+        return lines.map { line ->
+            mapOf(
+                "text" to line.text,
+                "sure" to line.sure,
+                "rivals" to line.rivals,
+                "rivalSure" to line.rivalSure,
+                "at" to line.at,
+                "place" to line.place,
+            )
+        }
     }
 
     private fun inspect(call: MethodCall): Map<String, Any?> {
@@ -504,6 +552,11 @@ class ImagingChannel(private val session: KeySession, private val context: Conte
         session.removeOnLock(dropPictures)
         clearPictures()
         shutdown()
+    }
+
+    override fun shutdown() {
+        reader.shutdownNow()
+        super.shutdown()
     }
 
     private fun MethodCall.long(key: String): Long = (argument<Number>(key)!!).toLong()

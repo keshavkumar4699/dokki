@@ -16,6 +16,10 @@
 ///   cancelJob {jobId} — answered on the platform thread, ahead of the
 ///            worker queue, so it reaches a running `process`; the job then
 ///            fails with CANCELLED at its next stage boundary
+///   readText {inputPath, purpose, jobId}
+///     → [{text, sure, rivals, rivalSure, at (one per sign of text),
+///          place (8 shares)}]; on a thread of its own, so nothing waits
+///          for it; cancelJob stops it
 ///   prepareRaster {inputPath, purpose, width?, height?, fit, grayscale,
 ///                  bw, background?, patches, maxDecodedPixels}
 ///     → {rasterId, width, height, sourceWidth, sourceHeight}
@@ -72,7 +76,15 @@ abstract interface class ImagingBridge {
     int? jobId,
   });
 
-  /// Asks a running or queued [process] job to stop at its next stage.
+  /// What is printed on a paper, line by line (English letters and numbers).
+  Future<List<ReadLineResult>> readText({
+    required String inputPath,
+    required int purpose,
+    required int jobId,
+  });
+
+  /// Asks a running or queued [process] or [readText] job to stop at its
+  /// next stage.
   Future<void> cancelJob(int jobId);
 
   Future<RasterHandleResult> prepareRaster({
@@ -215,6 +227,25 @@ final class NativeImagingBridge implements ImagingBridge {
       }),
     );
     return ProcessedImageResult.fromJson(result!);
+  }
+
+  @override
+  Future<List<ReadLineResult>> readText({
+    required String inputPath,
+    required int purpose,
+    required int jobId,
+  }) async {
+    final lines = await guardChannel(
+      () => _channel.invokeListMethod<Object?>('readText', {
+        'inputPath': inputPath,
+        'purpose': purpose,
+        'jobId': jobId,
+      }),
+    );
+    return [
+      for (final line in lines!)
+        ReadLineResult.fromMap((line! as Map).cast<String, Object?>()),
+    ];
   }
 
   @override
@@ -485,6 +516,36 @@ final class EncodedRasterResult {
   final Uint8List bytes;
   final int width;
   final int height;
+}
+
+/// One line read off a paper: how sure of each sign, its second choice for
+/// it, and where along the line it lies; [place] is the line's four corners
+/// as shares of the picture, in the direction it is read.
+final class ReadLineResult {
+  const ReadLineResult({
+    required this.text,
+    required this.sure,
+    required this.rivals,
+    required this.rivalSure,
+    required this.at,
+    required this.place,
+  });
+
+  factory ReadLineResult.fromMap(Map<String, Object?> map) => ReadLineResult(
+    text: map['text']! as String,
+    sure: map['sure']! as List<double>,
+    rivals: map['rivals']! as String,
+    rivalSure: map['rivalSure']! as List<double>,
+    at: map['at']! as List<double>,
+    place: map['place']! as List<double>,
+  );
+
+  final String text;
+  final List<double> sure;
+  final String rivals;
+  final List<double> rivalSure;
+  final List<double> at;
+  final List<double> place;
 }
 
 /// A detected document quad, normalised 0..1, corners clockwise from the

@@ -1,7 +1,7 @@
 # Third-party files in this package
 
-[LICENSE](LICENSE) holds the licence texts in the form Flutter's licence page
-reads (Settings → Open-source licences).
+[LICENSE](LICENSE) holds the licence texts. Flutter puts them into every
+build of the app, in `flutter_assets/NOTICES.Z`.
 
 ## Sounds — `android/src/main/res/raw/dokki_*.ogg`
 
@@ -62,3 +62,24 @@ The network that says where a page's four corners are (DocCornerNet "lean",
   (`tool/models/corners.py`). The weights are as published.
 - Licence: MIT, Copyright (c) 2025 marquaye. The text is in
   [LICENSE](LICENSE).
+
+## Reading a paper — `android/src/main/assets/text_lines.tflite`, `text_signs.tflite`
+
+The two networks that say where the lines on a paper are (0.9 MB) and what
+each of them reads (1.1 MB), used by `TextReader`.
+
+- PP-OCRv6 "tiny", detection and recognition, by the PaddleOCR authors:
+  <https://github.com/PaddlePaddle/PaddleOCR>, model cards
+  <https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det> and
+  <https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec>.
+- Taken from the PyPI package `onnxocr` 4.0.0
+  (`onnxocr-4.0.0-py3-none-any.whl`, SHA-256 `71c570a3…75c5845b`), directory
+  `onnxocr/models/ppocrv6`: `tiny/det/det.onnx` (`193bab7a…afb19f8`),
+  `tiny/rec/rec.onnx` (`9ef676d6…1563e6`), `ppocrv6_tiny_dict.txt`
+  (`2af150ba…a747bc`).
+- Changed here: written anew for LiteRT with weights as 16 bit floats; the
+  second one knows only the 112 signs an Indian form in English can have, and
+  not the Chinese, Japanese and other signs of the original
+  (`tool/models/text.py` says what and why). The results are
+  `f296a7a6…b16711` and `2c755224…d02c2`.
+- Licence: Apache License 2.0. The text is in [LICENSE](LICENSE).

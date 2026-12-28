@@ -15,6 +15,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.OutputStream
 import java.security.MessageDigest
+import org.opencv.core.CvType
+import org.opencv.core.Mat
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -44,8 +46,8 @@ class DecodedImage(val bitmap: Bitmap, val mime: String, val sourceWidth: Int, v
 class NativeImaging(
     session: KeySession,
     private val memoryCeilingPixels: () -> Long = { Long.MAX_VALUE },
-    /** Bytes the phone can spare, for the backdrop's network. */
-    spareBytes: () -> Long = { Long.MAX_VALUE },
+    /** Bytes the phone can spare, for the networks of the backdrop and of reading. */
+    private val spareBytes: () -> Long = { Long.MAX_VALUE },
 ) {
     private val reader = EnvelopeReader(session)
     private val writer = EnvelopeWriter(session)
@@ -288,6 +290,58 @@ class NativeImaging(
         }
     }
 
+    // ── Reading (2026-12-28) ────────────────────────────────────────────────
+
+    /**
+     * What is printed on the paper in a sealed picture ([TextReader]). The
+     * corners are shares of the picture, so the scale it was read at never
+     * leaves this method. Nothing is kept: what was read is as private as
+     * the paper.
+     */
+    fun read(sealed: File, purpose: Int, isCancelled: () -> Boolean = { false }): List<ReadLine> {
+        fun checkpoint() {
+            if (isCancelled()) throw JobCancelledException()
+        }
+        checkpoint()
+        // The same library finds the page in the scanner; without it, nothing is read.
+        if (!DocDetector.available()) return emptyList()
+        // Reading starts by itself: it must not be what makes the phone close apps.
+        if (spareBytes() < READ_BYTES) throw OutOfMemoryError("reading a paper")
+        val picture = bgr(decode(sealed, purpose, READ_PIXELS, READ_MAX_PIXELS).bitmap)
+        try {
+            checkpoint()
+            return TextReader.read(picture, ::checkpoint)
+        } finally {
+            picture.release()
+        }
+    }
+
+    /** [bitmap] for OpenCV, copied in bands so a large page never lies on the Java heap; the bitmap is gone after. */
+    private fun bgr(bitmap: Bitmap): Mat {
+        val w = bitmap.width
+        val h = bitmap.height
+        val mat = Mat(h, w, CvType.CV_8UC3)
+        try {
+            val argb = IntArray(w * min(h, BAND))
+            val bytes = ByteArray(argb.size * 3)
+            for (top in 0 until h step BAND) {
+                val rows = min(BAND, h - top)
+                bitmap.getPixels(argb, 0, w, 0, top, w, rows)
+                var to = 0
+                for (i in 0 until w * rows) {
+                    val c = argb[i]
+                    bytes[to++] = c.toByte()
+                    bytes[to++] = (c shr 8).toByte()
+                    bytes[to++] = (c shr 16).toByte()
+                }
+                mat.put(top, 0, bytes, 0, to)
+            }
+            return mat
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     private fun fitWithin(bitmap: Bitmap, maxEdge: Int): Bitmap {
         val longest = max(bitmap.width, bitmap.height)
         if (longest <= maxEdge) return bitmap
@@ -468,6 +522,19 @@ class NativeImaging(
     companion object {
         /** `inSampleSize` never goes past this: a 2^15 subsample of anything is a dot. */
         private const val MAX_SAMPLE = 1 shl 15
+
+        /**
+         * A paper is read from at least so many pixels, if it has them:
+         * small print on a full page is some twenty pixels high then.
+         */
+        private const val READ_PIXELS = 5_000_000L
+        private const val READ_MAX_PIXELS = 16_000_000L
+
+        /** What that takes: up to 172 MB for the finder (measured), the page beside it. */
+        private const val READ_BYTES = 260L * 1024 * 1024
+
+        /** Rows copied at a time. */
+        private const val BAND = 128
 
         /** A probe up to this size is kept for the final encode; beyond it, counted only. */
         const val MAX_CACHED_PROBE = 4 * 1024 * 1024

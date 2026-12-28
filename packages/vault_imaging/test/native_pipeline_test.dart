@@ -175,6 +175,13 @@ final class FakeBridge implements ImagingBridge {
   }
 
   @override
+  Future<List<ReadLineResult>> readText({
+    required String inputPath,
+    required int purpose,
+    required int jobId,
+  }) async => const [];
+
+  @override
   Future<void> cancelJob(int jobId) async {
     calls.add({'m': 'cancelJob', 'jobId': jobId});
     cancelledJobs.add(jobId);

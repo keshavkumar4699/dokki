@@ -84,10 +84,13 @@ androidx
 litert
 mediapipe_selfie_segmenter
 opencv
+pp_ocrv6
 
 AndroidX libraries (Copyright The Android Open Source Project): CameraX, Core,
 Fragment, Biometric. LiteRT and the MediaPipe selfie segmenter (Copyright Google
-LLC). OpenCV (Copyright the OpenCV contributors, https://opencv.org).
+LLC). OpenCV (Copyright the OpenCV contributors, https://opencv.org). The
+PP-OCRv6 networks that read a paper (Copyright the PaddleOCR authors,
+https://github.com/PaddlePaddle/PaddleOCR), converted and with fewer signs.
 
                                  Apache License
                            Version 2.0, January 2004
