@@ -41,7 +41,7 @@ internal class CutoutNet(
         px: IntArray,
         w: Int,
         h: Int,
-        strokes: List<CutoutBrush.Stroke>,
+        strokes: List<BrushStroke>,
         checkpoint: () -> Unit,
     ): CutoutMemory.Held = memory.of(px, w, h, strokes) { cut(px, w, h, checkpoint) }
 

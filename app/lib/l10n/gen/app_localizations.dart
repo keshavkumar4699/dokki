@@ -1362,7 +1362,7 @@ abstract class AppLocalizations {
   /// **'Finding the person…'**
   String get backdropWorking;
 
-  /// One of two brushes over a person cut out of a photo: takes away what is painted over.
+  /// A tool in the editor for papers, the title of the screen it opens, and one of two brushes over a person cut out of a photo: takes away what is painted over.
   ///
   /// In en, this message translates to:
   /// **'Erase'**
@@ -1397,6 +1397,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Paint over what is missing: it shows faintly. Two fingers zoom in.'**
   String get brushRestoreHint;
+
+  /// One of two brushes of the eraser on a paper: everything painted over goes, writing too, and clean paper takes its place. Very short.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything'**
+  String get eraserAll;
+
+  /// Under the brush of the eraser that takes everything away.
+  ///
+  /// In en, this message translates to:
+  /// **'Paint over what should go: clean paper takes its place. Two fingers zoom in.'**
+  String get eraserAllHint;
+
+  /// One of two brushes of the eraser on a paper: stains go, what is written under them stays. Very short.
+  ///
+  /// In en, this message translates to:
+  /// **'Only stains'**
+  String get eraserStains;
+
+  /// Under the brush of the eraser that takes only stains away.
+  ///
+  /// In en, this message translates to:
+  /// **'Paint over a stain: it goes, the writing stays. Two fingers zoom in.'**
+  String get eraserStainsHint;
 
   /// Label of a pending edit in the editor's list.
   ///
@@ -1563,7 +1587,7 @@ abstract class AppLocalizations {
   /// Name of one step in an edit, listed in the version history.
   ///
   /// In en, this message translates to:
-  /// **'{op, select, crop{Crop} perspective{Straighten} rotate{Rotate} brightness{Brightness} contrast{Contrast} exposure{Exposure} sharpen{Sharpen} denoise{Reduce noise} resize{Resize} filter{Filter} background{Backdrop} adjust{Adjustments} other{Edit}}'**
+  /// **'{op, select, crop{Crop} perspective{Straighten} rotate{Rotate} brightness{Brightness} contrast{Contrast} exposure{Exposure} sharpen{Sharpen} denoise{Reduce noise} resize{Resize} filter{Filter} background{Backdrop} adjust{Adjustments} erase{Erase} other{Edit}}'**
   String opName(String op);
 
   /// Text field label: the item's name.

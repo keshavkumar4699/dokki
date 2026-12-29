@@ -916,6 +916,20 @@ class AppLocalizationsPa extends AppLocalizations {
       'ਜੋ ਰਹਿ ਗਿਆ ਹੈ ਉਸ ਉੱਤੇ ਉਂਗਲ ਫੇਰੋ: ਉਹ ਫਿੱਕਾ ਦਿਸਦਾ ਹੈ। ਦੋ ਉਂਗਲਾਂ ਨਾਲ ਜ਼ੂਮ ਕਰੋ।';
 
   @override
+  String get eraserAll => 'ਸਭ ਕੁਝ';
+
+  @override
+  String get eraserAllHint =>
+      'ਜੋ ਹਟਾਉਣਾ ਹੈ ਉਸ ਉੱਤੇ ਉਂਗਲ ਫੇਰੋ: ਉੱਥੇ ਸਾਫ਼ ਕਾਗਜ਼ ਆ ਜਾਂਦਾ ਹੈ। ਦੋ ਉਂਗਲਾਂ ਨਾਲ ਜ਼ੂਮ ਕਰੋ।';
+
+  @override
+  String get eraserStains => 'ਸਿਰਫ਼ ਦਾਗ਼';
+
+  @override
+  String get eraserStainsHint =>
+      'ਦਾਗ਼ ਉੱਤੇ ਉਂਗਲ ਫੇਰੋ: ਲਿਖਤ ਰਹਿੰਦੀ ਹੈ, ਬਾਕੀ ਸਾਫ਼ ਹੋ ਜਾਂਦਾ ਹੈ। ਦੋ ਉਂਗਲਾਂ ਨਾਲ ਜ਼ੂਮ ਕਰੋ।';
+
+  @override
   String get editChipRotated => 'ਘੁਮਾਇਆ';
 
   @override
@@ -1036,6 +1050,7 @@ class AppLocalizationsPa extends AppLocalizations {
       'filter': 'ਫਿਲਟਰ',
       'background': 'ਪਿਛੋਕੜ',
       'adjust': 'ਐਡਜਸਟਮੈਂਟ',
+      'erase': 'ਮਿਟਾਉਣਾ',
       'other': 'ਸੰਪਾਦਨ',
     });
     return '$_temp0';

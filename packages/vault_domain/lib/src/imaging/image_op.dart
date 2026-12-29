@@ -7,8 +7,8 @@ library;
 
 import 'dart:convert';
 
+import 'brush_stroke.dart';
 import 'geometry.dart';
-import 'matte_stroke.dart';
 
 /// Denoise strength levels.
 enum DenoiseStrength { light, medium, strong }
@@ -80,9 +80,9 @@ final class BackgroundSpec {
 
   /// The brush over the matte, in the order it was painted. Only
   /// [BackgroundMethod.segment] reads them.
-  final List<MatteStroke> strokes;
+  final List<BrushStroke> strokes;
 
-  BackgroundSpec copyWith({int? color, List<MatteStroke>? strokes}) =>
+  BackgroundSpec copyWith({int? color, List<BrushStroke>? strokes}) =>
       BackgroundSpec(
         color: color ?? this.color,
         blurRadius: blurRadius,
@@ -108,7 +108,7 @@ final class BackgroundSpec {
         BackgroundMethod.floodFill,
     strokes: [
       for (final s in json['strokes'] as List<Object?>? ?? const [])
-        MatteStroke.fromJson((s! as Map<Object?, Object?>).cast()),
+        BrushStroke.fromJson((s! as Map<Object?, Object?>).cast()),
     ],
   );
 
@@ -143,7 +143,8 @@ sealed class ImageOp {
   /// what they look like, and a place on the picture stays that place.
   bool get reframes => false;
 
-  /// Stable op tag, used in serialisation.
+  /// Stable op tag: what the version history calls the step, and — for all
+  /// but [EraseOp] — its name in serialisation.
   String get opType;
 
   Map<String, Object?> toJson() => {'op': opType};
@@ -160,6 +161,7 @@ sealed class ImageOp {
       'sharpen' => SharpenOp.fromJson(json),
       'denoise' => DenoiseOp.fromJson(json),
       'resize' => ResizeOp.fromJson(json),
+      'filter' when json['id'] == EraseOp.id => EraseOp.fromJson(json),
       'filter' => FilterOp.fromJson(json),
       'background' => BackgroundOp.fromJson(json),
       'adjust' => AdjustOp.fromJson(json),
@@ -593,6 +595,49 @@ final class FilterOp extends ImageOp {
 
   @override
   int get hashCode => Object.hash(opType, id);
+}
+
+/// The eraser: what the brush went over is clean paper again, in the
+/// paper's own colours — a finger, a punch hole, a stray mark. Where a
+/// stroke keeps the writing ([BrushStroke.keep]), only the stain on it
+/// goes. Nothing is ever added.
+///
+/// It is written down as a filter with strokes
+/// (`{"op":"filter","id":"erase","strokes":[…]}`): an app from before it
+/// cannot open an entry that has an op it does not know, while a filter it
+/// does not know only keeps it from making the picture again.
+final class EraseOp extends ImageOp {
+  const EraseOp(this.strokes);
+
+  static const FilterId id = 'erase';
+
+  @override
+  String get opType => 'erase';
+
+  /// In the order they were painted; a stroke that keeps nothing wins over
+  /// one that keeps the writing, whichever came first.
+  final List<BrushStroke> strokes;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'op': 'filter',
+    'id': id,
+    'strokes': [for (final s in strokes) s.toJson()],
+  };
+
+  static EraseOp fromJson(Map<String, Object?> json) => EraseOp([
+    for (final s in json['strokes'] as List<Object?>? ?? const [])
+      BrushStroke.fromJson((s! as Map<Object?, Object?>).cast()),
+  ]);
+
+  @override
+  bool operator ==(Object other) =>
+      other is EraseOp &&
+      other.strokes.length == strokes.length &&
+      strokes.indexed.every((s) => other.strokes[s.$1] == s.$2);
+
+  @override
+  int get hashCode => Object.hash(opType, Object.hashAll(strokes));
 }
 
 /// Background removal/replacement. Deterministic when the mask comes

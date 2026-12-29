@@ -43,10 +43,10 @@ import '../capture_import/name_sheet.dart';
 import '../capture_import/scanner_screen.dart';
 import '../kit/kit_providers.dart' show ownFoldersProvider;
 import 'backdrop_panel.dart';
+import 'brush_screen.dart';
 import 'corner_editor.dart';
 import 'crop_editor.dart';
 import 'look_strip.dart';
-import 'matte_brush.dart';
 
 /// What the editor opens on.
 sealed class EditorTarget {
@@ -144,7 +144,7 @@ final class _Edit {
 final class _TouchUp {
   const _TouchUp(this.strokes);
 
-  final List<MatteStroke> strokes;
+  final List<BrushStroke> strokes;
 }
 
 /// What was lined up on a page at some moment.
@@ -207,6 +207,9 @@ final class _Page {
   bool get ready =>
       page.session != null && !page.session!.isClosed && preview != null;
 
+  /// It has its frame: a place on it stays that place.
+  bool get settled => framed || !page.isNew;
+
   /// The look, the backdrop or the brushwork that is on.
   T? on<T extends Object>() =>
       edits.map((edit) => edit.pick).whereType<T>().lastOrNull;
@@ -266,6 +269,41 @@ final class _Page {
         ? _withoutLook()
         : _with(_Edit.ops(look.name, look.ops, pick: look)),
   );
+
+  /// Where the eraser's strokes are; -1 when there are none, or when a crop
+  /// or a turn was made since: they are places on the picture before that.
+  int get _wipedAt {
+    final at = edits.lastIndexWhere(
+      (edit) => edit.ops.any((op) => op is EraseOp || op.reframes),
+    );
+    return at >= 0 && edits[at].ops.first is EraseOp ? at : -1;
+  }
+
+  /// What the eraser did to the picture in the frame it has now.
+  List<BrushStroke> get wiped => switch (_wipedAt) {
+    -1 => const [],
+    final at => (edits[at].ops.first as EraseOp).strokes,
+  };
+
+  List<_Edit> _wiping(List<BrushStroke> strokes, String label) {
+    final at = _wipedAt;
+    final edit = _Edit.ops(label, [EraseOp(strokes)]);
+    return [
+      for (final (i, other) in edits.indexed)
+        if (i != at) other else if (strokes.isNotEmpty) edit,
+      if (at < 0 && strokes.isNotEmpty) edit,
+    ];
+  }
+
+  /// [strokes] are all the eraser does to the picture in this frame.
+  void wipe(List<BrushStroke> strokes, String label) {
+    _remember();
+    _set(_wiping(strokes, label));
+  }
+
+  /// What the page's ops would be with them.
+  List<ImageOp> opsWiped(List<BrushStroke> strokes) =>
+      _ops(_wiping(strokes, ''));
 
   /// The edits with [edit] in the place of the pick it replaces.
   List<_Edit> _with(_Edit edit) {
@@ -386,13 +424,14 @@ final class _Page {
   }
 
   /// Sharpen also cuts a thumb impression square. A frame set after that
-  /// was set in the square, and would be wrong without it.
+  /// was set in the square, the eraser's strokes were painted in it, and
+  /// both would be wrong without it.
   bool _framedOver(int i) =>
       edits[i].pick == DocumentFilter.sharpen &&
       edits
           .skip(i + 1)
           .expand((edit) => edit.ops)
-          .any((op) => op is CropOp || op is PerspectiveOp);
+          .any((op) => op is CropOp || op is PerspectiveOp || op is EraseOp);
 }
 
 /// The sliders, each one field of the session's [AdjustOp]. All but
@@ -1229,7 +1268,7 @@ class _EditScreenState extends ConsumerState<EditScreen> {
 
   static BackgroundOp _cutOut(
     Backdrop backdrop, {
-    List<MatteStroke> strokes = const [],
+    List<BrushStroke> strokes = const [],
   }) => BackgroundOp(
     BackgroundSpec(
       color: backdrop.color,
@@ -1255,23 +1294,18 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     if (page == null || backdrop == null) {
       return;
     }
-    final before = page.on<_TouchUp>()?.strokes ?? const <MatteStroke>[];
+    final before = page.on<_TouchUp>()?.strokes ?? const <BrushStroke>[];
     final after = await showMatteBrush(
       context,
       color: Color(backdrop.color),
       aspectRatio: page.aspect,
       strokes: before,
-      view: (strokes) async {
-        // After a lock the page has a fresh session, once it is there.
-        await Future<void>.value();
-        await _resuming;
-        final session = page.page.session;
-        return session == null || session.isClosed
-            ? const Err(OperationCancelled())
-            : await session.viewBackdrop(
-                strokes == null ? null : _cutOut(backdrop, strokes: strokes),
-              );
-      },
+      view: (strokes) => _viewFor(
+        page,
+        (session) => session.viewBackdrop(
+          strokes == null ? null : _cutOut(backdrop, strokes: strokes),
+        ),
+      ),
     );
     if (after == null || !mounted || listEquals(after, before)) {
       return;
@@ -1283,6 +1317,45 @@ class _EditScreenState extends ConsumerState<EditScreen> {
         pick: _TouchUp(after),
       ),
     );
+  }
+
+  /// The eraser on a paper. Another visit goes on with the strokes of the
+  /// last one, unless the picture got another frame since.
+  Future<void> _erase() async {
+    final page = _current;
+    if (page == null || page.page.session == null) {
+      return;
+    }
+    setState(_letGo);
+    final before = page.wiped;
+    final after = await showEraser(
+      context,
+      aspectRatio: page.aspect,
+      strokes: before,
+      view: (strokes) => _viewFor(
+        page,
+        (session) => session.viewWith(page.opsWiped(strokes ?? const [])),
+      ),
+    );
+    if (after == null || !mounted || listEquals(after, before)) {
+      return;
+    }
+    setState(() => page.wipe(after, context.l10n.brushErase));
+    await _render(page);
+  }
+
+  /// A picture of [page] for a screen that stays open over a lock: after it
+  /// the page has a fresh session, once that is there.
+  Future<Result<EditView, VaultFailure>> _viewFor(
+    _Page page,
+    Future<Result<EditView, VaultFailure>> Function(EditSession session) view,
+  ) async {
+    await Future<void>.value();
+    await _resuming;
+    final session = page.page.session;
+    return session == null || session.isClosed
+        ? const Err(OperationCancelled())
+        : await view(session);
   }
 
   /// Cutting somebody out takes a phone a second or more: it starts when
@@ -1883,6 +1956,7 @@ class _EditScreenState extends ConsumerState<EditScreen> {
                   onTouchUp: _touchUp,
                   onRemoveBackdrop: _removeBackdrop,
                   showBackdrop: _type == EntryType.photo,
+                  onErase: _ready && (page?.settled ?? false) ? _erase : null,
                   looks: page == null
                       ? const SizedBox.shrink()
                       : _LookPanel(
@@ -2458,6 +2532,7 @@ class _BottomPanel extends StatelessWidget {
     required this.onTouchUp,
     required this.onRemoveBackdrop,
     required this.showBackdrop,
+    required this.onErase,
     required this.looks,
     required this.onCrop,
     required this.onRemovePage,
@@ -2485,8 +2560,10 @@ class _BottomPanel extends StatelessWidget {
   final VoidCallback onTouchUp;
   final VoidCallback onRemoveBackdrop;
 
-  /// A backdrop is a portrait idea: only a photo offers it.
+  /// A backdrop is a portrait idea: only a photo offers it. Everything else
+  /// is on paper, and has the eraser there.
   final bool showBackdrop;
+  final VoidCallback? onErase;
 
   /// What the Filter tool opens.
   final Widget looks;
@@ -2513,8 +2590,8 @@ class _BottomPanel extends StatelessWidget {
       MediaQuery.textScalerOf(context).scale(1),
     );
     // Few and big (2026-12-22, like Instagram's editor): the frame, the
-    // looks, the fine-tuning, and a photo's backdrop. Rotate and
-    // Straighten live in Crop; the sliders live in Adjust.
+    // looks, the fine-tuning, and a photo's backdrop or a paper's eraser.
+    // Rotate and Straighten live in Crop; the sliders live in Adjust.
     final tools = <Widget>[
       // A page just added (and so never saved) can go again; first in the
       // row, where a retake is looked for.
@@ -2547,6 +2624,12 @@ class _BottomPanel extends StatelessWidget {
           label: l.editToolBackdrop,
           active: panel == _Panel.backdrop,
           onTap: ready ? () => onToggle(_Panel.backdrop) : null,
+        )
+      else
+        ToolButton(
+          icon: Icons.cleaning_services_outlined,
+          label: l.brushErase,
+          onTap: onErase,
         ),
     ];
     return DecoratedBox(

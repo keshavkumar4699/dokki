@@ -916,6 +916,20 @@ class AppLocalizationsMr extends AppLocalizations {
       'जे राहून गेले आहे त्यावर बोट फिरवा: ते फिकट दिसते. दोन बोटांनी झूम करा.';
 
   @override
+  String get eraserAll => 'सर्व काही';
+
+  @override
+  String get eraserAllHint =>
+      'जे काढायचे आहे त्यावर बोट फिरवा: तिथे स्वच्छ कागद येतो. दोन बोटांनी झूम करा.';
+
+  @override
+  String get eraserStains => 'फक्त डाग';
+
+  @override
+  String get eraserStainsHint =>
+      'डागावर बोट फिरवा: लिखाण राहते, बाकीचे स्वच्छ होते. दोन बोटांनी झूम करा.';
+
+  @override
   String get editChipRotated => 'फिरवले';
 
   @override
@@ -1037,6 +1051,7 @@ class AppLocalizationsMr extends AppLocalizations {
       'filter': 'फिल्टर',
       'background': 'पार्श्वभूमी',
       'adjust': 'समायोजन',
+      'erase': 'पुसले',
       'other': 'संपादन',
     });
     return '$_temp0';

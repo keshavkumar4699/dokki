@@ -919,6 +919,20 @@ class AppLocalizationsTe extends AppLocalizations {
       'మిస్ అయిన చోట వేలితో రుద్దండి: అది మసకగా కనిపిస్తుంది. రెండు వేళ్లతో జూమ్ చేయండి.';
 
   @override
+  String get eraserAll => 'అన్నీ';
+
+  @override
+  String get eraserAllHint =>
+      'తీసివేయాల్సిన చోట వేలితో రుద్దండి: అక్కడ శుభ్రమైన కాగితం వస్తుంది. రెండు వేళ్లతో జూమ్ చేయండి.';
+
+  @override
+  String get eraserStains => 'మరకలు మాత్రమే';
+
+  @override
+  String get eraserStainsHint =>
+      'మరకపై వేలితో రుద్దండి: రాత అలాగే ఉంటుంది, మిగతాది శుభ్రమవుతుంది. రెండు వేళ్లతో జూమ్ చేయండి.';
+
+  @override
   String get editChipRotated => 'తిప్పబడింది';
 
   @override
@@ -1040,6 +1054,7 @@ class AppLocalizationsTe extends AppLocalizations {
       'filter': 'ఫిల్టర్',
       'background': 'నేపథ్యం',
       'adjust': 'సర్దుబాట్లు',
+      'erase': 'చెరపడం',
       'other': 'ఎడిట్',
     });
     return '$_temp0';

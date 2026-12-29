@@ -19,6 +19,7 @@ import '../error_boundary.dart';
 import '../plaintext_source.dart';
 import 'dart_cv.dart' as cv;
 import 'dart_decode.dart';
+import 'eraser.dart';
 import 'looks.dart';
 
 final class DartImageProcessor implements ImageProcessor {
@@ -182,6 +183,7 @@ final class DartImageProcessor implements ImageProcessor {
         applyLook(image, id) ??
             (throw ImagingException(ImageProcessingFailed('filter:$id'))),
     },
+    EraseOp(:final strokes) => erase(image, strokes),
     // Phase 8 (§17): the deterministic CV ops have reference kernels
     // (`dart_cv.dart`); a quad the warp cannot accept is an op error,
     // not a solver crash.

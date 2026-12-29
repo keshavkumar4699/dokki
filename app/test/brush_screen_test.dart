@@ -1,13 +1,13 @@
-/// The brush over a cut-out: one finger paints a stroke in the picture's
-/// own shares, two zoom and never paint, closer in the same brush is finer,
-/// and what it does shows at once.
+/// The brush: one finger paints a stroke in the picture's own shares, two
+/// zoom and never paint, closer in the same brush is finer, and what it
+/// does shows at once.
 library;
 
 import 'dart:ui' as ui;
 
 import 'package:dokki/features/entry_detail/backdrop_panel.dart';
+import 'package:dokki/features/entry_detail/brush_screen.dart';
 import 'package:dokki/features/entry_detail/loupe.dart';
-import 'package:dokki/features/entry_detail/matte_brush.dart';
 import 'package:dokki/l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
@@ -26,7 +26,7 @@ ui.Image _filled(Color color) {
 }
 
 void main() {
-  late List<MatteStroke> strokes;
+  late List<BrushStroke> strokes;
   late bool restoring;
   final boundary = GlobalKey();
 
@@ -49,11 +49,11 @@ void main() {
               key: boundary,
               child: StatefulBuilder(
                 builder: (context, setState) => BrushCanvas(
+                  picture: cut,
                   original: original,
-                  cut: cut,
                   aspectRatio: 3 / 4,
                   color: _wall,
-                  restoring: restoring,
+                  keep: restoring,
                   radius: 20,
                   pending: strokes,
                   onStroke: (s) => setState(() => strokes = [...strokes, s]),
@@ -107,7 +107,7 @@ void main() {
     expect(find.byType(Loupe), findsNothing);
     expect(strokes, const [
       // The longer edge is 400: a radius of 20 is a twentieth of it.
-      MatteStroke(
+      BrushStroke(
         keep: false,
         radius: 0.05,
         points: [0.1, 0.1, 0.5, 0.1, 0.5, 0.5],
@@ -127,7 +127,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     final original = _filled(_photo);
     final cut = _filled(_wall);
-    Widget canvas(List<MatteStroke> pending) => MaterialApp(
+    Widget canvas(List<BrushStroke> pending) => MaterialApp(
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       home: Align(
         alignment: Alignment.topLeft,
@@ -137,11 +137,11 @@ void main() {
           child: RepaintBoundary(
             key: boundary,
             child: BrushCanvas(
+              picture: cut,
               original: original,
-              cut: cut,
               aspectRatio: 3 / 4,
               color: _wall,
-              restoring: true,
+              keep: true,
               radius: 20,
               pending: pending,
               onStroke: strokes.add,
@@ -152,8 +152,8 @@ void main() {
     );
     await tester.pumpWidget(
       canvas(const [
-        MatteStroke(keep: true, radius: 0.05, points: [0.2, 0.5, 0.8, 0.5]),
-        MatteStroke(keep: false, radius: 0.05, points: [0.8, 0.8]),
+        BrushStroke(keep: true, radius: 0.05, points: [0.2, 0.5, 0.8, 0.5]),
+        BrushStroke(keep: false, radius: 0.05, points: [0.8, 0.8]),
       ]),
     );
     await tester.pumpAndSettle();
@@ -165,6 +165,47 @@ void main() {
     await tester.tapAt(const Offset(150, 100));
     await tester.pumpAndSettle();
     expect(strokes.single.keep, isTrue);
+  });
+
+  testWidgets('on a paper either brush only marks where it went', (
+    tester,
+  ) async {
+    final page = _filled(_wall);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 300,
+            height: 400,
+            child: RepaintBoundary(
+              key: boundary,
+              child: BrushCanvas(
+                picture: page,
+                original: null,
+                aspectRatio: 3 / 4,
+                color: _photo.withValues(alpha: 0.5),
+                keep: true,
+                radius: 20,
+                pending: const [
+                  BrushStroke(keep: true, radius: 0.05, points: [0.5, 0.5]),
+                  BrushStroke(keep: false, radius: 0.05, points: [0.5, 0.8]),
+                ],
+                onStroke: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // What is under it still shows through.
+    final mark = Color.lerp(_wall, _photo, 0.5)!;
+    expect(await pixel(tester, 150, 200), about(mark));
+    expect(await pixel(tester, 150, 320), about(mark));
+    // Nothing else changes for the brush that keeps.
+    expect(await pixel(tester, 150, 100), about(_wall));
   });
 
   testWidgets('two fingers zoom and never paint; closer in, the same brush '

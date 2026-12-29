@@ -8,30 +8,15 @@ import kotlin.math.sqrt
 /**
  * The user's own hand on the cut-out (2026-12-28): each stroke wipes the
  * mask away or brings it back along a line, whatever the networks thought.
- *
- * Everything is a share of the picture — places of its width and height,
- * the radius of its longer edge — so what was painted on the preview lies
- * exactly there in the full-size picture too.
  */
 internal object CutoutBrush {
-
-    /**
-     * One pull of the finger. [keep]: what is under it belongs to the
-     * person; otherwise it goes. [points]: `x0, y0, x1, y1, …`.
-     */
-    class Stroke(val keep: Boolean, val radius: Float, val points: FloatArray) {
-        override fun equals(other: Any?): Boolean =
-            other is Stroke && other.keep == keep && other.radius == radius && other.points.contentEquals(points)
-
-        override fun hashCode(): Int = (31 * radius.hashCode() + points.contentHashCode()) * 2 + if (keep) 1 else 0
-    }
 
     /** From here outwards a stroke fades, up to [SOFT] of its radius. */
     private const val FIRM = 0.8f
     private const val SOFT = 1.2f
 
     /** [mask] ([mw] × [mh], 255 = the person) with [stroke] painted into it. A new array. */
-    fun paint(mask: ByteArray, mw: Int, mh: Int, stroke: Stroke): ByteArray {
+    fun paint(mask: ByteArray, mw: Int, mh: Int, stroke: BrushStroke): ByteArray {
         val out = mask.copyOf()
         val count = stroke.points.size / 2
         if (count == 0) return out

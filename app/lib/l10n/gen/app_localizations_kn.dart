@@ -918,6 +918,20 @@ class AppLocalizationsKn extends AppLocalizations {
       'ಬಿಟ್ಟುಹೋದ ಭಾಗದ ಮೇಲೆ ಬೆರಳು ಆಡಿಸಿ: ಅದು ಮಸುಕಾಗಿ ಕಾಣುತ್ತದೆ. ಎರಡು ಬೆರಳುಗಳಿಂದ ಜೂಮ್ ಮಾಡಿ.';
 
   @override
+  String get eraserAll => 'ಎಲ್ಲವೂ';
+
+  @override
+  String get eraserAllHint =>
+      'ತೆಗೆಯಬೇಕಾದ ಭಾಗದ ಮೇಲೆ ಬೆರಳು ಆಡಿಸಿ: ಅಲ್ಲಿ ಸ್ವಚ್ಛ ಕಾಗದ ಬರುತ್ತದೆ. ಎರಡು ಬೆರಳುಗಳಿಂದ ಜೂಮ್ ಮಾಡಿ.';
+
+  @override
+  String get eraserStains => 'ಕಲೆ ಮಾತ್ರ';
+
+  @override
+  String get eraserStainsHint =>
+      'ಕಲೆಯ ಮೇಲೆ ಬೆರಳು ಆಡಿಸಿ: ಬರಹ ಹಾಗೇ ಇರುತ್ತದೆ, ಉಳಿದದ್ದು ಸ್ವಚ್ಛವಾಗುತ್ತದೆ. ಎರಡು ಬೆರಳುಗಳಿಂದ ಜೂಮ್ ಮಾಡಿ.';
+
+  @override
   String get editChipRotated => 'ತಿರುಗಿಸಲಾಗಿದೆ';
 
   @override
@@ -1039,6 +1053,7 @@ class AppLocalizationsKn extends AppLocalizations {
       'filter': 'ಫಿಲ್ಟರ್',
       'background': 'ಹಿನ್ನೆಲೆ',
       'adjust': 'ಹೊಂದಾಣಿಕೆಗಳು',
+      'erase': 'ಅಳಿಸುವಿಕೆ',
       'other': 'ಸಂಪಾದನೆ',
     });
     return '$_temp0';

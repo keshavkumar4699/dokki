@@ -221,18 +221,28 @@ final class EditSession {
   bool _closed = false;
 
   /// The pending recipe for this image, in order: the ops as added, then
-  /// the sliders.
+  /// the sliders. Two of them stand elsewhere.
   ///
-  /// Only a backdrop waits for the looks — filters and sliders — chosen
+  /// The eraser goes before the looks that were on already: it finds the
+  /// paper, and the writing under a stain, best in the picture as it was
+  /// photographed, and whatever look is chosen then meets clean paper.
+  ///
+  /// A backdrop waits for the looks — filters and sliders — chosen
   /// after it. Its colour is then the one that was picked, however dark
   /// the photo is made, and the person is cut out once for all of them.
-  /// What moves pixels (a crop, a turn) keeps its side of the backdrop:
-  /// the brush's strokes are places on the picture as it was there.
+  /// What moves pixels (a crop, a turn) keeps its side of both: the brush's
+  /// strokes are places on the picture as it was there.
   List<ImageOp> get ops => _recipe(_ops.map((pending) => pending.op));
 
   /// The recipe with [linedUp] as the ops added so far.
   List<ImageOp> _recipe(Iterable<ImageOp> linedUp) {
-    final ops = [...linedUp, ?_adjust];
+    final ops = <ImageOp>[];
+    for (final op in [...linedUp, ?_adjust]) {
+      final to = op is EraseOp
+          ? ops.lastIndexWhere((o) => o.reframes || o is EraseOp) + 1
+          : ops.length;
+      ops.insert(to, op);
+    }
     final at = ops.lastIndexWhere((op) => op is BackgroundOp);
     if (at < 0) {
       return List.unmodifiable(ops);
@@ -343,8 +353,19 @@ final class EditSession {
     );
   });
 
+  /// The preview as it would be with [linedUp] in the place of the ops that
+  /// are, which stay: what the eraser's brush makes of the picture, stroke
+  /// by stroke.
+  Future<Result<EditView, VaultFailure>> viewWith(
+    Iterable<ImageOp> linedUp, {
+    CancellationToken? cancel,
+  }) => guardUseCase(() async {
+    _assertOpen();
+    return _view(_recipe(linedUp), cancel: cancel);
+  });
+
   /// The picture in the frame it has now and nothing else done to it — no
-  /// look, no sliders, its own background: what all of those are judged
+  /// look, no sliders, nothing erased, its own background: what all of those are judged
   /// against. It has the preview's size and, but for a thumb impression that
   /// Sharpen cut square, its shape.
   Future<Result<EditView, VaultFailure>> before({CancellationToken? cancel}) =>

@@ -926,6 +926,20 @@ class AppLocalizationsTa extends AppLocalizations {
       'விடுபட்டதன் மேல் விரலால் தடவவும்: அது மங்கலாகத் தெரியும். இரண்டு விரல்களால் பெரிதாக்கவும்.';
 
   @override
+  String get eraserAll => 'எல்லாம்';
+
+  @override
+  String get eraserAllHint =>
+      'நீக்க வேண்டியதன் மேல் விரலால் தடவவும்: அங்கே சுத்தமான தாள் வரும். இரண்டு விரல்களால் பெரிதாக்கவும்.';
+
+  @override
+  String get eraserStains => 'கறை மட்டும்';
+
+  @override
+  String get eraserStainsHint =>
+      'கறை மேல் விரலால் தடவவும்: எழுத்து அப்படியே இருக்கும், மற்றது சுத்தமாகும். இரண்டு விரல்களால் பெரிதாக்கவும்.';
+
+  @override
   String get editChipRotated => 'சுழற்றப்பட்டது';
 
   @override
@@ -1047,6 +1061,7 @@ class AppLocalizationsTa extends AppLocalizations {
       'filter': 'வடிகட்டி',
       'background': 'பின்னணி',
       'adjust': 'சரிசெய்தல்கள்',
+      'erase': 'அழிப்பு',
       'other': 'திருத்தம்',
     });
     return '$_temp0';

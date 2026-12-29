@@ -1,5 +1,5 @@
-/// `MatteStroke`: what the finger drew over a cut-out, stored with the
-/// picture's recipe — short, and the same line.
+/// `BrushStroke`: what the finger drew over a picture, stored with its
+/// recipe — short, and the same line.
 library;
 
 import 'dart:convert';
@@ -29,7 +29,7 @@ void main() {
   }
 
   test('a drawn stroke keeps the places that shape it', () {
-    final stroke = MatteStroke.drawn(
+    final stroke = BrushStroke.drawn(
       keep: true,
       radius: 0.0301234,
       points: drawn([(0.1, 0.1), (0.8, 0.1), (0.8, 0.9)]),
@@ -51,7 +51,7 @@ void main() {
         0.5 + 0.3 * math.sin(i * math.pi / 100),
       ],
     ];
-    int places(double radius) => MatteStroke.drawn(
+    int places(double radius) => BrushStroke.drawn(
       keep: false,
       radius: radius,
       points: circle,
@@ -62,14 +62,14 @@ void main() {
   });
 
   test('a tap is one place, twice the same is still a stroke', () {
-    final tap = MatteStroke.drawn(
+    final tap = BrushStroke.drawn(
       keep: true,
       radius: 0.02,
       points: const [0.5, 0.4],
       aspect: 1.5,
     );
     expect(tap.points, const [0.5, 0.4]);
-    final still = MatteStroke.drawn(
+    final still = BrushStroke.drawn(
       keep: true,
       radius: 0.02,
       points: const [0.5, 0.4, 0.5, 0.4, 0.5, 0.4],
@@ -84,8 +84,8 @@ void main() {
         color: 0xFFADD8E6,
         method: BackgroundMethod.segment,
         strokes: [
-          MatteStroke(keep: false, radius: 0.02, points: [0.1, 0.2, 0.3, 0.4]),
-          MatteStroke(keep: true, radius: 0.05, points: [1.02, 0.5]),
+          BrushStroke(keep: false, radius: 0.02, points: [0.1, 0.2, 0.3, 0.4]),
+          BrushStroke(keep: true, radius: 0.05, points: [1.02, 0.5]),
         ],
       ),
     );

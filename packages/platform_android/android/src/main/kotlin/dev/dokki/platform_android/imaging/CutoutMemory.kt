@@ -26,7 +26,7 @@ internal class CutoutMemory {
     private class Entry(
         val print: FloatArray,
         val aspect: Float,
-        val strokes: List<CutoutBrush.Stroke>,
+        val strokes: List<BrushStroke>,
         val held: Held,
     )
 
@@ -42,7 +42,7 @@ internal class CutoutMemory {
      * asked only for a picture that is not remembered — and outside the
      * lock, since the vault closing must not wait for a network.
      */
-    fun of(px: IntArray, w: Int, h: Int, strokes: List<CutoutBrush.Stroke>, cut: () -> Held): Held {
+    fun of(px: IntArray, w: Int, h: Int, strokes: List<BrushStroke>, cut: () -> Held): Held {
         val print = print(px, w, h)
         val aspect = w.toFloat() / h
         val began = synchronized(this) { round }
@@ -62,7 +62,7 @@ internal class CutoutMemory {
      * before: all of them after a new colour, all but the last after a
      * stroke; at least the bare cut.
      */
-    private fun nearest(print: FloatArray, aspect: Float, strokes: List<CutoutBrush.Stroke>): Entry? {
+    private fun nearest(print: FloatArray, aspect: Float, strokes: List<BrushStroke>): Entry? {
         val same = (cuts + brushed).filter { isSame(it, print, aspect) }
         return (strokes.size downTo 0).firstNotNullOfOrNull { n ->
             same.lastOrNull { it.strokes == strokes.subList(0, n) }

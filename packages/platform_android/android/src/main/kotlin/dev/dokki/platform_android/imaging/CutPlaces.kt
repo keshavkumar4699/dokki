@@ -17,7 +17,7 @@ internal object CutPlaces {
     /** Looks change what a pixel shows, never where it is. */
     private val LOOKS = setOf("brightness", "contrast", "exposure", "sharpen", "denoise", "adjust")
 
-    private fun Step.isLook() = op in LOOKS || (op == "filter" && detail != "thumb")
+    private fun Step.isLook() = op in LOOKS || (op == "filter" && detail != "thumb" && detail != Eraser.ID)
 
     /**
      * For every backdrop cut out by the networks: the index of the op its

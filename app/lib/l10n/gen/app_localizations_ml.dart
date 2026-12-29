@@ -921,6 +921,20 @@ class AppLocalizationsMl extends AppLocalizations {
       'നഷ്ടപ്പെട്ട ഭാഗത്ത് വിരലോടിക്കുക: അത് മങ്ങിയതായി കാണാം. രണ്ട് വിരൽ കൊണ്ട് സൂം ചെയ്യാം.';
 
   @override
+  String get eraserAll => 'എല്ലാം';
+
+  @override
+  String get eraserAllHint =>
+      'നീക്കേണ്ട ഭാഗത്ത് വിരലോടിക്കുക: അവിടെ വൃത്തിയുള്ള കടലാസ് വരും. രണ്ട് വിരൽ കൊണ്ട് സൂം ചെയ്യാം.';
+
+  @override
+  String get eraserStains => 'കറ മാത്രം';
+
+  @override
+  String get eraserStainsHint =>
+      'കറയിൽ വിരലോടിക്കുക: എഴുത്ത് അതേപടി നിൽക്കും, ബാക്കി വൃത്തിയാകും. രണ്ട് വിരൽ കൊണ്ട് സൂം ചെയ്യാം.';
+
+  @override
   String get editChipRotated => 'തിരിച്ചു';
 
   @override
@@ -1042,6 +1056,7 @@ class AppLocalizationsMl extends AppLocalizations {
       'filter': 'ഫിൽട്ടർ',
       'background': 'പശ്ചാത്തലം',
       'adjust': 'ക്രമീകരണങ്ങൾ',
+      'erase': 'മായ്ക്കൽ',
       'other': 'എഡിറ്റ്',
     });
     return '$_temp0';

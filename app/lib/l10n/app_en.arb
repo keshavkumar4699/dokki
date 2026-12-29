@@ -960,7 +960,7 @@
   },
   "brushErase": "Erase",
   "@brushErase": {
-    "description": "One of two brushes over a person cut out of a photo: takes away what is painted over."
+    "description": "A tool in the editor for papers, the title of the screen it opens, and one of two brushes over a person cut out of a photo: takes away what is painted over."
   },
   "brushRestore": "Restore",
   "@brushRestore": {
@@ -981,6 +981,22 @@
   "brushRestoreHint": "Paint over what is missing: it shows faintly. Two fingers zoom in.",
   "@brushRestoreHint": {
     "description": "Under the brush that brings parts of the cut-out back. What was cut away shows faintly behind the backdrop."
+  },
+  "eraserAll": "Everything",
+  "@eraserAll": {
+    "description": "One of two brushes of the eraser on a paper: everything painted over goes, writing too, and clean paper takes its place. Very short."
+  },
+  "eraserAllHint": "Paint over what should go: clean paper takes its place. Two fingers zoom in.",
+  "@eraserAllHint": {
+    "description": "Under the brush of the eraser that takes everything away."
+  },
+  "eraserStains": "Only stains",
+  "@eraserStains": {
+    "description": "One of two brushes of the eraser on a paper: stains go, what is written under them stays. Very short."
+  },
+  "eraserStainsHint": "Paint over a stain: it goes, the writing stays. Two fingers zoom in.",
+  "@eraserStainsHint": {
+    "description": "Under the brush of the eraser that takes only stains away."
   },
   "editChipRotated": "Rotated",
   "@editChipRotated": {
@@ -1108,7 +1124,7 @@
   "@historyCurrent": {
     "description": "Marks the version currently shown."
   },
-  "opName": "{op, select, crop{Crop} perspective{Straighten} rotate{Rotate} brightness{Brightness} contrast{Contrast} exposure{Exposure} sharpen{Sharpen} denoise{Reduce noise} resize{Resize} filter{Filter} background{Backdrop} adjust{Adjustments} other{Edit}}",
+  "opName": "{op, select, crop{Crop} perspective{Straighten} rotate{Rotate} brightness{Brightness} contrast{Contrast} exposure{Exposure} sharpen{Sharpen} denoise{Reduce noise} resize{Resize} filter{Filter} background{Backdrop} adjust{Adjustments} erase{Erase} other{Edit}}",
   "@opName": {
     "description": "Name of one step in an edit, listed in the version history.",
     "placeholders": {

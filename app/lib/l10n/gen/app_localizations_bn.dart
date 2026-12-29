@@ -916,6 +916,20 @@ class AppLocalizationsBn extends AppLocalizations {
       'যা বাদ পড়েছে তার উপর আঙুল বোলান: সেটি হালকা দেখা যায়। দুই আঙুলে জুম করুন।';
 
   @override
+  String get eraserAll => 'সবকিছু';
+
+  @override
+  String get eraserAllHint =>
+      'যা সরাতে চান তার উপর আঙুল বোলান: সেখানে পরিষ্কার কাগজ আসে। দুই আঙুলে জুম করুন।';
+
+  @override
+  String get eraserStains => 'শুধু দাগ';
+
+  @override
+  String get eraserStainsHint =>
+      'দাগের উপর আঙুল বোলান: লেখা থাকে, বাকিটা পরিষ্কার হয়ে যায়। দুই আঙুলে জুম করুন।';
+
+  @override
   String get editChipRotated => 'ঘোরানো হয়েছে';
 
   @override
@@ -1037,6 +1051,7 @@ class AppLocalizationsBn extends AppLocalizations {
       'filter': 'ফিল্টার',
       'background': 'পটভূমি',
       'adjust': 'অ্যাডজাস্টমেন্ট',
+      'erase': 'মোছা',
       'other': 'এডিট',
     });
     return '$_temp0';

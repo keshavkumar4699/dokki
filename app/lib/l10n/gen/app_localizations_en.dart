@@ -914,6 +914,20 @@ class AppLocalizationsEn extends AppLocalizations {
       'Paint over what is missing: it shows faintly. Two fingers zoom in.';
 
   @override
+  String get eraserAll => 'Everything';
+
+  @override
+  String get eraserAllHint =>
+      'Paint over what should go: clean paper takes its place. Two fingers zoom in.';
+
+  @override
+  String get eraserStains => 'Only stains';
+
+  @override
+  String get eraserStainsHint =>
+      'Paint over a stain: it goes, the writing stays. Two fingers zoom in.';
+
+  @override
   String get editChipRotated => 'Rotated';
 
   @override
@@ -1034,6 +1048,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'filter': 'Filter',
       'background': 'Backdrop',
       'adjust': 'Adjustments',
+      'erase': 'Erase',
       'other': 'Edit',
     });
     return '$_temp0';

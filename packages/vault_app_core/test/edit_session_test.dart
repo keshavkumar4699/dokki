@@ -307,6 +307,58 @@ void main() {
     await session.discard();
   });
 
+  test('the eraser works on the picture as photographed: before the looks, '
+      'and on its side of what moves pixels', () async {
+    const wiped = EraseOp([
+      BrushStroke(keep: false, radius: 0.02, points: [0.1, 0.1, 0.2, 0.2]),
+    ]);
+    const more = EraseOp([
+      BrushStroke(keep: true, radius: 0.02, points: [0.5, 0.5]),
+    ]);
+    const crop = CropOp(RectN(0.1, 0.1, 0.9, 0.9));
+    final session = unwrap(await start.execute(asset.id))
+      ..setOps(const [
+        RotateOp(1),
+        FilterOp('page.magic'),
+        SharpenOp(0.25),
+        wiped,
+        crop,
+        more,
+      ])
+      ..setAdjustments(const AdjustOp(warmth: 0.2));
+    expect(session.ops, const [
+      RotateOp(1),
+      wiped,
+      FilterOp('page.magic'),
+      SharpenOp(0.25),
+      crop,
+      more,
+      AdjustOp(warmth: 0.2),
+    ]);
+    // It is compared with the picture it found.
+    unwrap(await session.before());
+    expect(images.applied.last, const [RotateOp(1), crop]);
+    // A thumb's filter also cuts the picture: the strokes are in its square.
+    session
+      ..setOps(const [FilterOp('thumb'), SharpenOp(0.2), wiped])
+      ..setAdjustments(const AdjustOp());
+    expect(session.ops, const [FilterOp('thumb'), wiped, SharpenOp(0.2)]);
+
+    // Its brush asks for the picture stroke by stroke.
+    final lined = session.ops;
+    unwrap(await session.preview());
+    final before = store.blobs.length;
+    final view = unwrap(
+      await session.viewWith(const [FilterOp('page.magic'), more]),
+    );
+    expect(images.applied.last, const [more, FilterOp('page.magic')]);
+    expect(view.bytes, isNotEmpty);
+    expect(view.aspectRatio, 400 / 300);
+    expect(session.ops, lined);
+    expect(store.blobs.length, before);
+    await session.discard();
+  });
+
   test('the brush sees the picture as far as the backdrop, with any backdrop '
       'or none, and leaves nothing behind', () async {
     final session = unwrap(await start.execute(asset.id));
@@ -316,7 +368,7 @@ void main() {
     final brushed = BackgroundOp(
       white.spec.copyWith(
         strokes: const [
-          MatteStroke(keep: false, radius: 0.02, points: [0.1, 0.1, 0.2, 0.2]),
+          BrushStroke(keep: false, radius: 0.02, points: [0.1, 0.1, 0.2, 0.2]),
         ],
       ),
     );

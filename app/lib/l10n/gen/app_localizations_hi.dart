@@ -916,6 +916,20 @@ class AppLocalizationsHi extends AppLocalizations {
       'जो छूट गया है उस पर उँगली फेरें: वह हल्का दिखता है। दो उँगलियों से ज़ूम करें।';
 
   @override
+  String get eraserAll => 'सब कुछ';
+
+  @override
+  String get eraserAllHint =>
+      'जो हटाना है उस पर उँगली फेरें: उसकी जगह साफ़ काग़ज़ आ जाता है। दो उँगलियों से ज़ूम करें।';
+
+  @override
+  String get eraserStains => 'सिर्फ़ दाग';
+
+  @override
+  String get eraserStainsHint =>
+      'दाग पर उँगली फेरें: लिखाई रहती है, बाकी साफ़ हो जाता है। दो उँगलियों से ज़ूम करें।';
+
+  @override
   String get editChipRotated => 'घुमाया गया';
 
   @override
@@ -1037,6 +1051,7 @@ class AppLocalizationsHi extends AppLocalizations {
       'filter': 'फ़िल्टर',
       'background': 'बैकग्राउंड',
       'adjust': 'एडजस्टमेंट',
+      'erase': 'मिटाएँ',
       'other': 'एडिट',
     });
     return '$_temp0';

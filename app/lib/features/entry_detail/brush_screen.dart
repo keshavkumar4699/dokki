@@ -1,12 +1,17 @@
-/// The brush over a cut-out (2026-12-28). Where the phone took a part of
-/// somebody away, or left a piece of the room in, a finger puts it right:
-/// Erase paints the backdrop, Restore brings the photo back, two fingers
-/// zoom in. What leaves here are [MatteStroke]s, which the recipe keeps
-/// with the backdrop; the pixels never do.
+/// The brush (2026-12-28), for two kinds of work a finger does best:
+///
+/// - Over a **cut-out**. Where the phone took a part of somebody away, or
+///   left a piece of the room in, Erase paints the backdrop and Restore
+///   brings the photo back.
+/// - On a **paper**, as the eraser: a finger, a stain, a stray mark is
+///   clean paper again, or only the stain goes and the writing stays.
+///
+/// Two fingers zoom in. What leaves here are [BrushStroke]s, which the
+/// recipe keeps; the pixels never do.
 ///
 /// [BrushCanvas] is the pure widget (pictures in, strokes out) so it can
-/// be tested without the vault; [showMatteBrush] wraps it in a full-screen
-/// route that asks the editor for the pictures.
+/// be tested without the vault; [showMatteBrush] and [showEraser] wrap it
+/// in a full-screen route that asks the editor for the pictures.
 library;
 
 import 'dart:async';
@@ -28,25 +33,25 @@ import '../../l10n/l10n.dart';
 import 'corner_editor.dart' show CornerEditor;
 import 'loupe.dart';
 
-/// The picture with the backdrop on and these strokes over the cut-out;
-/// for `null`, the picture as it was before anybody was cut out of it.
+/// The picture with these strokes on it; for `null`, the picture as it was
+/// before anybody was cut out of it.
 typedef BrushView =
-    Future<Result<EditView, VaultFailure>> Function(List<MatteStroke>? strokes);
+    Future<Result<EditView, VaultFailure>> Function(List<BrushStroke>? strokes);
 
 /// Opens the brush on a picture of [aspectRatio] whose backdrop is
 /// [color], with the [strokes] made so far. Resolves to all strokes there
 /// are now, or `null` when dismissed.
-Future<List<MatteStroke>?> showMatteBrush(
+Future<List<BrushStroke>?> showMatteBrush(
   BuildContext context, {
   required Color color,
   required double aspectRatio,
-  required List<MatteStroke> strokes,
+  required List<BrushStroke> strokes,
   required BrushView view,
-}) => Navigator.of(context).push<List<MatteStroke>>(
+}) => Navigator.of(context).push<List<BrushStroke>>(
   MaterialPageRoute(
     fullscreenDialog: true,
-    builder: (_) => _MatteBrushScreen(
-      color: color,
+    builder: (_) => _BrushScreen(
+      backdrop: color,
       aspectRatio: aspectRatio,
       strokes: strokes,
       view: view,
@@ -54,38 +59,64 @@ Future<List<MatteStroke>?> showMatteBrush(
   ),
 );
 
-class _MatteBrushScreen extends ConsumerStatefulWidget {
-  const _MatteBrushScreen({
-    required this.color,
+/// Opens the eraser on a paper of [aspectRatio], with the [strokes] made so
+/// far. Resolves to all strokes there are now, or `null` when dismissed.
+Future<List<BrushStroke>?> showEraser(
+  BuildContext context, {
+  required double aspectRatio,
+  required List<BrushStroke> strokes,
+  required BrushView view,
+}) => Navigator.of(context).push<List<BrushStroke>>(
+  MaterialPageRoute(
+    fullscreenDialog: true,
+    builder: (_) => _BrushScreen(
+      backdrop: null,
+      aspectRatio: aspectRatio,
+      strokes: strokes,
+      view: view,
+    ),
+  ),
+);
+
+class _BrushScreen extends ConsumerStatefulWidget {
+  const _BrushScreen({
+    required this.backdrop,
     required this.aspectRatio,
     required this.strokes,
     required this.view,
   });
 
-  final Color color;
+  /// What is behind the person who was cut out; `null` for the eraser on a
+  /// paper.
+  final Color? backdrop;
   final double aspectRatio;
-  final List<MatteStroke> strokes;
+  final List<BrushStroke> strokes;
   final BrushView view;
 
   @override
-  ConsumerState<_MatteBrushScreen> createState() => _MatteBrushScreenState();
+  ConsumerState<_BrushScreen> createState() => _BrushScreenState();
 }
 
-class _MatteBrushScreenState extends ConsumerState<_MatteBrushScreen> {
+class _BrushScreenState extends ConsumerState<_BrushScreen> {
   late double _aspect = widget.aspectRatio;
+
+  /// The photo nobody was cut out of; there is none of a paper.
   ui.Image? _original;
-  ui.Image? _cut;
+  ui.Image? _picture;
 
-  late List<MatteStroke> _strokes = widget.strokes;
+  late List<BrushStroke> _strokes = widget.strokes;
 
-  /// The strokes [_cut] shows; those after them are drawn over it.
-  List<MatteStroke> _painted = const [];
+  /// The strokes [_picture] shows; those after them are drawn over it.
+  List<BrushStroke> _painted = const [];
 
   /// What Undo goes back to.
-  final List<List<MatteStroke>> _past = [];
+  final List<List<BrushStroke>> _past = [];
 
-  bool _restoring = false;
-  double _size = 0.4;
+  /// The second of the two brushes: what is under it stays.
+  bool _keeps = false;
+
+  /// A thumb over the edge of a page is wider than a lock of hair.
+  late double _size = _onPaper ? 0.6 : 0.4;
 
   /// The size slider moves: the brush shows in the middle.
   bool _sizing = false;
@@ -93,6 +124,8 @@ class _MatteBrushScreenState extends ConsumerState<_MatteBrushScreen> {
 
   /// The pictures came and could not be shown.
   bool _unavailable = false;
+
+  bool get _onPaper => widget.backdrop == null;
 
   @override
   void initState() {
@@ -104,7 +137,7 @@ class _MatteBrushScreenState extends ConsumerState<_MatteBrushScreen> {
         unawaited(_load());
       } else {
         setState(() {
-          _keep(cut: null, original: null);
+          _hold(picture: null, original: null);
           _painted = const [];
         });
       }
@@ -114,14 +147,14 @@ class _MatteBrushScreenState extends ConsumerState<_MatteBrushScreen> {
   @override
   void dispose() {
     _original?.dispose();
-    _cut?.dispose();
+    _picture?.dispose();
     super.dispose();
   }
 
-  void _keep({required ui.Image? cut, required ui.Image? original}) {
-    if (!identical(cut, _cut)) {
-      _cut?.dispose();
-      _cut = cut;
+  void _hold({required ui.Image? picture, required ui.Image? original}) {
+    if (!identical(picture, _picture)) {
+      _picture?.dispose();
+      _picture = picture;
     }
     if (!identical(original, _original)) {
       _original?.dispose();
@@ -132,18 +165,20 @@ class _MatteBrushScreenState extends ConsumerState<_MatteBrushScreen> {
   bool get _open => ref.read(vaultOpenProvider);
 
   Future<void> _load() async {
-    final original = await _ask(null);
-    if (original == null || !mounted) {
-      return;
+    if (!_onPaper) {
+      final original = await _ask(null);
+      if (original == null || !mounted) {
+        return;
+      }
+      setState(() => _hold(picture: _picture, original: original));
     }
-    setState(() => _keep(cut: _cut, original: original));
     await _paint();
   }
 
   /// One of the editor's pictures, or `null` when there is none: then the
   /// reason has been said and, without a picture to paint on, this screen
   /// has gone.
-  Future<ui.Image?> _ask(List<MatteStroke>? strokes) async {
+  Future<ui.Image?> _ask(List<BrushStroke>? strokes) async {
     final view = await widget.view(strokes);
     if (!mounted || !_open) {
       return null;
@@ -164,7 +199,7 @@ class _MatteBrushScreenState extends ConsumerState<_MatteBrushScreen> {
         return image;
       case Err(:final error):
         showFailureSnack(context, error);
-        if (_cut == null) {
+        if (_picture == null) {
           Navigator.of(context).pop();
         }
         return null;
@@ -189,7 +224,7 @@ class _MatteBrushScreenState extends ConsumerState<_MatteBrushScreen> {
       return;
     }
     _painting = true;
-    List<MatteStroke> asked;
+    List<BrushStroke> asked;
     do {
       asked = _strokes;
       final image = await _ask(asked);
@@ -200,19 +235,19 @@ class _MatteBrushScreenState extends ConsumerState<_MatteBrushScreen> {
         break;
       }
       setState(() {
-        _keep(cut: image, original: _original);
+        _hold(picture: image, original: _original);
         _painted = asked;
       });
     } while (!identical(asked, _strokes));
     _painting = false;
   }
 
-  void _change(List<MatteStroke> next) {
+  void _change(List<BrushStroke> next) {
     setState(() => _strokes = next);
     unawaited(_paint());
   }
 
-  void _add(MatteStroke stroke) {
+  void _add(BrushStroke stroke) {
     _past.add(_strokes);
     _change([..._strokes, stroke]);
   }
@@ -224,9 +259,9 @@ class _MatteBrushScreenState extends ConsumerState<_MatteBrushScreen> {
     _change(const []);
   }
 
-  /// The strokes that [_cut] does not show yet. After an Undo there are
+  /// The strokes that [_picture] does not show yet. After an Undo there are
   /// none, and it shows one too many for a moment.
-  List<MatteStroke> get _pending {
+  List<BrushStroke> get _pending {
     final n = _painted.length;
     if (_strokes.length <= n) {
       return const [];
@@ -266,6 +301,10 @@ class _MatteBrushScreenState extends ConsumerState<_MatteBrushScreen> {
     Navigator.of(context).pop();
   }
 
+  /// Shows where the eraser went, and what is under it, until the clean
+  /// paper is there.
+  static final _mark = DokkiColors.sky.withValues(alpha: 0.5);
+
   /// The brush's radius on the screen, whatever the zoom: closer in, the
   /// same brush paints finer.
   double get _radius => 5 + 39 * _size * _size;
@@ -275,6 +314,16 @@ class _MatteBrushScreenState extends ConsumerState<_MatteBrushScreen> {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final l = context.l10n;
+    // What is under the first goes, what is under the second stays.
+    final brushes = _onPaper
+        ? [
+            (l.eraserAll, Icons.cleaning_services_rounded, l.eraserAllHint),
+            (l.eraserStains, Icons.opacity_rounded, l.eraserStainsHint),
+          ]
+        : [
+            (l.brushErase, Icons.remove_rounded, l.brushEraseHint),
+            (l.brushRestore, Icons.add_rounded, l.brushRestoreHint),
+          ];
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -286,7 +335,7 @@ class _MatteBrushScreenState extends ConsumerState<_MatteBrushScreen> {
         appBar: AppBar(
           title: FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(l.backdropTouchUp),
+            child: Text(_onPaper ? l.brushErase : l.backdropTouchUp),
           ),
           actions: [
             IconButton(
@@ -310,11 +359,11 @@ class _MatteBrushScreenState extends ConsumerState<_MatteBrushScreen> {
                 child: Padding(
                   padding: dragSurfacePadding(context),
                   child: BrushCanvas(
+                    picture: _picture,
                     original: _original,
-                    cut: _cut,
                     aspectRatio: _aspect,
-                    color: widget.color,
-                    restoring: _restoring,
+                    color: widget.backdrop ?? _mark,
+                    keep: _keeps,
                     radius: _radius,
                     showBrush: _sizing,
                     pending: _pending,
@@ -341,20 +390,16 @@ class _MatteBrushScreenState extends ConsumerState<_MatteBrushScreen> {
                     SegmentedButton<bool>(
                       showSelectedIcon: false,
                       segments: [
-                        ButtonSegment(
-                          value: false,
-                          icon: const Icon(Icons.remove_rounded),
-                          label: SegmentLabel(l.brushErase),
-                        ),
-                        ButtonSegment(
-                          value: true,
-                          icon: const Icon(Icons.add_rounded),
-                          label: SegmentLabel(l.brushRestore),
-                        ),
+                        for (final (i, (label, icon, _)) in brushes.indexed)
+                          ButtonSegment(
+                            value: i == 1,
+                            icon: Icon(icon),
+                            label: SegmentLabel(label),
+                          ),
                       ],
-                      selected: {_restoring},
+                      selected: {_keeps},
                       onSelectionChanged: (to) =>
-                          setState(() => _restoring = to.single),
+                          setState(() => _keeps = to.single),
                     ),
                     Row(
                       children: [
@@ -389,13 +434,10 @@ class _MatteBrushScreenState extends ConsumerState<_MatteBrushScreen> {
                     // Room for the longer of the two, so that the picture
                     // holds still when the brush is changed.
                     IndexedStack(
-                      index: _restoring ? 1 : 0,
+                      index: _keeps ? 1 : 0,
                       alignment: Alignment.topCenter,
                       children: [
-                        for (final hint in [
-                          l.brushEraseHint,
-                          l.brushRestoreHint,
-                        ])
+                        for (final (_, _, hint) in brushes)
                           Text(
                             hint,
                             textAlign: TextAlign.center,
@@ -425,11 +467,11 @@ class _MatteBrushScreenState extends ConsumerState<_MatteBrushScreen> {
 /// The picture under the brush. One finger paints; two zoom and move it.
 class BrushCanvas extends StatefulWidget {
   const BrushCanvas({
+    required this.picture,
     required this.original,
-    required this.cut,
     required this.aspectRatio,
     required this.color,
-    required this.restoring,
+    required this.keep,
     required this.radius,
     required this.pending,
     required this.onStroke,
@@ -438,22 +480,26 @@ class BrushCanvas extends StatefulWidget {
     super.key,
   });
 
-  /// The photo, and the person cut out of it on the backdrop. `null` while
-  /// they are being made; there is [waiting] to see then, and nothing to
-  /// paint on.
-  final ui.Image? original;
-  final ui.Image? cut;
+  /// What the strokes made of it so far. `null` while it is being made;
+  /// there is [waiting] to see then, and nothing to paint on.
+  final ui.Image? picture;
   final Widget? waiting;
+
+  /// The photo a person was cut out of, for the brush that brings it back;
+  /// `null` when nobody was.
+  final ui.Image? original;
 
   /// Width ÷ height of both.
   final double aspectRatio;
 
-  /// The backdrop's.
+  /// What a stroke paints until [picture] has it: the backdrop, or a mark
+  /// to see where the brush went.
   final Color color;
 
-  /// The brush brings the photo back rather than taking it away. What was
-  /// cut away then shows faintly, to see where to paint.
-  final bool restoring;
+  /// What is under the brush stays ([BrushStroke.keep]). When there is an
+  /// [original], what was cut away shows faintly then, to see where to
+  /// paint.
+  final bool keep;
 
   /// On the screen, whatever the zoom.
   final double radius;
@@ -461,9 +507,9 @@ class BrushCanvas extends StatefulWidget {
   /// The brush in the middle of the picture, while its size is chosen.
   final bool showBrush;
 
-  /// Strokes [cut] does not show yet.
-  final List<MatteStroke> pending;
-  final ValueChanged<MatteStroke> onStroke;
+  /// Strokes [picture] does not show yet.
+  final List<BrushStroke> pending;
+  final ValueChanged<BrushStroke> onStroke;
 
   static const maxZoom = 8.0;
 
@@ -503,7 +549,7 @@ class _BrushCanvasState extends State<BrushCanvas> {
 
   void _down(PointerDownEvent event) {
     _fingers[event.pointer] = event.localPosition;
-    if (widget.cut == null) {
+    if (widget.picture == null) {
       return;
     }
     if (_fingers.length == 1) {
@@ -586,8 +632,8 @@ class _BrushCanvasState extends State<BrushCanvas> {
     }
     if (met) {
       widget.onStroke(
-        MatteStroke.drawn(
-          keep: widget.restoring,
+        BrushStroke.drawn(
+          keep: widget.keep,
           radius: widget.radius / shown.longestSide,
           points: line,
           aspect: widget.aspectRatio,
@@ -646,17 +692,17 @@ class _BrushCanvasState extends State<BrushCanvas> {
               onPointerUp: _up,
               onPointerCancel: _up,
               child: TweenAnimationBuilder<double>(
-                tween: Tween(end: widget.restoring ? 1 : 0),
+                tween: Tween(end: widget.keep ? 1 : 0),
                 duration: DokkiDuration.normal,
                 builder: (context, ghost, _) => CustomPaint(
                   painter: _BrushPainter(
+                    picture: widget.picture,
                     original: widget.original,
-                    cut: widget.cut,
                     color: widget.color,
                     ghost: ghost,
                     shown: _shown,
                     strokes: widget.pending,
-                    keep: widget.restoring,
+                    keep: widget.keep,
                     line: _line,
                     points: _line?.length ?? 0,
                     radius: widget.radius,
@@ -667,7 +713,7 @@ class _BrushCanvasState extends State<BrushCanvas> {
                 ),
               ),
             ),
-            if (widget.cut == null) Center(child: widget.waiting),
+            if (widget.picture == null) Center(child: widget.waiting),
             // Beside the finger rather than under it, in the corner the
             // finger is not in.
             if (finger != null)
@@ -706,8 +752,8 @@ class _BrushCanvasState extends State<BrushCanvas> {
 
 class _BrushPainter extends CustomPainter {
   const _BrushPainter({
+    required this.picture,
     required this.original,
-    required this.cut,
     required this.color,
     required this.ghost,
     required this.shown,
@@ -719,14 +765,14 @@ class _BrushPainter extends CustomPainter {
     required this.brushAt,
   });
 
+  final ui.Image? picture;
   final ui.Image? original;
-  final ui.Image? cut;
   final Color color;
 
   /// How much of what was cut away shows through, 0…1.
   final double ghost;
   final Rect shown;
-  final List<MatteStroke> strokes;
+  final List<BrushStroke> strokes;
 
   /// The stroke under the finger: what it does, and its places.
   final bool keep;
@@ -743,15 +789,15 @@ class _BrushPainter extends CustomPainter {
       return;
     }
     final photo = original;
-    final person = cut;
+    final made = picture;
     canvas
       ..save()
       ..clipRect(shown);
-    if (person != null) {
+    if (made != null) {
       if (photo != null && ghost > 0) {
         _draw(canvas, photo, 1);
       }
-      _draw(canvas, person, photo == null ? 1 : 1 - 0.4 * ghost);
+      _draw(canvas, made, photo == null ? 1 : 1 - 0.4 * ghost);
       for (final stroke in strokes) {
         _stroke(
           canvas,
@@ -796,8 +842,8 @@ class _BrushPainter extends CustomPainter {
           ..color = Color.fromRGBO(0, 0, 0, opacity),
       );
 
-  /// What the stroke will do, at once: the backdrop's colour, or the photo.
-  /// The pipeline's own result, softer at the edges, follows.
+  /// What the stroke will do, at once: the backdrop's colour, or the photo;
+  /// on a paper, where it went. The pipeline's own result follows.
   void _stroke(
     Canvas canvas,
     List<double> places,
@@ -812,10 +858,8 @@ class _BrushPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final photo = original;
-    if (!keep) {
+    if (!keep || photo == null) {
       paint.color = color;
-    } else if (photo == null) {
-      return;
     } else {
       paint.shader = ui.ImageShader(
         photo,
@@ -848,8 +892,8 @@ class _BrushPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BrushPainter old) =>
+      !identical(old.picture, picture) ||
       !identical(old.original, original) ||
-      !identical(old.cut, cut) ||
       old.color != color ||
       old.ghost != ghost ||
       old.shown != shown ||

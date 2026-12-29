@@ -9,9 +9,9 @@ import 'dart:math' as math;
 import 'package:dokki/bootstrap/providers.dart';
 import 'package:dokki/bootstrap/scanner.dart';
 import 'package:dokki/features/entry_detail/backdrop_panel.dart';
+import 'package:dokki/features/entry_detail/brush_screen.dart';
 import 'package:dokki/features/entry_detail/entry_detail_screen.dart';
 import 'package:dokki/features/entry_detail/look_strip.dart';
-import 'package:dokki/features/entry_detail/matte_brush.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -935,7 +935,9 @@ void main() {
     await tester.tap(find.text('Erase or restore'));
     await decoded(tester);
     expect(find.byType(BrushCanvas), findsOneWidget);
-    expect(tester.widget<BrushCanvas>(find.byType(BrushCanvas)).cut, isNotNull);
+    final canvas = tester.widget<BrushCanvas>(find.byType(BrushCanvas));
+    expect(canvas.picture, isNotNull);
+    expect(canvas.original, isNotNull);
     final middle = tester.getCenter(find.byType(BrushCanvas));
     await tester.dragFrom(middle, const Offset(80, 0));
     await decoded(tester);
@@ -943,7 +945,7 @@ void main() {
     await tester.pump();
     await tester.tapAt(middle);
     await decoded(tester);
-    List<MatteStroke> strokes() =>
+    List<BrushStroke> strokes() =>
         g.images.applied.last.whereType<BackgroundOp>().single.spec.strokes;
     expect([for (final s in strokes()) s.keep], [false, true]);
     expect(strokes().first.points.take(2), [0.5, 0.5]);
@@ -994,12 +996,145 @@ void main() {
     expect(find.widgetWithText(Chip, 'Backdrop: White'), findsOneWidget);
   });
 
-  testWidgets('a document has no backdrop tool', (tester) async {
+  /// The tool, not the step it lines up, which has the same name.
+  final eraser = find.text('Erase').last;
+
+  testWidgets('a paper has the eraser where a photo has its backdrop', (
+    tester,
+  ) async {
+    for (final type in EntryType.values) {
+      await show(tester, await create(type));
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      final photo = type == EntryType.photo;
+      expect(find.text('Filter'), findsOneWidget);
+      expect(find.text('Backdrop'), photo ? findsOneWidget : findsNothing);
+      expect(find.text('Erase'), photo ? findsNothing : findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('the eraser wipes the paper under the look that is on; another '
+      'visit goes on, a new frame begins anew, and Undo goes back through '
+      'them', (tester) async {
+    g.images.picture = (_) async => FakeImageProcessor.grey;
+    final entry = await create(EntryType.signature);
+    await show(tester, entry);
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
+    await tapLook(tester, 'Black ink');
+    List<ImageOp> now() => g.images.applied.last;
+    List<EraseOp> wiped() => now().whereType<EraseOp>().toList();
+    expect(now(), const [FilterOp('ink.black')]);
+
+    await tester.tap(eraser);
+    await decoded(tester);
+    final canvas = find.byType(BrushCanvas);
+    // The picture as it is, with nothing behind it to bring back.
+    expect(now(), const [FilterOp('ink.black')]);
+    expect(tester.widget<BrushCanvas>(canvas).picture, isNotNull);
+    expect(tester.widget<BrushCanvas>(canvas).original, isNull);
+    final middle = tester.getCenter(canvas);
+    await tester.dragFrom(middle, const Offset(80, 0));
+    await decoded(tester);
+    await tester.tap(find.text('Only stains'));
+    await tester.pump();
+    await tester.tapAt(middle);
+    await decoded(tester);
+    expect([for (final s in wiped().single.strokes) s.keep], [false, true]);
+    expect(wiped().single.strokes.first.points.take(2), [0.5, 0.5]);
+    // It works on the photo; the look goes over it.
+    expect(now(), [wiped().single, const FilterOp('ink.black')]);
+    await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+    await decoded(tester);
+    await tester.pumpAndSettle();
+    expect(wiped().single.strokes, hasLength(2));
+
+    // Another look goes on over the same strokes, and the strip shows both.
+    expect(find.byType(LookStrip), findsOneWidget);
+    await tapLook(tester, 'Blue ink');
+    expect(now(), [wiped().single, const FilterOp('ink.blue')]);
+
+    // Another visit goes on with them.
+    await tester.tap(eraser);
+    await decoded(tester);
+    expect(wiped().single.strokes, hasLength(2));
+    await tester.tapAt(middle + const Offset(0, 60));
+    await decoded(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+    await decoded(tester);
+    await tester.pumpAndSettle();
+    expect(wiped().single.strokes, hasLength(3));
+
+    // Once the frame moved, the strokes are left where they are.
+    await turn(tester);
+    await tester.tap(eraser);
+    await decoded(tester);
+    final reset = find.ancestor(
+      of: find.byTooltip('Reset'),
+      matching: find.byType(IconButton),
+    );
+    expect(tester.widget<IconButton>(reset).onPressed, isNull);
+    await tester.tapAt(middle);
+    await decoded(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+    await decoded(tester);
+    await tester.pumpAndSettle();
+    expect([for (final op in wiped()) op.strokes.length], [3, 1]);
+    expect(now(), [
+      wiped().first,
+      const FilterOp('ink.blue'),
+      const RotateOp(1),
+      wiped().last,
+    ]);
+    expect(find.widgetWithText(Chip, 'Erase'), findsNWidgets(2));
+
+    // One step a visit.
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    expect([for (final op in wiped()) op.strokes.length], [3]);
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    expect([for (final op in wiped()) op.strokes.length], [2]);
+    final ops = await savedOps(tester, entry);
+    expect(ops, [isA<EraseOp>(), const FilterOp('ink.blue')]);
+    // The version can be made again from the one before.
+    final asset = unwrap(await g.repo.findEntry(entry.id)).liveAssets.single;
+    expect(asset.currentVersion!.recipe!.isDeterministic, isTrue);
+    expect(asset.versions, hasLength(2));
+  });
+
+  testWidgets('everything taken back in the eraser takes its step away', (
+    tester,
+  ) async {
+    g.images.picture = (_) async => FakeImageProcessor.grey;
     await show(tester, await create(EntryType.document));
     await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();
-    expect(find.text('Backdrop'), findsNothing);
-    expect(find.text('Filter'), findsOneWidget);
+    for (final (tip, chips) in [(null, 1), ('Reset', 0)]) {
+      await tester.tap(eraser);
+      await decoded(tester);
+      if (tip == null) {
+        await tester.tapAt(tester.getCenter(find.byType(BrushCanvas)));
+      } else {
+        await tester.tap(find.byTooltip(tip));
+      }
+      await decoded(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+      await decoded(tester);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(Chip, 'Erase'), findsNWidgets(chips));
+    }
+    // Nothing to save, and Undo has the strokes again.
+    final save = find.widgetWithText(FilledButton, 'Save');
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+    await tester.tap(find.byTooltip('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(Chip, 'Erase'), findsOneWidget);
   });
 
   testWidgets('the history says what each export was for; a kept file can '

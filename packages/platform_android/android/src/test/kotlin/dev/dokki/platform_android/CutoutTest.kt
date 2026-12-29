@@ -1,12 +1,12 @@
 package dev.dokki.platform_android
 
+import dev.dokki.platform_android.imaging.BrushStroke
 import dev.dokki.platform_android.imaging.CutPlaces
 import dev.dokki.platform_android.imaging.CutPlaces.Step
 import dev.dokki.platform_android.imaging.Cutout
 import dev.dokki.platform_android.imaging.Cutout.CUTTER_SIDE
 import dev.dokki.platform_android.imaging.Cutout.FINDER_SIDE
 import dev.dokki.platform_android.imaging.CutoutBrush
-import dev.dokki.platform_android.imaging.CutoutBrush.Stroke
 import dev.dokki.platform_android.imaging.CutoutMemory
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -183,13 +183,13 @@ class CutoutTest {
         val h = 100
         val full = ByteArray(w * h) { -1 }
         val line = floatArrayOf(0.2f, 0.5f, 0.8f, 0.5f)
-        val wiped = CutoutBrush.paint(full, w, h, Stroke(keep = false, radius = 0.05f, points = line))
+        val wiped = CutoutBrush.paint(full, w, h, BrushStroke(keep = false, radius = 0.05f, points = line))
         // 0.05 of the longer edge: 10 pixels to each side.
         assertEquals(0.0, share(wiped) { it / w in 43..56 && it % w in 40..159 }, 0.01)
         assertEquals(1.0, share(wiped) { it / w !in 37..62 }, 0.0)
         assertEquals(1.0, share(wiped) { it % w !in 27..172 }, 0.0)
         assertTrue((0 until h).any { (wiped[it * w + 100].toInt() and 0xFF) in 60..200 }, "a soft rim")
-        val back = CutoutBrush.paint(wiped, w, h, Stroke(keep = true, radius = 0.08f, points = line))
+        val back = CutoutBrush.paint(wiped, w, h, BrushStroke(keep = true, radius = 0.08f, points = line))
         assertContentEquals(full, back)
         assertEquals(1.0, share(full) { true }, 0.0, "the mask before is left as it was")
     }
@@ -197,17 +197,17 @@ class CutoutTest {
     @Test
     fun `a tap is a dot, and a stroke may leave the picture`() {
         val empty = ByteArray(100 * 100)
-        val dot = CutoutBrush.paint(empty, 100, 100, Stroke(true, 0.1f, floatArrayOf(0.5f, 0.5f)))
+        val dot = CutoutBrush.paint(empty, 100, 100, BrushStroke(true, 0.1f, floatArrayOf(0.5f, 0.5f)))
         val area = share(dot) { true } * 100 * 100
         assertEquals(Math.PI * 100, area, 20.0)
-        val out = CutoutBrush.paint(empty, 100, 100, Stroke(true, 0.1f, floatArrayOf(0.9f, 0.5f, 1.4f, 0.5f)))
+        val out = CutoutBrush.paint(empty, 100, 100, BrushStroke(true, 0.1f, floatArrayOf(0.9f, 0.5f, 1.4f, 0.5f)))
         assertEquals(1.0, share(out) { it % 100 > 90 && it / 100 in 45..54 }, 0.0)
-        assertContentEquals(empty, CutoutBrush.paint(empty, 100, 100, Stroke(true, 0.1f, floatArrayOf())))
+        assertContentEquals(empty, CutoutBrush.paint(empty, 100, 100, BrushStroke(true, 0.1f, floatArrayOf())))
     }
 
     @Test
     fun `a stroke covers the same of the preview and of the full picture`() {
-        val stroke = Stroke(true, 0.03f, floatArrayOf(0.1f, 0.2f, 0.4f, 0.7f, 0.9f, 0.3f))
+        val stroke = BrushStroke(true, 0.03f, floatArrayOf(0.1f, 0.2f, 0.4f, 0.7f, 0.9f, 0.3f))
         val small = CutoutBrush.paint(ByteArray(256 * 192), 256, 192, stroke)
         val large = CutoutBrush.paint(ByteArray(1024 * 768), 1024, 768, stroke)
         assertEquals(share(large) { true }, share(small) { true }, 0.002)
@@ -258,9 +258,9 @@ class CutoutTest {
     fun `strokes go on from the mask they were painted on, and Undo goes back`() {
         val memory = CutoutMemory()
         val px = textured(400, 300, 5)
-        val a = Stroke(false, 0.05f, floatArrayOf(0.2f, 0.2f, 0.4f, 0.4f))
-        val b = Stroke(true, 0.05f, floatArrayOf(0.7f, 0.2f, 0.9f, 0.4f))
-        fun of(vararg strokes: Stroke) = memory.of(px, 400, 300, strokes.toList(), ::held)
+        val a = BrushStroke(false, 0.05f, floatArrayOf(0.2f, 0.2f, 0.4f, 0.4f))
+        val b = BrushStroke(true, 0.05f, floatArrayOf(0.7f, 0.2f, 0.9f, 0.4f))
+        fun of(vararg strokes: BrushStroke) = memory.of(px, 400, 300, strokes.toList(), ::held)
         val bare = of()
         val one = of(a)
         val two = of(a, b)
@@ -270,7 +270,7 @@ class CutoutTest {
         assertTrue(bare === of())
         assertContentEquals(CutoutBrush.paint(bare.alpha, 64, 48, b), of(b).alpha)
         // A long afternoon with the brush pushes out old strokes, never the cut.
-        repeat(30) { of(a, b, Stroke(true, 0.01f + it / 1000f, floatArrayOf(0.5f, 0.5f))) }
+        repeat(30) { of(a, b, BrushStroke(true, 0.01f + it / 1000f, floatArrayOf(0.5f, 0.5f))) }
         assertTrue(bare === of())
         assertEquals(1, cuts)
     }
@@ -301,6 +301,8 @@ class CutoutTest {
             ),
         )
         assertEquals(mapOf(1 to 2), CutPlaces.of(listOf(Step("filter", "thumb"), Step("adjust"), cut, Step("crop"))))
+        // Nor is the eraser a look, though it is written down as a filter: what it wiped is gone from the picture.
+        assertEquals(mapOf(1 to 2), CutPlaces.of(listOf(Step("filter", "erase"), Step("filter", "photo.auto"), cut)))
         // Each on its own; one painted by arithmetic takes no mask.
         assertEquals(mapOf(0 to 0, 1 to 2), CutPlaces.of(listOf(cut, Step("contrast"), cut)))
         assertEquals(emptyMap(), CutPlaces.of(listOf(Step("background", "floodFill"), Step("adjust"))))

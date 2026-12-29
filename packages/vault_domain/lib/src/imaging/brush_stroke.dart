@@ -1,17 +1,19 @@
-/// The brush over a cut-out (2026-12-28).
+/// The brush: over a cut-out, and as an eraser on a paper (2026-12-28).
 library;
 
 import 'dart:math' as math;
 
-/// One pull of the brush over a person who was cut out: what is under it
-/// belongs to them ([keep]) or goes with the old background.
+/// One pull of the brush over a picture: what is under it goes, or stays
+/// ([keep]). Over a cut-out ([BackgroundSpec.strokes]) that is the person,
+/// who else goes with the old background; on a paper ([EraseOp]) it is the
+/// writing, while the stain on it goes either way.
 ///
 /// Places are shares of the picture's width and height as it is where the
-/// backdrop stands in its recipe, and [radius] is a share of its longer
+/// op stands in its recipe, and [radius] is a share of its longer
 /// edge — so a stroke made on the preview lies exactly there in the
 /// full-size picture. A stroke may run past the picture's rim.
-final class MatteStroke {
-  const MatteStroke({
+final class BrushStroke {
+  const BrushStroke({
     required this.keep,
     required this.radius,
     required this.points,
@@ -21,7 +23,7 @@ final class MatteStroke {
   /// height). Of the hundred places a phone reports only those are kept
   /// that shape the line, and all are rounded: a recipe is stored and
   /// backed up with its picture.
-  factory MatteStroke.drawn({
+  factory BrushStroke.drawn({
     required bool keep,
     required double radius,
     required List<double> points,
@@ -34,7 +36,7 @@ final class MatteStroke {
       for (var i = 0; i + 1 < points.length; i += 2)
         (points[i] * aspect / long, points[i + 1] / long),
     ];
-    return MatteStroke(
+    return BrushStroke(
       keep: keep,
       radius: tidy(radius),
       points: [
@@ -58,7 +60,7 @@ final class MatteStroke {
     'points': points,
   };
 
-  static MatteStroke fromJson(Map<String, Object?> json) => MatteStroke(
+  static BrushStroke fromJson(Map<String, Object?> json) => BrushStroke(
     keep: json['keep'] as bool,
     radius: (json['radius'] as num).toDouble(),
     points: [
@@ -68,7 +70,7 @@ final class MatteStroke {
 
   @override
   bool operator ==(Object other) {
-    if (other is! MatteStroke ||
+    if (other is! BrushStroke ||
         other.keep != keep ||
         other.radius != radius ||
         other.points.length != points.length) {

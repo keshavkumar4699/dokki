@@ -54,7 +54,7 @@ object ImageOps {
             op.optString("fit", "contain"),
             Color.WHITE,
         )
-        "filter" -> filter(input, op.getString("id"))
+        "filter" -> if (op.getString("id") == Eraser.ID) erase(input, op) else filter(input, op.getString("id"))
         "perspective" -> perspective(
             input,
             op.getJSONObject("quad"),
@@ -242,14 +242,19 @@ object ImageOps {
         Backdrop.paint(it, input.width, input.height, mask.alpha, mask.width, mask.height, color)
     }
 
-    private fun strokes(json: JSONArray?): List<CutoutBrush.Stroke> = List(json?.length() ?: 0) {
+    private fun strokes(json: JSONArray?): List<BrushStroke> = List(json?.length() ?: 0) {
         val stroke = json!!.getJSONObject(it)
         val points = stroke.getJSONArray("points")
-        CutoutBrush.Stroke(
+        BrushStroke(
             stroke.getBoolean("keep"),
             stroke.getDouble("radius").toFloat(),
             FloatArray(points.length() / 2 * 2) { i -> points.getDouble(i).toFloat() },
         )
+    }
+
+    /** `EraseOp`: what the brush went over is clean paper again ([Eraser]). */
+    private fun erase(input: Bitmap, op: JSONObject): Bitmap = pixels(input) {
+        Eraser.wipe(it, input.width, input.height, strokes(op.optJSONArray("strokes")))
     }
 
     fun filter(input: Bitmap, id: String): Bitmap = when (id) {
