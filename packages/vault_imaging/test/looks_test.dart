@@ -67,16 +67,16 @@ int _checksum(Uint32List px) {
 /// The same numbers as in `LooksTest.kt`; one that changes breaks every
 /// recipe saved with that look.
 const _sums = {
-  'page.magic': 3036561243,
-  'card.magic': 2345671604,
-  'page.clear': 2319080647,
-  'page.grey': 3920847738,
-  'page.bw': 626738023,
-  'page.bold': 3230875381,
-  'page.eco': 2372322853,
-  'ink.own': 4143507924,
-  'ink.black': 325770664,
-  'ink.blue': 3462632959,
+  'page.magic': 4289798040,
+  'card.magic': 3414885591,
+  'page.clear': 4024923316,
+  'page.grey': 2368332439,
+  'page.bw': 430994591,
+  'page.bold': 2092000764,
+  'page.eco': 2190703055,
+  'ink.own': 2868810432,
+  'ink.black': 3899588363,
+  'ink.blue': 3878558170,
   'photo.auto': 184998831,
 };
 
@@ -90,6 +90,75 @@ void main() {
       expect(_checksum(px), sum);
     });
   }
+
+  test('a faint rule is as dark in a shadow as beside it, and the paper there '
+      'is clean', () {
+    bool isShaded(int x, int y) => x * 4 + y > 1500;
+    bool isRule(int y) => y % 40 == 20 || y % 40 == 21;
+    var seed = 7;
+    final page = Uint32List(_w * _h);
+    for (var i = 0; i < page.length; i++) {
+      final (x, y) = (i % _w, i ~/ _w);
+      seed = (seed * 1103515245 + 12345) & 0xFFFFFFFF;
+      final noise = ((seed >> 16) & 7) + ((seed >> 20) & 7) - 7;
+      final light = (isShaded(x, y) ? 84 : 212) * (isRule(y) ? 78 : 100) ~/ 100;
+      final v = math.min(255, math.max(0, light + noise));
+      page[i] =
+          0xFF000000 | (v << 16) | ((v * 98 ~/ 100) << 8) | (v * 90 ~/ 100);
+    }
+    for (final (id, most) in [('page.magic', 100), ('page.bw', 5)]) {
+      final px = Uint32List.fromList(page);
+      applyLookToPixels(px, _w, _h, id);
+      final rule = [0, 0];
+      final rules = [0, 0];
+      final spots = [0, 0];
+      final paper = [0, 0];
+      for (var y = 40; y < _h - 40; y++) {
+        for (var x = 20; x < _w - 20; x++) {
+          if ((x * 4 + y - 1500).abs() < 80) {
+            continue;
+          }
+          final side = isShaded(x, y) ? 1 : 0;
+          final v = (px[y * _w + x] >> 16) & 0xFF;
+          if (isRule(y)) {
+            rule[side] += 255 - v;
+            rules[side]++;
+          } else if (y % 40 < 16 || y % 40 > 25) {
+            spots[side] += v < 235 ? 1 : 0;
+            paper[side]++;
+          }
+        }
+      }
+      final lit = rule[0] ~/ rules[0];
+      expect(lit, greaterThan(150), reason: id);
+      expect(rule[1] ~/ rules[1], closeTo(lit, 12), reason: id);
+      expect(spots[0] * 1000, lessThanOrEqualTo(paper[0]), reason: id);
+      expect(spots[1] * 1000, lessThanOrEqualTo(paper[1] * most), reason: id);
+    }
+  });
+
+  test('a faint rule goes on beside bold print', () {
+    final page = Uint32List(_w * _h);
+    for (var i = 0; i < page.length; i++) {
+      final (x, y) = (i % _w, i ~/ _w);
+      final v = x >= 100 && x <= 300 && y % 40 >= 2 && y % 40 <= 6
+          ? 40
+          : (y % 40 == 20 || y % 40 == 21 ? 170 : 215);
+      page[i] = 0xFF000000 | (v * 0x010101);
+    }
+    for (final id in ['page.bw', 'page.magic']) {
+      final px = Uint32List.fromList(page);
+      applyLookToPixels(px, _w, _h, id);
+      var beside = 0;
+      var alone = 0;
+      for (var x = 150; x < 250; x++) {
+        beside += 255 - ((px[260 * _w + x] >> 16) & 0xFF);
+        alone += 255 - ((px[260 * _w + x + 200] >> 16) & 0xFF);
+      }
+      expect(alone, greaterThan(12000), reason: id);
+      expect(beside * 10, greaterThan(alone * 9), reason: id);
+    }
+  });
 
   test('an image comes back in its size, whatever its channels', () {
     for (final channels in [3, 4]) {

@@ -106,6 +106,67 @@ class LooksTest {
     }
 
     @Test
+    fun `a faint rule is as dark in a shadow as beside it, and the paper there is clean`() {
+        fun shaded(x: Int, y: Int) = x * 4 + y > 1500
+        fun isRule(y: Int) = y % 40 in 20..21
+        var seed = 7
+        val page = IntArray(w * h) {
+            val x = it % w
+            val y = it / w
+            seed = seed * 1103515245 + 12345
+            val noise = ((seed ushr 16) and 7) + ((seed ushr 20) and 7) - 7
+            val v = min(255, max(0, (if (shaded(x, y)) 84 else 212) * (if (isRule(y)) 78 else 100) / 100 + noise))
+            (0xFF shl 24) or (v shl 16) or (v * 98 / 100 shl 8) or (v * 90 / 100)
+        }
+        for ((id, most) in listOf("page.magic" to 100, "page.bw" to 5)) {
+            val px = look(id, page.copyOf())
+            val rule = IntArray(2)
+            val rules = IntArray(2)
+            val spots = IntArray(2)
+            val paper = IntArray(2)
+            for (y in 40 until h - 40) {
+                for (x in 20 until w - 20) {
+                    if (abs(x * 4 + y - 1500) < 80) continue
+                    val side = if (shaded(x, y)) 1 else 0
+                    val v = red(px[y * w + x])
+                    if (isRule(y)) {
+                        rule[side] += 255 - v
+                        rules[side]++
+                    } else if (y % 40 !in 16..25) {
+                        if (v < 235) spots[side]++
+                        paper[side]++
+                    }
+                }
+            }
+            val lit = rule[0] / rules[0]
+            val dim = rule[1] / rules[1]
+            assertTrue(lit > 150 && abs(lit - dim) <= 12, "$id: the rule $lit in the light, $dim in the shadow")
+            assertTrue(spots[0] * 1000 <= paper[0], "$id: ${spots[0]} spots in the light")
+            assertTrue(spots[1] * 1000 <= paper[1] * most, "$id: ${spots[1]} spots of ${paper[1]} in the shadow")
+        }
+    }
+
+    @Test
+    fun `a faint rule goes on beside bold print`() {
+        val page = IntArray(w * h) {
+            val x = it % w
+            val y = it / w
+            val v = if (x in 100..300 && y % 40 in 2..6) 40 else if (y % 40 in 20..21) 170 else 215
+            (0xFF shl 24) or (v * 0x010101)
+        }
+        for (id in listOf("page.bw", "page.magic")) {
+            val px = look(id, page.copyOf())
+            var beside = 0
+            var alone = 0
+            for (x in 150 until 250) {
+                beside += 255 - red(px[260 * w + x])
+                alone += 255 - red(px[260 * w + x + 200])
+            }
+            assertTrue(alone > 12000 && beside * 10 > alone * 9, "$id: ${beside / 100} beside bold print, ${alone / 100} alone")
+        }
+    }
+
+    @Test
     fun `a photo on the page keeps its tones`() {
         val before = sheet()
         for (id in listOf("page.magic", "page.clear")) {
@@ -179,16 +240,16 @@ class LooksTest {
     private companion object {
         /** The same numbers as in `looks_test.dart`; one that changes breaks every recipe saved with that look. */
         val SUMS = mapOf(
-            "page.magic" to 3036561243L,
-            "card.magic" to 2345671604L,
-            "page.clear" to 2319080647L,
-            "page.grey" to 3920847738L,
-            "page.bw" to 626738023L,
-            "page.bold" to 3230875381L,
-            "page.eco" to 2372322853L,
-            "ink.own" to 4143507924L,
-            "ink.black" to 325770664L,
-            "ink.blue" to 3462632959L,
+            "page.magic" to 4289798040L,
+            "card.magic" to 3414885591L,
+            "page.clear" to 4024923316L,
+            "page.grey" to 2368332439L,
+            "page.bw" to 430994591L,
+            "page.bold" to 2092000764L,
+            "page.eco" to 2190703055L,
+            "ink.own" to 2868810432L,
+            "ink.black" to 3899588363L,
+            "ink.blue" to 3878558170L,
             "photo.auto" to 184998831L,
         )
         val IDS = SUMS.keys

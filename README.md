@@ -13,7 +13,7 @@ Everything is encrypted on the phone (SQLCipher database, AES-256-GCM sealed blo
 
 ## Status
 
-Phases 0–10 of §17 are implemented and running end to end on Android, Phase 2 with the real Keystore path and Phase 4 with the real native image pipeline. On 2026-12-29 there are 373 app tests, 772 package tests and 163 Kotlin JVM tests; the counts in the rows below are from the phase each row describes.
+Phases 0–10 of §17 are implemented and running end to end on Android, Phase 2 with the real Keystore path and Phase 4 with the real native image pipeline. On 2026-12-30 there are 373 app tests, 774 package tests and 165 Kotlin JVM tests; the counts in the rows below are from the phase each row describes.
 
 **Known fault: a backup cannot be restored on a new phone.** Restoring stops with a foreign key error in every version so far. The fix is on the branch `claude/gracious-franklin-vk50rt`.
 
@@ -79,7 +79,7 @@ The composition root probes `dokki/vault_imaging` at boot and falls back to the 
     - Large letters say what is about to be taken, with Document, ID and Photo above the picture. Many pages go in a row, and a card's back follows its front.
     - `Quad.sheetAspect` gives a sheet photographed at a slant its true shape.
   - **Backdrop.** MediaPipe's selfie segmenter finds the person and BiRefNet Lite cuts them out (`Cutout.kt`), instead of u2net_human_seg. Of 124 portraits measured against hand-made masks, 8 have half-cut patches (44 before). `CutoutBrush` erases or restores by finger, and its strokes are part of the recipe.
-  - **Looks.** Eleven new filter ids (`Looks.kt`, `looks.dart`) start from how bright the paper is at every place, so shadows go and portraits keep their tones. Each is shown on the user's own page. The ids that older recipes use are untouched.
+  - **Looks.** Eleven new filter ids (`Looks.kt`, `looks.dart`) start from how bright the paper is at every place, so shadows go and portraits keep their tones. That brightness is what the paper shows on average, not its brightest spots, and print is measured against the ink closest to it: a dim page comes out without specks, and a faint table line goes on beside bold print. Each look is shown on the user's own page. The ids that older recipes use are untouched.
   - **Eraser.** `Eraser.kt` and `eraser.dart` put clean paper where the finger painted, or take only stains off. Integer arithmetic only, so Kotlin and Dart agree pixel for pixel; both tests hold the same checksums.
   - **Copies** (`copies.dart`, `features/copies`). Several papers in one PDF, a signature with "Self attested", "Only for KYC", bars over a number, name and date on a photo. All of it goes into the pixels of the copy; the paper in the vault stays as it is.
   - **PDFs and shared files.** `IntakeActivity` puts dokki in other apps' share sheets. `PdfPagesService` draws a PDF's pages in an isolated process. `PdfUnlocker` opens password-protected PDFs, which Android itself does only from version 15 on. The password is used once and kept nowhere.
@@ -88,7 +88,7 @@ The composition root probes `dokki/vault_imaging` at boot and falls back to the 
   - **Fixed on the way.** Saving a long scan quickly kept its last pages crooked. A page whose outline was being drawn when the phone locked stayed as photographed. 88 % of traced pages showed a sliver of the desk along an edge; now 10 % do.
   - **New files in the APK:** five networks and their notices ([NOTICE.md](packages/platform_android/NOTICE.md)), made by the scripts in `tool/models/`. The arm64 APK measures 110.3 MiB, budget 111 MiB.
   - **Languages.** 649 messages in each of ten languages.
-  - **Verified** by 373 app tests, 772 package tests and 163 Kotlin JVM tests, and by CI's release build. Not yet tried on a real phone.
+  - **Verified** by 373 app tests, 774 package tests and 165 Kotlin JVM tests, and by CI's release build. Not yet tried on a real phone.
 - **A form kit on Home, Google alone for the backup, and a name on every file (2026-12-22).** The owner's redesign after a reference picture. Screens, sizes with their sources, tap counts and motion are in [docs/DESIGN.md](docs/DESIGN.md). It replaces the bar, the shelves and the look of the next entry, the vault PIN (2026-10-16), the "Untitled" names, and the neutral file names of shared files.
   - **Form kit.** `form_kit.dart` in `vault_app_core` names the seven things forms ask for (`KitSlot`), finds the newest item for each (`FormKit`), and holds the sizes forms want them in (`KitSizes`).
     - The front card on Home downloads or shares its item in one tap, in the size and under the KB limit chosen last. Every person's page has the same kit for that person.

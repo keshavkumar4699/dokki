@@ -53,9 +53,9 @@ bool applyLookToPixels(Uint32List px, int w, int h, String id) {
     case 'page.grey':
       _grey(px, w, h);
     case 'page.bw':
-      _print(px, w, h, cut: 128, soft: 24);
+      _print(px, w, h, cut: 140, soft: 24);
     case 'page.bold':
-      _print(px, w, h, cut: 176, soft: 24);
+      _print(px, w, h, cut: 190, soft: 24);
     case 'page.eco':
       _eco(px, w, h);
     case 'ink.own':
@@ -139,9 +139,90 @@ _Light _lightOf(Uint32List px, int w, int h) {
     _smooth(map, gw, gh);
     _smooth(map, gw, gh);
   }
+  _settle(px, w, h, light);
   _blur(light.picture, gw, gh);
   _blur(light.picture, gw, gh);
   return light;
+}
+
+/// Brings the light down to what the paper shows on average. It was read off
+/// the brightest spots, and noise makes some of them brighter than the paper
+/// is: the less light there was, the more. Left like that, a shadow would
+/// come out a little grey, with specks.
+void _settle(Uint32List px, int w, int h, _Light light) {
+  final cell = light.cell;
+  final gw = light.gw;
+  final gh = light.gh;
+  final n = gw * gh;
+  final step = math.max(1, cell ~/ 6);
+  final count = Int32List(n);
+  final maps = [light.r, light.g, light.b];
+  final sums = [Int32List(n), Int32List(n), Int32List(n)];
+  for (var gy = 0; gy < gh; gy++) {
+    for (var gx = 0; gx < gw; gx++) {
+      final i = gy * gw + gx;
+      if (light.picture[i] != 0) {
+        continue;
+      }
+      final least = _lum(light.r[i], light.g[i], light.b[i]) * _plain ~/ 100;
+      final y1 = math.min(h, (gy + 1) * cell);
+      final x1 = math.min(w, (gx + 1) * cell);
+      for (var y = gy * cell; y < y1; y += step) {
+        for (var x = gx * cell; x < x1; x += step) {
+          final c = px[y * w + x];
+          if (_lumOf(c) < least) {
+            continue;
+          }
+          sums[0][i] += (c >> 16) & 0xFF;
+          sums[1][i] += (c >> 8) & 0xFF;
+          sums[2][i] += c & 0xFF;
+          count[i]++;
+        }
+      }
+    }
+  }
+  for (var m = 0; m < 3; m++) {
+    final map = maps[m];
+    final own = Int32List(n);
+    for (var i = 0; i < n; i++) {
+      own[i] = map[i] * count[i];
+    }
+    for (var round = 0; round < 2; round++) {
+      _gather(sums[m], gw, gh);
+      _gather(own, gw, gh);
+    }
+    for (var i = 0; i < n; i++) {
+      if (own[i] == 0) {
+        continue;
+      }
+      final share = math.max(
+        _lowest,
+        math.min(256, sums[m][i] * 256 ~/ own[i]),
+      );
+      map[i] = math.max(1, (map[i] * share + 128) >> 8);
+    }
+  }
+}
+
+/// The sum over every cell and the eight around it.
+void _gather(Int32List map, int gw, int gh) {
+  final pass = Int32List(map.length);
+  for (var y = 0; y < gh; y++) {
+    for (var x = 0; x < gw; x++) {
+      final i = y * gw + x;
+      pass[i] =
+          map[i] + (x > 0 ? map[i - 1] : 0) + (x < gw - 1 ? map[i + 1] : 0);
+    }
+  }
+  for (var y = 0; y < gh; y++) {
+    for (var x = 0; x < gw; x++) {
+      final i = y * gw + x;
+      map[i] =
+          pass[i] +
+          (y > 0 ? pass[i - gw] : 0) +
+          (y < gh - 1 ? pass[i + gw] : 0);
+    }
+  }
 }
 
 /// Which cells show the page's paper (1), in full light or in a shadow, and
@@ -665,7 +746,7 @@ void _magic(Uint32List px, int w, int h, {required bool card}) {
   final light = _lightOf(px, w, h);
   _flatten(px, w, h, light, 255, 255, 255);
   final faint = _faint(px, w, h, light);
-  final curve = _curve(px, white: 226, darkest: 1, deepest: 96);
+  final curve = _curve(px, white: 238, darkest: 1, deepest: 96);
   final top = math.max(light.pageR, math.max(light.pageG, light.pageB));
   final groundR = card ? (255 + 255 * light.pageR ~/ top) ~/ 2 : 255;
   final groundG = card ? (255 + 255 * light.pageG ~/ top) ~/ 2 : 255;
@@ -721,7 +802,7 @@ void _grey(Uint32List px, int w, int h) {
   final light = _lightOf(px, w, h);
   _flatten(px, w, h, light, 255, 255, 255);
   final faint = _faint(px, w, h, light);
-  final curve = _curve(px, white: 236, darkest: 1, deepest: 70);
+  final curve = _curve(px, white: 244, darkest: 1, deepest: 70);
   _across(w, h, light, [light.picture, faint], (i, at) {
     final c = px[i];
     final l = _lumOf(c);
@@ -733,13 +814,10 @@ void _grey(Uint32List px, int w, int h) {
 /// How much darker print has to become to be read easily, in 64ths: more
 /// than 64 only where it is faint.
 Int32List _faint(Uint32List px, int w, int h, _Light light) {
-  final ink = _darkestAround(px, w, h, light);
-  final grain = _grain(light);
+  final ink = _darkestAround(px, w, h, light, none: 0);
   for (var i = 0; i < ink.length; i++) {
-    final much = 255 - ink[i];
-    ink[i] = much < math.max(_faintest, grain[i])
-        ? 64
-        : math.max(64, math.min(116, 64 * _readable ~/ much));
+    final much = math.max(1, 255 - ink[i]);
+    ink[i] = math.max(64, math.min(142, 64 * _readable ~/ much));
   }
   for (var k = 0; k < 3; k++) {
     _blur(ink, light.gw, light.gh);
@@ -831,16 +909,10 @@ void _print(
   });
 }
 
-/// The darkest print within reach of every cell; where there is none, a
-/// level the paper's grain does not reach.
+/// How dark the print around every cell is; where there is none, a level the
+/// paper's grain does not reach.
 Int32List _inkAround(Uint32List px, int w, int h, _Light light) {
-  final ink = _darkestAround(px, w, h, light);
-  final grain = _grain(light);
-  for (var i = 0; i < ink.length; i++) {
-    if (255 - ink[i] < math.max(_faintest, grain[i])) {
-      ink[i] = 120;
-    }
-  }
+  final ink = _darkestAround(px, w, h, light, none: 120);
   for (var k = 0; k < 3; k++) {
     _blur(ink, light.gw, light.gh);
   }
@@ -858,9 +930,17 @@ Int32List _grain(_Light light) {
   return grain;
 }
 
-/// As [_inkAround], as it was found. Four pixels at a time: a single dark one
-/// is grain.
-Int32List _darkestAround(Uint32List px, int w, int h, _Light light) {
+/// The darkest print at every cell, [none] where there is no print. What is
+/// [_close] counts first: a faint rule is to be seen beside bold print, too.
+/// Where nothing is, the wider surroundings tell print from the paper's
+/// grain. Four pixels at a time: a single dark one is grain.
+Int32List _darkestAround(
+  Uint32List px,
+  int w,
+  int h,
+  _Light light, {
+  required int none,
+}) {
   final gw = light.gw;
   final ink = Int32List(gw * light.gh)..fillRange(0, gw * light.gh, 255);
   for (var y = 0; y < h; y++) {
@@ -881,7 +961,16 @@ Int32List _darkestAround(Uint32List px, int w, int h, _Light light) {
       }
     }
   }
-  _slide(ink, gw, light.gh, _around, up: false);
+  _slide(ink, gw, light.gh, _close, up: false);
+  final wide = Int32List.fromList(ink);
+  _slide(wide, gw, light.gh, _around - _close, up: false);
+  final grain = _grain(light);
+  for (var i = 0; i < ink.length; i++) {
+    final least = math.max(_faintest, grain[i]);
+    if (255 - ink[i] < least) {
+      ink[i] = 255 - wide[i] < least ? none : wide[i];
+    }
+  }
   return ink;
 }
 
@@ -1070,7 +1159,17 @@ const _smallest = 60;
 /// How often to look behind an edge for another one.
 const _rounds = 5;
 
-/// How far, in cells, print looks for its darkest neighbour.
+/// What has at least this share (%) of the light is the paper itself, and not
+/// print.
+const _plain = 88;
+
+/// Noise makes paper look brighter than it is by no more than this (of 256).
+const _lowest = 218;
+
+/// How far, in cells, print looks for its darkest neighbour first …
+const _close = 3;
+
+/// … and how far when there is no print that close.
 const _around = 10;
 
 /// Paper in a shadow keeps at least this share (%) of the page's light.
@@ -1086,13 +1185,13 @@ const _tintLit = 7;
 const _tintStep = 5;
 
 /// What is not at least this much darker than the paper is no print.
-const _faintest = 55;
+const _faintest = 36;
 
 /// Of paper photographed this bright, one level of 255 may be noise.
-const _noise = 3300;
+const _noise = 2100;
 
 /// Print this much darker than the paper is easy to read.
-const _readable = 165;
+const _readable = 175;
 
 const _dx = [1, -1, 0, 0, 1, -1, 1, -1];
 const _dy = [0, 0, 1, -1, 1, -1, -1, 1];

@@ -26,8 +26,8 @@ object Looks {
             "card.magic" -> magic(px, w, h, card = true)
             "page.clear" -> clear(px, w, h)
             "page.grey" -> grey(px, w, h)
-            "page.bw" -> print(px, w, h, cut = 128, soft = 24)
-            "page.bold" -> print(px, w, h, cut = 176, soft = 24)
+            "page.bw" -> print(px, w, h, cut = 140, soft = 24)
+            "page.bold" -> print(px, w, h, cut = 190, soft = 24)
             "page.eco" -> eco(px, w, h)
             "ink.own" -> ink(px, w, h, null)
             "ink.black" -> ink(px, w, h, 0x101014)
@@ -88,9 +88,73 @@ object Looks {
             smooth(map, gw, gh)
             smooth(map, gw, gh)
         }
+        settle(px, w, h, light)
         blur(light.picture, gw, gh)
         blur(light.picture, gw, gh)
         return light
+    }
+
+    /**
+     * Brings the light down to what the paper shows on average. It was read
+     * off the brightest spots, and noise makes some of them brighter than
+     * the paper is: the less light there was, the more. Left like that, a
+     * shadow would come out a little grey, with specks.
+     */
+    private fun settle(px: IntArray, w: Int, h: Int, light: Light) {
+        val cell = light.cell
+        val gw = light.gw
+        val gh = light.gh
+        val step = max(1, cell / 6)
+        val count = IntArray(gw * gh)
+        val maps = arrayOf(light.r, light.g, light.b)
+        val sums = Array(3) { IntArray(gw * gh) }
+        for (gy in 0 until gh) {
+            for (gx in 0 until gw) {
+                val i = gy * gw + gx
+                if (light.picture[i] != 0) continue
+                val least = lum(light.r[i], light.g[i], light.b[i]) * PLAIN / 100
+                for (y in gy * cell until min(h, (gy + 1) * cell) step step) {
+                    for (x in gx * cell until min(w, (gx + 1) * cell) step step) {
+                        val c = px[y * w + x]
+                        if (lum(c) < least) continue
+                        sums[0][i] += (c shr 16) and 0xFF
+                        sums[1][i] += (c shr 8) and 0xFF
+                        sums[2][i] += c and 0xFF
+                        count[i]++
+                    }
+                }
+            }
+        }
+        for (m in 0 until 3) {
+            val map = maps[m]
+            val own = IntArray(gw * gh) { map[it] * count[it] }
+            repeat(2) {
+                gather(sums[m], gw, gh)
+                gather(own, gw, gh)
+            }
+            for (i in map.indices) {
+                if (own[i] == 0) continue
+                val share = max(LOWEST, min(256, (sums[m][i].toLong() * 256 / own[i]).toInt()))
+                map[i] = max(1, (map[i] * share + 128) shr 8)
+            }
+        }
+    }
+
+    /** The sum over every cell and the eight around it. */
+    private fun gather(map: IntArray, gw: Int, gh: Int) {
+        val pass = IntArray(map.size)
+        for (y in 0 until gh) {
+            for (x in 0 until gw) {
+                val i = y * gw + x
+                pass[i] = map[i] + (if (x > 0) map[i - 1] else 0) + (if (x < gw - 1) map[i + 1] else 0)
+            }
+        }
+        for (y in 0 until gh) {
+            for (x in 0 until gw) {
+                val i = y * gw + x
+                map[i] = pass[i] + (if (y > 0) pass[i - gw] else 0) + (if (y < gh - 1) pass[i + gw] else 0)
+            }
+        }
     }
 
     /**
@@ -505,7 +569,7 @@ object Looks {
         val light = light(px, w, h)
         flatten(px, w, h, light, 255, 255, 255)
         val more = faint(px, w, h, light)
-        val curve = curve(px, white = 226, darkest = 1, deepest = 96)
+        val curve = curve(px, white = 238, darkest = 1, deepest = 96)
         val top = max(light.pageR, max(light.pageG, light.pageB))
         val groundR = if (card) (255 + 255 * light.pageR / top) / 2 else 255
         val groundG = if (card) (255 + 255 * light.pageG / top) / 2 else 255
@@ -553,7 +617,7 @@ object Looks {
         val light = light(px, w, h)
         flatten(px, w, h, light, 255, 255, 255)
         val more = faint(px, w, h, light)
-        val curve = curve(px, white = 236, darkest = 1, deepest = 70)
+        val curve = curve(px, white = 244, darkest = 1, deepest = 70)
         across(w, h, light, arrayOf(light.picture, more)) { i, at ->
             val c = px[i]
             val l = lum(c)
@@ -564,12 +628,8 @@ object Looks {
 
     /** How much darker print has to become to be read easily, in 64ths: more than 64 only where it is faint. */
     private fun faint(px: IntArray, w: Int, h: Int, light: Light): IntArray {
-        val ink = darkest(px, w, h, light)
-        val grain = grain(light)
-        for (i in ink.indices) {
-            val much = 255 - ink[i]
-            ink[i] = if (much < max(FAINTEST, grain[i])) 64 else max(64, min(116, 64 * READABLE / much))
-        }
+        val ink = darkest(px, w, h, light, none = 0)
+        for (i in ink.indices) ink[i] = max(64, min(142, 64 * READABLE / max(1, 255 - ink[i])))
         repeat(3) { blur(ink, light.gw, light.gh) }
         return ink
     }
@@ -628,11 +688,9 @@ object Looks {
         }
     }
 
-    /** The darkest print within reach of every cell; where there is none, a level the paper's grain does not reach. */
+    /** How dark the print around every cell is; where there is none, a level the paper's grain does not reach. */
     private fun inkAround(px: IntArray, w: Int, h: Int, light: Light): IntArray {
-        val ink = darkest(px, w, h, light)
-        val grain = grain(light)
-        for (i in ink.indices) if (255 - ink[i] < max(FAINTEST, grain[i])) ink[i] = 120
+        val ink = darkest(px, w, h, light, none = 120)
         repeat(3) { blur(ink, light.gw, light.gh) }
         return ink
     }
@@ -641,8 +699,13 @@ object Looks {
     private fun grain(light: Light): IntArray =
         IntArray(light.r.size) { max(16, min(96, GRAIN / max(1, lum(light.r[it], light.g[it], light.b[it])))) }
 
-    /** As [inkAround], as it was found. Four pixels at a time: a single dark one is grain. */
-    private fun darkest(px: IntArray, w: Int, h: Int, light: Light): IntArray {
+    /**
+     * The darkest print at every cell, [none] where there is no print. What is
+     * [CLOSE] counts first: a faint rule is to be seen beside bold print, too.
+     * Where nothing is, the wider surroundings tell print from the paper's
+     * grain. Four pixels at a time: a single dark one is grain.
+     */
+    private fun darkest(px: IntArray, w: Int, h: Int, light: Light, none: Int): IntArray {
         val gw = light.gw
         val ink = IntArray(gw * light.gh) { 255 }
         for (y in 0 until h) {
@@ -656,7 +719,14 @@ object Looks {
                 if (l < ink[i]) ink[i] = l
             }
         }
-        slide(ink, gw, light.gh, AROUND, up = false)
+        slide(ink, gw, light.gh, CLOSE, up = false)
+        val wide = ink.copyOf()
+        slide(wide, gw, light.gh, AROUND - CLOSE, up = false)
+        val grain = grain(light)
+        for (i in ink.indices) {
+            val least = max(FAINTEST, grain[i])
+            if (255 - ink[i] < least) ink[i] = if (255 - wide[i] < least) none else wide[i]
+        }
         return ink
     }
 
@@ -821,7 +891,16 @@ object Looks {
     /** How often to look behind an edge for another one. */
     private const val ROUNDS = 5
 
-    /** How far, in cells, print looks for its darkest neighbour. */
+    /** What has at least this share (%) of the light is the paper itself, and not print. */
+    private const val PLAIN = 88
+
+    /** Noise makes paper look brighter than it is by no more than this (of 256). */
+    private const val LOWEST = 218
+
+    /** How far, in cells, print looks for its darkest neighbour first … */
+    private const val CLOSE = 3
+
+    /** … and how far when there is no print that close. */
     private const val AROUND = 10
 
     /** Paper in a shadow keeps at least this share (%) of the page's light. */
@@ -837,13 +916,13 @@ object Looks {
     private const val TINT_STEP = 5
 
     /** What is not at least this much darker than the paper is no print. */
-    private const val FAINTEST = 55
+    private const val FAINTEST = 36
 
     /** Of paper photographed this bright, one level of 255 may be noise. */
-    private const val GRAIN = 3300
+    private const val GRAIN = 2100
 
     /** Print this much darker than the paper is easy to read. */
-    private const val READABLE = 165
+    private const val READABLE = 175
 
     private val DX = intArrayOf(1, -1, 0, 0, 1, -1, 1, -1)
     private val DY = intArrayOf(0, 0, 1, -1, 1, -1, -1, 1)

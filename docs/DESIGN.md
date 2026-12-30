@@ -1,6 +1,6 @@
 # dokki design document
 
-As of 2026-12-29. This file is a copy of the shared design document; change both together.
+As of 2026-12-30. This file is a copy of the shared design document; change both together.
 
 ## Summary
 
@@ -264,6 +264,8 @@ Crop opens the screen that suits the kind:
 
 The tool's panel stays open while the person works, and the next look or backdrop takes the last one's place, so trying two takes two taps. Save turns each edited page's changes into one new version, and History keeps the earlier ones.
 
+No public source describes Instagram's 2026 editor, which was the user's example. This design follows the documented Google Photos layout; both use large labelled buttons in a bottom row.
+
 ### Looks
 
 A fresh scan opens with its looks up. Each is a small picture of the page in that look, the page as photographed first; one tap puts it on. dokki never puts one on by itself.
@@ -279,6 +281,8 @@ A fresh scan opens with its looks up. Each is a small picture of the page in tha
 - **Hold Before, or the picture itself,** to see it without the look, the sliders and the backdrop, in the same place.
 - **Use on all pages** takes the look over to every page. A page added later gets the look the others share.
 - **The page's own light is measured first.** A shadow, a lamp on one side or a yellow bulb is taken out by dividing by it, so a portrait or a stamp on a certificate keeps its tones.
+- **Faint print stays.** Pencil, a tired printer and thin table lines are made stronger, and the paper between them stays clean, also in poor light.
+- **Limits.** In Black & white a hatched security pattern leaves grey blotches. Print that is hardly darker than its paper can lose parts.
 
 ### Backdrop
 
@@ -293,8 +297,6 @@ A fresh scan opens with its looks up. Each is a small picture of the page in tha
 - **Only stains** takes coffee, tea or rust off and leaves the writing. Where there is no stain it changes nothing.
 - It fills with the paper's own colour and adds nothing. Undo goes back one stroke at a time, and nothing is stored until Save.
 - **Limits.** On a patterned card Everything leaves a plain patch. Where a hard shadow lies across a stain, a trace stays. Faint handwriting right under a stain can lose thin parts.
-
-No public source describes Instagram's 2026 editor, which was the user's example. This design follows the documented Google Photos layout; both use large labelled buttons in a bottom row.
 
 ## Copies for a form
 
@@ -521,7 +523,7 @@ The redesign is ready for a test on a real phone; production needs the open rows
 
 | Item | Status | Owner | Notes |
 | --- | --- | --- | --- |
-| Bring in the fix for restoring on a new phone | To do | Developer decides | Written and tested on branch claude/gracious-franklin-vk50rt. Without it nobody gets a backup back |
+| Bring in the fix for restoring on a new phone | To do | Developer | Written and tested on branch claude/gracious-franklin-vk50rt, waiting for a yes. Without it nobody gets a backup back |
 | Try it on a real phone: sign in, back up and restore; update over 1.0.2 with a vault in it; lock by power button, by lock delay and by Smart Lock; download on Android 8 or 9 and on 15 or later; the four sounds | To do | Developer | Covered by automated tests, never on a device |
 | The new parts on a real phone: scan by hand on a patterned table and in poor light; Backdrop on your own photos; Erase; a locked e-Aadhaar PDF shared from another app; copy a number off your own cards; a self-attested PDF of three papers | To do | Developer | Measured on test pictures and videos here, never on a device |
 | Drive backup and sync on a real Google account | To do | Developer | Never run against a live account |
@@ -534,7 +536,7 @@ The redesign is ready for a test on a real phone; production needs the open rows
 | Contrast of every text colour pair against 4.5:1, and every screen at the largest font size | Done | Claude Code | [Android accessibility guide](https://developer.android.com/guide/topics/ui/accessibility/apps); checked in the test harness |
 | Store text that leads with the value proposition | Done | Claude Code | In all ten languages |
 | Target Android 16, API level 36 | Done | Claude Code | Required for new apps and updates from 31 August 2026 ([source](https://developer.android.com/google/play/requirements/target-sdk)) |
-| Automated checks: 373 app tests, 772 package tests, 163 Kotlin tests, analysis, format, boundaries, translations | Done | Claude Code | All passing on 2026-12-29 |
+| Automated checks: 373 app tests, 774 package tests, 165 Kotlin tests, analysis, format, boundaries, translations | Done | Claude Code | All passing on 2026-12-30 |
 
 ### Risks to decide on
 
