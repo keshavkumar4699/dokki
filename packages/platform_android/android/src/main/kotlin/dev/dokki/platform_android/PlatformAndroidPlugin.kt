@@ -300,7 +300,8 @@ class PlatformAndroidPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
     /**
      * §8.5 clipboard: a copied secret is flagged sensitive so Android 13+
      * hides it from the clipboard preview and clipboard-history UIs; the
-     * Dart side clears it after 30 s (`clearClipboardIfMatches`).
+     * Dart side clears it again (`clearClipboardIfMatches`): after 30 s,
+     * what was copied off a paper for a form after two minutes.
      */
     private fun copySensitive(text: String) {
         val manager = context?.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return

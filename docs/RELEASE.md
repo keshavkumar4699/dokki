@@ -7,6 +7,11 @@ Cloud project** that Drive sync authenticates against. The last one is
 the long pole — OAuth verification is a review by humans and takes days
 to weeks, so start it first.
 
+> **Before 1.2.0 goes out (2026-12-29):** restoring a backup on a new phone
+> fails in every version so far. Bring in the fix from the branch
+> `claude/gracious-franklin-vk50rt` first, then restore once on a second
+> phone.
+
 ---
 
 ## 1. The build

@@ -1,6 +1,6 @@
-• New design: your photo, signature, thumb, ID and marksheets on one screen, ready for any form
-• Download or share in one tap, in the exact size; a slider sets the KB limit
-• The camera frames photo, signature and thumb in the right shape
-• Files carry the name you give them
-• Sign in with Google and your backup is back, with no PIN. Keep that account safe: it opens the backup
-• Soft sounds, which you can turn off
+• New design: photo, signature, thumb, ID and marksheets on one screen, in the exact size in one tap
+• The camera finds the page and shoots by itself; see new filters before you choose; wipe off stains; cleaner backdrops
+• Copies for forms: one PDF, self-attested, “Only for KYC”, hidden digits
+• Tap a number on a paper to copy it
+• Add PDFs, locked ones too
+• Google sign-in alone for the backup, no PIN. Keep that account safe: it opens the backup

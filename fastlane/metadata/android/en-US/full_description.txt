@@ -4,7 +4,7 @@ dokki keeps the documents life keeps asking for — passport photos, ID cards, s
 
 YOUR FORM KIT
 • Photo, signature, thumb impression, ID, 10th and 12th marksheets and certificate on one screen, each in the size forms ask for.
-• Download or share any of them in one tap, or download the whole kit at once.
+• Download or share any of them in one tap, or save them all, each as a file of its own.
 • Set the file limit with a slider, or type your own size in pixels or centimetres.
 • Files keep the name you give them.
 
@@ -14,7 +14,14 @@ EVERYDAY JOBS, DONE IN SECONDS
 • Print sizes: crop to passport 35 × 45 mm, stamp size, visa 2 × 2 in and more; print several copies on one A4 sheet, with your name and date under each photo.
 • KYC and verification: put both sides of an ID card on one A4 PDF, like a photocopy.
 • Agreements and certificates: scan several pages, reorder them, export one PDF.
-• Clean scans: straighten pages photographed at an angle, reduce noise, and use Magic color, Lighten, Grayscale or Black & white filters.
+• Clean scans: the camera finds the page and shoots by itself. Take out shadows, stains and fingers, and see every filter on your own page before you choose it.
+• Numbers off a paper: tap the number, date or address on an ID and paste it into the form. It is read on your phone, nothing uploaded.
+• PDFs and shared files: add PDFs, locked ones too, or share files to dokki from other apps.
+
+COPIES, THE WAY OFFICES ASK FOR THEM
+• Several papers in one PDF, in your order and under one KB limit.
+• Self-attested: your signature, name and date on every page.
+• “Only for KYC” written across a copy, or an ID number hidden on it. The paper in dokki stays as it is.
 
 PRIVATE BY DESIGN
 • Everything is encrypted on your phone (AES-256) before it is stored.
@@ -27,6 +34,6 @@ MADE FOR INDIA
 Use dokki in English, Hindi, Bengali, Marathi, Telugu, Tamil, Gujarati, Kannada, Malayalam or Punjabi.
 
 EVERY EDIT IS UNDOABLE
-Every change makes a new version; the original is always kept, so you can go back any time.
+Every change to a saved paper makes a new version. Its original stays, so you can go back any time.
 
 dokki is a document vault and editor. It does not issue, verify or submit documents to any authority.

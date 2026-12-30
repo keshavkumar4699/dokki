@@ -1,6 +1,6 @@
 # Threat Model
 
-> Extracted from `docs/ARCHITECTURE.md` §8.7 (threat table), §1.3 (explicit non-goals), and §8.1 (key hierarchy). No new threats or claims have been added; wording is taken from the source document.
+> Extracted from `docs/ARCHITECTURE.md` §8.7 (threat table), §1.3 (explicit non-goals), and §8.1 (key hierarchy). Wording is taken from the source document; where the app has changed since, the change is dated.
 
 ## 1. What the architecture explicitly does not try to do
 
@@ -75,7 +75,7 @@ flowchart TD
 |---|---|---|---|
 | T1 | **Stolen phone, locked** | **Yes** | Blobs + DB encrypted; MK needs the auth-bound Keystore key, which opens only after the phone's own lock screen (hardware, rate-limited). No separate app PIN since 2026-10-12. Android FBE adds a second layer |
 | T2 | **Stolen phone, unlocked and app open** | **No** | Nothing can protect an unlocked vault on an unlocked device. Mitigated by locking when the phone locks (since 2026-12-22; before, at screen-off), Lock now on Home, and `FLAG_SECURE` |
-| T3 | **Malicious app, no root** | **Yes** | Android sandbox isolates `/data/data/<pkg>`. No exported components, no content provider, no external storage, `allowBackup=false`. Share intents use a scoped `FileProvider` with per-URI grants |
+| T3 | **Malicious app, no root** | **Yes** | Android sandbox isolates `/data/data/<pkg>`. No content provider, no external storage, `allowBackup=false`. Share intents use a scoped `FileProvider` with per-URI grants. *(Revised 2026-12-28: beside the launcher one component is exported, `IntakeActivity`, for files shared to dokki. It shows nothing, answers nothing and takes only `content:` addresses that belong to another app; the user decides about every file.)* |
 | T4 | **Malicious app with root / compromised OS** | **No** | Out of scope. Root can read our memory while unlocked. We do add root/emulator/debugger *detection* as a warning signal in Phase 9, not as a defence |
 | T5 | **Stolen Google Drive files** | **Only without the keyring** | Every blob and log segment is AES-256-GCM sealed, with opaque names and no semantics in `appProperties`. Without `v1/keyring.bin` they are worthless. *(Revised 2026-12-22: the keyring carries the secret that opens it, ADR 0011, so whoever has the whole folder can read everything in it.)* Residual leak without it: object count, sizes, timestamps, activity pattern |
 | T6 | **Compromised Google account** | **No** *(since 2026-12-22)* | The account opens the backup: an attacker who gets in can read every document in it, delete it, withhold newer segments, and forge valid blobs. The same holds for Google as the host. Product decision (ADR 0011); mitigated only by the account's own protection (2-Step Verification). The vault on the phone still needs the phone's lock |
@@ -89,6 +89,7 @@ flowchart TD
 | T14 | **Shoulder surfing / screenshots by another app** | **Partial** | `FLAG_SECURE` blocks screenshots and most screen capture; an accessibility-service-abusing app or a physical camera is out of scope |
 | T15 | **Supply-chain (malicious dependency)** | **Partial** | Pinned versions, `pubspec.lock` committed, a small allowlist of deps, license + provenance review per dep (§15), no dep with network access inside the crypto or storage packages |
 | T16 | **Coercion / rubber-hose** | **No** | Explicitly out of scope. No duress PIN, no hidden volume, in v1 |
+| T17 | **Hostile file** (a picture or PDF made to break its reader) *(added 2026-12-28)* | **Partial** | PDF pages are drawn in an isolated process with no files, network, permissions or keys; one that hangs is ended. Unlocking a PDF is dokki's own memory-safe code. Pictures, as before, are decoded by Android's decoder inside the app |
 
 ## 4. Residual risks accepted
 
@@ -111,6 +112,10 @@ The following limitations are explicitly accepted in this design (from §8.7):
   - Rotating the keys does not shut out someone who can still read the folder: the new keyring carries its secret too. Secure the Google account first.
   - The app says it where the backup is set up ("keep that account safe"); the store text and the privacy policy say it too.
 - **Names leave with files (2026-12-22, product decision).** A shared or downloaded file is called what the user called the item ("Ravi Aadhaar.jpg"), where it used to be `dokki-<id8>.jpg`. The receiving app, and whoever gets the file, sees that name. The sheet that asks for the name says so.
+- **Files from other apps (2026-12-28).** Pictures and PDFs can be shared to dokki. A copy lies unencrypted in dokki's own cache from the moment the user is asked about it until it is sealed or turned down; the next start deletes what a crash left there.
+- **Numbers on the clipboard (2026-12-28).** A number copied off a paper stays on the clipboard for up to two minutes, marked sensitive. The app in front can read it there, which is the point. When dokki is in the background as the time runs out, it can only be cleared once the user comes back.
+- **What the reader reads (2026-12-28).** Numbers, names and addresses found on a page are held in memory while the page is open, and dropped at the lock. They are written nowhere.
+- **A masked copy hides what the user covered, and no more.** The bar is in the pixels. A QR code on the same card may repeat the hidden number; dokki does not read or cover it by itself.
 
 ## 5. Cryptographic stance
 

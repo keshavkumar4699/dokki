@@ -1,15 +1,20 @@
 # dokki design document
 
-As of 2026-12-22. This file is a copy of the shared design document; change both together.
+As of 2026-12-29. This file is a copy of the shared design document; change both together.
 
 ## Summary
 
-dokki keeps the few things every Indian application form asks for, and hands each one over in the size that form wants. This redesign puts that job first: a passport photo is now one tap away from the moment dokki opens.
+dokki keeps the few things every Indian application form asks for, and hands each one over in the size that form wants. A passport photo is one tap away from the moment dokki opens.
 
-| Area | Before | Now |
+| Area | Before (1.1.0) | Now (1.2.0) |
 | --- | --- | --- |
-| Home | Recently used documents | The form kit: photo, signature, thumb impression, ID and marksheets, each with Download and Share on its card |
+| Home | Recently used documents | The form kit: photo, signature, thumb impression, ID and marksheets, each with Download and Share on its card, and four tools for copies below |
 | Sizes | Four form sizes inside the Export sheet | Sizes from exam, bank, PAN and visa rules, or any size of your own; dokki remembers the one you picked |
+| Scanning | A fresh guess at the page's edges, ten times a second | One outline that finds the page and stays on it; the camera says in large letters what it is about to take |
+| Editing | Four filters by name and five backdrops | Every look shown on the page itself, a clean cut-out on busy photos, and an eraser for stains, fingers and stray lines |
+| Copies for a form | One item, as it is | Several papers in one PDF, self-attested, marked "Only for KYC", or with a number hidden |
+| What can be added | Pictures | Pictures and PDFs, also locked ones, and whatever another app shares to dokki |
+| What is printed on a paper | To be typed off the picture | One tap copies the number, the date or the address |
 | Names | "Untitled", and files called dokki-1a2b3c4d.jpg | Every item is named as it is added, and its files carry that name |
 | Sharing | The file alone | The file with a line of text and dokki's Play Store link |
 | Sign-in and backup | Google, then a 6-digit backup PIN | Google alone; the phone's own lock opens the app |
@@ -17,6 +22,21 @@ dokki keeps the few things every Indian application form asks for, and hands eac
 | Feel | Short fades and springs | Motion on everything you touch, four soft sounds, and bars that fill as the kit grows |
 
 One decision changes how safe the backup is: whoever opens the Google account can now open the backup. The section Backup and sign-in says why, and what it costs.
+
+### What the owner's own use showed
+
+The owner used the redesign on a phone and reported eight problems on 2026-12-28. This is what dokki does about each; the sections below have the details.
+
+| Problem | Now |
+| --- | --- |
+| A photo that had merely been added was taken for the user's own | The first start asks for the user's photo and papers. Every place can be skipped, and dokki never fills one by itself |
+| The form kit should not come down as one bundle | Every place has its own Download, and "Download 5 files" saves separate files one after another. dokki makes no zip |
+| The outline shook and jumped while scanning | A page is found once and then followed. On 24 test videos the outline is right 91 % of the time (25 % before) and jumps twice instead of 86 times |
+| It was hard to see what is being scanned | A title in large letters, and Document, ID and Photo right under it |
+| The order of the tabs, and a search of its own for each | Home, Files, Add, People, Settings, each with its search on top |
+| The backdrop failed on complex photos | A new cut-out: of 124 test portraits, 8 have a person cut in half or left half-transparent (44 before). A brush corrects the rest |
+| Too few filters, and no way to judge one first | Five to seven looks for each kind, each shown on the user's own picture before it is chosen |
+| The tools other scanner apps have | One PDF, self-attest, "Only for…", hide details, name on photo, eraser, copy text, PDFs and shared files |
 
 ## Who it is for
 
@@ -42,6 +62,7 @@ The apps people already trust with documents share a few habits. dokki copies th
 | --- | --- | --- |
 | Google Drive | Bottom tabs with Home first; a camera button sits next to New; the app reopens on the last tab used ([source](https://9to5google.com/2023/11/10/google-drive-new-homepage-mobile/)) | Home first; Add in the middle of the bar; reopen where the user left |
 | Adobe Scan | Auto-capture is the default; "Keep scanning" adds pages; ID card mode puts both sides in one file; crop handles with Auto-Detect ([source](https://www.adobe.com/devnet-docs/adobescan/android/en/scan.html)) | The camera opens straight from Add; auto-capture for pages; front and back of an ID in one item |
+| CamScanner | Merge, reorder, compress, sign, watermark, extract text ([source](https://www.camscanner.com/)); Magic Color, No Shadow and black-and-white modes ([source](https://camscanner.medium.com/hidden-camscanner-features-you-need-to-know-about-4211dbf832a9)); a smart eraser ([source](https://www.g2.com/products/camscanner-camscanner/reviews)) | The tools a form needs, and none it does not. Nothing is locked behind a payment, and no file carries dokki's mark |
 | Google Photos editor (2025 redesign) | Crop, aspect ratio, flip and rotate sit together; tool categories along the bottom; rounded rectangle buttons; pill sliders ([source](https://9to5google.com/2025/09/05/google-photos-editor-redesign-android/), [source](https://9to5google.com/2025/08/08/google-photos-editor-redesign-tips/)) | One Crop tool for crop, straighten and rotate; large labelled tool buttons |
 | 1Password | On Android, "Lock when device locks" and "Unlock with device" are options ([source](https://support.1password.com/unlock-auto-lock/)) | Lock with the phone, not on every app switch |
 | Bitwarden | Mobile offers timeouts such as "On app restart"; "On system lock" exists only on desktop and browser ([source](https://bitwarden.com/help/vault-timeout.md)) | Proof that locking with the phone is rare on Android, so dokki must explain it |
@@ -64,47 +85,62 @@ Two pieces of the first video are left out on purpose: rewards that change at ra
 
 ## Navigation
 
-Three tabs, Home, Files and People, share the bottom bar with a large round Add and with Search.
+Home, Files, People and Settings share the bottom bar, with a large round Add in the middle. Each of the four has its own search on top.
 
-| Place | What it shows | The question it answers |
-| --- | --- | --- |
-| Home | The form kit, then people, backup, progress and recent items | "The form wants my photo. Where is it?" |
-| Files | Every item, as a grid or a list, by kind, newest first or by name | "Where is the thing I added last month?" |
-| Add | The camera, at once | "I have a new paper." |
-| Search | The kit and the people as shortcuts; then whatever matches the words typed | "Where is my voter ID?" |
-| People | One card per person, with how much of their kit is ready | "Where are Mum's papers?" |
+| Place | What it shows | What its search finds | The question it answers |
+| --- | --- | --- | --- |
+| Home | The form kit, the tools, then people, backup, progress and recent items | Papers and people | "The form wants my photo. Where is it?" |
+| Files | Every item, as a grid or a list, by kind, newest first or by name | Files, within the kind chosen | "Where is the thing I added last month?" |
+| Add | The camera, at once | | "I have a new paper." |
+| People | One card per person, with how much of their kit is ready | People, by name or relation | "Where are Mum's papers?" |
+| Settings | The user and their form kit, then backup, language, sounds and security | Single settings | "How do I change the language?" |
 
 The rules that keep it predictable:
 
 - Add is a 66 dp round button in the middle of the bar, on every tab, in reach of either thumb.
 - Tapping the tab already in front scrolls it back to the top.
 - Each tab keeps its scroll position, filter and sort while another tab is in front.
-- An item, a person, Settings and Search open full screen above the tabs, and Back returns to the tab.
+- An item, a person and the form kit's own page open full screen above the tabs, and Back returns to the tab.
+- Back ends a search first, then goes to Home, and leaves dokki only from there.
 - If Android stops dokki in the background, it reopens on the same tab, item and edit. Swiping dokki away from Recents starts fresh on Home.
 
 Only the tab in front shows its name, as in the reference picture. This gives up some clarity for a newcomer. To make up for it, holding an icon shows its name and TalkBack reads all of them.
 
+### Search
+
+- The bar is in the same place on every tab. It makes room while a page is read downwards and is back at the first move up.
+- One round button stands beside it: Lock on Home, the order on Files, a new person on People.
+- Answers take the page's place while the person types. The arrow, Back or the tab itself brings the page back where it was.
+- Words count in any order ("asha pan"), usual misspellings are forgiven ("aadhar", "mark sheet"), and what is called most like it comes first.
+- Settings also knows other words for what it holds ("password", "new phone"), and the English ones in every language.
+
 ### Home from top to bottom
 
-1. The user's own face and a greeting, with Lock and Settings beside them. The face opens their own page.
-2. Photos, IDs and Documents, which open Files on that kind.
-3. The form kit, with its file-size slider.
-4. People: up to four faces, each one tap from that person's page.
-5. Backup: blue when everything is safe. Otherwise it says what is missing and fixes it in one tap.
-6. Kit progress: seven bars, "3 of 7 ready", the next empty place, and one button that downloads everything that is ready.
-7. Recent: the last six items used, each with Share on its card.
+1. Search, with Lock beside it.
+2. The user's own face and a greeting. The face opens their own page.
+3. Photos, IDs and Documents, which open Files on that kind.
+4. The form kit, with its file-size slider.
+5. Tools: One PDF, Self-attest, Hide details, Name on photo.
+6. People: up to four faces, each one tap from that person's page.
+7. Backup: blue when everything is safe. Otherwise it says what is missing and fixes it in one tap.
+8. Kit progress: seven bars, "3 of 7 ready", the next empty place, and the way to the kit's own page.
+9. Recent: the last six items used, each with Share on its card.
 
 ## Form kit
 
 The form kit holds the seven things forms ask for, in the order they ask: passport photo, signature, thumb impression, ID card, 10th marksheet, 12th marksheet and certificate.
 
-- **It fills itself.** The newest matching item takes each place, so nobody sorts anything. The kind decides; a document's name tells a 10th marksheet from a certificate.
+- **It holds only what the user put there.** dokki never guesses whose photo a picture is. Which item is in which place is kept with the item, encrypted like the rest, so the backup carries it.
+- **It is asked for once, at the start.** After signing in, one page lists the seven places. Each can be scanned, picked from the gallery or skipped, and so can the whole page.
+- **Later a place is filled by hand:** by scanning, by picking, or by choosing from what is already in dokki. An item's own page has "Use in my form kit".
+- **Choosing another and taking out keep the file.** Both can be undone.
 - **One card is in front** and its neighbours peek in from both sides. A swipe or an arrow goes round all seven.
 - **Download** makes the file in the size on the card, names it after the item and saves it to Downloads. **Share** makes the same file and opens Android's share sheet.
 - **The slider** sets the file-size limit of the card in front, in the steps forms use: 5 to 500 KB for pictures, 50 KB to 5 MB for documents.
 - **A tap on the size** opens the sizes listed below. dokki remembers the choice for each place, so it is made once.
-- **An empty place** offers Scan now and opens the camera with the right frame.
-- **Everyone has a kit.** Home shows the user's own: items in nobody's folder, or in the folder marked "Me". A person's page shows theirs.
+- **An empty place** offers Scan now, which opens the camera with the right frame, and the gallery or the items that would fit.
+- **The kit has a page of its own,** where every place has its own Download. "Download 5 files" saves them one after another as separate files, stops at the first that fails, and goes on from there with Retry.
+- **Everyone has a kit.** Home shows the user's own; a person's page shows theirs. A person's face is the photo in their kit, never just any photo of theirs.
 
 ## Form sizes
 
@@ -148,7 +184,7 @@ The job people open dokki for went from three taps to one. Counts start on Home 
 | Passport photo into Downloads, in a form's size | 3 | 1: Download |
 | Signature into Downloads | 3 | 2: arrow, Download |
 | Thumb impression into Downloads | 3 | 3: arrow, arrow, Download |
-| Everything a form needs into Downloads | 3 for each item | 1, after a scroll |
+| Everything a form needs into Downloads | 3 for each item | 2, after a scroll: See all, Download 5 files |
 | Share something from the kit | 3 | 2: Share, then the app |
 | Share a recent item | 3 | 2: Share on its card, then the app |
 | Use another size | 3 every time | 3 once, then 1, because it is remembered |
@@ -157,48 +193,67 @@ The job people open dokki for went from three taps to one. Counts start on Home 
 | Add a document page | 2 | 3: Add, Save, name; the page captures itself |
 | Fill an empty place in the kit | 3 or 4 | 4: Scan now, shutter, Save, name |
 | Rotate a sideways page | 6 | 6: item, Edit, Crop, Rotate, Done, Save |
+| An Aadhaar number into a form | Typed off the picture | 2: the item, the number |
+| A self-attested copy into Downloads | Not possible | 4: Self-attest, the paper, Continue, Download |
+| A copy with the first eight Aadhaar digits hidden | Not possible | 5: Hide details, the card, Hide the first 8 digits, Done, Download |
+| Three papers in one PDF | Not possible | 6: One PDF, the three papers, Continue, Download |
+| A PDF from WhatsApp into dokki | Not possible | 3 once it is shared to dokki: Document, Save, name |
 
-Adding got one tap longer, because dokki now asks what each new item is. That answer becomes the file's name, and it puts the item in its place in the kit, so it saves taps every time the item is used.
+Adding got one tap longer, because dokki now asks what each new item is. That answer becomes the file's name, so it saves the renaming before every upload.
 
-Two changes would cut taps further and are not built yet:
-
-- Receive files shared from other apps, so a PDF from WhatsApp or email goes into dokki without opening it first.
-- Long-press shortcuts on the app icon: Scan a document, Add a photo, Add an ID.
+One change would cut taps further and is not built yet: long-press shortcuts on the app icon, such as Scan a document, Add a photo and Add an ID.
 
 ## Adding and naming
 
-Add opens the camera at once, on the kind added last, with Photo, ID and Document above the shutter.
+Add opens the camera at once, on the kind added last. The top of the screen says in large letters what is about to be taken, such as "Scan a document", with Document, ID and Photo right under it to change that.
 
 | Kind | Covers | What the camera does |
 | --- | --- | --- |
+| Document | Marksheets, certificates, forms of many pages | Traces the page and captures by itself once the outline holds still; Many pages goes on to the next one |
+| ID | Aadhaar, PAN, voter ID, licence, a passport page | Traces the card like a page, then asks for the back; Front only ends it there |
 | Photo | Passport photos, signatures, thumb impressions | Shows a frame in the shape forms want: a face, a signature line or a wide thumb box; tap the shutter |
-| ID | Aadhaar, PAN, voter ID, licence, a passport page | Shows a card frame; front and back become pages of one item |
-| Document | Marksheets, certificates, forms of many pages | Traces the page's edges and captures by itself once the outline holds still |
 
-- Signature and Thumb are two more frames under Photo, so the row above the shutter keeps three choices.
-- The picture is cut to its frame. Until it is saved, the editor can undo that cut; afterwards the picture is kept as cut.
-- Gallery, beside the shutter, picks existing pictures; Document picks several at once.
-- Without permission for the camera, the page says why dokki needs it and offers the phone's settings and the gallery.
-- Adding from a person's page files the item under that person.
+- **Signature and Thumb** are two more frames under Photo, so the row on top keeps three choices.
+- **A photo is cut to its frame.** Until it is saved, the editor can undo that cut; afterwards the picture is kept as cut.
+- **Gallery and PDF** stand beside the shutter. A document takes any number of pictures at once, an ID its two sides.
+- **Without permission for the camera,** the page says why dokki needs it and offers the phone's settings and the gallery.
+- **Adding from a person's page** files the item under that person.
+
+### An outline that holds still
+
+- A page is found once and then followed from picture to picture, so the outline moves with the page and not by itself.
+- A page that seems to be somewhere else has to say so more than once before the outline goes there. A page that has gone takes its outline with it.
+- The outline held at the shot leads the search in the full picture, and a slanted sheet comes out in its true shape.
+- On 24 test videos the outline is right 91 % of the time (25 % before), wrong 5 % (61 %), and shakes a seventeenth as much.
+
+### PDFs and files from other apps
+
+- **Share to dokki** from WhatsApp, DigiLocker or Files: a sheet shows the file and asks what it is, then come the editor and the name, as for a picture from the camera.
+- **Of a PDF** the user ticks the pages to keep. They come in as pictures, edge to edge, up to 100 for one item.
+- **A locked PDF** asks for its password, with a hint for e-Aadhaar and e-PAN. The password is used once and kept nowhere.
+- **Shared while dokki is locked,** a file waits for the unlock. What is not taken in is deleted.
+- **What cannot be read says why.**
 
 ### What is this?
 
-Save asks one question, "What is this?", and offers up to 24 ready names, such as Passport photo, Aadhaar and 10th marksheet. One tap names the item and saves it. Any other name can be typed, and nothing is saved without one.
+Save asks one question, "What is this?", and offers the usual names for that kind, such as Passport photo, Aadhaar or 10th marksheet. One tap names the item and saves it. Any other name can be typed, and nothing is saved without one.
 
-- The likely name is filled in already, so Save is enough. Someone else's item starts with their name: "Asha Passport photo". A second one gets a number.
-- The name is what the file is called when it is downloaded or shared.
-- The item then opens and says how much of the kit is ready, for example "4 of 7 ready", with the next empty place one tap away.
+- A paper that says what it is has that name first, in blue. It is offered, never filled in.
+- For a photo, a signature and a thumb the likely name is filled in already, so Save is enough. Someone else's item starts with their name: "Asha Passport photo". A second one gets a number.
+- The name is what the file is called when it is downloaded or shared. It never puts anything in the form kit.
+- The item then opens and offers the next step: Use in form kit, or Add to a person.
 
 ## Editing
 
-The editor has four tools in a row at the bottom, Undo at the top and one large Save. Each tool is a 60 dp round button with a text label.
+The editor has its tools in a row at the bottom, Undo at the top and one large Save. Each tool is a 60 dp round button with a text label.
 
 | Tool | What it holds | Shown for |
 | --- | --- | --- |
 | Crop | Shapes and sizes, Rotate, Straighten, Reset, Done | Every kind |
-| Filter | Magic color, Lighten, Grayscale, Black & white; a thumb impression has Sharpen in place of Magic color | Every kind |
+| Filter | The looks below, each a small picture of the user's own page | Every kind |
 | Adjust | Brightness, Contrast, Exposure, Highlights, Shadows, Color, Warmth, Sharpness, one slider each | Every kind |
-| Backdrop | Five plain colours to paint behind the person, one tap each, on the phone | Photos |
+| Erase | A brush that puts clean paper where the finger painted | Every kind but photos |
+| Backdrop | Five plain colours or any other behind the person, and a brush to correct the cut-out | Photos |
 
 Remove page joins the row for a page added during this edit, when there is more than one.
 
@@ -207,14 +262,73 @@ Crop opens the screen that suits the kind:
 - **Photos** get a crop frame with shapes. The kind's own form size comes first, then the main size of the other two kinds, then the rest. Rotate turns the picture a quarter turn and refits the frame. Straighten hands over to the corner screen.
 - **IDs and documents** get four draggable corners on the detected page edges, so straightening and cropping are one step. Auto finds the edges again; Rotate turns the picture and its corners together.
 
-The tool's panel stays open while the person works, and the next filter or backdrop takes the last one's place, so trying two takes two taps. Save turns each edited page's changes into one new version, and History keeps the earlier ones.
+The tool's panel stays open while the person works, and the next look or backdrop takes the last one's place, so trying two takes two taps. Save turns each edited page's changes into one new version, and History keeps the earlier ones.
+
+### Looks
+
+A fresh scan opens with its looks up. Each is a small picture of the page in that look, the page as photographed first; one tap puts it on. dokki never puts one on by itself.
+
+| Kind | Looks |
+| --- | --- |
+| Document | Magic color, No shadow, Lighten, Grayscale, Black & white, Bold print, Ink saver |
+| ID | Magic color for cards, No shadow, Lighten, Grayscale, Black & white, Bold print |
+| Photo | Auto, Bright, Vivid, Crisp, Warm, Cool, Black & white |
+| Signature | Clean ink, Black ink, Blue ink, Grayscale, Black & white |
+| Thumb impression | Sharpen, Clean ink, Black ink, Blue ink, Grayscale, Black & white, Lighten |
+
+- **Hold Before, or the picture itself,** to see it without the look, the sliders and the backdrop, in the same place.
+- **Use on all pages** takes the look over to every page. A page added later gets the look the others share.
+- **The page's own light is measured first.** A shadow, a lamp on one side or a yellow bulb is taken out by dividing by it, so a portrait or a stamp on a certificate keeps its tones.
+
+### Backdrop
+
+- One network finds the person, a second one cuts them out. What it lost or left half-transparent is looked at again closer up, and soft edges lose the old background's colour.
+- On 124 portraits measured against hand-made masks, 8 come out with a person cut in half or half-transparent (44 before). Three in ten still miss more than a tenth of the outline (four in ten before): hair against leaves, a hand behind a chair. That is what the brush is for.
+- **Erase or restore** is a brush over the cut-out, with zoom, a loupe and Undo. What was cut away shows faintly, so it can be painted back.
+- A photo without anybody in it says so and stays as it is.
+
+### Erase
+
+- **Everything** wipes a thumb, a stray line or a punch hole. Clean paper takes its place, in the shade the paper has around the brush.
+- **Only stains** takes coffee, tea or rust off and leaves the writing. Where there is no stain it changes nothing.
+- It fills with the paper's own colour and adds nothing. Undo goes back one stroke at a time, and nothing is stored until Save.
+- **Limits.** On a patterned card Everything leaves a plain patch. Where a hard shadow lies across a stain, a trace stays. Faint handwriting right under a stain can lose thin parts.
 
 No public source describes Instagram's 2026 editor, which was the user's example. This design follows the documented Google Photos layout; both use large labelled buttons in a bottom row.
 
+## Copies for a form
+
+Forms often ask for more than the paper itself: signed by the applicant, several in one file, or without the Aadhaar number. dokki makes such a copy and leaves the paper in the vault as it is.
+
+| Tool on Home | What it does |
+| --- | --- |
+| One PDF | Papers in the order they are tapped, dragged into another order, under one KB limit |
+| Self-attest | The user's signature with "Self attested", name and date on every page, where the page is free. A finger moves it, a corner pulls it larger |
+| Hide details | Bars drawn over anything. What is printed is framed, and a touch covers it; the first eight digits of an Aadhaar number go with one button, on both sides of the card |
+| Name on photo | Name and date in a strip under the photo, or the signature in a box under it |
+
+- **Only for…** writes a purpose across the copy, such as "Only for KYC", or the user's own words. It sits beside the other tools on the copy's screen.
+- **Whose signature it is, is asked,** never assumed.
+- **A bar goes into the pixels of the file.** Nothing of what it covers is in the copy.
+- **A copy that cannot get its marks does not leave.** It never goes out saying "Self attested" without the signature, or without a bar that was drawn.
+- **An item's page** leads to the same screen with "Sign or mark a copy", and Files has One PDF.
+
+The masked Aadhaar follows UIDAI's own form: the first eight digits hidden, the last four visible ([source](https://www.uidai.gov.in/283-faqs/aadhaar-online-services/e-aadhaar/1887-what-is-masked-aadhaar.html)). Passport Seva asks for self-attested copies ([source](https://www.passportindia.gov.in/AppOnlineProject/pdf/Self_attestation_of_docs.pdf)). dokki says nothing about a card's QR code, which may hold more than the print; it can be covered by hand.
+
+## Reading what is printed
+
+dokki reads an ID or a document on the phone and offers what a form asks for. Nothing that was read is stored or sent anywhere.
+
+- **An item's page** shows the number, the date of birth, the address and the like as chips. One tap copies one, in the form a field takes. The clipboard is cleared two minutes later.
+- **All text** lights up every line on the page in the close-up. A tap copies a line, and on a number only the number.
+- **What is doubtful is not offered.** Check digits, the pattern of each number and the reader's own second guess decide.
+- **Limits.** It reads English letters and numbers, not Hindi or other scripts. An address can lose a word or a comma. It was measured on made-up papers, on real ones only by eye.
+
 ## Item page, export and sharing
 
-An item's page opens on its cover and name, with "Ready for forms" right below: the size it leaves in, and a file-size bar to slide. Edit, Share and Download stay at the bottom of the screen.
+An item's page opens on its cover and name. An ID or a document shows what is printed on it right there, one tap from the clipboard. "Ready for forms" follows: the size it leaves in, and a file-size bar to slide. Edit, Share and Download stay at the bottom of the screen.
 
+- **A tap on the picture** opens it full screen. Two fingers or a double tap look closer.
 - **Download** saves the file to Downloads by itself. No screen asks where.
 - **Share** sends the same file, named after the item, with a line of text: "Shared with dokki: photo, signature and documents ready for every form. Get the app:" and the Play Store link. The user can edit the line in most apps before sending. The link works once dokki is published.
 - **After a download**, Share is offered on the message that says where the file went.
@@ -245,6 +359,8 @@ Signing in with Google is the only sign-in, and it is all a new phone needs to g
 | Another account | Settings moves the backup to another Google account. It cannot be turned off |
 | A backup from an older dokki | Asks for its PIN or recovery words once, then needs only Google |
 | The phone's screen lock is removed | Android destroys dokki's key. The lock screen then offers to bring everything back from the Google account |
+
+**Restoring does not work yet.** Bringing a backup back on a new phone stops with an error in every version so far, this one included. A fix is written and tested on a branch of its own, and has to be in before 1.2.0 goes out.
 
 **What this costs.** The key to the backup now lies in the same Drive folder as the backup itself. Anyone who gets into the Google account can open it, and so could Google. Until this release a 6-digit PIN stood in between. The app, the store text and the privacy policy all tell people to keep the account safe. The reasoning is in docs/adr/0011-google-account-opens-the-backup.md.
 
@@ -321,6 +437,8 @@ The picture has white ticks on blue. dokki's are dark, because white on this blu
 ### Components
 
 - **Bottom bar:** near-black, 80 dp high, its two upper corners round.
+- **Search bar:** cream, on top of every tab, with one round button beside it.
+- **Looks:** small pictures of the user's own page, each with its name; the one that is on has a cream frame and a tick.
 - **Item card:** stone, with the cover tilted above it, the name, the person and Share.
 - **Main button:** cream, a rounded rectangle, with an icon and a word.
 - **Fills:** blue rising in a grey card always means how much: the backup on Home, the file size on an item's page, the kit's seven bars.
@@ -345,7 +463,8 @@ Everything that is touched answers, and everything comes back to rest. Motion is
 | Opening a screen | Android's predictive Back: the screen follows the Back gesture | The system's |
 | Sheets | Rise quickly and settle; drop away faster | 480 ms up, 260 ms down |
 | Lists and tiles arriving | Fade and rise, 40 ms apart, at most 10 steps | 420 ms each |
-| Scanner outline | Glides between detected page edges; a flash and a firm haptic on capture | Per frame |
+| Scanner outline | Stays on the page and moves with the picture; a flash and a firm haptic on capture | Per frame |
+| The search bar | Makes room while a page is read downwards, back at the first move up | 280 ms |
 
 The springs are named once in the code: gentle (damping 0.95), snappy (0.78) and bouncy (0.55). Bouncy is kept for small things, like a tick, so a large surface never wobbles.
 
@@ -377,7 +496,7 @@ Every screen has a designed loading, empty, error and done state, and every cont
 | State | What the person sees |
 | --- | --- |
 | Loading | A spinner while a list loads; pictures fade in over a quiet placeholder |
-| Empty | What belongs here and the one action that fills it: the kit's empty places with Scan now, People's Add person, a person's Add for that kind |
+| Empty | What belongs here and the actions that fill it: the kit's empty places with Scan now and Gallery, People's Add person, a person's Add for that kind |
 | Error | What went wrong in plain words, and what to do next |
 | Done | A tick, and a short message naming the result; removals offer Undo for 6 seconds instead of asking first |
 
@@ -394,7 +513,7 @@ An error offers Retry when its own button has left the screen. In a sheet whose 
 
 ### Languages
 
-English, Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Punjabi, Tamil and Telugu each carry all 539 messages. A check script flags any message a language lacks, and the first screen and Settings change the language.
+English, Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Punjabi, Tamil and Telugu each carry all 649 messages. A check script flags any message a language lacks, and the first screen and Settings change the language.
 
 ## Production checklist
 
@@ -402,7 +521,9 @@ The redesign is ready for a test on a real phone; production needs the open rows
 
 | Item | Status | Owner | Notes |
 | --- | --- | --- | --- |
-| Try it on a real phone: sign in, back up and restore; update over 1.0.2 with a vault in it; lock by power button, by lock delay and by Smart Lock; download on Android 8 or 9 and on 15 or later; auto-capture; the four sounds | To do | Developer | Covered by automated tests, never on a device |
+| Bring in the fix for restoring on a new phone | To do | Developer decides | Written and tested on branch claude/gracious-franklin-vk50rt. Without it nobody gets a backup back |
+| Try it on a real phone: sign in, back up and restore; update over 1.0.2 with a vault in it; lock by power button, by lock delay and by Smart Lock; download on Android 8 or 9 and on 15 or later; the four sounds | To do | Developer | Covered by automated tests, never on a device |
+| The new parts on a real phone: scan by hand on a patterned table and in poor light; Backdrop on your own photos; Erase; a locked e-Aadhaar PDF shared from another app; copy a number off your own cards; a self-attested PDF of three papers | To do | Developer | Measured on test pictures and videos here, never on a device |
 | Drive backup and sync on a real Google account | To do | Developer | Never run against a live account |
 | New store screenshots | To do | Developer | The present ones show the old look; they need a phone or an emulator |
 | Update the public privacy policy page and the Data safety form | To do | Developer | The careful answer is now that the backup collects data ([source](https://support.google.com/googleplay/android-developer/answer/10787469)); drafts in docs/DATA_SAFETY.md and docs/PRIVACY.md |
@@ -413,12 +534,13 @@ The redesign is ready for a test on a real phone; production needs the open rows
 | Contrast of every text colour pair against 4.5:1, and every screen at the largest font size | Done | Claude Code | [Android accessibility guide](https://developer.android.com/guide/topics/ui/accessibility/apps); checked in the test harness |
 | Store text that leads with the value proposition | Done | Claude Code | In all ten languages |
 | Target Android 16, API level 36 | Done | Claude Code | Required for new apps and updates from 31 August 2026 ([source](https://developer.android.com/google/play/requirements/target-sdk)) |
-| Automated checks: 212 app tests, 587 package tests, 88 Kotlin tests, analysis, format, boundaries, translations | Done | Claude Code | All passing on 2026-12-22 |
+| Automated checks: 373 app tests, 772 package tests, 163 Kotlin tests, analysis, format, boundaries, translations | Done | Claude Code | All passing on 2026-12-29 |
 
 ### Risks to decide on
 
 - **The Google account opens the backup.** This was chosen so that signing in is enough. Two-step verification on the account is the protection that is left. docs/adr/0011-google-account-opens-the-backup.md records the choice and how to go back.
 - **Deleted items stay in the Drive backup.** They leave the phone after 180 days, but their encrypted copies stay in Drive until the user deletes the whole backup.
 - **A vault that was never backed up can be lost.** If the phone's screen lock is removed, Android destroys dokki's key, and only a backup brings the files back.
-- **The download is large.** The arm64 APK measures about 102 MiB, mostly the background model and OpenCV. Fetching the model on first use of Backdrop would shrink the install.
+- **The download is large.** The arm64 APK measures 110 MiB, mostly the background model (46 MiB) and OpenCV (24 MiB). The project's own limit is 111. Fetching the model on first use of Backdrop would shrink the install.
+- **An eraser can take print off an official paper,** as in any scanner app. dokki wipes only where the finger paints and never adds anything. A fresh scan that was wiped has no untouched copy in dokki.
 - **Ratings need asking.** Play's in-app review prompt after a successful download would support a rating above 4.0. It is not built.

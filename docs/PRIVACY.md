@@ -1,6 +1,6 @@
 # Privacy Policy — dokki
 
-_Last updated: 2026-12-22 · Applies to the dokki Android application._
+_Last updated: 2026-12-29 · Applies to the dokki Android application._
 
 ## The short version
 
@@ -20,10 +20,29 @@ and 2-Step Verification.
 - Documents you import (photos, IDs, signatures, thumb impressions,
   document pages), stored encrypted with AES-256-GCM.
 - A SQLCipher-encrypted database of document details (names, notes, tags,
-  the people they belong to, and the sizes you last picked).
+  the people they belong to, what is in the form kit, and the sizes you
+  last picked).
 - Encryption keys, held by the Android Keystore (hardware-backed on
   supported phones; opened only after your phone's own fingerprint, face
   or screen lock).
+
+## What dokki reads on your papers
+
+dokki finds the edges of a page, the person in a photo and the words on an
+ID or a document. **All of it happens on your phone.** The numbers, dates
+and names it reads are shown to you and forgotten: they are not stored, not
+backed up and not sent to anybody.
+
+When you tap one, it is copied to the phone's clipboard, so that you can
+paste it into a form. dokki marks it as sensitive and clears it after two
+minutes, or as soon as you come back to dokki if that is later.
+
+## Files you give to dokki
+
+You can pick pictures and PDFs, or share them to dokki from another app. A
+file you keep is encrypted like everything else, and dokki's working copy of
+it is deleted. A file you turn down is deleted at once. The password of a
+locked PDF is used to open it once and is not stored.
 
 ## What leaves your phone, and when
 
@@ -55,6 +74,8 @@ vault:
   until you delete it and where other apps you allow to read your files can
   see it.
 - **Share** hands it to the app you choose.
+- Whatever you hide on a copy is not in the copy. Your own paper in dokki
+  stays as it is.
 - The file carries **the name you gave the item**, so whoever gets it sees
   that name.
 - A shared file comes with a line of text and a link to dokki in the Play
@@ -69,7 +90,9 @@ happen only when you ask for them.
 - No advertising identifiers.
 - No account with us. Your Google sign-in is used for your backup only, and
   your email address is shown on your phone and never sent to us.
-- No location, contacts or clipboard contents.
+- No location or contacts.
+- Nothing off your clipboard. dokki looks there only to see whether its own
+  copy is still there, and clears nothing else.
 
 ## Permissions
 

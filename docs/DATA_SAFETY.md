@@ -59,3 +59,11 @@ backup off (product decision of 2026-10-12).
   user picks. The app says the copy is not encrypted (A8).
 - Since 2026-12-22 those files carry the name the user gave the item, and a
   share comes with a line of text and dokki's Play Store link.
+- Since 2026-12-28 dokki reads the words on IDs and documents, finds the
+  person in a photo and the edges of a page. All of it runs on the phone,
+  with models that come inside the app; nothing is sent. Play counts data as
+  collected only when it leaves the device
+  ([source](https://support.google.com/googleplay/android-developer/answer/10787469)),
+  so this changes no answer above.
+- Files shared to dokki from other apps, and the passwords of locked PDFs,
+  stay on the phone. The password is not stored.

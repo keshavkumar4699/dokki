@@ -159,6 +159,23 @@ Note what the widget never sees: file paths, keys, bytes, SQL, blob IDs.
 
 **The brush is part of the recipe.** `BackgroundSpec.strokes` holds what the user erased or brought back over the cut-out (`BrushStroke`): places as shares of the picture and a radius as a share of its longer edge, so strokes made on the 1024 px preview land in the same place on the original. A crop that comes later in the recipe does not move them, and another colour keeps them.
 
+**The eraser is a step before the looks (2026-12-29).** `EraseOp` holds brush strokes like the backdrop's and is written into a recipe as `{'op':'filter','id':'erase','strokes':[…]}`. It runs after the crop and before the looks, so "Magic color" works on clean paper. A stroke either puts paper over everything or takes only stains off and leaves the writing (`BrushStroke.keep`). The kernels (`Eraser.kt`, `eraser.dart`) use integer arithmetic only and mirror each other line for line, so the op is deterministic and an evicted version can be made again.
+
+**Looks start from the page's light (2026-12-28).** The filters `page.*`, `card.*`, `ink.*` and `photo.auto` (`Looks.kt`, `looks.dart`) first measure how bright the paper is at every place and divide by it. They follow the same rule: integer arithmetic, the same checksums in both tests. A filter id that a stored recipe uses never changes its arithmetic; a better look gets a new id.
+
+**The camera's outline is followed, not guessed anew (2026-12-28).** `PageFinder` weighs a small corner network (`PageNet`) against the edges in the picture. `FrameMotion` moves the outline with the picture between two finds, and `PageTracker` decides when a page seen somewhere else is really another one. The outline held at the shot leads the search in the full picture. `EdgeDetector.detect` still answers with a `Quad`, so no recipe knows the difference.
+
+**A mark belongs to a copy, never to the paper (2026-12-28).** `CopyMark` (a signature with words, a purpose across the page, a name and date strip, a bar that hides something) is part of an `ExportRequest`. The marks are drawn into the exported pixels after the version was read, and the version stays as it is. An export whose marks cannot be drawn fails; it never leaves without a bar or a signature that was asked for. `SeveralSource` joins several entries in one PDF, and `SheetSpec` puts several pictures on one.
+
+**Files from outside come in through one door (2026-12-28).** `IntakeActivity` takes pictures and PDFs from other apps' share sheets, `IntakeChannel` from the phone's file picker.
+
+- A shared file waits as an address until the vault is open and dokki asks for it. Only `content:` addresses of other apps count, so a share cannot reach dokki's own files.
+- It is then copied to `cache/intake_tmp`, sealed into the vault like a camera shot, and the copy is deleted. What a crash left there goes at the next start.
+- A PDF's pages are drawn by `PdfPagesService`, in a process of its own without files, network, permissions or keys. A page that takes too long ends that process.
+- `PdfUnlocker` removes a password from a PDF in memory. The password is used once and stored nowhere.
+
+**What is printed is read on the phone and kept nowhere (2026-12-28).** `TextReader` is a port. Its Android half finds the lines on a page and reads them with two bundled networks, on a worker of its own that gives way to the screen, and not at all when memory is short. `vault_app_core` turns the lines into what is worth offering (`PaperText`): numbers whose check digits or pattern hold, dates by their label, names, an address, the kind of paper. A field is only ever offered to the user. Nothing that was read is written to the database, the log or the backup, and the lock drops it from memory.
+
 **A non-deterministic version is never evicted (§10.2).** Eviction is a cache decision, and it is only sound while the bytes can be earned back from the recipe. A chain containing an ML matte cannot be replayed, so dropping it would not free a cache entry — it would delete the version. `VersionGraph.isReplayable` answers “could this be rebuilt if it were evicted?” and the retention policy filters on it; `isRematerializable` remains the narrower question asked of a row that is already evicted. Conversely `ImageProcessor.apply` may run a non-deterministic op — it is the edit the user just asked for, and its bytes are about to be stored — while `applyChain`, which exists to reproduce evicted bytes, still refuses one.
 
 **Edits are sessions, committed on Save.** The flow above runs once per *saved* edit, not per tap. `StartEditSessionUseCase` (`vault_app_core`) opens an `EditSession` on the current version: a ≤1024 px scratch preview (`ImageProcessor.preview`, a sealed thumbnail-class blob), an op list the UI appends to (rotate, denoise, filter, `PerspectiveOp` from the corner editor), `preview()` re-rendering the list over the scratch copy through the same `ImageProcessor` (native on device; the read-back is the same bounded-plaintext class as thumbnails, §8.4), `undo()`, and `detect()` running the edge detector over the preview *as it stands* so a dragged quad lands in the frame the user saw. `save()` runs `CommitEditUseCase` once with the whole recipe — one `DERIVED` version, parent = the version the session opened on, and refuses if that pointer moved underneath (a peer's edit) — then purges the scratch blobs; `discard()` purges them and nothing else happened. Re-materialization (§10.3) is unaffected: a saved version's recipe is the full list.
@@ -314,6 +331,7 @@ final class SharpenOp     extends ImageOp { final double amount; }
 final class DenoiseOp     extends ImageOp { final DenoiseStrength s; }
 final class ResizeOp      extends ImageOp { final int? w, h; final FitMode fit; }
 final class FilterOp      extends ImageOp { final FilterId id; }
+final class EraseOp       extends ImageOp { final List<BrushStroke> strokes; } // 2026-12-29
 final class BackgroundOp  extends ImageOp { final BackgroundSpec spec; } // non-deterministic
 ```
 
@@ -923,7 +941,7 @@ Dart offers no reliable memory zeroing (strings are immutable, the GC copies). T
 - `FLAG_SECURE` on the vault activity, plus `setRecentsScreenshotEnabled(false)` on API 33+. Applied always, not conditionally, because "only on sensitive screens" is a bug waiting to happen when a new screen is added.
 - A logging facade (`VaultLog`) with a compile-time `kReleaseMode` guard and a `SensitiveValue<T>` wrapper whose `toString()` returns `***`. Key types, `BlobId`, `Uint8List`, and `ImageMeta` all wrap. A CI lint rejects raw `print`, `debugPrint`, and `log` outside the facade.
 - No crash reporter in v1. When one is added, it must run through a scrubber and must never capture the file path, the entry title, or any `SensitiveValue`.
-- Clipboard: any copied value is cleared after 30 s, and OCR/text export is out of scope for v1.
+- Clipboard: any copied value is cleared after 30 s. *(Revised 2026-12-28: papers are read on the phone, and a number copied off one stays two minutes, because it is on its way into a form in another app. Android lets no app look at the clipboard from the background, so what was due there is cleared when dokki comes back to the front.)*
 - `android:excludeFromRecents` is *not* used (it breaks navigation); `FLAG_SECURE` handles the screenshot concern.
 
 ### 8.6 Key rotation
@@ -954,7 +972,7 @@ Old epochs stay readable until the rewrap completes, so rotation is never a clif
 |---|---|---|---|
 | T1 | **Stolen phone, locked** | **Yes** | Blobs + DB encrypted; MK needs the auth-bound Keystore key (hardware, rate-limited by the phone's own lock screen). *(Revised 2026-10-12: no separate app PIN — the phone's lock is the factor.)* Android FBE adds a second layer |
 | T2 | **Stolen phone, unlocked and app open** | **No** | Nothing can protect an unlocked vault on an unlocked device. Mitigated by lock on screen-off *(revised 2026-10-12: no background timer — the vault stays open while the phone stays unlocked; revised 2026-12-22: lock when the phone locks, not at screen-off)*, `FLAG_SECURE` |
-| T3 | **Malicious app, no root** | **Yes** | Android sandbox isolates `/data/data/<pkg>`. No exported components, no content provider, no external storage, `allowBackup=false`. Share intents use a scoped `FileProvider` with per-URI grants |
+| T3 | **Malicious app, no root** | **Yes** | Android sandbox isolates `/data/data/<pkg>`. No content provider, no external storage, `allowBackup=false`. Share intents use a scoped `FileProvider` with per-URI grants. *(Revised 2026-12-28: beside the launcher one component is exported, `IntakeActivity`, for files shared to dokki. It shows nothing, answers nothing and takes only `content:` addresses that belong to another app; the user decides about every file.)* |
 | T4 | **Malicious app with root / compromised OS** | **No** | Out of scope. Root can read our memory while unlocked. We do add root/emulator/debugger *detection* as a warning signal in Phase 9, not as a defence |
 | T5 | **Stolen Google Drive files** | **Only without the keyring** | Every blob is AES-256-GCM sealed; filenames opaque, `appProperties` carry no semantics. *(Revised 2026-12-22: `v1/keyring.bin` carries the secret that opens it, ADR 0011.)* Residual leak without it: object count, sizes, timestamps, activity pattern |
 | T6 | **Compromised Google account** | **No** *(revised 2026-12-22)* | The account opens the backup (ADR 0011): an attacker can read it, delete it, withhold newer segments and forge valid blobs. Mitigated only by the account's own protection. The vault on the phone is unaffected |
@@ -968,6 +986,7 @@ Old epochs stay readable until the rewrap completes, so rotation is never a clif
 | T14 | **Shoulder surfing / screenshots by another app** | **Partial** | `FLAG_SECURE` blocks screenshots and most screen capture; an accessibility-service-abusing app or a physical camera is out of scope |
 | T15 | **Supply-chain (malicious dependency)** | **Partial** | Pinned versions, `pubspec.lock` committed, a small allowlist of deps, license + provenance review per dep (§15), no dep with network access inside the crypto or storage packages, an OSV scan of the lockfile in CI |
 | T16 | **Coercion / rubber-hose** | **No** | Explicitly out of scope. No duress PIN, no hidden volume, in v1 |
+| T17 | **Hostile file** (a picture or PDF made to break its reader) *(added 2026-12-28)* | **Partial** | PDF pages are drawn in an isolated process with no files, network, permissions or keys; one that hangs is ended. Unlocking a PDF is dokki's own memory-safe code. Pictures, as before, are decoded by Android's decoder inside the app |
 
 **We do not invent cryptography.** Primitives: AES-256-GCM, HKDF-SHA256, Argon2id, SHA-256, `SecureRandom`. Constructions: Tink's `StreamingAead`, SQLCipher, Android Keystore. Every one is a published, reviewed, widely deployed design.
 
@@ -1974,7 +1993,7 @@ Every entry below answers: why, alternatives, maturity, maintenance risk, securi
 
 **`pdf` (DavBfr) behind `PdfComposer`** — **Why:** pure Dart, no native build, good control over page geometry and image embedding, widely used. **Alternatives:** Android's `PdfDocument` (native, limited API, poor image compression control), PDFBox-Android (large, Apache, powerful, heavier), iText (AGPL/commercial — **rejected on license grounds** for a closed-source app). **Maturity:** high. **Risk:** medium (small maintainer team); mitigated entirely by the `PdfComposer` port, which is ~5 methods. **Security:** generates locally, no network; we must ensure no metadata (author, producer, creation path) leaks document names. **License:** Apache 2.0.
 
-**`pdfrx` or `pdfx` for rendering** — only if PDF import is added. Deferred; not a Phase 0–7 dependency.
+**`pdfrx` or `pdfx` for rendering** — only if PDF import is added. Deferred; not a Phase 0–7 dependency. *(2026-12-28: PDF import came in without either. Android's own `PdfRenderer` draws the pages, in an isolated process, and `PdfUnlocker` opens locked files, which Android does only from version 15 on.)*
 
 ### 15.7 Background work
 
@@ -2005,7 +2024,7 @@ Every entry below answers: why, alternatives, maturity, maintenance risk, securi
 | `hive` / `shared_preferences` for anything sensitive | `hive` boxes are unencrypted by default and its encryption story is weaker than SQLCipher; `shared_preferences` is plaintext XML |
 | `dio` | `http` plus the `googleapis` client covers our needs; `dio` interceptors are a tempting place for someone to log request bodies |
 | iText | AGPL or paid commercial license |
-| Any OCR/AI SDK | Brief's rule 14 and the privacy requirement. Designed for (§17, Phase 8+) but not shipped |
+| Any OCR/AI SDK | Brief's rule 14 and the privacy requirement. Designed for (§17, Phase 8+) but not shipped. *(Still true on 2026-12-29: the networks in the app are plain model files run by LiteRT on the CPU. No SDK, no download at run time, nothing sent. ML Kit was turned down because it sends device details and usage diagnostics to Google ([source](https://developers.google.com/ml-kit/android-data-disclosure)).)* |
 
 
 ---
@@ -2119,7 +2138,7 @@ Each phase lists goals, modules, dependencies, tests, acceptance criteria, and a
 - **Dependencies:** OpenCV (decision gate: measure APK impact first).
 - **Tests:** detection accuracy against a labelled fixture set (target ≥90% IoU on well-lit documents); graceful degradation to manual corners; that non-deterministic versions are correctly marked and never silently re-materialized; APK size regression gate.
 - **Acceptance:** auto edge detection + perspective correction on a typical document photo, with manual correction always available. APK growth within the agreed budget.
-- **NOT YET:** OCR, classification, any ML model that requires uploading content anywhere.
+- **NOT YET:** OCR, classification, any ML model that requires uploading content anywhere. *(Reading and telling the kind of paper came on 2026-12-28, on the phone alone.)*
 - *Implementation note (2026-09-21):* delivered with hand-written kernels (no OpenCV, so no ABI-split decision was forced): detector, perspective, denoise, the corner editor as the manual path, the labelled fixture set as synthetic document photos, and the APK gate. `BackgroundOp` is not shipped: the designed op is a subject cut-out that needs an on-device segmentation model; the recipe type and the non-deterministic handling are in place for it.
 
 ### Phase 9 — Security hardening

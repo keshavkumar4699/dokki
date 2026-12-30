@@ -2,15 +2,15 @@
   "artifact": "app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk",
   "maxBytes": 116391936,
   "measured": {
-    "date": "2026-10-16",
-    "bytes": 105887061,
-    "note": "arm64 release, debug signing, after the first matte model and OpenCV. Budget is ~10% headroom over this, per R9."
+    "date": "2026-12-29",
+    "bytes": 115668418,
+    "note": "arm64 release, debug signing, from CI's build of 7d9027c; it prints 110.31 MiB, so the last digits are rounded. Five networks (46 + 1.7 + 0.2 + 2 MiB) and OpenCV (23.5 MiB) are two thirds of it. The budget leaves 0.69 MiB."
   },
   "raised": {
     "date": "2026-10-16",
     "from": 43515904,
     "to": 116391936,
-    "why": "Two deliberate additions (README, 2026-10-15/16): rembg's u2net_human_seg person matte as a LiteRT model (42.2 MiB, stored uncompressed so it is memory-mapped) for the backdrop tool, and OpenCV 4.14.0's Android library for document-corner detection (libopencv_java4.so, 23.5 MiB for arm64). Everything else is about where it was. A core+imgproc OpenCV built from source would give back ~19 MiB; a smaller matte model would give back most of the rest at a quality cost. On 2026-12-28 BiRefNet Lite and MediaPipe's selfie segmenter took u2net_human_seg's place (+3.7 MiB) and the page-corner network came in (+1.7 MiB): inside this budget."
+    "why": "Two deliberate additions (README, 2026-10-15/16): rembg's u2net_human_seg person matte as a LiteRT model (42.2 MiB, stored uncompressed so it is memory-mapped) for the backdrop tool, and OpenCV 4.14.0's Android library for document-corner detection (libopencv_java4.so, 23.5 MiB for arm64). Everything else is about where it was. A core+imgproc OpenCV built from source would give back ~19 MiB; a smaller matte model would give back most of the rest at a quality cost. On 2026-12-28 BiRefNet Lite and MediaPipe's selfie segmenter took u2net_human_seg's place (+3.7 MiB) and the page-corner network came in (+1.7 MiB); the two networks that read papers followed (+2 MiB): all inside this budget."
   },
   "previous": {
     "date": "2026-09-24",
