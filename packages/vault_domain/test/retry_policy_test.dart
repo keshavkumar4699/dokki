@@ -68,7 +68,7 @@ void main() {
   });
 
   group('Tombstone', () {
-    test('purgeAfter = deletedAt + 180 days (M14)', () {
+    test('purgeAfter = deletedAt + 30 days (M14)', () {
       final deletedAt = DateTime.fromMillisecondsSinceEpoch(1700000000000);
       final tombstone = Tombstone.of(
         entityKind: TombstoneEntityKind.entry,
@@ -77,7 +77,7 @@ void main() {
         originDevice: 'dev-a',
         deletedAt: deletedAt,
       );
-      expect(tombstone.purgeAfter, deletedAt.add(const Duration(days: 180)));
+      expect(tombstone.purgeAfter, deletedAt.add(const Duration(days: 30)));
     });
 
     test('entity kinds round-trip through DB values', () {

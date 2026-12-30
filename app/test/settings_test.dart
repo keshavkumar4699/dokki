@@ -199,7 +199,10 @@ void main() {
         lessThan(tester.getTopLeft(find.text('Device 1a2b3c4d')).dy),
       );
       // What they have to do with deleting is said where they stand.
-      await show(tester, find.textContaining('leave Google Drive after 180'));
+      await show(
+        tester,
+        find.textContaining('leave Google Drive after 30 days'),
+      );
     });
 
     testWidgets('dokki asks before it removes one', (tester) async {

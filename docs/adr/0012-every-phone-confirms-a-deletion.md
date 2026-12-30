@@ -1,8 +1,8 @@
 # ADR 0012: Every phone confirms a deletion before the file leaves Drive
 
 - **Date:** 2026-12-27
-- **Status:** Implemented; how long to wait is still open (docs/DESIGN.md, Risks to decide on)
-- **Source:** the owner's request of 2026-12-27; docs/ARCHITECTURE.md §6.5, §9.8, §19 (M14); follows from ADR 0011
+- **Status:** Implemented. The wait was set to 30 days on 2026-12-30 (180 before)
+- **Source:** the owner's request of 2026-12-27 and answer of 2026-12-30; docs/ARCHITECTURE.md §6.5, §9.8, §19 (M14); follows from ADR 0011
 
 ## Context
 
@@ -16,10 +16,12 @@ A cursor would also have been the wrong evidence. It says that a phone has *read
 
 **A phone that carries out another phone's deletion says so in its own log** (`AckTombstonesOp`). A copy in Drive goes only when all of this holds (`SharedLogView.mayDelete`):
 
-1. This phone has purged the item, so its 180 days are over.
+1. This phone has purged the item, so its 30 days are over.
 2. Every other phone in the backup has the deletion too: it made it, or it has confirmed it.
 3. This phone has read every log to its end. The cycle ran without a failure, Drive lists exactly the segments held here, all of them are replayed, and each phone's numbers run from 1 without a gap.
 4. Its own deletion is in Drive already. Otherwise a phone restored from there would show the item without its files.
+
+**The wait is 30 days,** on the phone and so in Drive, as in Google Drive's own trash ([source](https://support.google.com/drive/answer/2375102)). The 180 days before were meant for a phone that is offline for a long time. The confirmations now protect that phone whatever the wait is, and dokki has no trash to bring an item back from. So the long wait only left the file readable for whoever gets into the account. An item deleted before this change goes 30 days after the update at the latest.
 
 **A phone that is gone for good has to be removed by the user.** Settings lists the other phones in the backup, each with the date of its last change. dokki never removes one by itself. A removed phone that writes again is back on the list.
 
@@ -39,4 +41,4 @@ A cursor would also have been the wrong evidence. It says that a phone has *read
 - **Published cursors, as §9.8 had it:** they say what a phone has read, not what it kept.
 - **Deleting only while one phone is known:** simpler, but a vault that was ever restored onto a new phone would keep its deleted files for good.
 - **Forgetting a silent phone after some time:** a phone in a drawer is silent too, and its owner would lose the files it still shows.
-- **Deleting at once, without the 180 days:** left to the owner. On a vault with a single phone the wait protects nothing.
+- **Keeping 180 days and offering "Also delete from the backup now":** quicker for the one who taps it, but a question with every deletion where there is none today.

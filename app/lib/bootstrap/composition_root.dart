@@ -560,7 +560,7 @@ Future<AppBoot> composeBoot() async {
       released.fold((_) {}, (failure) {
         log.w('export artifact GC skipped [${failure.code}]');
       });
-      // Stage-two deletion (§6.5): tombstones past their 180 days become
+      // Stage-two deletion (§6.5): tombstones past their 30 days become
       // hard deletes and reclaimed files.
       final purged = await TombstoneGc(
         context: context,

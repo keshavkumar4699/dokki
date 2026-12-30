@@ -368,7 +368,7 @@ Signing in with Google is the only sign-in, and it is all a new phone needs to g
 
 **What this costs.** The key to the backup now lies in the same Drive folder as the backup itself. Anyone who gets into the Google account can open it, and so could Google. Until this release a 6-digit PIN stood in between. The app, the store text and the privacy policy all tell people to keep the account safe. The reasoning is in docs/adr/0011-google-account-opens-the-backup.md.
 
-**What a deletion does.** The item leaves every list at once. Its files leave the phone after 180 days, and Google Drive right after that, but only when every phone in the backup has deleted the item too. A phone that is gone for good would hold them back for ever, so Settings can remove it. dokki never does that by itself, because a phone in a drawer looks the same. The reasoning is in docs/adr/0012-every-phone-confirms-a-deletion.md.
+**What a deletion does.** The item leaves every list at once, and once Undo is gone nothing brings it back: dokki has no trash. Its files leave the phone after 30 days, and Google Drive right after that, but only when every phone in the backup has deleted the item too. A phone that is gone for good would hold them back for ever, so Settings can remove it. dokki never does that by itself, because a phone in a drawer looks the same. The reasoning is in docs/adr/0012-every-phone-confirms-a-deletion.md.
 
 ## Locking
 
@@ -540,17 +540,14 @@ The redesign is ready for a test on a real phone; production needs the open rows
 | Store text that leads with the value proposition | Done | Claude Code | In all ten languages |
 | Target Android 16, API level 36 | Done | Claude Code | Required for new apps and updates from 31 August 2026 ([source](https://developer.android.com/google/play/requirements/target-sdk)) |
 | Bring in the fix for restoring on a new phone | Done | Claude Code | With it, the database moves to version 3 the first time dokki is opened. Every vault from an older version is carried over |
-| Automated checks: 389 app tests, 865 package tests, 167 Kotlin tests, analysis, format, boundaries, translations | Done | Claude Code | All passing on 2026-12-30 |
+| Automated checks: 389 app tests, 866 package tests, 167 Kotlin tests, analysis, format, boundaries, translations | Done | Claude Code | All passing on 2026-12-30 |
 
 ### Risks to decide on
 
 - **The Google account opens the backup.** This was chosen so that signing in is enough. Two-step verification on the account is the protection that is left. docs/adr/0011-google-account-opens-the-backup.md records the choice and how to go back.
-- **Deleted files still wait 180 days before they leave Drive.** The wait was made for a phone that has been offline for a long time. Each phone now confirms a deletion itself, so that phone is safe whatever the wait is. dokki has no trash either: once Undo is gone, nothing brings an item back. So on a single phone the 180 days protect nothing, and for that long whoever gets into the Google account can still read the file.
-  - Proposed: 30 days, on the phone and in Drive, as in Google Drive's own trash ([source](https://support.google.com/drive/answer/2375102)). It leaves room for a "Recently deleted" list later.
-  - Or: keep 180 days and offer "Also delete from the backup now" with each deletion. It is quicker, but it adds a question where there is none today.
 - **A replaced phone holds deleted files back.** After a move to a new phone, the old one is still part of the backup. What is then deleted on the new phone stays in Drive until the user removes the old one in Settings. dokki could ask once after a restore whether the old phone is still in use; it does not yet.
 - **The names of deleted items stay in the Drive backup.** The encrypted record of changes keeps names, notes and tags, and the details and small photos of deleted people, until the user deletes the whole backup. Taking them out means rewriting that record, which is not built.
 - **A vault that was never backed up can be lost.** If the phone's screen lock is removed, Android destroys dokki's key, and only a backup brings the files back.
-- **The download is large.** The arm64 APK measures 110 MiB, mostly the background model (46 MiB) and OpenCV (24 MiB). The project's own limit is 111. Fetching the model on first use of Backdrop would shrink the install.
+- **The download is large.** The arm64 APK measures 110.5 MiB, mostly the background model (46 MiB) and OpenCV (24 MiB). The project's own limit is 111. Fetching the model on first use of Backdrop would shrink the install.
 - **An eraser can take print off an official paper,** as in any scanner app. dokki wipes only where the finger paints and never adds anything. A fresh scan that was wiped has no untouched copy in dokki.
 - **Ratings need asking.** Play's in-app review prompt after a successful download would support a rating above 4.0. It is not built.

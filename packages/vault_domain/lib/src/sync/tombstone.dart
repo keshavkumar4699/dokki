@@ -21,8 +21,11 @@ enum TombstoneEntityKind {
       );
 }
 
-/// How long a tombstone waits before the purge job may hard-delete.
-const Duration tombstoneTtl = Duration(days: 180);
+/// How long a tombstone waits before the purge job may hard-delete: 30
+/// days, the owner's choice of 2026-12-30 (ADR 0012). A phone that is
+/// offline for longer is safe all the same: no copy goes from the cloud
+/// before that phone has confirmed the deletion (§9.8).
+const Duration tombstoneTtl = Duration(days: 30);
 
 /// Something a phone deleted, named the way every phone names it.
 typedef DeletedEntity = ({TombstoneEntityKind kind, String id});

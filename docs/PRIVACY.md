@@ -108,7 +108,7 @@ happen only when you ask for them.
 ## Deletion
 
 - Deleting an item takes it off every list at once. The first time you open
-  dokki after 180 days, its encrypted files are removed from the phone, and
+  dokki after 30 days, its encrypted files are removed from the phone, and
   with the next backup from Drive too.
 - If other phones share the backup, the copies in Drive wait until every one
   of them has deleted the item as well. A phone you have replaced still

@@ -1,10 +1,9 @@
 /// `TombstoneGc` — stage two of two-stage deletion (§6.5, §9.8).
 ///
 /// A delete is a tombstone first (immediate, synced). Only after
-/// `purge_after` (180 days: long enough for any device that will ever
-/// come back) are the rows hard-deleted and the files reclaimed. Runs on
-/// every vault open; each expired tombstone is one transaction, so a kill
-/// mid-sweep just continues next time.
+/// `purge_after` ([tombstoneTtl]) are the rows hard-deleted and the files
+/// reclaimed. Runs on every vault open; each expired tombstone is one
+/// transaction, so a kill mid-sweep just continues next time.
 ///
 /// Nothing remote is deleted here. The purge only notes which files the
 /// cloud may still hold, in the transaction that removes their rows and

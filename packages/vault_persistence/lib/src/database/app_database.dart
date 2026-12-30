@@ -8,6 +8,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
+import 'package:vault_domain/vault_domain.dart' show tombstoneTtl;
 
 import '../daos/devices_dao.dart';
 import '../daos/entries_dao.dart';
@@ -235,6 +236,13 @@ class AppDatabase extends _$AppDatabase {
       'UPDATE blobs SET asset_id = '
       '(SELECT v.asset_id FROM asset_versions v WHERE v.blob_id = blobs.id) '
       "WHERE asset_id IS NULL AND storage_class = 'ASSET'",
+    );
+    // Deletions used to wait 180 days. Whatever waits longer than it would
+    // if it were deleted now, waits no longer than that.
+    await customStatement(
+      'UPDATE tombstones SET purge_after = MIN(purge_after, '
+      "CAST(strftime('%s', 'now') AS INTEGER) * 1000 + ?)",
+      [tombstoneTtl.inMilliseconds],
     );
     await _adoptEvictedBlobs();
     await _sendWhatNeverLeft();

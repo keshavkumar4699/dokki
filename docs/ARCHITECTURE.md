@@ -660,7 +660,7 @@ CREATE TABLE tombstones (
   entity_id     TEXT    NOT NULL,
   deleted_hlc   TEXT    NOT NULL,
   origin_device TEXT    NOT NULL REFERENCES devices(id) ON DELETE RESTRICT,
-  purge_after   INTEGER NOT NULL,        -- deleted_at + TOMBSTONE_TTL (default 180d);
+  purge_after   INTEGER NOT NULL,        -- deleted_at + TOMBSTONE_TTL (30d);
                                          -- another phone's: counted from its arrival here
   purged_at     INTEGER,                 -- v3: when stage two ran; the row itself stays
   PRIMARY KEY (entity_kind, entity_id)
@@ -1004,7 +1004,7 @@ Old epochs stay readable until the rewrap completes, so rotation is never a clif
 | T3 | **Malicious app, no root** | **Yes** | Android sandbox isolates `/data/data/<pkg>`. No content provider, no external storage, `allowBackup=false`. Share intents use a scoped `FileProvider` with per-URI grants. *(Revised 2026-12-28: beside the launcher one component is exported, `IntakeActivity`, for files shared to dokki. It shows nothing, answers nothing and takes only `content:` addresses that belong to another app; the user decides about every file.)* |
 | T4 | **Malicious app with root / compromised OS** | **No** | Out of scope. Root can read our memory while unlocked. We do add root/emulator/debugger *detection* as a warning signal in Phase 9, not as a defence |
 | T5 | **Stolen Google Drive files** | **Only without the keyring** | Every blob is AES-256-GCM sealed; filenames opaque, `appProperties` carry no semantics. *(Revised 2026-12-22: `v1/keyring.bin` carries the secret that opens it, ADR 0011.)* Residual leak without it: object count, sizes, timestamps, activity pattern |
-| T6 | **Compromised Google account** | **No** *(revised 2026-12-22)* | The account opens the backup (ADR 0011): an attacker can read it, delete it, withhold newer segments and forge valid blobs. Mitigated only by the account's own protection. The vault on the phone is unaffected. *(Revised 2026-12-27: the files of deleted items leave the backup, 180 days later at the earliest, §9.8; their names stay in the log)* |
+| T6 | **Compromised Google account** | **No** *(revised 2026-12-22)* | The account opens the backup (ADR 0011): an attacker can read it, delete it, withhold newer segments and forge valid blobs. Mitigated only by the account's own protection. The vault on the phone is unaffected. *(Revised 2026-12-27: the files of deleted items leave the backup, 30 days later at the earliest, §9.8; their names stay in the log)* |
 | T7 | **Database extraction (adb, backup, forensics)** | **Yes** | SQLCipher full-file encryption; key not in the DB or in `SharedPreferences`. Leaks: row counts and file sizes, via the file's length |
 | T8 | **Local blob file extraction** | **Yes** | Envelope v1 AEAD; header authenticated; no filename semantics |
 | T9 | **Lost encryption key (Keystore wiped, biometric re-enrolled, app data cleared)** | **Yes, once backed up** | Continue with Google: the keyring in Drive opens with its own secret *(revised 2026-12-22)*. **A vault that was never backed up, or whose Google account is lost, is permanently unrecoverable and we will not pretend otherwise** |
@@ -1239,7 +1239,7 @@ Error classification drives behaviour:
 
 **Download:** stream to `files/tmp/<uuid>.part`, verify `ciphertext_sha256` against `cloud_objects`, then verify the AEAD tags via `BlobStore.verify`, then atomically rename into `blobs/`. A partially downloaded file is never visible under a real blob path, so an interrupted download can never be mistaken for a corrupt blob.
 
-**Deletion and GC** *(rewritten 2026-12-27, ADR 0012)*. `TombstoneOp` marks the entity deleted everywhere. After `TOMBSTONE_TTL` (180 days) each phone purges its own rows and files (`TombstoneGc`, on every vault open). In the same transaction it notes in `remote_garbage` which files the cloud may still hold, with their Drive ids where it knows them. A blob that another asset still uses is not among them.
+**Deletion and GC** *(rewritten 2026-12-27, ADR 0012)*. `TombstoneOp` marks the entity deleted everywhere. After `TOMBSTONE_TTL` (30 days; 180 until 2026-12-30) each phone purges its own rows and files (`TombstoneGc`, on every vault open). In the same transaction it notes in `remote_garbage` which files the cloud may still hold, with their Drive ids where it knows them. A blob that another asset still uses is not among them.
 
 A copy in the cloud goes only when all of this holds (`SharedLogView.mayDelete`):
 
@@ -1260,7 +1260,7 @@ Deleting a blob a peer still references is unrecoverable; waiting is free. So ev
 - **Files of discarded versions** (§10.3), until their item is purged.
 - **Everything in the old account** after a move to another one.
 
-The 180 days run on each phone from the day it learned of the deletion, so they are the shortest wait, not the exact one.
+The 30 days run on each phone from the day it learned of the deletion, so they are the shortest wait, not the exact one. They protect no phone that is offline for longer; the acknowledgements do. An item deleted while the wait was still 180 days goes 30 days after the update at the latest (the step to schema v3).
 
 ### 9.9 Bootstrap on a new device
 

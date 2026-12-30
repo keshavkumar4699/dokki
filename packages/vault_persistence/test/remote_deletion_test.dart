@@ -648,6 +648,35 @@ void main() {
     expect(unwrap(await sync.remoteGarbage()).single.remoteId, isNull);
   });
 
+  test('what was deleted under the old, longer wait goes 30 days after the '
+      'update at the latest', () async {
+    await db.close();
+    final dir = await Directory.systemTemp.createTemp('dokki_wait_');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/vault.db');
+    db = AppDatabase(NativeDatabase(file));
+    await registerTestVault(db);
+    // The upgrade goes by the phone's own clock.
+    final today = DateTime.now();
+    final waits = {'yesterday': 179, 'in spring': 3, 'long ago': -10};
+    for (final MapEntry(key: id, value: days) in waits.entries) {
+      await db.customStatement(
+        'INSERT INTO tombstones (entity_kind, entity_id, deleted_hlc, '
+        "origin_device, purge_after) VALUES ('ENTRY', ?, 'h', ?, ?)",
+        [id, deviceA, today.add(Duration(days: days)).millisecondsSinceEpoch],
+      );
+    }
+    await db.customStatement('PRAGMA user_version = 2');
+    await db.close();
+
+    db = AppDatabase(NativeDatabase(file));
+    final left = {
+      for (final row in await db.select(db.tombstones).get())
+        row.entityId: (row.purgeAfter.difference(today).inHours / 24).round(),
+    };
+    expect(left, {'yesterday': 30, 'in spring': 3, 'long ago': -10});
+  });
+
   test('a v2 database learns whose deletions it has and which files belong '
       'to an item, and sends what never left', () async {
     await db.close();

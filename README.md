@@ -13,7 +13,7 @@ Everything is encrypted on the phone (SQLCipher database, AES-256-GCM sealed blo
 
 ## Status
 
-Phases 0–10 of §17 are implemented and running end to end on Android, Phase 2 with the real Keystore path and Phase 4 with the real native image pipeline. On 2026-12-30 there are 389 app tests, 865 package tests and 167 Kotlin JVM tests; the counts in the rows below are from the phase each row describes.
+Phases 0–10 of §17 are implemented and running end to end on Android, Phase 2 with the real Keystore path and Phase 4 with the real native image pipeline. On 2026-12-30 there are 389 app tests, 866 package tests and 167 Kotlin JVM tests; the counts in the rows below are from the phase each row describes.
 
 **Restoring a backup on a new phone works from 1.2.0 on.** It stopped with a foreign key error in every version before. It is tested with the real database, encryption and sync against an in-memory Drive (`app/test/backup_test.dart`), not yet with a real Google account.
 
@@ -86,11 +86,11 @@ The composition root probes `dokki/vault_imaging` at boot and falls back to the 
   - **Reading.** Two networks (PP-OCRv6, 2 MB together) read a paper on the phone. `vault_app_core` turns the lines into numbers, dates, names, an address and the kind of paper. One tap copies one; nothing that was read is stored or sent.
     - Measured on made-up papers. It reads English letters and numbers only.
   - **Fixed on the way.** Saving a long scan quickly kept its last pages crooked. A page whose outline was being drawn when the phone locked stayed as photographed. 88 % of traced pages showed a sliver of the desk along an edge; now 10 % do.
-  - **New files in the APK:** five networks and their notices ([NOTICE.md](packages/platform_android/NOTICE.md)), made by the scripts in `tool/models/`. The arm64 APK measures 110.3 MiB, budget 111 MiB.
+  - **New files in the APK:** five networks and their notices ([NOTICE.md](packages/platform_android/NOTICE.md)), made by the scripts in `tool/models/`. The arm64 APK measures 110.5 MiB, budget 111 MiB.
   - **Languages.** 649 messages in each of ten languages, 655 with the list of phones in the entry below.
   - **Verified** by 373 app tests, 776 package tests and 167 Kotlin JVM tests, and by CI's release build. Not yet tried on a real phone.
 - **Deleted files leave Drive too, and a restore that works (2026-12-27).** Until now the encrypted files of a deleted item stayed in the backup until the user deleted all of it. The rule and its reasons are in [ADR 0012](docs/adr/0012-every-phone-confirms-a-deletion.md) and ARCHITECTURE.md §9.8.
-  - **Deletion.** The purge after 180 days notes which files Drive may still hold (`remote_garbage`). The sync engine deletes them once every other phone has confirmed the deletion in its own log (`AckTombstonesOp`, `SharedLogView.mayDelete`). A file another item still uses stays, and so does every file in an unclear case.
+  - **Deletion.** The purge after 30 days (180 until 2026-12-30) notes which files Drive may still hold (`remote_garbage`). The sync engine deletes them once every other phone has confirmed the deletion in its own log (`AckTombstonesOp`, `SharedLogView.mayDelete`). A file another item still uses stays, and so does every file in an unclear case.
   - **Other phones.** Settings lists the phones that share the backup and removes one the user no longer has (`BackupPhones`, `backup_phones_section.dart`); the search there finds them by "lost phone" or "old phone". A removed phone that writes again is back on the list.
   - **A page another phone went on with** now counts as an edit of its document, on every phone that still has it. Before, only a change to the document's name, note or page order did.
   - **Restore.** `app/test/backup_test.dart` runs whole phones on the real database for the first time, and showed that a restore never got past the first log segment: a foreign key refused it, which the in-memory fakes had not. Fixed with it:
@@ -102,7 +102,7 @@ The composition root probes `dokki/vault_imaging` at boot and falls back to the 
   - **Schema v3:** `tombstone_acks`, `purged_assets`, `remote_garbage`, `tombstones.purged_at`, `blobs.asset_id`, `devices.forgotten_at`.
   - **Strings.** Six new in each of the ten languages.
   - **Known limits.** The names, notes and tags of deleted items stay in the append-only log. The backup in an old account stays as it is.
-  - **Verified** by 226 app tests, 676 package tests and 88 Kotlin JVM tests on a branch of its own, and by 389, 865 and 167 together with the entry above (2026-12-30), where a restore brings the form kit back too. Not yet tried against a real Google account or on a real phone.
+  - **Verified** by 226 app tests, 676 package tests and 88 Kotlin JVM tests on a branch of its own, and by 389, 866 and 167 together with the entry above (2026-12-30), where a restore brings the form kit back too. Not yet tried against a real Google account or on a real phone.
 - **A form kit on Home, Google alone for the backup, and a name on every file (2026-12-22).** The owner's redesign after a reference picture. Screens, sizes with their sources, tap counts and motion are in [docs/DESIGN.md](docs/DESIGN.md). It replaces the bar, the shelves and the look of the next entry, the vault PIN (2026-10-16), the "Untitled" names, and the neutral file names of shared files.
   - **Form kit.** `form_kit.dart` in `vault_app_core` names the seven things forms ask for (`KitSlot`), finds the newest item for each (`FormKit`), and holds the sizes forms want them in (`KitSizes`).
     - The front card on Home downloads or shares its item in one tap, in the size and under the KB limit chosen last. Every person's page has the same kit for that person.
