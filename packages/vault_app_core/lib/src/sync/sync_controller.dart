@@ -26,6 +26,9 @@ final class SyncStatus {
 
   final bool enabled;
   final bool running;
+
+  /// Files on their way up or down. A deletion in the cloud is not one:
+  /// nothing the user has is waiting for it.
   final int pendingOps;
   final int openConflicts;
   final DateTime? lastCycleAt;
@@ -108,14 +111,14 @@ final class SyncController implements SyncQueuePort {
   }
 
   Future<SyncStatus> _snapshot() async {
-    final pending = (await syncState.pendingOps()).getOrElse((_) => const []);
+    final pending = (await pendingCount()).getOrElse((_) => 0);
     final conflicts = (await syncState.openConflicts()).getOrElse(
       (_) => const [],
     );
     return SyncStatus(
       enabled: _enabled,
       running: _running,
-      pendingOps: pending.length,
+      pendingOps: pending,
       openConflicts: conflicts.length,
       lastCycleAt: _lastCycleAt,
       lastError: _lastError,
@@ -180,9 +183,14 @@ final class SyncController implements SyncQueuePort {
       _lastCycleAt = context.now();
       _lastError = null;
       analytics.report(VaultEvent.syncCycleCompleted);
-      if (outcome == SyncCycleOutcome.paused) {
-        // The cloud asked for a back-off: hold kicks for a beat (§9.7).
-        unawaited(pause(const Duration(minutes: 1)));
+      switch (outcome) {
+        case SyncCycleOutcome.done:
+          break;
+        case SyncCycleOutcome.more:
+          _kickDuringRun = true; // the next one follows right after
+        case SyncCycleOutcome.paused:
+          // The cloud asked for a back-off: hold kicks for a beat (§9.7).
+          unawaited(pause(const Duration(minutes: 1)));
       }
     }, (f) => _lastError = f);
     return report;
@@ -222,7 +230,10 @@ final class SyncController implements SyncQueuePort {
 
   @override
   Future<Result<int, VaultFailure>> pendingCount() =>
-      syncState.pendingOps().map((ops) => ops.length);
+      syncState.pendingOps().map(
+        (ops) =>
+            ops.where((op) => op.opType != SyncQueueOpType.deleteRemote).length,
+      );
 
   /// Pauses the queue (rate limit, auth failure). Kicks are ignored
   /// until [resume].

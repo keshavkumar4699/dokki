@@ -2087,6 +2087,7 @@ class AppLocalizationsMr extends AppLocalizations {
       'profile': 'प्रोफाइल, मी, माझे नाव, माझा फोटो, खाते',
       'kit': 'फॉर्म किट, फोटो, सही, अंगठा, गुणपत्रिका, मार्कशीट, डाउनलोड',
       'backup': 'बॅकअप, परत मिळवणे, गूगल ड्राइव्ह, खाते, साइन इन, नवीन फोन',
+      'phones': 'इतर फोन, जुना फोन, हरवलेला फोन, डिव्हाइस, काढा',
       'language': 'भाषा, भाषांतर',
       'sounds': 'आवाज, ध्वनी, म्यूट, बंद',
       'share': 'शेअर, मित्र, पाठवा, प्ले स्टोअर, लिंक',
@@ -2184,6 +2185,29 @@ class AppLocalizationsMr extends AppLocalizations {
   @override
   String get syncRestoreNote =>
       'नव्या फोनवर सर्व काही परत मिळवण्यासाठी याच Google खात्याने साइन इन करा. आणखी काही लागत नाही, म्हणून हे खाते सुरक्षित ठेवा.';
+
+  @override
+  String get backupPhonesTitle => 'या बॅकअपमधील इतर फोन';
+
+  @override
+  String backupPhonesNote(int days) {
+    return 'तुम्ही हटवलेल्या फाइल्स $days दिवसांनी Google Drive मधूनही हटतात, पण इथे दिसणाऱ्या प्रत्येक फोनवरूनही त्या हटल्यानंतरच. जो फोन तुम्ही आता वापरत नाही तो काढा.';
+  }
+
+  @override
+  String backupPhoneLast(String when) {
+    return 'शेवटचा बदल: $when';
+  }
+
+  @override
+  String get backupPhoneRemoveTitle => 'हा फोन काढायचा?';
+
+  @override
+  String get backupPhoneRemoveBody =>
+      'तुम्ही आता वापरत नसलेला फोनच काढा. मग तुम्ही हटवलेल्या फाइल्स त्याची वाट न पाहता Google Drive मधून हटतील. त्या फोनवरचे काहीही हटणार नाही, आणि त्याने पुन्हा बॅकअप घेतल्यास तो या यादीत परत येईल.';
+
+  @override
+  String get backupPhoneRemoved => 'फोन काढला';
 
   @override
   String homeHello(String name) {

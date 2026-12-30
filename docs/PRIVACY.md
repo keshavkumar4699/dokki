@@ -1,6 +1,6 @@
 # Privacy Policy — dokki
 
-_Last updated: 2026-12-29 · Applies to the dokki Android application._
+_Last updated: 2026-12-30 · Applies to the dokki Android application._
 
 ## The short version
 
@@ -107,9 +107,15 @@ happen only when you ask for them.
 
 ## Deletion
 
-- Deleting an item takes it off every list at once. Its encrypted files are
-  removed from the phone after 180 days. **Their encrypted copies in the
-  Drive backup stay there** until you delete the backup.
+- Deleting an item takes it off every list at once. The first time you open
+  dokki after 180 days, its encrypted files are removed from the phone, and
+  with the next backup from Drive too.
+- If other phones share the backup, the copies in Drive wait until every one
+  of them has deleted the item as well. A phone you have replaced still
+  counts, until you remove it from the list in Settings.
+- **The record of your changes stays in the backup** until you delete all of
+  it. It still holds, encrypted, the names, notes and tags of items you
+  deleted, and the details and small photos of people you deleted.
 - Removing the app deletes everything on the phone. The backup in Drive
   stays, so that you can come back to it.
 - To delete the backup, open Google Drive on the web, then Settings →

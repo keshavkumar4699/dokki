@@ -265,6 +265,19 @@ final syncStatusProvider = StreamProvider<SyncStatus>(
   (ref) => ref.watch(appGraphProvider).sync.watchStatus(),
 );
 
+/// The other phones in this backup (§9.8), looked up again whenever a
+/// backup has finished: that is when dokki hears from them.
+final backupPhonesProvider = FutureProvider.autoDispose<List<DeviceRecord>>((
+  ref,
+) async {
+  ref.watch(syncStatusProvider.select((s) => s.valueOrNull?.lastCycleAt));
+  final result = await ref.watch(appGraphProvider).backupPhones.others();
+  return result.fold(
+    (phones) => phones,
+    (failure) => throw VaultFailureException(failure),
+  );
+});
+
 /// §7.6 storage accounting for the settings card.
 final storageBudgetProvider = FutureProvider<StorageBudgetReport>((ref) async {
   final result = await ref.watch(appGraphProvider).storage.check();

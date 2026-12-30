@@ -2093,6 +2093,7 @@ class AppLocalizationsTe extends AppLocalizations {
       'kit': 'ఫారమ్ కిట్, ఫోటో, సంతకం, బొటనవేలు, మార్కుల జాబితా, డౌన్‌లోడ్',
       'backup':
           'బ్యాకప్, తిరిగి పొందడం, గూగుల్ డ్రైవ్, ఖాతా, సైన్ ఇన్, కొత్త ఫోన్',
+      'phones': 'ఇతర ఫోన్లు, పాత ఫోన్, పోయిన ఫోన్, పరికరం, తీసివేయి',
       'language': 'భాష, అనువాదం',
       'sounds': 'శబ్దం, సౌండ్, మ్యూట్, ఆఫ్',
       'share': 'షేర్, స్నేహితులు, పంపండి, ప్లే స్టోర్, లింక్',
@@ -2190,6 +2191,29 @@ class AppLocalizationsTe extends AppLocalizations {
   @override
   String get syncRestoreNote =>
       'కొత్త ఫోన్‌లో అన్నీ తిరిగి పొందడానికి ఇదే Google ఖాతాతో సైన్ ఇన్ చేయండి. ఇంకేమీ అవసరం లేదు, కాబట్టి ఈ ఖాతాను సురక్షితంగా ఉంచుకోండి.';
+
+  @override
+  String get backupPhonesTitle => 'ఈ బ్యాకప్‌లోని ఇతర ఫోన్‌లు';
+
+  @override
+  String backupPhonesNote(int days) {
+    return 'మీరు తొలగించిన ఫైళ్లు $days రోజుల తర్వాత Google Drive నుండి కూడా తొలగిపోతాయి, కానీ ఇక్కడ కనిపించే ప్రతి ఫోన్‌లోనూ అవి తొలగిపోయిన తర్వాతే. మీరు ఇక వాడని ఫోన్‌ను తీసివేయండి.';
+  }
+
+  @override
+  String backupPhoneLast(String when) {
+    return 'చివరి మార్పు: $when';
+  }
+
+  @override
+  String get backupPhoneRemoveTitle => 'ఈ ఫోన్‌ను తీసివేయాలా?';
+
+  @override
+  String get backupPhoneRemoveBody =>
+      'మీరు ఇక వాడని ఫోన్‌ను మాత్రమే తీసివేయండి. అప్పుడు మీరు తొలగించిన ఫైళ్లు దాని కోసం వేచి ఉండకుండా Google Drive నుండి తొలగిపోతాయి. ఆ ఫోన్‌లో ఏదీ తొలగిపోదు, అది మళ్లీ బ్యాకప్ చేస్తే ఈ జాబితాలోకి తిరిగి వస్తుంది.';
+
+  @override
+  String get backupPhoneRemoved => 'ఫోన్‌ను తీసివేశాం';
 
   @override
   String homeHello(String name) {

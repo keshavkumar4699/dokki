@@ -2088,6 +2088,7 @@ class AppLocalizationsPa extends AppLocalizations {
       'profile': 'ਪ੍ਰੋਫ਼ਾਈਲ, ਮੈਂ, ਮੇਰਾ ਨਾਮ, ਮੇਰੀ ਫ਼ੋਟੋ, ਖਾਤਾ',
       'kit': 'ਫ਼ਾਰਮ ਕਿੱਟ, ਫ਼ੋਟੋ, ਦਸਤਖ਼ਤ, ਅੰਗੂਠਾ, ਮਾਰਕਸ਼ੀਟ, ਡਾਊਨਲੋਡ',
       'backup': 'ਬੈਕਅੱਪ, ਵਾਪਸ ਲਿਆਉਣਾ, ਗੂਗਲ ਡਰਾਈਵ, ਖਾਤਾ, ਸਾਈਨ ਇਨ, ਨਵਾਂ ਫ਼ੋਨ',
+      'phones': 'ਹੋਰ ਫ਼ੋਨ, ਪੁਰਾਣਾ ਫ਼ੋਨ, ਗੁਆਚਿਆ ਫ਼ੋਨ, ਡਿਵਾਈਸ, ਹਟਾਓ',
       'language': 'ਭਾਸ਼ਾ, ਅਨੁਵਾਦ',
       'sounds': 'ਆਵਾਜ਼, ਧੁਨੀ, ਮਿਊਟ, ਬੰਦ',
       'share': 'ਸਾਂਝਾ, ਸ਼ੇਅਰ, ਦੋਸਤ, ਭੇਜੋ, ਪਲੇ ਸਟੋਰ, ਲਿੰਕ',
@@ -2185,6 +2186,29 @@ class AppLocalizationsPa extends AppLocalizations {
   @override
   String get syncRestoreNote =>
       'ਨਵੇਂ ਫ਼ੋਨ \'ਤੇ ਸਭ ਕੁਝ ਵਾਪਸ ਲੈਣ ਲਈ ਇਸੇ Google ਖਾਤੇ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ। ਹੋਰ ਕੁਝ ਨਹੀਂ ਚਾਹੀਦਾ, ਇਸ ਲਈ ਇਸ ਖਾਤੇ ਨੂੰ ਸੁਰੱਖਿਅਤ ਰੱਖੋ।';
+
+  @override
+  String get backupPhonesTitle => 'ਇਸ ਬੈਕਅੱਪ ਦੇ ਹੋਰ ਫ਼ੋਨ';
+
+  @override
+  String backupPhonesNote(int days) {
+    return 'ਤੁਸੀਂ ਜਿਹੜੀਆਂ ਫ਼ਾਈਲਾਂ ਮਿਟਾਉਂਦੇ ਹੋ, ਉਹ $days ਦਿਨਾਂ ਬਾਅਦ Google Drive ਤੋਂ ਵੀ ਮਿਟ ਜਾਂਦੀਆਂ ਹਨ, ਪਰ ਉਦੋਂ ਹੀ ਜਦੋਂ ਇੱਥੇ ਦਿਸਦੇ ਹਰ ਫ਼ੋਨ ਤੋਂ ਵੀ ਉਹ ਮਿਟ ਚੁੱਕੀਆਂ ਹੋਣ। ਜਿਹੜਾ ਫ਼ੋਨ ਤੁਸੀਂ ਹੁਣ ਨਹੀਂ ਵਰਤਦੇ, ਉਸਨੂੰ ਹਟਾਓ।';
+  }
+
+  @override
+  String backupPhoneLast(String when) {
+    return 'ਪਿਛਲਾ ਬਦਲਾਅ: $when';
+  }
+
+  @override
+  String get backupPhoneRemoveTitle => 'ਇਹ ਫ਼ੋਨ ਹਟਾਉਣਾ ਹੈ?';
+
+  @override
+  String get backupPhoneRemoveBody =>
+      'ਸਿਰਫ਼ ਉਹੀ ਫ਼ੋਨ ਹਟਾਓ ਜਿਹੜਾ ਤੁਸੀਂ ਹੁਣ ਨਹੀਂ ਵਰਤਦੇ। ਫਿਰ ਤੁਹਾਡੀਆਂ ਮਿਟਾਈਆਂ ਫ਼ਾਈਲਾਂ ਉਸਦੀ ਉਡੀਕ ਕੀਤੇ ਬਿਨਾਂ Google Drive ਤੋਂ ਮਿਟ ਜਾਣਗੀਆਂ। ਉਸ ਫ਼ੋਨ \'ਤੇ ਕੁਝ ਨਹੀਂ ਮਿਟੇਗਾ, ਅਤੇ ਜੇ ਉਹ ਦੁਬਾਰਾ ਬੈਕਅੱਪ ਕਰੇ ਤਾਂ ਇਸ ਸੂਚੀ ਵਿੱਚ ਵਾਪਸ ਆ ਜਾਵੇਗਾ।';
+
+  @override
+  String get backupPhoneRemoved => 'ਫ਼ੋਨ ਹਟਾ ਦਿੱਤਾ';
 
   @override
   String homeHello(String name) {

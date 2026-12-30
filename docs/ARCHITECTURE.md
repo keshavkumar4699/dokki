@@ -379,7 +379,8 @@ CREATE TABLE devices (
   is_self        INTEGER NOT NULL DEFAULT 0,
   created_at     INTEGER NOT NULL,
   last_seen_hlc  TEXT,
-  last_synced_at INTEGER
+  last_synced_at INTEGER,                       -- another phone: its newest segment
+  forgotten_at   INTEGER                        -- v3: removed by the user (§9.8)
 );
 CREATE UNIQUE INDEX ux_devices_self ON devices(is_self) WHERE is_self = 1;
 
@@ -499,10 +500,14 @@ CREATE TABLE blobs (
   local_state       TEXT    NOT NULL,           -- PRESENT|EVICTED|REMOTE_ONLY|CORRUPT
   created_at        INTEGER NOT NULL,
   last_verified_at  INTEGER,
+  asset_id          TEXT,                       -- v3: the asset the file was made for. An
+                                                -- evicted version no longer names its blob,
+                                                -- but the cloud still holds it (§9.8)
   CHECK (storage_class IN ('ASSET','THUMBNAIL','EXPORT','SYNC_LOG'))
 );
 CREATE UNIQUE INDEX ux_blobs_path ON blobs(rel_path);
 CREATE INDEX ix_blobs_state ON blobs(local_state, storage_class);
+CREATE INDEX ix_blobs_asset ON blobs(asset_id) WHERE asset_id IS NOT NULL;
 
 CREATE TABLE thumbnails (
   id               TEXT    PRIMARY KEY,
@@ -589,7 +594,8 @@ CREATE TABLE sync_queue (
   lease_owner     TEXT,               -- worker/isolate id
   lease_expires_at INTEGER,
   created_at      INTEGER NOT NULL,
-  CHECK (state IN ('PENDING','INFLIGHT','DONE','FAILED','DEAD'))
+  CHECK (state IN ('PENDING','INFLIGHT','DONE','FAILED','DEAD'))  -- DEAD is unused: no op
+                                                                  -- is ever given up (§9.7)
 );
 CREATE UNIQUE INDEX ux_sync_idem  ON sync_queue(idempotency_key);
 CREATE INDEX ix_sync_ready ON sync_queue(state, next_attempt_at, priority);
@@ -654,10 +660,31 @@ CREATE TABLE tombstones (
   entity_id     TEXT    NOT NULL,
   deleted_hlc   TEXT    NOT NULL,
   origin_device TEXT    NOT NULL REFERENCES devices(id) ON DELETE RESTRICT,
-  purge_after   INTEGER NOT NULL,        -- deleted_at + TOMBSTONE_TTL (default 180d)
+  purge_after   INTEGER NOT NULL,        -- deleted_at + TOMBSTONE_TTL (default 180d);
+                                         -- another phone's: counted from its arrival here
+  purged_at     INTEGER,                 -- v3: when stage two ran; the row itself stays
   PRIMARY KEY (entity_kind, entity_id)
 );
 CREATE INDEX ix_tombstones_purge ON tombstones(purge_after);
+
+-- v3 (2026-12-27): when a deleted item's copy in the cloud may go (§9.8).
+CREATE TABLE tombstone_acks (            -- the phones that have a deletion too
+  entity_kind   TEXT    NOT NULL,
+  entity_id     TEXT    NOT NULL,
+  device_id     TEXT    NOT NULL,
+  PRIMARY KEY (entity_kind, entity_id, device_id)
+);
+
+CREATE TABLE purged_assets (             -- the assets whose rows stage two removed
+  asset_id      TEXT PRIMARY KEY,
+  entry_id      TEXT                     -- NULL if the entry never arrived here
+);
+
+CREATE TABLE remote_garbage (            -- their files, which the cloud may still hold
+  blob_id       TEXT PRIMARY KEY,
+  asset_id      TEXT NOT NULL,
+  remote_id     TEXT                     -- Drive fileId, if it was known at the purge
+);
 ```
 
 ### 6.5 Deletion behaviour
@@ -673,7 +700,9 @@ CREATE INDEX ix_tombstones_purge ON tombstones(purge_after);
 | `*_versions.blob_id → blobs` | `ON DELETE RESTRICT` | Blob rows are never hard-deleted while referenced |
 | `cloud_objects → blobs` | `ON DELETE RESTRICT` | Never lose the remote pointer while the blob exists |
 
-**Two-stage deletion is the rule everywhere.** Stage 1 is a tombstone + `deleted_at`, immediate and reversible, synced to peers. Stage 2 is a purge job that runs after `purge_after`, hard-deletes rows, and reclaims files. Never skip to stage 2, or a peer that has been offline for a week will resurrect the entry on next sync.
+**Two-stage deletion is the rule everywhere.** Stage 1 is a tombstone + `deleted_at`, immediate and synced to peers. Stage 2 is a purge job that runs after `purge_after`, hard-deletes rows, and reclaims files. Never skip to stage 2, or a peer that has been offline for a week will resurrect the entry on next sync.
+
+*(Revised 2026-12-27.)* The tombstone row outlives stage 2, so a late op from a peer cannot bring the item back. The copy in the cloud goes after stage 2, under a rule of its own (§9.8). And stage 1 is not reversible, as this section used to say: the app's Undo only delays the deletion, and the log has no undelete.
 
 ### 6.6 Migration strategy
 
@@ -975,7 +1004,7 @@ Old epochs stay readable until the rewrap completes, so rotation is never a clif
 | T3 | **Malicious app, no root** | **Yes** | Android sandbox isolates `/data/data/<pkg>`. No content provider, no external storage, `allowBackup=false`. Share intents use a scoped `FileProvider` with per-URI grants. *(Revised 2026-12-28: beside the launcher one component is exported, `IntakeActivity`, for files shared to dokki. It shows nothing, answers nothing and takes only `content:` addresses that belong to another app; the user decides about every file.)* |
 | T4 | **Malicious app with root / compromised OS** | **No** | Out of scope. Root can read our memory while unlocked. We do add root/emulator/debugger *detection* as a warning signal in Phase 9, not as a defence |
 | T5 | **Stolen Google Drive files** | **Only without the keyring** | Every blob is AES-256-GCM sealed; filenames opaque, `appProperties` carry no semantics. *(Revised 2026-12-22: `v1/keyring.bin` carries the secret that opens it, ADR 0011.)* Residual leak without it: object count, sizes, timestamps, activity pattern |
-| T6 | **Compromised Google account** | **No** *(revised 2026-12-22)* | The account opens the backup (ADR 0011): an attacker can read it, delete it, withhold newer segments and forge valid blobs. Mitigated only by the account's own protection. The vault on the phone is unaffected |
+| T6 | **Compromised Google account** | **No** *(revised 2026-12-22)* | The account opens the backup (ADR 0011): an attacker can read it, delete it, withhold newer segments and forge valid blobs. Mitigated only by the account's own protection. The vault on the phone is unaffected. *(Revised 2026-12-27: the files of deleted items leave the backup, 180 days later at the earliest, §9.8; their names stay in the log)* |
 | T7 | **Database extraction (adb, backup, forensics)** | **Yes** | SQLCipher full-file encryption; key not in the DB or in `SharedPreferences`. Leaks: row counts and file sizes, via the file's length |
 | T8 | **Local blob file extraction** | **Yes** | Envelope v1 AEAD; header authenticated; no filename semantics |
 | T9 | **Lost encryption key (Keystore wiped, biometric re-enrolled, app data cleared)** | **Yes, once backed up** | Continue with Google: the keyring in Drive opens with its own secret *(revised 2026-12-22)*. **A vault that was never backed up, or whose Google account is lost, is permanently unrecoverable and we will not pretend otherwise** |
@@ -1083,9 +1112,19 @@ final class ReorderPagesOp    extends SyncOp { /* entryId, [assetId] in order */
 final class EvictVersionOp    extends SyncOp { /* versionId  (binary only) */ }
 final class TombstoneOp       extends SyncOp { /* entityKind, entityId */ }
 final class ResolveConflictOp extends SyncOp { /* conflictId, resolution */ }
+final class UpsertFolderOp    extends SyncOp { /* id, sealed name, photo, ... */ }
+final class DeviceJoinedOp    extends SyncOp { /* deviceId, label  (§9.9) */ }
+final class AckTombstonesOp   extends SyncOp { /* [(entityKind, entityId)]  (§9.8) */ }
 ```
 
 Replay is a deterministic reducer: `(state, ops sorted by HLC) → state`. Two devices that have seen the same set of segments arrive at byte-identical state. That property is what makes the sync engine testable.
+
+*As built (revised 2026-12-27):*
+
+- **Sealing is one transaction.** It closes the segment over exactly the ops that are in the file, moves any that were added meanwhile to the next segment, and queues the upload.
+- **One replay for all segments that are due.** Their ops are sorted together, because one phone's log refers to what another wrote. An op whose entry, page or version is not here yet waits for the op that creates it. If that one is missing, the segment stays unapplied and is replayed again in the next cycle.
+- **A segment that cannot be fetched or opened holds up no other.** The cycle still ends as a failure, so the app does not say "up to date".
+- **One exception to byte-identical state:** a phone that deleted an item before it heard of a newer edit stays without it (§9.5).
 
 ### 9.4 Causality: hybrid logical clocks, never wall clock
 
@@ -1148,9 +1187,9 @@ Conflict classes and their policies:
 |---|---|---|
 | `ASSET_CURRENT` | Both set a different current version | Both preserved + pinned; deterministic provisional winner; user can change it |
 | `ENTRY_FIELD` | Both renamed the entry | Last-writer-wins by HLC, **loser value retained** in the conflict row so nothing is lost |
-| `ASSET_SET` | A added page 5, B deleted page 5 | Delete-wins only if the delete is causally after the add; otherwise conflict, page kept |
+| `ASSET_SET` | A added page 5, B deleted page 5 | Delete-wins only if the delete is causally after the add; otherwise conflict, page kept. *(As built: a deleted page stays deleted)* |
 | `PAGE_ORDER` | Both reordered a document | Deterministic winner by HLC; the losing order is stored for manual restore |
-| `TOMBSTONE_VS_EDIT` | A deleted the entry, B edited it | **Edit wins by default**, tombstone downgraded to a conflict. Deleting someone's edit silently is worse than an unexpected undelete |
+| `TOMBSTONE_VS_EDIT` | A deleted the entry, B edited it | **Edit wins by default**, tombstone downgraded to a conflict. Deleting someone's edit silently is worse than an unexpected undelete. *(Revised 2026-12-27: this holds on every phone that still has the entry, whichever of the two it hears of first. One that has deleted the entry already stays without it)* |
 
 The `conflicts` table and `ResolveConflictOp` exist from Phase 7 even though the manual-resolution UI is Phase 11+. The data model must record conflicts from day one or the eventual UI has nothing to show.
 
@@ -1171,6 +1210,7 @@ final class RetryPolicy {
   static const base = Duration(seconds: 2);
   static const cap  = Duration(hours: 6);
   static const maxAttempts = 12;
+  static const rest = Duration(days: 1);   // after maxAttempts: once a day, never dropped
   // Full jitter (AWS): sleep = random(0, min(cap, base * 2^attempt))
 }
 ```
@@ -1186,7 +1226,7 @@ Error classification drives behaviour:
 | Network unreachable | Transient | Park queue, register a connectivity listener, resume on reconnect |
 | `401` | Auth | Refresh token once; if that fails → `SyncAuthRequired`, surface to user, stop |
 | `403 storageQuotaExceeded` | Terminal-ish | Stop uploads, surface `CloudQuotaExceeded`, keep downloads running |
-| `404` on a known `remote_id` | Remote deleted | Mark `cloud_objects.state = MISSING`; if we hold the blob, re-upload; if not, mark the version unavailable and raise a conflict |
+| `404` on a known `remote_id` | Remote deleted | Mark `cloud_objects.state = MISSING`; if we hold the blob, re-upload; if not, mark the version unavailable and raise a conflict. *(As built, revised 2026-12-27: a deletion that finds nothing is done. A download stays queued, first with backoff, then once a day, and is taken back when its item is deleted)* |
 | Ciphertext hash mismatch | Integrity | Mark `TAMPERED`, quarantine, never decrypt, alert |
 
 **Leases** (`lease_owner`, `lease_expires_at`) stop a foreground sync and a WorkManager job from processing the same op. Claiming an op is a conditional `UPDATE ... WHERE state='PENDING' AND ...` inside a transaction.
@@ -1199,7 +1239,28 @@ Error classification drives behaviour:
 
 **Download:** stream to `files/tmp/<uuid>.part`, verify `ciphertext_sha256` against `cloud_objects`, then verify the AEAD tags via `BlobStore.verify`, then atomically rename into `blobs/`. A partially downloaded file is never visible under a real blob path, so an interrupted download can never be mistaken for a corrupt blob.
 
-**Deletion and GC:** `TombstoneOp` marks the entity deleted everywhere. A remote blob is only deleted from Drive when (a) its tombstone is older than `TOMBSTONE_TTL` (180 days) and (b) every device in `devices` has a `sync_cursor` past the tombstone's HLC. If a device has been silent for longer than a configured horizon, the user is asked to forget it explicitly. Deleting a blob a peer still references is unrecoverable; waiting is free. *v1 implements the local half only* (`TombstoneGc`: rows and files go after 180 days); devices do not yet publish cursors, so no remote object is ever deleted.
+**Deletion and GC** *(rewritten 2026-12-27, ADR 0012)*. `TombstoneOp` marks the entity deleted everywhere. After `TOMBSTONE_TTL` (180 days) each phone purges its own rows and files (`TombstoneGc`, on every vault open). In the same transaction it notes in `remote_garbage` which files the cloud may still hold, with their Drive ids where it knows them. A blob that another asset still uses is not among them.
+
+A copy in the cloud goes only when all of this holds (`SharedLogView.mayDelete`):
+
+1. This phone has purged the item.
+2. Every other phone in `devices`, unless the user removed it, has the deletion too, and its own log says so: with the `TombstoneOp` it wrote, or with an `AckTombstonesOp` for one it received (`tombstone_acks`).
+3. This phone has read every log to its end. The cycle ran without a failure, its listing names exactly the segments held here, all of them are replayed, and each phone's numbers run from 1 without a gap.
+4. Its own deletion is in the cloud's log already. Otherwise a phone restored from that log would show the item without its files.
+
+Deleting a blob a peer still references is unrecoverable; waiting is free. So every unclear case keeps the file. The copies are looked up by name as well as by id, because another phone may have uploaded them. A deletion that fails is retried (§9.7).
+
+*Acknowledgements, not cursors.* This section used to ask for every device's `sync_cursor` to have passed the tombstone. A cursor says that a phone has read a deletion, not that it carried it out: one that kept the item because of a newer edit (§9.5) has read it as well, and still needs the file. An acknowledgement is written only where the deletion holds, and it stays true, because a deleted item never comes back. App versions that do not know the op never write it, and beside such a phone nothing is deleted.
+
+*A phone that is gone for good* (replaced, sold, or left behind on an old Google account) would hold back every deletion it has not confirmed. Settings lists the other phones with the date of their last change, and the user can remove one (`devices.forgotten_at`). dokki never does that by itself. A removed phone that writes again is back on the list.
+
+*What stays in the cloud:*
+
+- **The log.** It is append-only, so the sealed names, notes and tags of deleted items stay in it, and so do the details and small photos of deleted people. Only deleting the whole backup removes them; compacting the log is future work.
+- **Files of discarded versions** (§10.3), until their item is purged.
+- **Everything in the old account** after a move to another one.
+
+The 180 days run on each phone from the day it learned of the deletion, so they are the shortest wait, not the exact one.
 
 ### 9.9 Bootstrap on a new device
 
@@ -1209,13 +1270,17 @@ Error classification drives behaviour:
 3. Download keyring.bin → its own recovery secret (ADR 0011; a PIN or words
    for a backup made before 2026-12-22) → Argon2id → unwrap MK.
 4. Generate a device Keystore KEK; rewrap MK under it; write key_epochs locally.
-5. Register this device (new deviceId) and append a DeviceJoinedOp.
+5. Register this device (new deviceId), append a DeviceJoinedOp, and upload it
+   before reading anything: from then on no other phone deletes a file without
+   this one's word (§9.8; order revised 2026-12-27).
 6. list('v1/logs/') → download ALL segments → replay in HLC order → full metadata.
 7. Blobs download lazily: thumbnails first (small, makes the grid usable in
    seconds), then originals on demand or on a background "download all" toggle.
 ```
 
 Step 7 is what makes restore feel fast. Downloading 4 GB of originals before showing anything is technically simpler and a terrible experience.
+
+*As built (revised 2026-12-27):* step 7 has no toggle. Every file that a version in use or in the history needs is queued, the current versions first, and cycles follow one another until all are here. The log also names files that are gone from Drive because their item was deleted. A phone that replays it knows of the deletion too, so it never asks for them.
 
 ---
 
@@ -1765,6 +1830,8 @@ expect(sim.device('A').conflicts.single.provisionalWinner,
 
 Scenarios in the suite: offline→online, three-way divergence, delete-vs-edit, upload interrupted at 40% then resumed, duplicate upload of an identical blob, download of a corrupted blob, a device that is 6 months stale, quota exhaustion mid-sync, a peer running a newer op schema, and clock running backwards.
 
+*(Added 2026-12-27.)* `app/test/backup_test.dart` runs whole phones against one in-memory Drive, with the app's real database, encryption, file store, use cases and sync engine: restore, deletion, restore after a deletion, a stale phone and a removed one. The fakes in `vault_sync/test` accept what the database refuses, and that hid a restore that never worked.
+
 ### 13.6 Test doubles
 
 | Port | Fake |
@@ -2309,7 +2376,7 @@ These are ordered by how expensive they are to reverse once shipped. Each one is
 
 **Why it is fatal:** Device B has been offline for three weeks and still references version `v12`. Device A deletes the entry, the tombstone syncs, and the GC removes the blob from Drive immediately. Device B comes online, replays, and finds a dangling reference to data that no longer exists anywhere. That data is gone permanently, and the user did nothing wrong.
 
-**What we do instead:** Two-stage deletion everywhere. Stage one is a tombstone plus `deleted_at`, immediate and reversible. Stage two purges only after the tombstone TTL has elapsed **and** every known device's `sync_cursor` has passed the tombstone's HLC. Devices silent past a horizon must be explicitly forgotten by the user. Waiting costs storage; not waiting costs data. See §6.5, §9.8.
+**What we do instead:** Two-stage deletion everywhere. Stage one is a tombstone plus `deleted_at`, immediate and synced. Stage two purges only after the tombstone TTL has elapsed. The copy in Drive goes after that, **and** only when every known device has said in its own log that it has the deletion too *(revised 2026-12-27; the plan was to compare `sync_cursor`s, ADR 0012)*. A device that is gone for good must be explicitly forgotten by the user. Waiting costs storage; not waiting costs data. See §6.5, §9.8.
 
 ---
 

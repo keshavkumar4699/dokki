@@ -13,16 +13,23 @@ import 'error_boundary.dart';
 /// How one drain pass ended.
 final class DrainReport {
   const DrainReport({
-    required this.completed,
+    required this.done,
     required this.rescheduled,
     required this.paused,
+    required this.more,
   });
 
-  final int completed;
+  /// How many ops of each type went through.
+  final Map<SyncQueueOpType, int> done;
   final int rescheduled;
 
   /// The queue stopped early on rate limiting or auth failure.
   final bool paused;
+
+  /// The pass took as many ops as it may; others can be due.
+  final bool more;
+
+  int get completed => done.values.fold(0, (sum, count) => sum + count);
 }
 
 final class SyncExecutor {
@@ -52,9 +59,10 @@ final class SyncExecutor {
     int maxOps = 64,
     CancellationToken? cancel,
   }) => guardSync('drain', () async {
-    var completed = 0;
+    final done = <SyncQueueOpType, int>{};
     var rescheduled = 0;
-    while (completed + rescheduled < maxOps) {
+    var taken = 0;
+    while (taken < maxOps) {
       cancel?.throwIfCancelled();
       final claimed = unwrapSync(
         await syncState.claimNext(
@@ -66,70 +74,53 @@ final class SyncExecutor {
       if (claimed == null) {
         break;
       }
+      taken++;
       final outcome = await _execute(claimed, cancel);
-      if (outcome == null) {
+      // Already gone remotely: the delete's goal is met (idempotent).
+      final met =
+          outcome is RemoteObjectMissing &&
+          claimed.opType == SyncQueueOpType.deleteRemote;
+      if (outcome == null || met) {
         unwrapSync(await syncState.completeOp(claimed.id));
-        completed++;
+        done.update(claimed.opType, (count) => count + 1, ifAbsent: () => 1);
         continue;
       }
       // Queue-wide stops: a 429 pauses everything, not just this op
-      // (retrying in lockstep is how a 429 becomes a sustained 429). The
-      // claimed op goes back to PENDING with a backoff rather than
-      // sitting on its lease until it expires.
-      if (outcome is CloudRateLimited || outcome is SyncAuthRequired) {
-        unwrapSync(
-          await syncState.failOp(
-            claimed.id,
-            errorCode: outcome.code,
-            retryAt: clock.now().add(
-              retry.delayForAttempt(claimed.attempts, random),
-            ),
-          ),
-        );
-        return DrainReport(
-          completed: completed,
-          rescheduled: rescheduled + 1,
-          paused: true,
-        );
-      }
-      if (outcome is RemoteObjectMissing &&
-          claimed.opType == SyncQueueOpType.deleteRemote) {
-        // Already gone remotely: the delete's goal is met (idempotent).
-        unwrapSync(await syncState.completeOp(claimed.id));
-        completed++;
-        continue;
-      }
-      if (!retry.hasAttemptsLeft(claimed.attempts)) {
-        // Dead-letter: keep the row for diagnosis but stop retrying.
-        unwrapSync(
-          await syncState.failOp(
-            claimed.id,
-            errorCode: outcome.code,
-            retryAt: clock.now().add(const Duration(days: 3650)),
-          ),
-        );
-        rescheduled++;
-        continue;
-      }
-      final delay = retry.delayForAttempt(claimed.attempts, random);
+      // (retrying in lockstep is how a 429 becomes a sustained 429).
+      final paused = outcome is CloudRateLimited || outcome is SyncAuthRequired;
+      // Whatever went wrong, the op stays in the queue: back to PENDING
+      // with a backoff rather than sitting on its lease until it expires.
       unwrapSync(
         await syncState.failOp(
           claimed.id,
           errorCode: outcome.code,
-          retryAt: clock.now().add(delay),
+          retryAt: clock.now().add(
+            paused
+                ? retry.delayForAttempt(claimed.attempts, random)
+                : retry.delayAfterFailure(claimed.attempts, random),
+          ),
         ),
       );
       rescheduled++;
+      if (paused) {
+        return DrainReport(
+          done: done,
+          rescheduled: rescheduled,
+          paused: true,
+          more: false,
+        );
+      }
     }
     return DrainReport(
-      completed: completed,
+      done: done,
       rescheduled: rescheduled,
       paused: false,
+      more: taken == maxOps,
     );
   });
 
   /// Executes one claimed op. A null return means DONE; a failure means
-  /// reschedule (or pause/dead-letter, decided by the caller).
+  /// reschedule (or pause, decided by the caller).
   Future<VaultFailure?> _execute(
     SyncQueueItem item,
     CancellationToken? cancel,
@@ -158,8 +149,6 @@ final class SyncExecutor {
     final blobId = item.targetId;
     final opened = await blobStore.openRead(blobId);
     if (opened.isErr) {
-      // The file is gone locally: if it is already uploaded, the op is
-      // done; otherwise it is unrecoverable locally — dead-letter it.
       return Err(opened.errOrNull!);
     }
     final handle = opened.okOrNull!;
@@ -168,7 +157,7 @@ final class SyncExecutor {
     // anything else is a plain blob (`b_<uuid>.bin`).
     final segment = unwrapSync(await syncState.segmentForBlob(blobId));
     final remoteName =
-        existing?.remoteName ?? segment?.remoteName ?? _remoteNameFor(blobId);
+        existing?.remoteName ?? segment?.remoteName ?? blobRemoteName(blobId);
     unwrapSync(
       await syncState.upsertCloudObject(
         CloudObjectRecord(
@@ -225,7 +214,7 @@ final class SyncExecutor {
         known ??
         CloudObjectRecord(
           blobId: blobId,
-          remoteName: _remoteNameFor(blobId),
+          remoteName: blobRemoteName(blobId),
           ciphertextSha256: '',
           keyEpoch: 1,
           state: CloudObjectState.remoteOnly,
@@ -289,6 +278,4 @@ final class SyncExecutor {
     unwrapSync(await syncState.markBlobPresent(blobId));
     return const Ok(null);
   }
-
-  String _remoteNameFor(BlobId blobId) => 'b_$blobId.bin';
 }

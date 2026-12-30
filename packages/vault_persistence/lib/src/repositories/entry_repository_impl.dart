@@ -340,7 +340,9 @@ final class EntryRepositoryImpl implements EntryRepository {
             ),
           );
         }
-        await _versions.insertBlob(_blobCompanion(blob, commit.now));
+        await _versions.insertBlob(
+          _blobCompanion(blob, commit.now, assetId: commit.assetId),
+        );
       }
       await _versions.insertVersion(_versionCompanion(version));
       await _entries.updateAsset(
@@ -484,7 +486,9 @@ final class EntryRepositoryImpl implements EntryRepository {
           InvalidAsset('version $id is already materialized'),
         );
       }
-      await _versions.insertBlob(_blobCompanion(blob, now));
+      await _versions.insertBlob(
+        _blobCompanion(blob, now, assetId: row.assetId),
+      );
       await _versions.rematerializeVersionRow(id, blob.id);
       await _enqueueUpload(blob.id, now);
     });
@@ -812,7 +816,9 @@ final class EntryRepositoryImpl implements EntryRepository {
         ),
       );
     }
-    await _versions.insertBlob(_blobCompanion(asset.blob, asset.createdAt));
+    await _versions.insertBlob(
+      _blobCompanion(asset.blob, asset.createdAt, assetId: asset.id),
+    );
     await _entries.insertAsset(
       AssetsCompanion.insert(
         id: asset.id,
@@ -910,20 +916,26 @@ final class EntryRepositoryImpl implements EntryRepository {
         ),
       );
 
-  BlobsCompanion _blobCompanion(BlobRef blob, DateTime now) =>
-      BlobsCompanion.insert(
-        id: blob.id,
-        storageClass: blob.storageClass.dbValue,
-        relPath: blob.relPath,
-        envelopeVersion: Value(blob.envelopeVersion),
-        keyEpoch: blob.keyEpoch,
-        wrappedDek: Uint8List.fromList(blob.wrappedDek),
-        ciphertextSize: blob.ciphertextSize,
-        plaintextSize: blob.plaintextSize,
-        ciphertextSha256: _hexToBytes(blob.ciphertextSha256),
-        localState: 'PRESENT',
-        createdAt: now,
-      );
+  /// [assetId] is the asset a vault file belongs to for good; an export's
+  /// artifact has none.
+  BlobsCompanion _blobCompanion(
+    BlobRef blob,
+    DateTime now, {
+    AssetId? assetId,
+  }) => BlobsCompanion.insert(
+    id: blob.id,
+    storageClass: blob.storageClass.dbValue,
+    relPath: blob.relPath,
+    envelopeVersion: Value(blob.envelopeVersion),
+    keyEpoch: blob.keyEpoch,
+    wrappedDek: Uint8List.fromList(blob.wrappedDek),
+    ciphertextSize: blob.ciphertextSize,
+    plaintextSize: blob.plaintextSize,
+    ciphertextSha256: _hexToBytes(blob.ciphertextSha256),
+    localState: 'PRESENT',
+    createdAt: now,
+    assetId: Value(assetId),
+  );
 
   VersionPinsCompanion _pinCompanion(Pin pin, DateTime now) =>
       VersionPinsCompanion.insert(

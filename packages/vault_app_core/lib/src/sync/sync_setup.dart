@@ -47,9 +47,8 @@ final class SyncSetup {
   final int Function() activeKeyEpoch;
   final RandomSource random;
 
-  /// Where the device announces itself (§9.9 step 5) and remembers what
-  /// it published; optional for the pre-unlock restore path, which has
-  /// no open database yet.
+  /// Where the device remembers what it published; optional for the
+  /// pre-unlock restore path, which has no open database yet.
   final SyncStateRepository? syncState;
 
   /// This vault's own recovery secret, inside the open database; `null`
@@ -212,31 +211,6 @@ final class SyncSetup {
     }
     return publishKeyring(deviceId: deviceId);
   });
-
-  /// §9.9 step 5: `DeviceJoinedOp` in this device's own log, so every
-  /// peer learns the device exists (the `devices` table is what tombstone
-  /// GC consults before anything remote is ever deleted, §9.8). Once per
-  /// connect; idempotent on replay (upsert by id).
-  Future<Result<void, VaultFailure>> announceDevice({
-    required DeviceId deviceId,
-    required String label,
-    required Hlc hlc,
-    required DateTime now,
-  }) async {
-    final state = syncState;
-    if (state == null) {
-      return const Ok(null);
-    }
-    return state.appendLogOp(
-      DeviceJoinedOp(
-        hlc: hlc,
-        origin: deviceId,
-        deviceId: deviceId,
-        label: label,
-      ),
-      now: now,
-    );
-  }
 
   // ── Fetching ───────────────────────────────────────────────────────────
 

@@ -2081,6 +2081,7 @@ class AppLocalizationsBn extends AppLocalizations {
       'profile': 'প্রোফাইল, আমি, আমার নাম, আমার ছবি, অ্যাকাউন্ট',
       'kit': 'ফর্ম কিট, ছবি, স্বাক্ষর, সই, আঙুলের ছাপ, মার্কশিট, ডাউনলোড',
       'backup': 'ব্যাকআপ, ফেরত আনা, গুগল ড্রাইভ, অ্যাকাউন্ট, সাইন ইন, নতুন ফোন',
+      'phones': 'অন্য ফোন, পুরোনো ফোন, হারানো ফোন, ডিভাইস, সরান',
       'language': 'ভাষা, অনুবাদ',
       'sounds': 'শব্দ, আওয়াজ, মিউট, বন্ধ',
       'share': 'শেয়ার, বন্ধু, পাঠান, প্লে স্টোর, লিংক',
@@ -2178,6 +2179,29 @@ class AppLocalizationsBn extends AppLocalizations {
   @override
   String get syncRestoreNote =>
       'নতুন ফোনে সবকিছু ফিরে পেতে এই Google অ্যাকাউন্ট দিয়ে সাইন ইন করুন। আর কিছু লাগে না, তাই অ্যাকাউন্টটি সুরক্ষিত রাখুন।';
+
+  @override
+  String get backupPhonesTitle => 'এই ব্যাকআপের অন্য ফোন';
+
+  @override
+  String backupPhonesNote(int days) {
+    return 'আপনার মুছে ফেলা ফাইল $days দিন পরে Google Drive থেকেও মুছে যায়, তবে এখানে দেখানো প্রতিটি ফোন থেকেও তা মুছে যাওয়ার পরেই। যে ফোন আর ব্যবহার করেন না, সেটি সরান।';
+  }
+
+  @override
+  String backupPhoneLast(String when) {
+    return 'শেষ পরিবর্তন: $when';
+  }
+
+  @override
+  String get backupPhoneRemoveTitle => 'এই ফোনটি সরাবেন?';
+
+  @override
+  String get backupPhoneRemoveBody =>
+      'যে ফোন আর ব্যবহার করেন না, শুধু সেটিই সরান। তখন আপনার মুছে ফেলা ফাইল সেটির জন্য অপেক্ষা না করেই Google Drive থেকে মুছে যাবে। ওই ফোনে কিছুই মুছবে না, আর সেটি আবার ব্যাকআপ নিলে এই তালিকায় ফিরে আসবে।';
+
+  @override
+  String get backupPhoneRemoved => 'ফোনটি সরানো হয়েছে';
 
   @override
   String homeHello(String name) {

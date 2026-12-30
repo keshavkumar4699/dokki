@@ -1006,6 +1006,7 @@ void main() {
         await syncState.purgeTombstonedEntity(
           TombstoneEntityKind.entry,
           created.id,
+          now: fx.clock.now(),
         ),
       );
       expect(released.toSet(), {
@@ -1027,6 +1028,7 @@ void main() {
           await syncState.purgeTombstonedEntity(
             TombstoneEntityKind.entry,
             created.id,
+            now: fx.clock.now(),
           ),
         ),
         isEmpty,

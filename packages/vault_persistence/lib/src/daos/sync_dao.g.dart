@@ -14,6 +14,10 @@ mixin _$SyncDaoMixin on DatabaseAccessor<AppDatabase> {
   $SyncCursorTable get syncCursor => attachedDatabase.syncCursor;
   $ConflictsTable get conflicts => attachedDatabase.conflicts;
   $TombstonesTable get tombstones => attachedDatabase.tombstones;
+  $TombstoneAcksTable get tombstoneAcks => attachedDatabase.tombstoneAcks;
+  $PurgedAssetsTable get purgedAssets => attachedDatabase.purgedAssets;
+  $RemoteGarbageBlobsTable get remoteGarbageBlobs =>
+      attachedDatabase.remoteGarbageBlobs;
   SyncDaoManager get managers => SyncDaoManager(this);
 }
 
@@ -43,4 +47,13 @@ class SyncDaoManager {
       $$ConflictsTableTableManager(_db.attachedDatabase, _db.conflicts);
   $$TombstonesTableTableManager get tombstones =>
       $$TombstonesTableTableManager(_db.attachedDatabase, _db.tombstones);
+  $$TombstoneAcksTableTableManager get tombstoneAcks =>
+      $$TombstoneAcksTableTableManager(_db.attachedDatabase, _db.tombstoneAcks);
+  $$PurgedAssetsTableTableManager get purgedAssets =>
+      $$PurgedAssetsTableTableManager(_db.attachedDatabase, _db.purgedAssets);
+  $$RemoteGarbageBlobsTableTableManager get remoteGarbageBlobs =>
+      $$RemoteGarbageBlobsTableTableManager(
+        _db.attachedDatabase,
+        _db.remoteGarbageBlobs,
+      );
 }

@@ -16,6 +16,7 @@ final class _Cloud implements CloudProvider {
   final Map<String, List<int>> objects = {};
   int replaces = 0;
   VaultFailure? failNextList;
+  bool dropDownloads = false;
 
   @override
   Future<Result<RemoteObject, VaultFailure>> put(
@@ -53,13 +54,19 @@ final class _Cloud implements CloudProvider {
     if (bytes == null) {
       return Err(RemoteObjectMissing(name));
     }
+    if (dropDownloads) {
+      return Ok(
+        Stream.error(
+          const TransferInterruptedException(SyncTransportFailure()),
+        ),
+      );
+    }
     return Ok(Stream.value(bytes));
   }
 
   @override
   Future<Result<List<RemoteObject>, VaultFailure>> list({
     String? namePrefix,
-    String? pageToken,
   }) async {
     if (failNextList case final failure?) {
       failNextList = null;
@@ -485,6 +492,19 @@ void main() {
   test('no keyring on the cloud is RemoteObjectMissing', () async {
     final result = await fresh().setup.restoreKeyring();
     expect(result.errOrNull, isA<RemoteObjectMissing>());
+  });
+
+  test('a connection lost while the keyring comes down is something to try '
+      'again, not a crash', () async {
+    await fresh().setup.publishKeyring(deviceId: 'd1');
+    cloud.dropDownloads = true;
+    final wiped = fresh();
+    expect(
+      (await wiped.setup.restoreKeyring()).errOrNull,
+      isA<SyncTransportFailure>(),
+    );
+    cloud.dropDownloads = false;
+    expect((await wiped.setup.restoreKeyring()).isOk, isTrue);
   });
 
   group('two phones', () {

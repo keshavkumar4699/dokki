@@ -30,6 +30,7 @@ import '../folders/own_face.dart';
 import '../kit/kit_providers.dart';
 import '../shell/search_tab.dart';
 import '../vault_list/entry_search.dart' show searchLanguages;
+import 'backup_phones_section.dart';
 import 'language_sheet.dart';
 import 'rotate_keys_sheet.dart';
 import 'sync_section.dart';
@@ -142,6 +143,7 @@ class SettingsTab extends ConsumerWidget {
     final languages = searchLanguages(l);
     final sounds = ref.watch(soundsOnProvider);
     final kit = ref.watch(kitProvider(null));
+    final phones = watchBackupPhones(ref);
 
     /// A setting under its name, and the other words for it ([id] in
     /// `settingsWords`), in the app's language and in English.
@@ -177,6 +179,20 @@ class SettingsTab extends ConsumerWidget {
       _Part([
         setting('backup', (l) => l.homeBackupTitle, const SyncSection()),
       ], framed: false),
+      if (phones.isNotEmpty)
+        _Part(title: l.backupPhonesTitle, [
+          for (final phone in phones)
+            setting(
+              'phones',
+              (l) => backupPhoneName(l, phone),
+              BackupPhoneRow(phone),
+            ),
+          setting(
+            'phones',
+            (l) => l.backupPhonesTitle,
+            const BackupPhonesNote(),
+          ),
+        ]),
       _Part(title: l.settingsApp, [
         setting(
           'language',

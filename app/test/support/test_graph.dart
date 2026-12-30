@@ -114,6 +114,12 @@ final class TestGraph {
       scanner: scanner,
       intake: intake,
     );
+    final sync = SyncController(
+      runner: runner,
+      syncState: syncState,
+      context: context,
+      analytics: analytics,
+    );
     graph = AppGraph(
       context: context,
       queries: VaultQueries(entries: repo),
@@ -180,12 +186,7 @@ final class TestGraph {
           ),
         );
       },
-      sync: SyncController(
-        runner: runner,
-        syncState: FakeSyncStateRepository(),
-        context: context,
-        analytics: analytics,
-      ),
+      sync: sync,
       syncSetup: SyncSetup(
         keyManager: keys,
         cloud: FakeCloudProvider(),
@@ -193,6 +194,11 @@ final class TestGraph {
         random: SeededRandom(),
       ),
       syncLink: syncLink,
+      backupPhones: BackupPhones(
+        context: context,
+        syncState: syncState,
+        queue: sync,
+      ),
       rotateKeys: () async {
         rotateCalls++;
         return const Ok(null);
@@ -273,6 +279,7 @@ final class TestGraph {
 
   final FakeKeyManager keys;
   late final FakeSyncLink syncLink;
+  final FakeSyncStateRepository syncState = FakeSyncStateRepository();
   final FakeSyncRunner runner = FakeSyncRunner();
   final FakeClipboard fakeClipboard = FakeClipboard();
   final RecordingAnalytics analytics = RecordingAnalytics();

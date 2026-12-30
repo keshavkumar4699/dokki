@@ -13,18 +13,21 @@ class DevicesDao extends DatabaseAccessor<AppDatabase> with _$DevicesDaoMixin {
   DevicesDao(super.db);
 
   /// Inserts or refreshes a device row. [promoteToSelf] sets `is_self = 1`
-  /// (guarded by the partial unique index `ux_devices_self`).
+  /// (guarded by the partial unique index `ux_devices_self`). An empty
+  /// label never replaces a known one.
   Future<void> upsertDeviceRow(
     DevicesCompanion companion, {
     required bool promoteToSelf,
   }) => into(devices).insert(
     companion,
     onConflict: DoUpdate(
-      (old) => DevicesCompanion(
-        label: companion.label,
+      (old) => DevicesCompanion.custom(
+        label: (companion.label.value ?? '').isEmpty
+            ? old.label
+            : Variable(companion.label.value),
         // A peer upsert never demotes the self row; only a promotion
         // touches `is_self`.
-        isSelf: promoteToSelf ? const Value(true) : const Value.absent(),
+        isSelf: promoteToSelf ? const Constant(true) : old.isSelf,
       ),
       target: [devices.id],
     ),
@@ -41,6 +44,41 @@ class DevicesDao extends DatabaseAccessor<AppDatabase> with _$DevicesDaoMixin {
       ]);
     return query.get();
   }
+
+  /// Another phone wrote something new ([writtenAt], by the cloud's
+  /// clock): it is known from now on, and if the user had removed it, it
+  /// has a say again (§9.8).
+  Future<void> noteDeviceActivity(
+    String id, {
+    required DateTime? writtenAt,
+    required DateTime now,
+  }) async {
+    final known = await deviceById(id);
+    if (known == null) {
+      await into(devices).insert(
+        DevicesCompanion.insert(
+          id: id,
+          createdAt: now,
+          lastSyncedAt: Value(writtenAt),
+        ),
+      );
+      return;
+    }
+    final last = known.lastSyncedAt;
+    await (update(devices)..where((t) => t.id.equals(id))).write(
+      DevicesCompanion(
+        forgottenAt: const Value(null),
+        lastSyncedAt:
+            writtenAt != null && (last == null || writtenAt.isAfter(last))
+            ? Value(writtenAt)
+            : const Value.absent(),
+      ),
+    );
+  }
+
+  Future<void> forgetDeviceRow(String id, DateTime at) =>
+      (update(devices)..where((t) => t.id.equals(id) & t.isSelf.equals(false)))
+          .write(DevicesCompanion(forgottenAt: Value(at)));
 
   /// Write-through of the peer-cursor fields on the device row.
   Future<void> updateDeviceCursorRow(

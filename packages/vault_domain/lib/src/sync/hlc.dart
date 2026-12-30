@@ -25,8 +25,7 @@ final class Hlc implements Comparable<Hlc> {
   String toSortableString() {
     final pt = physicalMillis.toRadixString(16).padLeft(12, '0');
     final lc = logicalCounter.toRadixString(16).padLeft(4, '0');
-    final dev = deviceId.length <= 8 ? deviceId : deviceId.substring(0, 8);
-    return '$pt:$lc:$dev';
+    return '$pt:$lc:${shortDeviceId(deviceId)}';
   }
 
   static Hlc parse(String text) {
@@ -56,6 +55,10 @@ final class Hlc implements Comparable<Hlc> {
 
   /// Whether this timestamp is strictly after [other] in total order.
   bool isAfter(Hlc other) => compareTo(other) > 0;
+
+  /// Whether one device issued both timestamps.
+  bool isBySameDeviceAs(Hlc other) =>
+      shortDeviceId(deviceId) == shortDeviceId(other.deviceId);
 
   bool operator >(Hlc other) => isAfter(other);
 

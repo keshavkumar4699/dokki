@@ -10,11 +10,13 @@ import 'package:drift/drift.dart';
 import 'package:vault_domain/vault_domain.dart';
 
 import '../daos/devices_dao.dart';
+import '../daos/entries_dao.dart';
 import '../daos/sync_dao.dart';
 import '../daos/versions_dao.dart';
 import '../database/app_database.dart';
 import '../error_boundary.dart';
 import 'op_log_append.dart';
+import 'sealed_file_path.dart';
 
 /// Drift-backed [SyncStateRepository].
 final class SyncStateRepositoryImpl implements SyncStateRepository {
@@ -25,6 +27,7 @@ final class SyncStateRepositoryImpl implements SyncStateRepository {
   SyncDao get _sync => _db.syncDao;
   DevicesDao get _devices => _db.devicesDao;
   VersionsDao get _versions => _db.versionsDao;
+  EntriesDao get _entries => _db.entriesDao;
 
   // ── Devices ────────────────────────────────────────────────────────────
 
@@ -70,6 +73,12 @@ final class SyncStateRepositoryImpl implements SyncStateRepository {
         final rows = await _devices.allDevices();
         return rows.map(_deviceFrom).toList(growable: false);
       });
+
+  @override
+  Future<Result<void, VaultFailure>> forgetDevice(
+    DeviceId id, {
+    required DateTime now,
+  }) => guardDb('forgetDevice', () => _devices.forgetDeviceRow(id, now));
 
   @override
   Future<Result<void, VaultFailure>> updateDeviceCursor({
@@ -318,6 +327,13 @@ final class SyncStateRepositoryImpl implements SyncStateRepository {
         hlcHigh: hlcHigh,
         now: now,
       );
+      await refileLateOps(
+        _sync,
+        deviceId,
+        openSegment.seq,
+        sealedCount: opCount,
+      );
+      await _enqueueSegmentUpload(deviceId, openSegment.seq, blob.id, now);
       final sealed = await _sync.segmentRow(deviceId, openSegment.seq);
       if (sealed == null) {
         throw const PersistenceException(
@@ -362,9 +378,9 @@ final class SyncStateRepositoryImpl implements SyncStateRepository {
   });
 
   @override
-  Future<Result<List<LogSegmentRecord>, VaultFailure>> unappliedSegments() =>
-      guardDb('unappliedSegments', () async {
-        final rows = await _sync.unappliedSegments();
+  Future<Result<List<LogSegmentRecord>, VaultFailure>> sealedSegments() =>
+      guardDb('sealedSegments', () async {
+        final rows = await _sync.sealedSegments();
         return rows.map(_segmentFrom).toList(growable: false);
       });
 
@@ -449,20 +465,12 @@ final class SyncStateRepositoryImpl implements SyncStateRepository {
 
   // ── Moving to another account ───────────────────────────────────────────
 
-  /// Vault files that exist only on the current remote (never downloaded
-  /// here). Moving the backup to another account would leave them behind,
-  /// so a switch waits until this is 0.
-  Future<Result<int, VaultFailure>> remoteOnlyBlobCount() => guardDb(
-    'remoteOnlyBlobCount',
-    () async {
-      final row = await _db
-          .customSelect(
-            "SELECT COUNT(*) AS n FROM blobs WHERE local_state = 'REMOTE_ONLY'",
-          )
-          .getSingle();
-      return row.read<int>('n');
-    },
-  );
+  /// Vault files in use here that exist only on the current remote (never
+  /// downloaded). Moving the backup to another account would leave them
+  /// behind, so a switch waits until this is 0. Files of deleted items do
+  /// not count: nothing will ever fetch them.
+  Future<Result<int, VaultFailure>> remoteOnlyBlobCount() =>
+      guardDb('remoteOnlyBlobCount', _sync.wantedFileCount);
 
   /// Forgets the current remote so the next cycles rebuild the backup on
   /// a new one (another Google account): the queue and every
@@ -483,6 +491,9 @@ final class SyncStateRepositoryImpl implements SyncStateRepository {
         'UPDATE sync_log_segments SET remote_id = NULL, uploaded_at = NULL '
         'WHERE sealed_at IS NOT NULL',
       );
+      // The new account may hold a deleted item's file too, put there by
+      // another phone — but under another id.
+      await _db.customStatement('UPDATE remote_garbage SET remote_id = NULL');
       await _devices.appMetaDelete(keyringCloudEpochKey);
       var queued = 0;
       final segments = await _db
@@ -492,19 +503,11 @@ final class SyncStateRepositoryImpl implements SyncStateRepository {
           )
           .get();
       for (final row in segments) {
-        await _sync.insertQueueRow(
-          SyncQueueCompanion.insert(
-            opType: SyncQueueOpType.uploadBlob.dbValue,
-            targetKind: 'BLOB',
-            targetId: row.read<String>('blob_id'),
-            idempotencyKey:
-                'segment:${row.read<String>('device_id')}:'
-                '${row.read<int>('seq')}',
-            // Segments outrank blob bodies: metadata first.
-            priority: const Value(50),
-            nextAttemptAt: now,
-            createdAt: now,
-          ),
+        await _enqueueSegmentUpload(
+          row.read<String>('device_id'),
+          row.read<int>('seq'),
+          row.read<String>('blob_id'),
+          now,
         );
         queued++;
       }
@@ -602,6 +605,7 @@ final class SyncStateRepositoryImpl implements SyncStateRepository {
             originDevice: tombstone.originDevice,
             purgeAfter: tombstone.purgeAfter,
           ),
+          mode: InsertMode.insertOrIgnore,
         ),
       );
 
@@ -625,50 +629,65 @@ final class SyncStateRepositoryImpl implements SyncStateRepository {
   @override
   Future<Result<List<BlobId>, VaultFailure>> purgeTombstonedEntity(
     TombstoneEntityKind kind,
-    String entityId,
-  ) => guardDb(
+    String entityId, {
+    required DateTime now,
+  }) => guardDb(
     'purgeTombstonedEntity',
     () => _db.transaction(() async {
       final released = <BlobId>[];
       switch (kind) {
         case TombstoneEntityKind.entry:
-          final assets = await _db.entriesDao.assetsForEntry(
+          final entry = await _entries.entryById(entityId);
+          if (entry != null && entry.deletedAt == null) {
+            return released; // alive here, whatever the tombstone says
+          }
+          final assets = await _entries.assetsForEntry(
             entityId,
             includeDeleted: true,
           );
           // Export history first: its sources RESTRICT on the versions.
           released.addAll(await _purgeExportRows(entityId));
           for (final asset in assets) {
-            released.addAll(await _purgeAssetRows(asset.id));
+            released.addAll(await _purgeAssetRows(asset.id, entityId));
           }
-          await _db.entriesDao.deleteEntryRow(entityId);
+          await _sync.deleteConflictsOf(entityId);
+          await _entries.deleteEntryRow(entityId);
         case TombstoneEntityKind.asset:
-          released.addAll(await _purgeAssetRows(entityId));
-          await _db.entriesDao.deleteAssetRow(entityId);
+          final asset = await _entries.assetById(entityId);
+          if (asset != null && asset.deletedAt == null) {
+            return released;
+          }
+          released.addAll(await _purgeAssetRows(entityId, asset?.entryId));
+          await _entries.deleteAssetRow(entityId);
         case TombstoneEntityKind.version || TombstoneEntityKind.export:
           break; // never tombstoned as such in v1; the row is all there is
       }
-      await _sync.deleteTombstoneRow(kind.dbValue, entityId);
+      await _sync.markTombstonePurged(kind.dbValue, entityId, now);
       return released;
     }),
   );
 
   /// Drops an asset's versions (children first — the parent link is
   /// RESTRICT), their pins and thumbnails, then the blob rows nothing
-  /// references any more. Cloud pointers go with the blob rows: nothing
-  /// remote is deleted here (§9.8 waits for every device's cursor, which
-  /// v1 does not track — Drive keeps the bytes, this device forgets them).
-  Future<List<BlobId>> _purgeAssetRows(AssetId assetId) async {
+  /// references any more, and remembers that the asset is gone.
+  Future<List<BlobId>> _purgeAssetRows(
+    AssetId assetId,
+    EntryId? entryId,
+  ) async {
     final versions = await _versions.versionsForAsset(assetId);
     final versionIds = [for (final v in versions) v.id];
     final blobIds = <BlobId>{
       for (final v in versions) ?v.blobId,
-      ...await _db.versionsDao.thumbnailBlobIdsFor(versionIds),
+      ...await _versions.blobIdsOfAsset(assetId),
+      ...await _versions.thumbnailBlobIdsFor(versionIds),
     };
-    await _db.entriesDao.clearCurrentVersion(assetId);
+    await _entries.clearCurrentVersion(assetId);
     for (final id in versionIds) {
       await _versions.deletePinsForVersion(id);
     }
+    // A page that was exported leaves its export history with the entry;
+    // only the pointer to its version goes (RESTRICT).
+    await _db.exportsDao.deleteSourcesOf(versionIds);
     // Leaves first: a parent row cannot go while a child names it (I4
     // also forbids blanking the link), so peel the graph from the tips.
     var remaining = versions;
@@ -686,11 +705,9 @@ final class SyncStateRepositoryImpl implements SyncStateRepository {
           .where((v) => !leaves.contains(v.id))
           .toList(growable: false);
     }
-    for (final blobId in blobIds) {
-      await _sync.deleteCloudObjectRow(blobId);
-      await _versions.deleteBlobRow(blobId);
-    }
-    return blobIds.toList(growable: false);
+    await _sync.deleteConflictsOf(assetId);
+    await _sync.insertPurgedAsset(assetId, entryId);
+    return _releaseBlobs(blobIds, assetId: assetId);
   }
 
   /// An entry's export history goes with it (I5 only guards live rows);
@@ -705,20 +722,101 @@ final class SyncStateRepositoryImpl implements SyncStateRepository {
       );
       await _db.exportsDao.deleteExportRow(record.id); // sources cascade
     }
-    for (final blobId in artifacts) {
-      await _versions.deleteBlobRow(blobId);
-    }
-    return artifacts;
+    return _releaseBlobs(artifacts);
   }
 
+  /// Drops the rows of the blobs nothing here references any more and
+  /// returns their ids: only their files may go. One that several assets
+  /// share stays, row, file and copy in the cloud alike.
+  ///
+  /// What the cloud may still hold of [assetId] is noted while its remote
+  /// id is still known; whether it may go there too is decided later, by
+  /// what the other phones say ([SharedLogView.mayDelete], §9.8).
+  Future<List<BlobId>> _releaseBlobs(
+    Iterable<BlobId> blobIds, {
+    AssetId? assetId,
+  }) async {
+    final released = <BlobId>[];
+    for (final blobId in blobIds) {
+      if (await _versions.isBlobInUse(blobId, purged: assetId)) {
+        if (assetId != null) {
+          await _versions.passOnBlob(blobId, from: assetId);
+        }
+        continue;
+      }
+      final blob = await _versions.blobById(blobId);
+      if (assetId != null && blob?.storageClass == StorageClass.asset.dbValue) {
+        final remote = await _sync.cloudObjectRow(blobId);
+        await _sync.insertRemoteGarbage(
+          blobId,
+          assetId: assetId,
+          remoteId: remote?.remoteId,
+        );
+      }
+      await _sync.deleteTransfersOf(blobId);
+      await _sync.deleteCloudObjectRow(blobId);
+      await _versions.deleteBlobRow(blobId);
+      released.add(blobId);
+    }
+    return released;
+  }
+
+  // ── Deletions in the cloud (§9.8) ──────────────────────────────────────
+
   @override
-  Future<Result<void, VaultFailure>> purgeTombstone(
-    TombstoneEntityKind kind,
-    String entityId,
+  Future<Result<void, VaultFailure>> recordTombstoneAcks(
+    DeviceId device,
+    List<DeletedEntity> entities,
   ) => guardDb(
-    'purgeTombstone',
-    () => _sync.deleteTombstoneRow(kind.dbValue, entityId),
+    'recordTombstoneAcks',
+    () => _db.transaction(() async {
+      for (final entity in entities) {
+        await _sync.insertTombstoneAck(entity.kind.dbValue, entity.id, device);
+      }
+    }),
   );
+
+  @override
+  Future<Result<List<DeletedEntity>, VaultFailure>> unacknowledgedTombstones(
+    DeviceId self,
+  ) => guardDb('unacknowledgedTombstones', () async {
+    final rows = await _sync.unacknowledgedTombstoneIds(self);
+    return [
+      for (final row in rows)
+        (kind: TombstoneEntityKind.fromDbValue(row.kind), id: row.id),
+    ];
+  });
+
+  @override
+  Future<Result<List<RemoteGarbage>, VaultFailure>> remoteGarbage() =>
+      guardDb('remoteGarbage', () async {
+        final rows = await _sync.remoteGarbageRows();
+        if (rows.isEmpty) {
+          return const <RemoteGarbage>[];
+        }
+        final acks = await _sync.tombstoneAcksByEntity();
+        Set<DeviceId> ackedBy(TombstoneEntityKind kind, String? id) =>
+            id == null
+            ? const {}
+            : acks[(kind: kind.dbValue, id: id)] ?? const {};
+        return [
+          for (final (:garbage, :entryId) in rows)
+            RemoteGarbage(
+              blobId: garbage.blobId,
+              assetId: garbage.assetId,
+              entryId: entryId,
+              remoteId: garbage.remoteId,
+              confirmedBy: {
+                ...ackedBy(TombstoneEntityKind.asset, garbage.assetId),
+                ...ackedBy(TombstoneEntityKind.entry, entryId),
+              },
+            ),
+        ];
+      });
+
+  @override
+  Future<Result<void, VaultFailure>> dropRemoteGarbage(BlobId blobId) =>
+      guardDb('dropRemoteGarbage', () => _sync.deleteRemoteGarbage(blobId));
 
   @override
   Future<Result<void, VaultFailure>> enqueueDownloadBlob({
@@ -743,36 +841,119 @@ final class SyncStateRepositoryImpl implements SyncStateRepository {
   );
 
   @override
+  Future<Result<void, VaultFailure>> reconcileTransfers({
+    required DateTime now,
+  }) => guardDb(
+    'reconcileTransfers',
+    () => _db.transaction(() async {
+      await _sync.deleteUploadsOfEvictedFiles();
+      await _sync.deleteSettledDownloads();
+      for (final blobId in await _sync.unqueuedWantedFileIds()) {
+        // What the download is checked against (T12) is known from the op
+        // that registered the file.
+        final blob = (await _versions.blobById(blobId))!;
+        await _sync.upsertCloudObjectRow(
+          CloudObjectsCompanion.insert(
+            blobId: blobId,
+            remoteName: blobRemoteName(blobId),
+            ciphertextSha256: blob.ciphertextSha256,
+            keyEpoch: blob.keyEpoch,
+            state: CloudObjectState.remoteOnly.dbValue,
+          ),
+          mode: InsertMode.insertOrIgnore,
+        );
+        await _sync.insertQueueRow(
+          SyncQueueCompanion.insert(
+            opType: SyncQueueOpType.downloadBlob.dbValue,
+            targetKind: 'BLOB',
+            targetId: blobId,
+            idempotencyKey: 'download:$blobId',
+            nextAttemptAt: now,
+            createdAt: now,
+          ),
+        );
+      }
+    }),
+  );
+
+  @override
   Future<Result<void, VaultFailure>> markBlobPresent(BlobId blobId) =>
       guardDb('markBlobPresent', () => _versions.markBlobPresentRow(blobId));
 
   // ── Remote segment registration ──────────────────────────────────────
 
-  /// Inserts a remote segment row so [unappliedSegments] can see it.
   @override
-  Future<Result<void, VaultFailure>> upsertRemoteSegment(
-    LogSegmentRecord segment,
-  ) => guardDb(
-    'upsertRemoteSegment',
-    () => _sync.insertSegmentRow(
-      SyncLogSegmentsCompanion.insert(
-        deviceId: segment.deviceId,
-        seq: segment.seq,
-        remoteId: Value(segment.remoteId),
-        remoteName: segment.remoteName,
-        blobId: Value(segment.blobId),
-        opCount: Value(segment.opCount),
-        hlcLow: Value(segment.hlcLow),
-        hlcHigh: Value(segment.hlcHigh),
-        sealedAt: Value(segment.sealedAt ?? segment.uploadedAt),
-        uploadedAt: Value(segment.uploadedAt),
-        appliedAt: Value(segment.appliedAt),
-      ),
-      mode: InsertMode.insertOrReplace,
-    ),
+  Future<Result<void, VaultFailure>> registerRemoteSegment(
+    LogSegmentRecord segment, {
+    required SealedSegmentFile file,
+    required DateTime now,
+  }) => guardDb(
+    'registerRemoteSegment',
+    () => _db.transaction(() async {
+      final blobId = segment.blobId!;
+      await _versions.upsertBlob(
+        BlobsCompanion.insert(
+          id: blobId,
+          storageClass: StorageClass.syncLog.dbValue,
+          relPath: sealedFileRelPath('logs', blobId),
+          keyEpoch: file.keyEpoch,
+          wrappedDek: Uint8List.fromList(file.wrappedDek),
+          ciphertextSize: file.ciphertextSize,
+          plaintextSize: file.plaintextSize,
+          ciphertextSha256: Uint8List.fromList(
+            hex.decode(file.ciphertextSha256),
+          ),
+          localState: 'PRESENT',
+          createdAt: now,
+        ),
+      );
+      final known = await _sync.segmentRow(segment.deviceId, segment.seq);
+      if (known != null) {
+        return;
+      }
+      await _devices.noteDeviceActivity(
+        segment.deviceId,
+        writtenAt: segment.uploadedAt,
+        now: now,
+      );
+      await _sync.insertSegmentRow(
+        SyncLogSegmentsCompanion.insert(
+          deviceId: segment.deviceId,
+          seq: segment.seq,
+          remoteId: Value(segment.remoteId),
+          remoteName: segment.remoteName,
+          blobId: Value(blobId),
+          opCount: Value(segment.opCount),
+          hlcLow: Value(segment.hlcLow),
+          hlcHigh: Value(segment.hlcHigh),
+          sealedAt: Value(segment.sealedAt ?? segment.uploadedAt ?? now),
+          uploadedAt: Value(segment.uploadedAt),
+          appliedAt: Value(segment.appliedAt),
+        ),
+      );
+    }),
   );
 
   // ── Internals ──────────────────────────────────────────────────────────
+
+  /// Idempotent by the segment's identity.
+  Future<void> _enqueueSegmentUpload(
+    DeviceId deviceId,
+    int seq,
+    BlobId blobId,
+    DateTime now,
+  ) => _sync.insertQueueRow(
+    SyncQueueCompanion.insert(
+      opType: SyncQueueOpType.uploadBlob.dbValue,
+      targetKind: 'BLOB',
+      targetId: blobId,
+      idempotencyKey: 'segment:$deviceId:$seq',
+      // Segments outrank blob bodies: metadata first.
+      priority: const Value(50),
+      nextAttemptAt: now,
+      createdAt: now,
+    ),
+  );
 
   SyncQueueItem _itemFrom(SyncQueueData row) => SyncQueueItem(
     id: row.id,
@@ -835,6 +1016,7 @@ final class SyncStateRepositoryImpl implements SyncStateRepository {
     createdAt: row.createdAt,
     lastSeenHlc: row.lastSeenHlc == null ? null : Hlc.parse(row.lastSeenHlc!),
     lastSyncedAt: row.lastSyncedAt,
+    forgottenAt: row.forgottenAt,
   );
 
   Conflict _conflictFrom(ConflictData row) => Conflict(

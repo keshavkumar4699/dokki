@@ -26,7 +26,7 @@ support, and keep the more open answer.
 | Is data shared with third parties? | **No.** Files the user sends through Android's share sheet are the user's own action, which Play does not count as sharing. | `deliver.dart`; the share sheet is Android's. |
 | Is the data encrypted in transit? | **Yes.** HTTPS with certificate pinning to the GTS roots, around content that is already encrypted. | `network_security_config.xml`, `pinned_client.dart`. |
 | Is the data encrypted at rest? | **Yes.** SQLCipher database and AES-256-GCM files; the phone's key is hardware-bound where available. | Phase 2 (§8). |
-| Can users ask for deletion? | **Yes, by themselves.** Uninstalling removes everything on the phone; Google Drive → Settings → Manage apps → dokki → Delete hidden app data removes the backup. Deleting one item removes it from the phone after 180 days; its encrypted copy stays in the backup until the backup is deleted. | §6.5 two-stage deletion; `TombstoneGc` (nothing remote is deleted yet). |
+| Can users ask for deletion? | **Yes, by themselves.** Uninstalling removes everything on the phone; Google Drive → Settings → Manage apps → dokki → Delete hidden app data removes the backup. Deleting one item removes its files from the phone after 180 days and then from the backup, once every phone that shares the backup has deleted it too (since 2026-12-27). Its name, note and tags stay in the backup's encrypted log until the whole backup is deleted. | §6.5 two-stage deletion, `TombstoneGc`; §9.8, `SharedLogView.mayDelete` (ADR 0012). |
 
 ## Data types (Play form)
 

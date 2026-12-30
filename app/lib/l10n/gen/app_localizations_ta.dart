@@ -2111,6 +2111,7 @@ class AppLocalizationsTa extends AppLocalizations {
           'படிவக் கிட், புகைப்படம், கையொப்பம், பெருவிரல், மதிப்பெண் பட்டியல், பதிவிறக்கு',
       'backup':
           'காப்புப்பிரதி, மீட்டெடு, கூகுள் டிரைவ், கணக்கு, உள்நுழை, புதிய ஃபோன்',
+      'phones': 'மற்ற ஃபோன்கள், பழைய ஃபோன், தொலைந்த ஃபோன், சாதனம், அகற்று',
       'language': 'மொழி, மொழிபெயர்ப்பு',
       'sounds': 'ஒலி, சத்தம், மியூட், அணை',
       'share': 'பகிர், ஷேர், நண்பர்கள், அனுப்பு, பிளே ஸ்டோர், இணைப்பு',
@@ -2209,6 +2210,29 @@ class AppLocalizationsTa extends AppLocalizations {
   @override
   String get syncRestoreNote =>
       'புதிய ஃபோனில் எல்லாவற்றையும் திரும்பப் பெற, இதே Google கணக்கில் உள்நுழையவும். வேறு எதுவும் தேவையில்லை, எனவே இந்தக் கணக்கைப் பாதுகாப்பாக வைத்திருங்கள்.';
+
+  @override
+  String get backupPhonesTitle => 'இந்தக் காப்புப்பிரதியில் உள்ள மற்ற ஃபோன்கள்';
+
+  @override
+  String backupPhonesNote(int days) {
+    return 'நீங்கள் நீக்கும் கோப்புகள் $days நாட்களுக்குப் பிறகு Google Drive-இலிருந்தும் நீக்கப்படும், ஆனால் இங்குள்ள ஒவ்வொரு ஃபோனிலும் அவை நீக்கப்பட்ட பிறகே. இனி நீங்கள் பயன்படுத்தாத ஃபோனை அகற்றுங்கள்.';
+  }
+
+  @override
+  String backupPhoneLast(String when) {
+    return 'கடைசி மாற்றம்: $when';
+  }
+
+  @override
+  String get backupPhoneRemoveTitle => 'இந்த ஃபோனை அகற்றவா?';
+
+  @override
+  String get backupPhoneRemoveBody =>
+      'இனி நீங்கள் பயன்படுத்தாத ஃபோனை மட்டும் அகற்றுங்கள். பிறகு நீங்கள் நீக்கும் கோப்புகள் அதற்காகக் காத்திருக்காமல் Google Drive-இலிருந்து நீக்கப்படும். அந்த ஃபோனில் எதுவும் நீக்கப்படாது; அது மீண்டும் காப்புப்பிரதி எடுத்தால் இந்தப் பட்டியலுக்குத் திரும்பும்.';
+
+  @override
+  String get backupPhoneRemoved => 'ஃபோன் அகற்றப்பட்டது';
 
   @override
   String homeHello(String name) {

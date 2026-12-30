@@ -188,6 +188,23 @@ class EntriesDao extends DatabaseAccessor<AppDatabase> with _$EntriesDaoMixin {
     'ORDER BY a.ordinal ASC, a.created_at ASC LIMIT 1)',
   );
 
+  /// The HLCs of everything that was changed about an entry: its details,
+  /// its pages, their versions, and the pages taken out of it.
+  Future<List<String>> editStamps(String entryId) async {
+    final rows = await customSelect(
+      'SELECT updated_hlc AS hlc FROM vault_entries WHERE id = ?1 '
+      'UNION SELECT updated_hlc FROM assets WHERE entry_id = ?1 '
+      'UNION SELECT v.created_hlc FROM asset_versions v '
+      'JOIN assets a ON a.id = v.asset_id WHERE a.entry_id = ?1 '
+      'UNION SELECT deleted_hlc FROM tombstones '
+      "WHERE entity_kind = 'ASSET' AND entity_id IN ( "
+      'SELECT id FROM assets WHERE entry_id = ?1 '
+      'UNION SELECT asset_id FROM purged_assets WHERE entry_id = ?1)',
+      variables: [Variable.withString(entryId)],
+    ).get();
+    return [for (final row in rows) row.read<String>('hlc')];
+  }
+
   Future<void> insertAsset(AssetsCompanion companion) =>
       into(assets).insert(companion);
 

@@ -3002,7 +3002,7 @@ abstract class AppLocalizations {
   /// Never shown: words people may type to find a setting, separated by commas, besides what the row itself says.
   ///
   /// In en, this message translates to:
-  /// **'{setting, select, profile{profile, me, my name, my photo, account} kit{form kit, photo, signature, thumb, marksheet, download} backup{backup, restore, Google Drive, cloud, account, sign in, new phone} language{language, translate} sounds{sound, volume, mute, ringtone} share{share, invite, friends, Play Store, link} lock{lock, unlock, password, PIN, fingerprint, face} keys{encryption, key, security} storage{storage, space, size, memory, free} other{about, privacy, version, device, help}}'**
+  /// **'{setting, select, profile{profile, me, my name, my photo, account} kit{form kit, photo, signature, thumb, marksheet, download} backup{backup, restore, Google Drive, cloud, account, sign in, new phone} phones{phones, other phones, old phone, lost phone, sold phone, device, remove} language{language, translate} sounds{sound, volume, mute, ringtone} share{share, invite, friends, Play Store, link} lock{lock, unlock, password, PIN, fingerprint, face} keys{encryption, key, security} storage{storage, space, size, memory, free} other{about, privacy, version, device, help}}'**
   String settingsWords(String setting);
 
   /// On top of Settings while the user has not told dokki their name yet; opens the sheet for it.
@@ -3148,6 +3148,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'To get everything back on a new phone, sign in with this Google account. Nothing else is needed, so keep the account safe.'**
   String get syncRestoreNote;
+
+  /// Settings: heading over the other phones that share this Google Drive backup. Shown only when there are any.
+  ///
+  /// In en, this message translates to:
+  /// **'Other phones in this backup'**
+  String get backupPhonesTitle;
+
+  /// Settings, under the list of the other phones: when a deleted item also leaves Google Drive, and what the Remove button beside each phone is for.
+  ///
+  /// In en, this message translates to:
+  /// **'Files you delete leave Google Drive after {days} days, but only once every phone here has deleted them too. Remove a phone you no longer use.'**
+  String backupPhonesNote(int days);
+
+  /// Settings, under another phone in the backup: when that phone last changed something ({when} like '2 h ago', 'Yesterday' or '12/3/2026').
+  ///
+  /// In en, this message translates to:
+  /// **'Last change: {when}'**
+  String backupPhoneLast(String when);
+
+  /// Dialog title before another phone is taken off the list of the backup.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this phone?'**
+  String get backupPhoneRemoveTitle;
+
+  /// Dialog body: for a lost, sold or replaced phone. Deleting from Google Drive then no longer waits for it; the phone itself is not touched.
+  ///
+  /// In en, this message translates to:
+  /// **'Only remove a phone you no longer use. Files you delete then leave Google Drive without waiting for it. Nothing is deleted on that phone, and if it backs up again it returns to this list.'**
+  String get backupPhoneRemoveBody;
+
+  /// Snack after another phone was taken off the list of the backup.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone removed'**
+  String get backupPhoneRemoved;
 
   /// Home greeting in large type; {name} is the first name of the user. Keep it very short.
   ///

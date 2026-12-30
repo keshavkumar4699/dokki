@@ -2081,6 +2081,7 @@ class AppLocalizationsGu extends AppLocalizations {
       'profile': 'પ્રોફાઇલ, હું, મારું નામ, મારો ફોટો, ખાતું',
       'kit': 'ફૉર્મ કિટ, ફોટો, સહી, અંગૂઠો, માર્કશીટ, ડાઉનલોડ',
       'backup': 'બૅકઅપ, પાછું લાવવું, ગૂગલ ડ્રાઇવ, ખાતું, સાઇન ઇન, નવો ફોન',
+      'phones': 'બીજા ફોન, જૂનો ફોન, ખોવાયેલો ફોન, ડિવાઇસ, દૂર કરો',
       'language': 'ભાષા, અનુવાદ',
       'sounds': 'અવાજ, ધ્વનિ, મ્યૂટ, બંધ',
       'share': 'શેર, મિત્રો, મોકલો, પ્લે સ્ટોર, લિંક',
@@ -2178,6 +2179,29 @@ class AppLocalizationsGu extends AppLocalizations {
   @override
   String get syncRestoreNote =>
       'નવા ફોન પર બધું પાછું મેળવવા આ જ Google એકાઉન્ટથી સાઇન ઇન કરો. બીજું કંઈ જોઈતું નથી, તેથી આ એકાઉન્ટને સુરક્ષિત રાખો.';
+
+  @override
+  String get backupPhonesTitle => 'આ બૅકઅપના બીજા ફોન';
+
+  @override
+  String backupPhonesNote(int days) {
+    return 'તમે ડિલીટ કરેલી ફાઇલો $days દિવસ પછી Google Driveમાંથી પણ ડિલીટ થાય છે, પણ અહીં દેખાતા દરેક ફોન પરથી તે ડિલીટ થઈ જાય પછી જ. જે ફોન તમે હવે વાપરતા નથી તેને દૂર કરો.';
+  }
+
+  @override
+  String backupPhoneLast(String when) {
+    return 'છેલ્લો ફેરફાર: $when';
+  }
+
+  @override
+  String get backupPhoneRemoveTitle => 'આ ફોન દૂર કરવો છે?';
+
+  @override
+  String get backupPhoneRemoveBody =>
+      'તમે હવે વાપરતા ન હો તે જ ફોન દૂર કરો. પછી તમે ડિલીટ કરેલી ફાઇલો તેની રાહ જોયા વિના Google Driveમાંથી ડિલીટ થશે. તે ફોન પરનું કંઈ ડિલીટ નહીં થાય, અને તે ફરી બૅકઅપ લે તો આ યાદીમાં પાછો આવશે.';
+
+  @override
+  String get backupPhoneRemoved => 'ફોન દૂર કર્યો';
 
   @override
   String homeHello(String name) {

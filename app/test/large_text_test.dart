@@ -9,6 +9,7 @@ import 'package:dokki/core_ui/tokens.dart';
 import 'package:dokki/core_ui/widgets/action_dock.dart';
 import 'package:dokki/core_ui/widgets/common.dart';
 import 'package:dokki/features/capture_import/name_sheet.dart';
+import 'package:dokki/features/settings/settings_screen.dart';
 import 'package:dokki/features/vault_list/entry_card.dart';
 import 'package:dokki/features/vault_list/files_tab.dart';
 import 'package:dokki/l10n/l10n.dart';
@@ -183,6 +184,49 @@ void main() {
       expect(words().width, greaterThan(240));
     });
     expect(added, 0);
+  });
+
+  testWidgets('another phone in the backup and its Remove both have room', (
+    tester,
+  ) async {
+    final g = TestGraph(unlocked: true, signedIn: true);
+    g.syncState.phones = [
+      DeviceRecord(
+        id: '1a2b3c4d-0000-4000-8000-000000000001',
+        label: '',
+        isSelf: false,
+        createdAt: g.clock.now().subtract(const Duration(days: 1)),
+      ),
+    ];
+    await smallPhone(tester, g);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    Future<void> scroll(double step) => tester.scrollUntilVisible(
+      find.text('Remove'),
+      step,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsTab),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await scroll(100);
+    await tester.ensureVisible(find.text('Remove'));
+    await tester.pumpAndSettle();
+    final words = tester.getRect(find.text('Last change: Yesterday'));
+    final remove = tester.getRect(find.text('Remove'));
+    expect(remove.top, greaterThan(words.bottom));
+
+    // At the usual size it stands beside them. (The page got shorter.)
+    tester.platformDispatcher.textScaleFactorTestValue = 1;
+    await tester.pumpAndSettle();
+    await scroll(-100);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.text('Remove')).left,
+      greaterThan(tester.getRect(find.text('Last change: Yesterday')).right),
+    );
   });
 
   testWidgets('rows of chips stay apart', (tester) async {

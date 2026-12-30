@@ -389,6 +389,7 @@ Future<AppBoot> composeBoot() async {
         ids: ids,
         clock: clock,
         random: random,
+        nextHlc: context.nextHlc,
       );
 
       // §8.6 step 4 runs in the background and resumes across opens: the
@@ -768,7 +769,11 @@ Future<AppBoot> composeBoot() async {
             controller,
             context,
             syncState,
-            deviceLabel: Platform.localHostname,
+          ),
+          backupPhones: BackupPhones(
+            context: context,
+            syncState: syncState,
+            queue: controller,
           ),
           rotateKeys: rotateKeys,
           rotation: rotationDriver,
@@ -1000,16 +1005,14 @@ final class _DriveSyncLink implements SyncLink {
     this._setup,
     this._controller,
     this._context,
-    this._syncState, {
-    required this.deviceLabel,
-  });
+    this._syncState,
+  );
 
   final AccountAuth _auth;
   final SyncSetup _setup;
   final SyncController _controller;
   final VaultContext _context;
   final SyncStateRepositoryImpl _syncState;
-  final String deviceLabel;
 
   @override
   Future<CloudAuthState> authState() async {
@@ -1042,16 +1045,6 @@ final class _DriveSyncLink implements SyncLink {
     final uploaded = await _setup.ensureKeyringPublished(deviceId: deviceId);
     if (uploaded.isErr) {
       return uploaded;
-    }
-    // §9.9 step 5: tell the peers this device exists.
-    final announced = await _setup.announceDevice(
-      deviceId: deviceId,
-      label: deviceLabel,
-      hlc: _context.nextHlc(),
-      now: _context.now(),
-    );
-    if (announced.isErr) {
-      return announced;
     }
     _controller.enabled = true;
     return const Ok(null);
