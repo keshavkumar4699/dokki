@@ -58,7 +58,7 @@ object Looks {
         val gh = (h + cell - 1) / cell
         val n = gw * gh
         val light = Light(cell, gw, gh, IntArray(n), IntArray(n), IntArray(n))
-        brightest(px, w, h, light)
+        val squares = brightest(px, w, h, light)
         // Paper closes over what is narrower than this: letters, lines.
         for (map in arrayOf(light.r, light.g, light.b)) {
             slide(map, gw, gh, REACH, up = true)
@@ -88,7 +88,7 @@ object Looks {
             smooth(map, gw, gh)
             smooth(map, gw, gh)
         }
-        settle(px, w, h, light)
+        settle(light, squares)
         blur(light.picture, gw, gh)
         blur(light.picture, gw, gh)
         return light
@@ -100,29 +100,23 @@ object Looks {
      * the paper is: the less light there was, the more. Left like that, a
      * shadow would come out a little grey, with specks.
      */
-    private fun settle(px: IntArray, w: Int, h: Int, light: Light) {
-        val cell = light.cell
+    private fun settle(light: Light, squares: IntArray) {
         val gw = light.gw
         val gh = light.gh
-        val step = max(1, cell / 6)
+        val each = squares.size / (gw * gh)
         val count = IntArray(gw * gh)
         val maps = arrayOf(light.r, light.g, light.b)
         val sums = Array(3) { IntArray(gw * gh) }
-        for (gy in 0 until gh) {
-            for (gx in 0 until gw) {
-                val i = gy * gw + gx
-                if (light.picture[i] != 0) continue
-                val least = lum(light.r[i], light.g[i], light.b[i]) * PLAIN / 100
-                for (y in gy * cell until min(h, (gy + 1) * cell) step step) {
-                    for (x in gx * cell until min(w, (gx + 1) * cell) step step) {
-                        val c = px[y * w + x]
-                        if (lum(c) < least) continue
-                        sums[0][i] += (c shr 16) and 0xFF
-                        sums[1][i] += (c shr 8) and 0xFF
-                        sums[2][i] += c and 0xFF
-                        count[i]++
-                    }
-                }
+        for (i in count.indices) {
+            if (light.picture[i] != 0) continue
+            val least = max(1, lum(light.r[i], light.g[i], light.b[i]) * PLAIN / 100)
+            for (k in i * each until (i + 1) * each) {
+                val c = squares[k]
+                if (lum(c) < least) continue
+                sums[0][i] += c shr 16
+                sums[1][i] += (c shr 8) and 0xFF
+                sums[2][i] += c and 0xFF
+                count[i]++
             }
         }
         for (m in 0 until 3) {
@@ -369,16 +363,22 @@ object Looks {
     /** Whether channel [c] stands to its luminance [l] as [d] does to [m], [percent] more or less. */
     private fun alike(c: Int, l: Int, d: Int, m: Int, percent: Int): Boolean = abs(c * m - d * l) * 100L <= percent.toLong() * l * m
 
-    /** The brightest spot in every cell: means of small squares, so that noise does not count. */
-    private fun brightest(px: IntArray, w: Int, h: Int, light: Light) {
+    /**
+     * The brightest spot in every cell: means of small squares, so that
+     * noise does not count. Returns those of all squares, cell by cell.
+     */
+    private fun brightest(px: IntArray, w: Int, h: Int, light: Light): IntArray {
         val cell = light.cell
-        val s = max(1, cell / 4)
+        val s = max(1, (cell + 1) / 3)
+        val each = (cell + s - 1) / s * ((cell + s - 1) / s)
+        val squares = IntArray(light.gw * light.gh * each)
         for (gy in 0 until light.gh) {
             val y1 = min(h, (gy + 1) * cell)
             for (gx in 0 until light.gw) {
                 val x1 = min(w, (gx + 1) * cell)
                 var best = -1
                 val i = gy * light.gw + gx
+                var k = i * each
                 var y = gy * cell
                 while (y < y1) {
                     val ye = min(y1, y + s)
@@ -389,8 +389,8 @@ object Looks {
                         var g = 0
                         var b = 0
                         for (yy in y until ye) {
-                            for (k in yy * w + x until yy * w + xe) {
-                                val c = px[k]
+                            for (n in yy * w + x until yy * w + xe) {
+                                val c = px[n]
                                 r += (c shr 16) and 0xFF
                                 g += (c shr 8) and 0xFF
                                 b += c and 0xFF
@@ -400,6 +400,7 @@ object Looks {
                         r /= m
                         g /= m
                         b /= m
+                        squares[k++] = (r shl 16) or (g shl 8) or b
                         val l = lum(r, g, b)
                         if (l > best) {
                             best = l
@@ -413,6 +414,7 @@ object Looks {
                 }
             }
         }
+        return squares
     }
 
     /** The highest ([up]) or lowest value within [radius] cells, across and then down. */
@@ -525,7 +527,7 @@ object Looks {
 
     /**
      * Runs [each] over every pixel with [maps] read at its place, between
-     * the cells' middles; the values are 256ths.
+     * the middles of the cells they have a value for; those are 256ths.
      */
     private inline fun across(
         w: Int,
@@ -533,15 +535,33 @@ object Looks {
         light: Light,
         maps: Array<IntArray>,
         each: (i: Int, at: IntArray) -> Unit,
+    ) = across(w, h, light.cell, light.gw, light.gh, maps, each)
+
+    private inline fun across(
+        w: Int,
+        h: Int,
+        cell: Int,
+        gw: Int,
+        gh: Int,
+        maps: Array<IntArray>,
+        each: (i: Int, at: IntArray) -> Unit,
+    ) = over(w, h, cell, gw, gh, maps) { x, y, at -> each(y * w + x, at) }
+
+    private inline fun over(
+        w: Int,
+        h: Int,
+        cell: Int,
+        gw: Int,
+        gh: Int,
+        maps: Array<IntArray>,
+        each: (x: Int, y: Int, at: IntArray) -> Unit,
     ) {
-        val cell = light.cell
-        val gw = light.gw
         val rows = Array(maps.size) { IntArray(gw) }
         val at = IntArray(maps.size)
         for (y in 0 until h) {
             val fy = max(0, (y * 2 + 1 - cell) * 128 / cell)
-            val y0 = min(fy shr 8, light.gh - 1)
-            val y1 = min(y0 + 1, light.gh - 1)
+            val y0 = min(fy shr 8, gh - 1)
+            val y1 = min(y0 + 1, gh - 1)
             val ty = fy and 255
             for (m in maps.indices) {
                 val map = maps[m]
@@ -553,7 +573,7 @@ object Looks {
                 val x1 = min(x0 + 1, gw - 1)
                 val tx = fx and 255
                 for (m in maps.indices) at[m] = (rows[m][x0] * (256 - tx) + rows[m][x1] * tx) shr 8
-                each(y * w + x, at)
+                each(x, y, at)
             }
         }
     }
@@ -567,7 +587,7 @@ object Looks {
      */
     private fun magic(px: IntArray, w: Int, h: Int, card: Boolean) {
         val light = light(px, w, h)
-        flatten(px, w, h, light, 255, 255, 255)
+        whiten(px, w, h, light)
         val more = faint(px, w, h, light)
         val curve = curve(px, white = 238, darkest = 1, deepest = 96)
         val top = max(light.pageR, max(light.pageG, light.pageB))
@@ -615,7 +635,7 @@ object Looks {
     /** Shades of grey on white paper. */
     private fun grey(px: IntArray, w: Int, h: Int) {
         val light = light(px, w, h)
-        flatten(px, w, h, light, 255, 255, 255)
+        whiten(px, w, h, light)
         val more = faint(px, w, h, light)
         val curve = curve(px, white = 244, darkest = 1, deepest = 70)
         across(w, h, light, arrayOf(light.picture, more)) { i, at ->
@@ -642,6 +662,131 @@ object Looks {
             val g = min(255, ((c shr 8) and 0xFF) * toG * 256 / max(256, at[1]))
             val b = min(255, (c and 0xFF) * toB * 256 / max(256, at[2]))
             px[i] = (c and ALPHA) or (r shl 16) or (g shl 8) or b
+        }
+    }
+
+    /**
+     * Makes the paper white everywhere, and takes the sensor's noise off it.
+     *
+     * Whether there is anything on the paper is asked of squares about as
+     * large as a preview's pixels, whatever the size of the picture. A small
+     * picture has little noise left and the full one has all of it, so this
+     * is what makes a preview show what will be saved. Where there is print,
+     * its pixels stay as they are.
+     */
+    private fun whiten(px: IntArray, w: Int, h: Int, light: Light) {
+        val s = max(1, light.cell / SQUARES)
+        val gw = (w + s - 1) / s
+        val gh = (h + s - 1) / s
+        val dark = IntArray(gw * gh)
+        val column = IntArray(w) { it / s }
+        over(w, h, light.cell, light.gw, light.gh, arrayOf(light.r, light.g, light.b)) { x, y, at ->
+            val c = px[y * w + x]
+            val r = ((c shr 16) and 0xFF) * 65280 / max(256, at[0])
+            val g = ((c shr 8) and 0xFF) * 65280 / max(256, at[1])
+            val b = (c and 0xFF) * 65280 / max(256, at[2])
+            // Brighter than the paper counts, too, or noise would add up.
+            dark[y / s * gw + column[x]] += 255 - lum(r, g, b)
+            px[y * w + x] = (c and ALPHA) or (min(255, r) shl 16) or (min(255, g) shl 8) or min(255, b)
+        }
+        for (y in 0 until gh) {
+            val rows = min(h, (y + 1) * s) - y * s
+            for (x in 0 until gw) {
+                dark[y * gw + x] = dark[y * gw + x] * 16 / (rows * (min(w, (x + 1) * s) - x * s))
+            }
+        }
+        weigh(dark, gw, gh)
+        val open = opened(dark, s, gw, gh, light)
+        across(w, h, s, gw, gh, arrayOf(open)) { i, at ->
+            val share = at[0] shr 8
+            if (share < 255) {
+                val c = px[i]
+                val r = 255 - (255 - ((c shr 16) and 0xFF)) * share / 255
+                val g = 255 - (255 - ((c shr 8) and 0xFF)) * share / 255
+                val b = 255 - (255 - (c and 0xFF)) * share / 255
+                px[i] = (c and ALPHA) or (r shl 16) or (g shl 8) or b
+            }
+        }
+    }
+
+    /**
+     * How much there is on the paper, 0 to 255, for squares of [s] px that
+     * are [dark] (16ths of a level): 0 where it is no more than noise.
+     */
+    private fun opened(dark: IntArray, s: Int, gw: Int, gh: Int, light: Light): IntArray {
+        // The light's cell at every square.
+        val cell = IntArray(gw * gh) {
+            min(light.gh - 1, it / gw * s / light.cell) * light.gw + min(light.gw - 1, it % gw * s / light.cell)
+        }
+        val bright = IntArray(gw * gh) { max(1, lum(light.r[cell[it]], light.g[cell[it]], light.b[cell[it]])) }
+        // Noise makes neighbours differ, and everywhere. Print does so only
+        // where it is, and a tinted field nowhere but at its edge.
+        val t = TILE * SQUARES
+        val tw = (gw + t - 1) / t
+        val th = (gh + t - 1) / t
+        val noise = IntArray(tw * th)
+        val tone = IntArray(tw * th)
+        for (ty in 0 until th) {
+            for (tx in 0 until tw) {
+                val spreads = IntArray(1024)
+                val tones = IntArray(1024)
+                var groups = 0
+                var count = 0
+                for (y in ty * t until min(gh, (ty + 1) * t) step SQUARES) {
+                    for (x in tx * t until min(gw, (tx + 1) * t) step SQUARES) {
+                        var least = dark[y * gw + x]
+                        var most = least
+                        for (yy in y until min(gh, y + SQUARES)) {
+                            for (xx in x until min(gw, x + SQUARES)) {
+                                val v = dark[yy * gw + xx]
+                                least = min(least, v)
+                                most = max(most, v)
+                                tones[max(0, min(1023, v))]++
+                                count++
+                            }
+                        }
+                        // As the sensor gave it, before the light was divided out.
+                        spreads[min(1023, (most - least) * bright[y * gw + x] / 255)]++
+                        groups++
+                    }
+                }
+                noise[ty * tw + tx] = level(spreads, groups, 25)
+                tone[ty * tw + tx] = level(tones, count, 35)
+            }
+        }
+        val limit = IntArray(gw * gh)
+        over(gw, gh, t, tw, th, arrayOf(noise, tone)) { x, y, at ->
+            val i = y * gw + x
+            val n = at[0] / bright[i]
+            // The more noise, the less exact is the light, too.
+            limit[i] = max(16, min(at[1] shr 8, n * 3 / 2) + n * NOISE / 10)
+        }
+        val open = IntArray(gw * gh) { here(dark[it], limit[it]) }
+        // Close to print, less is enough: letters stay in one piece.
+        val near = open.copyOf()
+        weigh(near, gw, gh)
+        weigh(near, gw, gh)
+        for (i in open.indices) {
+            open[i] = max(light.picture[cell[i]], here(dark[i], limit[i] * (320 - near[i]) / 320))
+        }
+        return open
+    }
+
+    /** 0 up to [limit], 255 from 1.8 times as much. */
+    private fun here(dark: Int, limit: Int): Int = clamp((dark - limit) * 255 / max(1, limit * 4 / 5))
+
+    /** Weighs every value 2 against 1 for its neighbours, across and down. */
+    private fun weigh(map: IntArray, gw: Int, gh: Int) {
+        val pass = IntArray(map.size)
+        for (y in 0 until gh) {
+            for (x in 0 until gw) {
+                pass[y * gw + x] = map[y * gw + max(0, x - 1)] + 2 * map[y * gw + x] + map[y * gw + min(gw - 1, x + 1)]
+            }
+        }
+        for (y in 0 until gh) {
+            for (x in 0 until gw) {
+                map[y * gw + x] = (pass[max(0, y - 1) * gw + x] + 2 * pass[y * gw + x] + pass[min(gh - 1, y + 1) * gw + x] + 8) shr 4
+            }
         }
     }
 
@@ -674,7 +819,7 @@ object Looks {
      */
     private fun print(px: IntArray, w: Int, h: Int, cut: Int, soft: Int) {
         val light = light(px, w, h)
-        flatten(px, w, h, light, 255, 255, 255)
+        whiten(px, w, h, light)
         val ink = inkAround(px, w, h, light)
         across(w, h, light, arrayOf(ink, light.picture, grain(light))) { i, at ->
             val c = px[i]
@@ -733,7 +878,7 @@ object Looks {
     /** Print in grey, and of large dark areas only the outline. */
     private fun eco(px: IntArray, w: Int, h: Int) {
         val light = light(px, w, h)
-        flatten(px, w, h, light, 255, 255, 255)
+        whiten(px, w, h, light)
         val gw = light.gw
         val sum = IntArray(gw * light.gh)
         for (y in 0 until h) {
@@ -764,7 +909,7 @@ object Looks {
      */
     private fun ink(px: IntArray, w: Int, h: Int, color: Int?) {
         val light = light(px, w, h)
-        flatten(px, w, h, light, 255, 255, 255)
+        whiten(px, w, h, light)
         across(w, h, light, arrayOf(inkAround(px, w, h, light))) { i, at ->
             val c = px[i]
             val full = 255 - (at[0] shr 8)
@@ -852,11 +997,11 @@ object Looks {
     private fun level(hist: IntArray, count: Int, percent: Int): Int {
         val need = count.toLong() * percent / 100
         var seen = 0L
-        for (v in 0..255) {
+        for (v in hist.indices) {
             seen += hist[v]
             if (seen >= need) return v
         }
-        return 255
+        return hist.size - 1
     }
 
     private const val ALPHA = 0xFF shl 24
@@ -896,6 +1041,15 @@ object Looks {
 
     /** Noise makes paper look brighter than it is by no more than this (of 256). */
     private const val LOWEST = 218
+
+    /** Squares along a cell in which [whiten] looks for print. */
+    private const val SQUARES = 3
+
+    /** Cells along an area whose noise is measured by itself. */
+    private const val TILE = 16
+
+    /** Print is darker than paper by more than this many tenths of what noise makes neighbours differ. */
+    private const val NOISE = 17
 
     /** How far, in cells, print looks for its darkest neighbour first … */
     private const val CLOSE = 3

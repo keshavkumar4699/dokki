@@ -282,7 +282,8 @@ A fresh scan opens with its looks up. Each is a small picture of the page in tha
 - **Use on all pages** takes the look over to every page. A page added later gets the look the others share.
 - **The page's own light is measured first.** A shadow, a lamp on one side or a yellow bulb is taken out by dividing by it, so a portrait or a stamp on a certificate keeps its tones.
 - **Faint print stays.** Pencil, a tired printer and thin table lines are made stronger, and the paper between them stays clean, also in poor light.
-- **Limits.** In Black & white a hatched security pattern leaves grey blotches. Print that is hardly darker than its paper can lose parts.
+- **The saved page looks like its preview,** also from a dim room. A camera's noise only shows at full size, so it is told apart from print and left out.
+- **Limits.** In Black & white a hatched security pattern can leave a few grey spots. Print that is hardly darker than its paper can lose parts.
 
 ### Backdrop
 
@@ -536,7 +537,7 @@ The redesign is ready for a test on a real phone; production needs the open rows
 | Contrast of every text colour pair against 4.5:1, and every screen at the largest font size | Done | Claude Code | [Android accessibility guide](https://developer.android.com/guide/topics/ui/accessibility/apps); checked in the test harness |
 | Store text that leads with the value proposition | Done | Claude Code | In all ten languages |
 | Target Android 16, API level 36 | Done | Claude Code | Required for new apps and updates from 31 August 2026 ([source](https://developer.android.com/google/play/requirements/target-sdk)) |
-| Automated checks: 373 app tests, 774 package tests, 165 Kotlin tests, analysis, format, boundaries, translations | Done | Claude Code | All passing on 2026-12-30 |
+| Automated checks: 373 app tests, 776 package tests, 167 Kotlin tests, analysis, format, boundaries, translations | Done | Claude Code | All passing on 2026-12-30 |
 
 ### Risks to decide on
 

@@ -167,6 +167,65 @@ class LooksTest {
     }
 
     @Test
+    fun `a page in poor light is saved as clean as its preview shows it`() {
+        val times = 3
+        val bw = w * times
+        val bh = h * times
+        fun isLine(x: Int, y: Int) = x in 60..450 && y % 40 in 20..23 && x / 9 % 5 != 0
+        var seed = 11
+        val full = IntArray(bw * bh) {
+            val x = it % bw / times
+            val y = it / bw / times
+            seed = seed * 1103515245 + 12345
+            val noise = ((seed ushr 16) and 15) + ((seed ushr 20) and 15) + ((seed ushr 24) and 15) - 22
+            val v = min(255, max(0, (if (x * 2 + y > 830) 92 else 170) * (if (isLine(x, y)) 45 else 100) / 100 + noise))
+            (0xFF shl 24) or (v * 0x010101)
+        }
+        val small = IntArray(w * h) {
+            var sum = 0
+            for (y in 0 until times) for (x in 0 until times) sum += red(full[(it / w * times + y) * bw + it % w * times + x])
+            (0xFF shl 24) or (sum / (times * times) * 0x010101)
+        }
+        for (id in listOf("page.magic", "page.grey", "page.bw", "ink.black")) {
+            val saved = Looks.apply(full.copyOf(), bw, bh, id)!!
+            val shown = look(id, small.copyOf())
+            val grey = IntArray(2)
+            var paper = 0
+            var ink = 0
+            var print = 0
+            for (y in 24 until h - 24) {
+                for (x in 24 until w - 24) {
+                    if (abs(x * 2 + y - 830) < 40) continue
+                    val c = red(saved[(y * times + 1) * bw + x * times + 1])
+                    if (isLine(x, y)) {
+                        print++
+                        if (c < 128) ink++
+                    } else if (y % 40 !in 14..29) {
+                        paper++
+                        if (c < 235) grey[0]++
+                        if (red(shown[y * w + x]) < 235) grey[1]++
+                    }
+                }
+            }
+            assertTrue(grey[0] * 200 <= paper && grey[1] * 200 <= paper, "$id: ${grey[0]} grey spots saved, ${grey[1]} shown, of $paper")
+            assertTrue(ink * 10 >= print * 9, "$id: $ink of $print dark")
+        }
+    }
+
+    @Test
+    fun `a pale field stays as even as it was printed`() {
+        val page = IntArray(w * h) {
+            val v = if (it % w in 40..470 && it / w % 160 in 60..140) 188 else 220
+            (0xFF shl 24) or (v * 0x010101)
+        }
+        for (id in listOf("page.magic", "page.grey", "page.bw", "page.clear")) {
+            val px = look(id, page.copyOf())
+            val inside = (0 until w * h).filter { it % w in 52..458 && it / w % 160 in 72..128 }.map { red(px[it]) }
+            assertTrue(inside.max() - inside.min() <= 12, "$id: from ${inside.min()} to ${inside.max()}")
+        }
+    }
+
+    @Test
     fun `a photo on the page keeps its tones`() {
         val before = sheet()
         for (id in listOf("page.magic", "page.clear")) {
@@ -240,13 +299,13 @@ class LooksTest {
     private companion object {
         /** The same numbers as in `looks_test.dart`; one that changes breaks every recipe saved with that look. */
         val SUMS = mapOf(
-            "page.magic" to 4289798040L,
-            "card.magic" to 3414885591L,
+            "page.magic" to 1931928886L,
+            "card.magic" to 1057016437L,
             "page.clear" to 4024923316L,
-            "page.grey" to 2368332439L,
-            "page.bw" to 430994591L,
-            "page.bold" to 2092000764L,
-            "page.eco" to 2190703055L,
+            "page.grey" to 1905924472L,
+            "page.bw" to 957048648L,
+            "page.bold" to 2618054821L,
+            "page.eco" to 991441680L,
             "ink.own" to 2868810432L,
             "ink.black" to 3899588363L,
             "ink.blue" to 3878558170L,

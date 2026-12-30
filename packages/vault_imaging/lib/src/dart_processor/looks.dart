@@ -105,7 +105,7 @@ _Light _lightOf(Uint32List px, int w, int h) {
   final gh = (h + cell - 1) ~/ cell;
   final n = gw * gh;
   final light = _Light(cell, gw, gh);
-  _brightest(px, w, h, light);
+  final squares = _brightest(px, w, h, light);
   // Paper closes over what is narrower than this: letters, lines.
   for (final map in [light.r, light.g, light.b]) {
     _slide(map, gw, gh, _reach, up: true);
@@ -139,7 +139,7 @@ _Light _lightOf(Uint32List px, int w, int h) {
     _smooth(map, gw, gh);
     _smooth(map, gw, gh);
   }
-  _settle(px, w, h, light);
+  _settle(light, squares);
   _blur(light.picture, gw, gh);
   _blur(light.picture, gw, gh);
   return light;
@@ -149,36 +149,31 @@ _Light _lightOf(Uint32List px, int w, int h) {
 /// the brightest spots, and noise makes some of them brighter than the paper
 /// is: the less light there was, the more. Left like that, a shadow would
 /// come out a little grey, with specks.
-void _settle(Uint32List px, int w, int h, _Light light) {
-  final cell = light.cell;
+void _settle(_Light light, Uint32List squares) {
   final gw = light.gw;
   final gh = light.gh;
   final n = gw * gh;
-  final step = math.max(1, cell ~/ 6);
+  final each = squares.length ~/ n;
   final count = Int32List(n);
   final maps = [light.r, light.g, light.b];
   final sums = [Int32List(n), Int32List(n), Int32List(n)];
-  for (var gy = 0; gy < gh; gy++) {
-    for (var gx = 0; gx < gw; gx++) {
-      final i = gy * gw + gx;
-      if (light.picture[i] != 0) {
+  for (var i = 0; i < n; i++) {
+    if (light.picture[i] != 0) {
+      continue;
+    }
+    final least = math.max(
+      1,
+      _lum(light.r[i], light.g[i], light.b[i]) * _plain ~/ 100,
+    );
+    for (var k = i * each; k < (i + 1) * each; k++) {
+      final c = squares[k];
+      if (_lumOf(c) < least) {
         continue;
       }
-      final least = _lum(light.r[i], light.g[i], light.b[i]) * _plain ~/ 100;
-      final y1 = math.min(h, (gy + 1) * cell);
-      final x1 = math.min(w, (gx + 1) * cell);
-      for (var y = gy * cell; y < y1; y += step) {
-        for (var x = gx * cell; x < x1; x += step) {
-          final c = px[y * w + x];
-          if (_lumOf(c) < least) {
-            continue;
-          }
-          sums[0][i] += (c >> 16) & 0xFF;
-          sums[1][i] += (c >> 8) & 0xFF;
-          sums[2][i] += c & 0xFF;
-          count[i]++;
-        }
-      }
+      sums[0][i] += c >> 16;
+      sums[1][i] += (c >> 8) & 0xFF;
+      sums[2][i] += c & 0xFF;
+      count[i]++;
     }
   }
   for (var m = 0; m < 3; m++) {
@@ -518,16 +513,19 @@ bool _alike(int c, int l, int d, int m, int percent) =>
     (c * m - d * l).abs() * 100 <= percent * l * m;
 
 /// The brightest spot in every cell: means of small squares, so that noise
-/// does not count.
-void _brightest(Uint32List px, int w, int h, _Light light) {
+/// does not count. Returns those of all squares, cell by cell.
+Uint32List _brightest(Uint32List px, int w, int h, _Light light) {
   final cell = light.cell;
-  final s = math.max(1, cell ~/ 4);
+  final s = math.max(1, (cell + 1) ~/ 3);
+  final each = (cell + s - 1) ~/ s * ((cell + s - 1) ~/ s);
+  final squares = Uint32List(light.gw * light.gh * each);
   for (var gy = 0; gy < light.gh; gy++) {
     final y1 = math.min(h, (gy + 1) * cell);
     for (var gx = 0; gx < light.gw; gx++) {
       final x1 = math.min(w, (gx + 1) * cell);
       var best = -1;
       final i = gy * light.gw + gx;
+      var k = i * each;
       var y = gy * cell;
       while (y < y1) {
         final ye = math.min(y1, y + s);
@@ -538,8 +536,8 @@ void _brightest(Uint32List px, int w, int h, _Light light) {
           var g = 0;
           var b = 0;
           for (var yy = y; yy < ye; yy++) {
-            for (var k = yy * w + x; k < yy * w + xe; k++) {
-              final c = px[k];
+            for (var n = yy * w + x; n < yy * w + xe; n++) {
+              final c = px[n];
               r += (c >> 16) & 0xFF;
               g += (c >> 8) & 0xFF;
               b += c & 0xFF;
@@ -549,6 +547,7 @@ void _brightest(Uint32List px, int w, int h, _Light light) {
           r ~/= m;
           g ~/= m;
           b ~/= m;
+          squares[k++] = (r << 16) | (g << 8) | b;
           final l = _lum(r, g, b);
           if (l > best) {
             best = l;
@@ -562,6 +561,7 @@ void _brightest(Uint32List px, int w, int h, _Light light) {
       }
     }
   }
+  return squares;
 }
 
 /// The highest ([up]) or lowest value within [radius] cells, across and then
@@ -701,22 +701,39 @@ void _blur(Int32List map, int gw, int gh) {
 }
 
 /// Runs [each] over every pixel with [maps] read at its place, between the
-/// cells' middles; the values are 256ths.
+/// middles of the light's cells; the values are 256ths.
 void _across(
   int w,
   int h,
   _Light light,
   List<Int32List> maps,
   void Function(int i, Int32List at) each,
+) => _over(
+  w,
+  h,
+  light.cell,
+  light.gw,
+  light.gh,
+  maps,
+  (x, y, at) => each(y * w + x, at),
+);
+
+/// [_across] for maps with a value for every [cell] × [cell] px.
+void _over(
+  int w,
+  int h,
+  int cell,
+  int gw,
+  int gh,
+  List<Int32List> maps,
+  void Function(int x, int y, Int32List at) each,
 ) {
-  final cell = light.cell;
-  final gw = light.gw;
   final rows = [for (final _ in maps) Int32List(gw)];
   final at = Int32List(maps.length);
   for (var y = 0; y < h; y++) {
     final fy = math.max(0, (y * 2 + 1 - cell) * 128 ~/ cell);
-    final y0 = math.min(fy >> 8, light.gh - 1);
-    final y1 = math.min(y0 + 1, light.gh - 1);
+    final y0 = math.min(fy >> 8, gh - 1);
+    final y1 = math.min(y0 + 1, gh - 1);
     final ty = fy & 255;
     for (var m = 0; m < maps.length; m++) {
       final map = maps[m];
@@ -732,7 +749,7 @@ void _across(
       for (var m = 0; m < maps.length; m++) {
         at[m] = (rows[m][x0] * (256 - tx) + rows[m][x1] * tx) >> 8;
       }
-      each(y * w + x, at);
+      each(x, y, at);
     }
   }
 }
@@ -744,7 +761,7 @@ void _across(
 /// half as strong, since a yellow lamp has its share in it.
 void _magic(Uint32List px, int w, int h, {required bool card}) {
   final light = _lightOf(px, w, h);
-  _flatten(px, w, h, light, 255, 255, 255);
+  _whiten(px, w, h, light);
   final faint = _faint(px, w, h, light);
   final curve = _curve(px, white: 238, darkest: 1, deepest: 96);
   final top = math.max(light.pageR, math.max(light.pageG, light.pageB));
@@ -800,7 +817,7 @@ void _clear(Uint32List px, int w, int h) {
 /// Shades of grey on white paper.
 void _grey(Uint32List px, int w, int h) {
   final light = _lightOf(px, w, h);
-  _flatten(px, w, h, light, 255, 255, 255);
+  _whiten(px, w, h, light);
   final faint = _faint(px, w, h, light);
   final curve = _curve(px, white: 244, darkest: 1, deepest: 70);
   _across(w, h, light, [light.picture, faint], (i, at) {
@@ -850,6 +867,160 @@ void _flatten(
   });
 }
 
+/// Makes the paper white everywhere, and takes the sensor's noise off it.
+///
+/// Whether there is anything on the paper is asked of squares about as large
+/// as a preview's pixels, whatever the size of the picture. A small picture
+/// has little noise left and the full one has all of it, so this is what
+/// makes a preview show what will be saved. Where there is print, its pixels
+/// stay as they are.
+void _whiten(Uint32List px, int w, int h, _Light light) {
+  final s = math.max(1, light.cell ~/ _squares);
+  final gw = (w + s - 1) ~/ s;
+  final gh = (h + s - 1) ~/ s;
+  final dark = Int32List(gw * gh);
+  _over(w, h, light.cell, light.gw, light.gh, [light.r, light.g, light.b], (
+    x,
+    y,
+    at,
+  ) {
+    final c = px[y * w + x];
+    final r = ((c >> 16) & 0xFF) * 65280 ~/ math.max(256, at[0]);
+    final g = ((c >> 8) & 0xFF) * 65280 ~/ math.max(256, at[1]);
+    final b = (c & 0xFF) * 65280 ~/ math.max(256, at[2]);
+    // Brighter than the paper counts, too, or noise would add up.
+    dark[y ~/ s * gw + x ~/ s] += 255 - _lum(r, g, b);
+    px[y * w + x] =
+        (c & _alpha) |
+        (math.min(255, r) << 16) |
+        (math.min(255, g) << 8) |
+        math.min(255, b);
+  });
+  for (var y = 0; y < gh; y++) {
+    final rows = math.min(h, (y + 1) * s) - y * s;
+    for (var x = 0; x < gw; x++) {
+      final cols = math.min(w, (x + 1) * s) - x * s;
+      dark[y * gw + x] = dark[y * gw + x] * 16 ~/ (rows * cols);
+    }
+  }
+  _weigh(dark, gw, gh);
+  final open = _opened(dark, s, gw, gh, light);
+  _over(w, h, s, gw, gh, [open], (x, y, at) {
+    final share = at[0] >> 8;
+    if (share < 255) {
+      final c = px[y * w + x];
+      final r = 255 - (255 - ((c >> 16) & 0xFF)) * share ~/ 255;
+      final g = 255 - (255 - ((c >> 8) & 0xFF)) * share ~/ 255;
+      final b = 255 - (255 - (c & 0xFF)) * share ~/ 255;
+      px[y * w + x] = (c & _alpha) | (r << 16) | (g << 8) | b;
+    }
+  });
+}
+
+/// How much there is on the paper, 0 to 255, for squares of [s] px that are
+/// [dark] (16ths of a level): 0 where it is no more than noise.
+Int32List _opened(Int32List dark, int s, int gw, int gh, _Light light) {
+  final n = gw * gh;
+  // The light's cell at every square, and how bright that is.
+  final cell = Int32List(n);
+  final bright = Int32List(n);
+  for (var i = 0; i < n; i++) {
+    final y = math.min(light.gh - 1, i ~/ gw * s ~/ light.cell);
+    final x = math.min(light.gw - 1, i % gw * s ~/ light.cell);
+    final j = y * light.gw + x;
+    cell[i] = j;
+    bright[i] = math.max(1, _lum(light.r[j], light.g[j], light.b[j]));
+  }
+  // Noise makes neighbours differ, and everywhere. Print does so only where
+  // it is, and a tinted field nowhere but at its edge.
+  const t = _tile * _squares;
+  final tw = (gw + t - 1) ~/ t;
+  final th = (gh + t - 1) ~/ t;
+  final noise = Int32List(tw * th);
+  final tone = Int32List(tw * th);
+  for (var ty = 0; ty < th; ty++) {
+    for (var tx = 0; tx < tw; tx++) {
+      final spreads = Int32List(1024);
+      final tones = Int32List(1024);
+      var groups = 0;
+      var count = 0;
+      for (var y = ty * t; y < math.min(gh, (ty + 1) * t); y += _squares) {
+        for (var x = tx * t; x < math.min(gw, (tx + 1) * t); x += _squares) {
+          var least = dark[y * gw + x];
+          var most = least;
+          for (var yy = y; yy < math.min(gh, y + _squares); yy++) {
+            for (var xx = x; xx < math.min(gw, x + _squares); xx++) {
+              final v = dark[yy * gw + xx];
+              least = math.min(least, v);
+              most = math.max(most, v);
+              tones[math.max(0, math.min(1023, v))]++;
+              count++;
+            }
+          }
+          // As the sensor gave it, before the light was divided out.
+          final spread = (most - least) * bright[y * gw + x] ~/ 255;
+          spreads[math.min(1023, spread)]++;
+          groups++;
+        }
+      }
+      noise[ty * tw + tx] = _level(spreads, groups, 25);
+      tone[ty * tw + tx] = _level(tones, count, 35);
+    }
+  }
+  final limit = Int32List(n);
+  _over(gw, gh, t, tw, th, [noise, tone], (x, y, at) {
+    final i = y * gw + x;
+    final grain = at[0] ~/ bright[i];
+    // The more noise, the less exact is the light, too.
+    limit[i] = math.max(
+      16,
+      math.min(at[1] >> 8, grain * 3 ~/ 2) + grain * _differ ~/ 10,
+    );
+  });
+  final open = Int32List(n);
+  for (var i = 0; i < n; i++) {
+    open[i] = _here(dark[i], limit[i]);
+  }
+  // Close to print, less is enough: letters stay in one piece.
+  final near = Int32List.fromList(open);
+  _weigh(near, gw, gh);
+  _weigh(near, gw, gh);
+  for (var i = 0; i < n; i++) {
+    open[i] = math.max(
+      light.picture[cell[i]],
+      _here(dark[i], limit[i] * (320 - near[i]) ~/ 320),
+    );
+  }
+  return open;
+}
+
+/// 0 up to [limit], 255 from 1.8 times as much.
+int _here(int dark, int limit) =>
+    _clamp((dark - limit) * 255 ~/ math.max(1, limit * 4 ~/ 5));
+
+/// Weighs every value 2 against 1 for its neighbours, across and down.
+void _weigh(Int32List map, int gw, int gh) {
+  final pass = Int32List(map.length);
+  for (var y = 0; y < gh; y++) {
+    for (var x = 0; x < gw; x++) {
+      pass[y * gw + x] =
+          map[y * gw + math.max(0, x - 1)] +
+          2 * map[y * gw + x] +
+          map[y * gw + math.min(gw - 1, x + 1)];
+    }
+  }
+  for (var y = 0; y < gh; y++) {
+    for (var x = 0; x < gw; x++) {
+      map[y * gw + x] =
+          (pass[math.max(0, y - 1) * gw + x] +
+              2 * pass[y * gw + x] +
+              pass[math.min(gh - 1, y + 1) * gw + x] +
+              8) >>
+          4;
+    }
+  }
+}
+
 /// From the [darkest] hundredth of [px] (at most [deepest]) to [white]:
 /// black to white, a little steeper in the middle.
 Int32List _curve(
@@ -890,7 +1061,7 @@ void _print(
   required int soft,
 }) {
   final light = _lightOf(px, w, h);
-  _flatten(px, w, h, light, 255, 255, 255);
+  _whiten(px, w, h, light);
   final ink = _inkAround(px, w, h, light);
   _across(w, h, light, [ink, light.picture, _grain(light)], (i, at) {
     final c = px[i];
@@ -977,7 +1148,7 @@ Int32List _darkestAround(
 /// Print in grey, and of large dark areas only the outline.
 void _eco(Uint32List px, int w, int h) {
   final light = _lightOf(px, w, h);
-  _flatten(px, w, h, light, 255, 255, 255);
+  _whiten(px, w, h, light);
   final gw = light.gw;
   final sum = Int32List(gw * light.gh);
   for (var y = 0; y < h; y++) {
@@ -1006,7 +1177,7 @@ void _eco(Uint32List px, int w, int h) {
 /// impression. A pen that hardly wrote is brought to full strength.
 void _ink(Uint32List px, int w, int h, int? color) {
   final light = _lightOf(px, w, h);
-  _flatten(px, w, h, light, 255, 255, 255);
+  _whiten(px, w, h, light);
   _across(w, h, light, [_inkAround(px, w, h, light)], (i, at) {
     final c = px[i];
     final full = 255 - (at[0] >> 8);
@@ -1117,13 +1288,13 @@ int _percentile(Int32List values, int percent) {
 int _level(Int32List hist, int count, int percent) {
   final need = count * percent ~/ 100;
   var seen = 0;
-  for (var v = 0; v < 256; v++) {
+  for (var v = 0; v < hist.length; v++) {
     seen += hist[v];
     if (seen >= need) {
       return v;
     }
   }
-  return 255;
+  return hist.length - 1;
 }
 
 const _alpha = 0xFF000000;
@@ -1165,6 +1336,16 @@ const _plain = 88;
 
 /// Noise makes paper look brighter than it is by no more than this (of 256).
 const _lowest = 218;
+
+/// Squares along a cell in which [_whiten] looks for print.
+const _squares = 3;
+
+/// Cells along an area whose noise is measured by itself.
+const _tile = 16;
+
+/// Print is darker than paper by more than this many tenths of what noise
+/// makes neighbours differ.
+const _differ = 17;
 
 /// How far, in cells, print looks for its darkest neighbour first …
 const _close = 3;

@@ -67,13 +67,13 @@ int _checksum(Uint32List px) {
 /// The same numbers as in `LooksTest.kt`; one that changes breaks every
 /// recipe saved with that look.
 const _sums = {
-  'page.magic': 4289798040,
-  'card.magic': 3414885591,
+  'page.magic': 1931928886,
+  'card.magic': 1057016437,
   'page.clear': 4024923316,
-  'page.grey': 2368332439,
-  'page.bw': 430994591,
-  'page.bold': 2092000764,
-  'page.eco': 2190703055,
+  'page.grey': 1905924472,
+  'page.bw': 957048648,
+  'page.bold': 2618054821,
+  'page.eco': 991441680,
   'ink.own': 2868810432,
   'ink.black': 3899588363,
   'ink.blue': 3878558170,
@@ -157,6 +157,86 @@ void main() {
       }
       expect(alone, greaterThan(12000), reason: id);
       expect(beside * 10, greaterThan(alone * 9), reason: id);
+    }
+  });
+
+  test('a page in poor light is saved as clean as its preview shows it', () {
+    const times = 3;
+    const bw = _w * times;
+    const bh = _h * times;
+    bool isLine(int x, int y) =>
+        x >= 60 && x <= 450 && y % 40 >= 20 && y % 40 <= 23 && x ~/ 9 % 5 != 0;
+    var seed = 11;
+    final full = Uint32List(bw * bh);
+    for (var i = 0; i < full.length; i++) {
+      final (x, y) = (i % bw ~/ times, i ~/ bw ~/ times);
+      seed = (seed * 1103515245 + 12345) & 0xFFFFFFFF;
+      final noise =
+          ((seed >> 16) & 15) + ((seed >> 20) & 15) + ((seed >> 24) & 15) - 22;
+      final light = (x * 2 + y > 830 ? 92 : 170) * (isLine(x, y) ? 45 : 100);
+      final v = math.min(255, math.max(0, light ~/ 100 + noise));
+      full[i] = 0xFF000000 | (v * 0x010101);
+    }
+    final small = Uint32List(_w * _h);
+    for (var i = 0; i < small.length; i++) {
+      var sum = 0;
+      for (var y = 0; y < times; y++) {
+        for (var x = 0; x < times; x++) {
+          final at = (i ~/ _w * times + y) * bw + i % _w * times + x;
+          sum += full[at] & 0xFF;
+        }
+      }
+      small[i] = 0xFF000000 | (sum ~/ (times * times) * 0x010101);
+    }
+    for (final id in ['page.magic', 'page.grey', 'page.bw', 'ink.black']) {
+      final saved = Uint32List.fromList(full);
+      final shown = Uint32List.fromList(small);
+      applyLookToPixels(saved, bw, bh, id);
+      applyLookToPixels(shown, _w, _h, id);
+      final grey = [0, 0];
+      var paper = 0;
+      var ink = 0;
+      var print = 0;
+      for (var y = 24; y < _h - 24; y++) {
+        for (var x = 24; x < _w - 24; x++) {
+          if ((x * 2 + y - 830).abs() < 40) {
+            continue;
+          }
+          final c = (saved[(y * times + 1) * bw + x * times + 1] >> 16) & 0xFF;
+          if (isLine(x, y)) {
+            print++;
+            ink += c < 128 ? 1 : 0;
+          } else if (y % 40 < 14 || y % 40 > 29) {
+            paper++;
+            grey[0] += c < 235 ? 1 : 0;
+            grey[1] += ((shown[y * _w + x] >> 16) & 0xFF) < 235 ? 1 : 0;
+          }
+        }
+      }
+      expect(grey[0] * 200, lessThanOrEqualTo(paper), reason: '$id saved');
+      expect(grey[1] * 200, lessThanOrEqualTo(paper), reason: '$id shown');
+      expect(ink * 10, greaterThanOrEqualTo(print * 9), reason: '$id print');
+    }
+  });
+
+  test('a pale field stays as even as it was printed', () {
+    bool isField(int i, int edge) =>
+        i % _w >= 40 + edge &&
+        i % _w <= 470 - edge &&
+        i ~/ _w % 160 >= 60 + edge &&
+        i ~/ _w % 160 <= 140 - edge;
+    final page = Uint32List(_w * _h);
+    for (var i = 0; i < page.length; i++) {
+      page[i] = 0xFF000000 | ((isField(i, 0) ? 188 : 220) * 0x010101);
+    }
+    for (final id in ['page.magic', 'page.grey', 'page.bw', 'page.clear']) {
+      final px = Uint32List.fromList(page);
+      applyLookToPixels(px, _w, _h, id);
+      final inside = [
+        for (var i = 0; i < px.length; i++)
+          if (isField(i, 12)) (px[i] >> 16) & 0xFF,
+      ]..sort();
+      expect(inside.last - inside.first, lessThanOrEqualTo(12), reason: id);
     }
   });
 
