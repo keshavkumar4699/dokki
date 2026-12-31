@@ -3,9 +3,12 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:dokki/bootstrap/app_graph.dart';
+import 'package:dokki/bootstrap/intake.dart';
 import 'package:dokki/bootstrap/scanner.dart';
+import 'package:dokki/bootstrap/sounds.dart';
 import 'package:dokki/core_ui/clipboard.dart';
 import 'package:vault_app_core/vault_app_core.dart';
 import 'package:vault_domain/vault_domain.dart';
@@ -199,11 +202,32 @@ final class FakeImageProcessor implements ImageProcessor {
   final InMemoryBlobStore store;
   final List<List<ImageOp>> applied = [];
 
+  /// For each of [applied], how small it was asked for.
+  final List<DecodeSpec?> decodes = [];
+
+  /// What its results look like, for the tests that show them: a picture
+  /// goes in front of the text.
+  Future<List<int>> Function(List<ImageOp> ops)? picture;
+
+  /// What a recipe fails with, or `null` where it does not.
+  VaultFailure? Function(List<ImageOp> ops)? refuses;
+
   static List<int> encode(int w, int h, [String ops = '']) =>
       utf8.encode('${w}x$h|$ops');
 
+  /// Two by two grey pixels (BMP).
+  static final List<int> grey = [
+    ...[0x42, 0x4D, 70, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0],
+    ...[40, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 1, 0, 24, 0],
+    ...List.filled(24, 0),
+    for (var row = 0; row < 2; row++) ...[...List.filled(6, 128), 0, 0],
+  ];
+
+  static const _textFollows = [0, 0x7C, 0, 0x7C, 0];
+
   static (int, int, String) decode(List<int> bytes) {
-    final text = utf8.decode(bytes);
+    final last = bytes.lastIndexOf(0);
+    final text = utf8.decode(last < 0 ? bytes : bytes.sublist(last + 1));
     final bar = text.indexOf('|');
     final dims = text.substring(0, bar).split('x');
     return (int.parse(dims[0]), int.parse(dims[1]), text.substring(bar + 1));
@@ -226,7 +250,13 @@ final class FakeImageProcessor implements ImageProcessor {
     DecodeSpec? decode,
     ProgressSink? progress,
     CancellationToken? cancel,
-  }) => applyChain(source, chain: [ops], progress: progress, cancel: cancel);
+  }) => applyChain(
+    source,
+    chain: [ops],
+    decode: decode,
+    progress: progress,
+    cancel: cancel,
+  );
 
   @override
   Future<Result<ProcessedImage, VaultFailure>> applyChain(
@@ -243,16 +273,42 @@ final class FakeImageProcessor implements ImageProcessor {
     var (w, h, log) = FakeImageProcessor.decode(bytes);
     for (final ops in chain) {
       applied.add(ops);
+      decodes.add(decode);
+      if (refuses?.call(ops) case final failure?) {
+        return Err(failure);
+      }
       for (final op in ops) {
         cancel?.throwIfCancelled();
         if (op is RotateOp && op.quarterTurns.isOdd) {
           (w, h) = (h, w);
         }
+        if (op is CropOp) {
+          (w, h) = ((w * op.rect.width).round(), (h * op.rect.height).round());
+        }
+        if (op case PerspectiveOp(:final quad, :final aspect)) {
+          // As wide as the outline, in the shape the recipe gives it.
+          final width =
+              (quad.topRight.x + quad.bottomRight.x) / 2 -
+              (quad.topLeft.x + quad.bottomLeft.x) / 2;
+          final height =
+              (quad.bottomLeft.y + quad.bottomRight.y) / 2 -
+              (quad.topLeft.y + quad.topRight.y) / 2;
+          (w, h) = (
+            (w * width).round(),
+            aspect == null
+                ? (h * height).round()
+                : (w * width / aspect).round(),
+          );
+        }
         log = '$log${op.opType};';
       }
     }
+    final looks = await picture?.call(chain.expand((ops) => ops).toList());
     final written = await store.write(
-      Stream.value(encode(w, h, log)),
+      Stream.value([
+        if (looks != null) ...[...looks, ..._textFollows],
+        ...encode(w, h, log),
+      ]),
       storageClass: StorageClass.asset,
       expectedSize: 0,
     );
@@ -364,8 +420,31 @@ final class FakeSyncRunner implements SyncRunner {
   }
 }
 
-/// Only the status reads are real; everything else throws if reached.
+/// Only the status and the list of phones are real; everything else throws
+/// if reached.
 final class FakeSyncStateRepository implements SyncStateRepository {
+  /// The phones of this backup, this one left out.
+  List<DeviceRecord> phones = [];
+
+  /// What removing a phone fails with (`null`: it works).
+  VaultFailure? forgetFailure;
+
+  @override
+  Future<Result<List<DeviceRecord>, VaultFailure>> listDevices() async =>
+      Ok([...phones]);
+
+  @override
+  Future<Result<void, VaultFailure>> forgetDevice(
+    DeviceId id, {
+    required DateTime now,
+  }) async {
+    if (forgetFailure case final failure?) {
+      return Err(failure);
+    }
+    phones.removeWhere((phone) => phone.id == id);
+    return const Ok(null);
+  }
+
   @override
   Future<Result<List<SyncQueueItem>, VaultFailure>> pendingOps() async =>
       const Ok([]);
@@ -530,10 +609,13 @@ final class FakeKeyManager implements KeyManager {
   @override
   Future<Result<void, VaultFailure>> recoverOnThisDevice({
     required String recoveryPassphrase,
+    RecoveryKeyringBlob? keyring,
   }) async {
-    if (recoveryPassphrase != passphrase) {
+    if (recoveryPassphrase !=
+        (keyring == null ? passphrase : keyring.recoverySecret)) {
       return const Err(AuthenticationFailed(-1));
     }
+    passphrase = recoveryPassphrase;
     invalidated = false;
     _unlocked = true;
     return const Ok(null);
@@ -554,7 +636,10 @@ final class FakeKeyManager implements KeyManager {
   @override
   Future<Result<void, VaultFailure>> changeRecoveryPassphrase(
     String newPassphrase,
-  ) async => const Ok(null);
+  ) async {
+    passphrase = newPassphrase;
+    return const Ok(null);
+  }
 
   @override
   Future<Result<void, VaultFailure>> rotate({
@@ -613,6 +698,12 @@ final class FakeKeyManager implements KeyManager {
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 
+/// A picture of one white pixel that the engine can decode.
+final Uint8List onePixel = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/'
+  'PchI7wAAAABJRU5ErkJggg==',
+);
+
 ImportSource sourceOf(int w, int h) {
   final bytes = FakeImageProcessor.encode(w, h);
   return ImportSource(
@@ -638,6 +729,9 @@ final class FakeClipboard implements SensitiveClipboard {
   final List<String> copied = [];
   int clears = 0;
 
+  /// Android shows no app the clipboard while it is in the background.
+  bool hidden = false;
+
   @override
   Future<void> copy(String text) async {
     current = text;
@@ -646,7 +740,7 @@ final class FakeClipboard implements SensitiveClipboard {
 
   @override
   Future<bool> clearIfStill(String text) async {
-    if (current != text) {
+    if (hidden || current != text) {
       return false;
     }
     current = null;
@@ -663,7 +757,90 @@ final class RecordingAnalytics implements AnalyticsPort {
   void report(VaultEvent event) => events.add(event);
 }
 
+/// The phone's remembered choices, in memory.
+final class InMemoryChoices implements DeviceChoicesRepository {
+  final Map<String, String> all = {};
+
+  @override
+  Future<Result<Map<String, String>, VaultFailure>> loadChoices() async =>
+      Ok(Map.of(all));
+
+  @override
+  Future<Result<void, VaultFailure>> saveChoice(
+    String key,
+    String? value,
+  ) async {
+    value == null ? all.remove(key) : all[key] = value;
+    return const Ok(null);
+  }
+}
+
+/// Which sounds the app asked for.
+final class RecordingSounds implements SoundPlayer {
+  final List<DokkiSound> played = [];
+
+  @override
+  void prepare() {}
+
+  @override
+  void play(DokkiSound sound) => played.add(sound);
+}
+
 // ── Scanner ─────────────────────────────────────────────────────────────
+
+/// What a paper says, for widget tests: [papers] by the picture's blob, or
+/// [lines] for every other one.
+final class FakeTextReader implements TextReader {
+  List<PaperLine> lines = const [];
+  final Map<String, List<PaperLine>> papers = {};
+
+  /// What reading fails with (`null`: it works).
+  VaultFailure? fails;
+
+  /// Holds every reading until completed (`null`: at once).
+  Completer<void>? gate;
+
+  /// The pictures that were read, in order.
+  final List<String> asked = [];
+
+  /// A page with [text], one line under the other, each sign one fiftieth
+  /// of it wide.
+  static List<PaperLine> page(List<String> text) => [
+    for (final (i, line) in text.indexed)
+      if (line.isNotEmpty) at(0.1, 0.1 + i * 0.1, line),
+  ];
+
+  static PaperLine at(double x, double y, String text) {
+    final right = (x + text.length / 50).clamp(0.0, 1.0);
+    return PaperLine(
+      text: text,
+      sure: List.filled(text.length, 0.99),
+      rivals: '~' * text.length,
+      rivalSure: List.filled(text.length, 0),
+      at: [for (var i = 0; i < text.length; i++) (i + 0.5) / text.length],
+      place: Quad(
+        PointN(x, y),
+        PointN(right, y),
+        PointN(right, y + 0.05),
+        PointN(x, y + 0.05),
+      ),
+    );
+  }
+
+  @override
+  Future<Result<List<PaperLine>, VaultFailure>> read(
+    BlobHandle source, {
+    CancellationToken? cancel,
+  }) async {
+    asked.add(source.token);
+    await gate?.future;
+    cancel?.throwIfCancelled();
+    if (fails case final failure?) {
+      return Err(failure);
+    }
+    return Ok(papers[source.token] ?? lines);
+  }
+}
 
 /// The camera for widget tests: [start] answers [startResult]; each
 /// [capture] hands out the next of [shots] (a `<w>x<h>` fake image).
@@ -686,6 +863,9 @@ final class FakeDocumentScanner implements DocumentScanner {
   int discarded = 0;
   bool? torchOn;
 
+  /// Whether the camera was last told to look for a page.
+  bool? tracing;
+
   // Lives as long as the test graph; nothing to close in a test.
   // ignore: close_sinks
   final StreamController<ScanFrame> cornerEvents =
@@ -696,8 +876,12 @@ final class FakeDocumentScanner implements DocumentScanner {
     required bool traceDocuments,
   }) async {
     starts++;
+    tracing = traceDocuments;
     return startResult;
   }
+
+  @override
+  Future<void> trace({required bool on}) async => tracing = on;
 
   @override
   Stream<ScanFrame> corners() => cornerEvents.stream;
@@ -718,6 +902,122 @@ final class FakeDocumentScanner implements DocumentScanner {
 
   @override
   Future<void> stop() async => stops++;
+}
+
+// ── Files from outside ──────────────────────────────────────────────────
+
+/// A file from outside. As a PDF with these [pages], locked if it takes a
+/// word to open it ([opensWith]); or, as [FakeIncoming.picture], a picture.
+/// With a [problem] it does not open.
+final class FakeIncoming implements IncomingFile {
+  FakeIncoming.pdf(
+    this.pages, {
+    this.name = 'paper.pdf',
+    this.opensWith,
+    this.problem,
+  }) : isPdf = true;
+
+  FakeIncoming.picture(int width, int height, {this.name, this.problem})
+    : pages = [(width, height)],
+      opensWith = null,
+      isPdf = false;
+
+  @override
+  final String? name;
+
+  /// The pages' sizes.
+  final List<(int, int)> pages;
+  final bool isPdf;
+  final String? opensWith;
+
+  /// Why it does not open; a test that tries again takes it away.
+  IntakeProblem? problem;
+
+  final List<String?> tried = [];
+  int drops = 0;
+
+  /// Which pages were looked at in small.
+  final List<int> glanced = [];
+
+  @override
+  Future<Result<OpenedFile, IntakeProblem>> open({String? password}) async {
+    tried.add(password);
+    if (problem case final problem?) {
+      return Err(problem);
+    }
+    if (password != opensWith) {
+      return Err(
+        password == null ? IntakeProblem.locked : IntakeProblem.wrongPassword,
+      );
+    }
+    final title = titleFromFileName(name);
+    return Ok(
+      OpenedFile(
+        isPdf: isPdf,
+        pages: [
+          for (final (w, h) in pages)
+            ImportSource(
+              open: () => sourceOf(w, h).open(),
+              byteSize: 1,
+              displayName: title,
+            ),
+        ],
+        glance: (index) async {
+          glanced.add(index);
+          return onePixel;
+        },
+      ),
+    );
+  }
+
+  @override
+  Future<void> drop() async => drops++;
+}
+
+/// Other apps and the phone's file picker, for widget tests.
+final class FakeIntake implements FileIntake {
+  /// What the next [pick]s answer, in order; nothing left: backed out.
+  final List<List<IncomingFile>> picks = [];
+
+  /// Whether several could be picked, each time.
+  final List<bool> asked = [];
+  IntakeProblem? pickProblem;
+
+  final List<IncomingFile> _waiting = [];
+
+  // Lives as long as the test graph; nothing to close in a test.
+  // ignore: close_sinks
+  final StreamController<void> _arrivals = StreamController<void>.broadcast();
+
+  /// Another app shares [files].
+  void share(List<IncomingFile> files) {
+    _waiting.addAll(files);
+    _arrivals.add(null);
+  }
+
+  /// Nothing has asked for what was shared.
+  bool get isWaiting => _waiting.isNotEmpty;
+
+  @override
+  Stream<void> get arrivals => _arrivals.stream;
+
+  @override
+  Future<List<IncomingFile>> arrived() async {
+    final files = [..._waiting];
+    _waiting.clear();
+    return files;
+  }
+
+  @override
+  Future<Result<List<IncomingFile>, IntakeProblem>> pick({
+    required bool several,
+  }) async {
+    asked.add(several);
+    if (pickProblem case final problem?) {
+      return Err(problem);
+    }
+    return Ok(picks.isEmpty ? const [] : picks.removeAt(0));
+  }
 }
 
 // ── Recents ─────────────────────────────────────────────────────────────

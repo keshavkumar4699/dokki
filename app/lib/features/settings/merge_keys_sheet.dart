@@ -1,11 +1,13 @@
-/// Keys were rotated on another device (`KeyEpochUnknown` from a sync
-/// cycle): the cloud keyring holds epochs this phone lacks. Both factors
-/// again — the recovery passphrase opens the keyring, the PIN wraps the
-/// new keys under this device's Keystore — then sync continues.
+/// Keys were rotated on another phone whose dokki is older than
+/// 2026-12-22 (`KeyEpochUnknown` from a sync cycle): the keyring in Drive
+/// opens only with that vault's PIN — or its six recovery words — and this
+/// phone's own lock then seals the new keys here. Keys rotated by today's
+/// dokki are taken in by the sync itself, unasked (ADR 0011).
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vault_domain/vault_domain.dart';
 
 import '../../bootstrap/providers.dart';
 import '../../core_ui/failure_messages.dart';
@@ -14,6 +16,7 @@ import '../../core_ui/insets.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/passphrase.dart';
 import '../../core_ui/tokens.dart';
+import '../../core_ui/widgets/recovery_input.dart';
 import '../../l10n/l10n.dart';
 
 Future<void> showMergeKeysSheet(BuildContext context) =>
@@ -33,26 +36,17 @@ class _MergeKeysSheet extends ConsumerStatefulWidget {
 }
 
 class _MergeKeysSheetState extends ConsumerState<_MergeKeysSheet> {
-  final _passphrase = TextEditingController();
   bool _busy = false;
   String? _error;
 
-  @override
-  void dispose() {
-    _passphrase.dispose();
-    super.dispose();
-  }
-
-  Future<void> _merge() async {
+  Future<void> _merge(String secret) async {
     setState(() {
       _busy = true;
       _error = null;
     });
     final result = await ref
         .read(appGraphProvider)
-        .mergeCloudKeyring(
-          recoveryPassphrase: normalisePassphrase(_passphrase.text),
-        );
+        .mergeCloudKeyring(recoveryPassphrase: normalisePassphrase(secret));
     if (!mounted) {
       return;
     }
@@ -64,12 +58,17 @@ class _MergeKeysSheetState extends ConsumerState<_MergeKeysSheet> {
           added == 0
               ? context.l10n.mergeKeysUpToDate
               : context.l10n.mergeKeysUpdated,
-          icon: Icons.key_outlined,
+          icon: Icons.vpn_key_rounded,
         );
       },
       (failure) => setState(() {
         _busy = false;
-        _error = describeFailure(context.l10n, failure).detail;
+        _error = switch (failure) {
+          OperationCancelled() => null,
+          AuthenticationFailed() ||
+          DecryptionFailed() => context.l10n.restoreWrongPin,
+          _ => describeFailure(context.l10n, failure).detail,
+        };
       }),
     );
   }
@@ -78,11 +77,11 @@ class _MergeKeysSheetState extends ConsumerState<_MergeKeysSheet> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
-    return Padding(
+    return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
-        DokkiSpace.lg,
-        DokkiSpace.md,
-        DokkiSpace.lg,
+        DokkiSpace.gutter,
+        0,
+        DokkiSpace.gutter,
         DokkiSpace.lg + sheetBottomInset(context),
       ),
       child: Column(
@@ -96,29 +95,7 @@ class _MergeKeysSheetState extends ConsumerState<_MergeKeysSheet> {
             style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: DokkiSpace.lg),
-          TextField(
-            controller: _passphrase,
-            enabled: !_busy,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: InputDecoration(
-              labelText: context.l10n.keysFieldPassphrase,
-            ),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: DokkiSpace.sm),
-            Text(_error!, style: text.bodySmall?.copyWith(color: scheme.error)),
-          ],
-          const SizedBox(height: DokkiSpace.lg),
-          FilledButton.icon(
-            onPressed: _busy ? null : _merge,
-            icon: const Icon(Icons.key_outlined),
-            label: Text(
-              _busy
-                  ? context.l10n.mergeKeysUpdating
-                  : context.l10n.mergeKeysUpdate,
-            ),
-          ),
+          RecoverySecretInput(busy: _busy, error: _error, onSubmit: _merge),
           TextButton(
             onPressed: _busy ? null : () => Navigator.of(context).pop(),
             child: Text(context.l10n.mergeKeysNotNow),

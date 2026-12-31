@@ -6,9 +6,9 @@ library;
 
 import 'package:dokki/features/entry_detail/entry_detail_screen.dart';
 import 'package:dokki/features/folders/folder_screen.dart';
+import 'package:dokki/features/folders/person_card.dart';
 import 'package:dokki/features/home/home_tab.dart';
 import 'package:dokki/features/vault_list/entry_card.dart';
-import 'package:dokki/features/vault_list/search_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_app_core/vault_app_core.dart';
@@ -112,26 +112,27 @@ void main() {
 
     await tester.pageBack();
     await tester.pumpAndSettle();
-    // Still among the newest, and just opened: under Asha's name there.
-    expect(find.widgetWithText(EntryCard, 'Passport'), findsOneWidget);
-    final opened = find.byKey(homeOpenedRowKey);
+    // Back in the list it was opened from, now under Asha's name.
     expect(
-      find.descendant(of: opened, matching: find.text('Passport')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: opened, matching: find.text('Asha')),
+      find.descendant(
+        of: find.widgetWithText(EntryCard, 'Passport'),
+        matching: find.text('Asha'),
+      ),
       findsOneWidget,
     );
 
     await tab(tester, 'People');
-    expect(find.text('1 item'), findsOneWidget);
+    // Filed under her — not put into her form kit: nobody said so.
+    expect(find.text('0 of 7 ready'), findsOneWidget);
     await tester.tap(find.text('Asha'));
     await tester.pumpAndSettle();
     expect(find.byType(FolderScreen), findsOneWidget);
     await tester.tap(find.text('Passport'));
     await tester.pumpAndSettle();
-    // Opened from the folder, the pill leads back to it rather than
+    // Once the message about the move is gone from over it …
+    await tester.pump(const Duration(seconds: 8));
+    await tester.pumpAndSettle();
+    // … the pill leads back to the folder this was opened from, rather than
     // stacking it again.
     await tester.tap(find.text('Asha'));
     await tester.pumpAndSettle();
@@ -152,13 +153,12 @@ void main() {
     await entry('Lease');
     await start(tester);
 
-    // The search bar opens Search, on its own page.
-    await tester.tap(find.text('Search titles and people'));
-    await tester.pumpAndSettle();
-    expect(find.byType(SearchScreen), findsOneWidget);
+    // Search sits on top of Home; the answers take the page's place.
     await tester.enterText(find.byType(TextField), 'asha');
     await tester.pumpAndSettle();
-    expect(find.text('Asha Rao'), findsOneWidget);
+    // Her own card, and her name on what is hers.
+    expect(find.widgetWithText(PersonCard, 'Asha Rao'), findsOneWidget);
+    expect(find.widgetWithText(EntryCard, 'Asha Rao'), findsOneWidget);
     expect(find.text('Vikram'), findsNothing);
     expect(find.text('Add person'), findsNothing);
     expect(find.text('Passport'), findsOneWidget);
@@ -170,6 +170,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('PAN card'), findsOneWidget);
     expect(find.text('People'), findsNothing);
+
+    // So does what a thing is, whatever it is called.
+    await tester.enterText(find.byType(TextField), 'id card');
+    await tester.pumpAndSettle();
+    expect(find.byType(EntryCard), findsNWidgets(3));
 
     await tester.enterText(find.byType(TextField), 'zzz');
     await tester.pumpAndSettle();
@@ -183,10 +188,8 @@ void main() {
     final passport = await entry('Passport', folderId: asha.id);
     await start(tester);
     await openPerson(tester, 'Asha');
-    await tester.tap(find.byIcon(Icons.more_horiz_rounded));
-    await tester.pumpAndSettle();
     // No "are you sure?": the person goes at once, with Undo.
-    await tester.tap(find.text('Delete person'));
+    await tester.tap(find.byTooltip('Delete person'));
     await tester.pumpAndSettle();
 
     expect(find.byType(FolderScreen), findsNothing);
@@ -209,8 +212,8 @@ void main() {
     expect(kept.folderId, isNull);
   });
 
-  testWidgets('Home\'s Recently opened lists the items opened lately, '
-      'newest first, each with whose it is', (tester) async {
+  testWidgets('Home\'s Recent starts with the items opened lately, newest '
+      'first, each with whose it is', (tester) async {
     final asha = await person('Asha');
     final vikram = await person('Vikram');
     final passport = await entry('Passport', folderId: asha.id);
@@ -231,17 +234,18 @@ void main() {
       );
     }
     await start(tester);
-    final opened = find.byKey(homeOpenedRowKey);
-    expect(find.text('Recently opened'), findsOneWidget);
-    // Asha's passport (newest), then the lease (no one's: its kind);
-    // looking at Vikram's folder opened none of his items.
-    final texts = tester
-        .widgetList<Text>(
-          find.descendant(of: opened, matching: find.byType(Text)),
-        )
-        .map((t) => t.data)
-        .toList();
-    expect(texts, ['Passport', 'Asha', 'Lease', 'ID']);
+    await tester.drag(find.byType(HomeTab), const Offset(0, -900));
+    await tester.pumpAndSettle();
+    expect(find.text('Recent'), findsOneWidget);
+    // Asha's passport (opened last), then the lease (no one's); looking at
+    // Vikram's folder opened none of his items, so his card comes after.
+    expect(
+      [
+        for (final card in tester.widgetList<EntryCard>(find.byType(EntryCard)))
+          (card.summary.title, card.person?.name),
+      ],
+      [('Passport', 'Asha'), ('Lease', null), ('PAN card', 'Vikram')],
+    );
   });
 
   testWidgets('a person\'s folder has a tab per type; an empty one adds '
@@ -274,7 +278,7 @@ void main() {
     await tester.tap(find.text('Signatures'));
     await tester.pumpAndSettle();
     expect(find.text('No signatures yet'), findsOneWidget);
-    await tester.tap(find.text('Add'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Scan now'));
     await tester.pumpAndSettle();
     // The camera opens on the tab's kind, no choosing needed.
     expect(find.text('Scan a signature'), findsOneWidget);

@@ -85,6 +85,28 @@ void main() {
   );
 
   group('ExportSourceResolverImpl', () {
+    test('several items yield theirs one after the other', () async {
+      final a = await photo();
+      final b = await photo();
+      final va = a.assets.single.currentVersionId;
+      final sources = unwrap(
+        await resolver.resolve(
+          SeveralSource([
+            ExportPart(CurrentOfEntrySource(b.id)),
+            ExportPart(DocumentPagesSource([va, va])),
+          ]),
+        ),
+      );
+      expect(sources.map((s) => s.entryId), [b.id, a.id, a.id]);
+      final missing = await resolver.resolve(
+        SeveralSource([
+          ExportPart(CurrentOfEntrySource(b.id)),
+          const ExportPart(SingleVersionSource('nope')),
+        ]),
+      );
+      expect(missing.isErr, isTrue);
+    });
+
     test('CurrentOfEntry on an ID yields front then back', () async {
       final id = unwrap(
         await create.execute(
@@ -452,12 +474,49 @@ void main() {
       unwrap(await useCases.forForm(signature.id, formSignature));
       final request = engine.requests.single;
       expect(request.format, OutputFormat.jpeg);
-      expect(request.raster!.width, 140);
-      expect(request.raster!.height, 60);
+      expect(request.raster!.width, 413);
+      expect(request.raster!.height, 177);
+      // A signature of another shape gets white paper round it: forms
+      // reject one with its ends cut off.
+      expect(request.raster!.fit, FitMode.pad);
       expect(request.quality.minBytes, 10 * 1024);
       expect(request.quality.maxBytes, 20 * 1024);
       expect(request.quality.allowDownscale, isFalse);
       expect(request.extensions[exportPadToMinimumBytes], isTrue);
+    });
+
+    test('a kit item leaves in its size: picture, PDF, or one JPG a '
+        'side', () async {
+      final photoEntry = await photo();
+      unwrap(
+        await useCases.forKit(
+          photoEntry.id,
+          const KitSize.image(formPhotoBank),
+        ),
+      );
+      final picture = engine.requests.last;
+      expect(picture.raster!.width, 200);
+      expect(picture.raster!.height, 230);
+      expect(picture.raster!.fit, FitMode.cover);
+      expect(picture.quality.maxBytes, 50 * 1024);
+
+      final card = unwrap(
+        await create.execute(
+          CreateEntryCommand(type: EntryType.id, source: sourceOf(400, 250)),
+        ),
+      );
+      unwrap(await useCases.forKit(card.id, const KitSize.pdf(300)));
+      expect(engine.requests.last.format, OutputFormat.pdf);
+      expect(engine.requests.last.quality.maxBytes, 300 * 1024);
+
+      final before = engine.requests.length;
+      final sides = unwrap(
+        await useCases.forKit(card.id, const KitSize.images(100)),
+      );
+      expect(sides, hasLength(1));
+      expect(engine.requests, hasLength(before + 1));
+      expect(engine.requests.last.format, OutputFormat.jpeg);
+      expect(engine.requests.last.quality.maxBytes, 100 * 1024);
     });
 
     test('an unknown preset is rejected', () async {
@@ -561,6 +620,71 @@ void main() {
         record(const CurrentOfEntrySource('e'), ['b', 'a']),
       );
       expect(many, isA<DocumentPagesSource>());
+
+      // Several items get their own versions back, each part its share.
+      const sheet = SheetSpec(widthMm: 180, heightMm: 90, cells: []);
+      const page = PageLayoutSpec(paper: PaperSize.a4);
+      const several = SeveralSource([
+        ExportPart(SingleVersionSource('old'), page: page),
+        ExportPart(
+          IdPairSource(front: 'old', back: 'old'),
+          sheet: sheet,
+        ),
+        ExportPart(DocumentPagesSource(['old'])),
+      ]);
+      final parts =
+          (ExportUseCases.replaySource(record(several, ['d', 'c', 'b', 'a']))
+                  as SeveralSource)
+              .parts;
+      expect((parts[0].source as SingleVersionSource).versionId, 'a');
+      expect(parts[0].page, same(page));
+      expect((parts[1].source as DocumentPagesSource).pages, ['b', 'c']);
+      expect(parts[1].sheet, same(sheet));
+      expect((parts[2].source as SingleVersionSource).versionId, 'd');
+      // Where the numbers do not come out, what was asked for stands.
+      expect(
+        (ExportUseCases.replaySource(record(several, ['b', 'a']))
+                as SeveralSource)
+            .parts,
+        several.parts,
+      );
+    });
+
+    test('again brings back what was drawn on the copy', () async {
+      final entry = await photo();
+      final v1 = entry.assets.single.currentVersionId;
+      const marks = <CopyMark>[
+        CoverMark(RectN(0.1, 0.1, 0.4, 0.2)),
+        AcrossMark('Only for KYC'),
+      ];
+      const sheet = SheetSpec(
+        widthMm: 35,
+        heightMm: 45,
+        cells: [SheetCell(RectMm(0, 0, 35, 45))],
+      );
+      unwrap(
+        await repo.recordExport(
+          ExportRecord(
+            id: 'x3',
+            entryId: entry.id,
+            request: ExportRequest(
+              source: SingleVersionSource(v1),
+              format: OutputFormat.jpeg,
+              quality: const QualitySpec(quality: 90),
+              sheet: sheet,
+              marks: marks,
+            ),
+            format: 'JPEG',
+            status: 'SUCCESS',
+            createdAt: context.now(),
+            originDevice: testDevice,
+            sources: [(versionId: v1, ordinal: 0)],
+          ),
+        ),
+      );
+      unwrap(await useCases.again('x3'));
+      expect(engine.requests.single.marks, marks);
+      expect(engine.requests.single.sheet, same(sheet));
     });
 
     test(

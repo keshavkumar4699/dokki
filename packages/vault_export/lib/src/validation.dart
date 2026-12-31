@@ -32,6 +32,18 @@ Result<ValidatedRequest, VaultFailure> validateExportRequest(
   if (sourceProblem != null) {
     return Err(sourceProblem);
   }
+  final parts = partsOf(request);
+  for (final part in parts) {
+    final problem = _validateSheet(part.sheet);
+    if (problem != null) {
+      return Err(problem);
+    }
+  }
+  if (request.sheet != null && request.source is SeveralSource) {
+    return const Err(
+      InvalidExportDimensions('several items carry a sheet each'),
+    );
+  }
   final quality = _validateQuality(request.quality, request.format);
   if (quality != null) {
     return Err(quality);
@@ -41,9 +53,14 @@ Result<ValidatedRequest, VaultFailure> validateExportRequest(
     if (page == null) {
       return const Err(InvalidExportDimensions('pdf requires a page layout'));
     }
-    final pageProblem = _validatePage(page);
-    if (pageProblem != null) {
-      return Err(pageProblem);
+    for (final spec in [
+      page,
+      for (final part in parts) ?part.page?.onPaperOf(page),
+    ]) {
+      final pageProblem = _validatePage(spec);
+      if (pageProblem != null) {
+        return Err(pageProblem);
+      }
     }
   } else if (request.page != null) {
     return const Err(
@@ -67,14 +84,70 @@ Result<ValidatedRequest, VaultFailure> validateExportRequest(
   ).map((plan) => ValidatedRequest(request: request, plan: plan));
 }
 
-VaultFailure? _validateSource(ExportSource source) => switch (source) {
-  DocumentPagesSource(:final pages) when pages.isEmpty =>
-    const InvalidExportDimensions('no pages selected'),
-  IdPairSource(front: null, back: null) => const InvalidExportDimensions(
-    'an id export needs a front or a back',
-  ),
-  _ => null,
+/// What a request is made of, one after the other: the items of a
+/// [SeveralSource], or the one there is.
+List<ExportPart> partsOf(ExportRequest request) => switch (request.source) {
+  SeveralSource(:final parts) => parts,
+  final source => [ExportPart(source, sheet: request.sheet)],
 };
+
+VaultFailure? _validateSource(ExportSource source) {
+  switch (source) {
+    case DocumentPagesSource(:final pages) when pages.isEmpty:
+      return const InvalidExportDimensions('no pages selected');
+    case IdPairSource(front: null, back: null):
+      return const InvalidExportDimensions(
+        'an id export needs a front or a back',
+      );
+    case SeveralSource(:final parts):
+      if (parts.isEmpty) {
+        return const InvalidExportDimensions('no items selected');
+      }
+      for (final part in parts) {
+        if (part.source is SeveralSource) {
+          return const InvalidExportDimensions('several items within several');
+        }
+        final problem = _validateSource(part.source);
+        if (problem != null) {
+          return problem;
+        }
+      }
+      return null;
+    case SingleVersionSource():
+    case IdPairSource():
+    case DocumentPagesSource():
+    case CurrentOfEntrySource():
+      return null;
+  }
+}
+
+/// A sheet is part of a page, so it is no larger than the largest one, and
+/// each of its places has a size.
+VaultFailure? _validateSheet(SheetSpec? sheet) {
+  if (sheet == null) {
+    return null;
+  }
+  if (sheet.widthMm <= 0 ||
+      sheet.heightMm <= 0 ||
+      sheet.widthMm > maxCustomPaperMm ||
+      sheet.heightMm > maxCustomPaperMm) {
+    return const InvalidExportDimensions('a sheet needs a size');
+  }
+  for (final SheetCell(:frame) in sheet.cells) {
+    if (frame.width <= 0 ||
+        frame.height <= 0 ||
+        frame.left < 0 ||
+        frame.top < 0 ||
+        frame.right > sheet.widthMm + _slack ||
+        frame.bottom > sheet.heightMm + _slack) {
+      return const InvalidExportDimensions('a picture lies off its sheet');
+    }
+  }
+  return null;
+}
+
+/// Millimetres that rounding may add.
+const _slack = 0.01;
 
 VaultFailure? _validateQuality(QualitySpec spec, OutputFormat format) {
   final quality = spec.quality;

@@ -16,9 +16,19 @@
 ///   cancelJob {jobId} — answered on the platform thread, ahead of the
 ///            worker queue, so it reaches a running `process`; the job then
 ///            fails with CANCELLED at its next stage boundary
+///   readText {inputPath, purpose, jobId}
+///     → [{text, sure, rivals, rivalSure, at (one per sign of text),
+///          place (8 shares)}]; on a thread of its own, so nothing waits
+///          for it; cancelJob stops it
 ///   prepareRaster {inputPath, purpose, width?, height?, fit, grayscale,
-///                  bw, background?, maxDecodedPixels}
+///                  bw, background?, patches, maxDecodedPixels}
 ///     → {rasterId, width, height, sourceWidth, sourceHeight}
+///   prepareSheet {width, height, cells: [{inputPath, purpose, left, top,
+///                 right, bottom, fit}], grayscale, bw, background?,
+///                 patches, maxDecodedPixels}
+///     → (as prepareRaster)
+///     patches: [{left, top, right, bottom (shares of the picture),
+///                png (binary) | color}] — laid on the finished picture
 ///   measureRaster {rasterId, format, quality} → int
 ///   encodeRaster {rasterId, format, quality} → {bytes (binary), width, height}
 ///   downscaleRaster {rasterId, factor} → (as prepareRaster)
@@ -43,10 +53,12 @@ abstract interface class ImagingBridge {
 
   /// Runs the document-quad detector (Phase 8). Returns a normalized quad
   /// or null when no confident edge is found — the caller falls back to
-  /// manual corners (§5.3).
+  /// manual corners (§5.3). [held] is the outline the scanner was holding
+  /// (`[x0, y0, … x3, y3]`, normalised), if there was one.
   Future<DetectedQuad?> detectDocument({
     required String inputPath,
     required int purpose,
+    List<double>? held,
   });
 
   Future<ProcessedImageResult> process({
@@ -64,7 +76,15 @@ abstract interface class ImagingBridge {
     int? jobId,
   });
 
-  /// Asks a running or queued [process] job to stop at its next stage.
+  /// What is printed on a paper, line by line (English letters and numbers).
+  Future<List<ReadLineResult>> readText({
+    required String inputPath,
+    required int purpose,
+    required int jobId,
+  });
+
+  /// Asks a running or queued [process] or [readText] job to stop at its
+  /// next stage.
   Future<void> cancelJob(int jobId);
 
   Future<RasterHandleResult> prepareRaster({
@@ -76,6 +96,19 @@ abstract interface class ImagingBridge {
     bool grayscale = false,
     bool bw = false,
     int? background,
+    List<PatchInput> patches = const [],
+    required int maxDecodedPixels,
+  });
+
+  /// Several pictures put together on one of [width] × [height] px.
+  Future<RasterHandleResult> prepareSheet({
+    required int width,
+    required int height,
+    required List<SheetCellInput> cells,
+    bool grayscale = false,
+    bool bw = false,
+    int? background,
+    List<PatchInput> patches = const [],
     required int maxDecodedPixels,
   });
 
@@ -135,11 +168,13 @@ final class NativeImagingBridge implements ImagingBridge {
   Future<DetectedQuad?> detectDocument({
     required String inputPath,
     required int purpose,
+    List<double>? held,
   }) async {
     final result = await guardChannel(
       () => _channel.invokeMapMethod<String, Object?>('detectDocument', {
         'inputPath': inputPath,
         'purpose': purpose,
+        'held': ?held,
       }),
     );
     if (result == null || result['found'] != true) {
@@ -195,6 +230,25 @@ final class NativeImagingBridge implements ImagingBridge {
   }
 
   @override
+  Future<List<ReadLineResult>> readText({
+    required String inputPath,
+    required int purpose,
+    required int jobId,
+  }) async {
+    final lines = await guardChannel(
+      () => _channel.invokeListMethod<Object?>('readText', {
+        'inputPath': inputPath,
+        'purpose': purpose,
+        'jobId': jobId,
+      }),
+    );
+    return [
+      for (final line in lines!)
+        ReadLineResult.fromMap((line! as Map).cast<String, Object?>()),
+    ];
+  }
+
+  @override
   Future<void> cancelJob(int jobId) => guardChannel(
     () => _channel.invokeMethod<void>('cancelJob', {'jobId': jobId}),
   );
@@ -209,6 +263,7 @@ final class NativeImagingBridge implements ImagingBridge {
     bool grayscale = false,
     bool bw = false,
     int? background,
+    List<PatchInput> patches = const [],
     required int maxDecodedPixels,
   }) async {
     final result = await guardChannel(
@@ -221,6 +276,33 @@ final class NativeImagingBridge implements ImagingBridge {
         'grayscale': grayscale,
         'bw': bw,
         'background': background,
+        'patches': [for (final patch in patches) patch.toMap()],
+        'maxDecodedPixels': maxDecodedPixels,
+      }),
+    );
+    return RasterHandleResult.fromJson(result!);
+  }
+
+  @override
+  Future<RasterHandleResult> prepareSheet({
+    required int width,
+    required int height,
+    required List<SheetCellInput> cells,
+    bool grayscale = false,
+    bool bw = false,
+    int? background,
+    List<PatchInput> patches = const [],
+    required int maxDecodedPixels,
+  }) async {
+    final result = await guardChannel(
+      () => _channel.invokeMapMethod<String, Object?>('prepareSheet', {
+        'width': width,
+        'height': height,
+        'cells': [for (final cell in cells) cell.toMap()],
+        'grayscale': grayscale,
+        'bw': bw,
+        'background': background,
+        'patches': [for (final patch in patches) patch.toMap()],
         'maxDecodedPixels': maxDecodedPixels,
       }),
     );
@@ -339,6 +421,66 @@ final class ProcessedImageResult {
   final String ciphertextSha256;
 }
 
+/// Something laid on a finished picture: a PNG stretched over the area, or
+/// the area filled with one colour (ARGB). Places are shares of the
+/// picture, from its top-left corner.
+final class PatchInput {
+  const PatchInput({
+    required this.left,
+    required this.top,
+    required this.right,
+    required this.bottom,
+    this.png,
+    this.color = 0,
+  });
+
+  final double left;
+  final double top;
+  final double right;
+  final double bottom;
+  final Uint8List? png;
+  final int color;
+
+  Map<String, Object?> toMap() => {
+    'left': left,
+    'top': top,
+    'right': right,
+    'bottom': bottom,
+    if (png == null) 'color': color else 'png': png,
+  };
+}
+
+/// One picture on a sheet and its place there, in the sheet's pixels.
+final class SheetCellInput {
+  const SheetCellInput({
+    required this.inputPath,
+    required this.purpose,
+    required this.left,
+    required this.top,
+    required this.right,
+    required this.bottom,
+    required this.fit,
+  });
+
+  final String inputPath;
+  final int purpose;
+  final int left;
+  final int top;
+  final int right;
+  final int bottom;
+  final String fit;
+
+  Map<String, Object?> toMap() => {
+    'inputPath': inputPath,
+    'purpose': purpose,
+    'left': left,
+    'top': top,
+    'right': right,
+    'bottom': bottom,
+    'fit': fit,
+  };
+}
+
 final class RasterHandleResult {
   const RasterHandleResult({
     required this.rasterId,
@@ -374,6 +516,36 @@ final class EncodedRasterResult {
   final Uint8List bytes;
   final int width;
   final int height;
+}
+
+/// One line read off a paper: how sure of each sign, its second choice for
+/// it, and where along the line it lies; [place] is the line's four corners
+/// as shares of the picture, in the direction it is read.
+final class ReadLineResult {
+  const ReadLineResult({
+    required this.text,
+    required this.sure,
+    required this.rivals,
+    required this.rivalSure,
+    required this.at,
+    required this.place,
+  });
+
+  factory ReadLineResult.fromMap(Map<String, Object?> map) => ReadLineResult(
+    text: map['text']! as String,
+    sure: map['sure']! as List<double>,
+    rivals: map['rivals']! as String,
+    rivalSure: map['rivalSure']! as List<double>,
+    at: map['at']! as List<double>,
+    place: map['place']! as List<double>,
+  );
+
+  final String text;
+  final List<double> sure;
+  final String rivals;
+  final List<double> rivalSure;
+  final List<double> at;
+  final List<double> place;
 }
 
 /// A detected document quad, normalised 0..1, corners clockwise from the

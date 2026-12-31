@@ -75,6 +75,20 @@ Future<Result<T, VaultFailure>> guardDrive<T>(Future<T> Function() body) async {
   }
 }
 
+/// A download goes on after the call has returned, so a connection that is
+/// lost by then reports through the stream. Its reader gets the failure
+/// [guardDrive] would have returned.
+Stream<List<int>> guardDriveStream(Stream<List<int>> bytes) =>
+    bytes.handleError(
+      (Object e, StackTrace s) => throw TransferInterruptedException(
+        SyncTransportFailure(cause: e, trace: s),
+      ),
+      test: (e) =>
+          e is IOException ||
+          e is http.ClientException ||
+          e is TimeoutException,
+    );
+
 VaultFailure _classify(DetailedApiRequestError e, StackTrace s) {
   final status = e.status;
   final reason = e.errors.firstOrNull?.reason ?? '';

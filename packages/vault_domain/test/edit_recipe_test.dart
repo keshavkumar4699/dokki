@@ -1,4 +1,5 @@
 import 'package:test/test.dart';
+import 'package:vault_domain/src/imaging/brush_stroke.dart';
 import 'package:vault_domain/src/imaging/geometry.dart';
 import 'package:vault_domain/src/imaging/image_op.dart';
 import 'package:vault_domain/src/versions/edit_recipe.dart';
@@ -68,6 +69,24 @@ void main() {
       expect(op, const AdjustOp(shadows: 0.3));
       expect((op as AdjustOp).isIdentity, isFalse);
       expect(const AdjustOp().isIdentity, isTrue);
+    });
+
+    test('the eraser is written down as a filter that older apps can read', () {
+      const op = EraseOp([
+        BrushStroke(keep: false, radius: 0.02, points: [0.1, 0.2, 0.3, 0.4]),
+        BrushStroke(keep: true, radius: 0.05, points: [0.5, 0.5]),
+      ]);
+      const recipe = EditRecipe([op, FilterOp('page.magic')]);
+      expect(EditRecipe.fromJson(recipe.toJson()), recipe);
+      final json = op.toJson();
+      expect((json['op'], json['id']), ('filter', 'erase'));
+      // What an app from before the eraser makes of it.
+      expect(FilterOp.fromJson(json), const FilterOp('erase'));
+      expect(
+        (op.deterministic, op.reframes, op.opType),
+        (true, false, 'erase'),
+      );
+      expect(op, isNot(const EraseOp([])));
     });
 
     test('unknown op types throw FormatException', () {

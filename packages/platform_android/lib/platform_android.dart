@@ -9,6 +9,7 @@
 /// opaque key ids and wrapped (encrypted) key material.
 library;
 
+export 'src/intake.dart';
 export 'src/native_crypto.dart';
 export 'src/native_errors.dart';
 export 'src/native_imaging.dart';
@@ -17,3 +18,4 @@ export 'src/platform_android.dart';
 export 'src/scanner.dart';
 export 'src/security.dart';
 export 'src/share.dart';
+export 'src/sounds.dart';

@@ -58,6 +58,7 @@ final class StartEditSessionUseCase {
             detector: detector,
             assetId: assetId,
             baseVersionId: current.id,
+            source: current.blobId!,
             basePreview: scratch.blobRef.id,
             baseMeta: scratch.meta,
           ),
@@ -130,6 +131,7 @@ final class StartEditSessionUseCase {
           detector: detector,
           assetId: null,
           baseVersionId: null,
+          source: capture.blob.id,
           basePreview: scratch.blobRef.id,
           baseMeta: scratch.meta,
           capture: capture,
@@ -162,17 +164,29 @@ final class EditSaved {
   final Map<AssetId, VaultFailure> failed;
 }
 
+/// A picture to look at that is not the session's preview.
+final class EditView {
+  const EditView({required this.bytes, required this.aspectRatio});
+
+  final Uint8List bytes;
+
+  /// Width ÷ height.
+  final double aspectRatio;
+}
+
 final class EditSession {
   EditSession._({
     required VersionServices services,
     required EdgeDetector? detector,
     required this.assetId,
     required this.baseVersionId,
+    required BlobId source,
     required BlobId basePreview,
     required ImageMeta baseMeta,
     this.capture,
   }) : _services = services,
        _detector = detector,
+       _source = source,
        _basePreview = basePreview,
        _baseMeta = baseMeta;
 
@@ -193,6 +207,8 @@ final class EditSession {
 
   bool get isCapture => capture != null;
 
+  /// The picture at its full size, which the preview was made from.
+  final BlobId _source;
   final BlobId _basePreview;
   final ImageMeta _baseMeta;
 
@@ -205,9 +221,40 @@ final class EditSession {
   bool _closed = false;
 
   /// The pending recipe for this image, in order: the ops as added, then
-  /// the sliders.
-  List<ImageOp> get ops =>
-      List.unmodifiable([for (final pending in _ops) pending.op, ?_adjust]);
+  /// the sliders. Two of them stand elsewhere.
+  ///
+  /// The eraser goes before the looks that were on already: it finds the
+  /// paper, and the writing under a stain, best in the picture as it was
+  /// photographed, and whatever look is chosen then meets clean paper.
+  ///
+  /// A backdrop waits for the looks — filters and sliders — chosen
+  /// after it. Its colour is then the one that was picked, however dark
+  /// the photo is made, and the person is cut out once for all of them.
+  /// What moves pixels (a crop, a turn) keeps its side of both: the brush's
+  /// strokes are places on the picture as it was there.
+  List<ImageOp> get ops => _recipe(_ops.map((pending) => pending.op));
+
+  /// The recipe with [linedUp] as the ops added so far.
+  List<ImageOp> _recipe(Iterable<ImageOp> linedUp) {
+    final ops = <ImageOp>[];
+    for (final op in [...linedUp, ?_adjust]) {
+      final to = op is EraseOp
+          ? ops.lastIndexWhere((o) => o.reframes || o is EraseOp) + 1
+          : ops.length;
+      ops.insert(to, op);
+    }
+    final at = ops.lastIndexWhere((op) => op is BackgroundOp);
+    if (at < 0) {
+      return List.unmodifiable(ops);
+    }
+    final after = ops.skip(at + 1);
+    return List.unmodifiable([
+      ...ops.take(at),
+      ...after.where((op) => !op.reframes),
+      ops[at],
+      ...after.where((op) => op.reframes),
+    ]);
+  }
 
   /// What the siblings get on [save]: the ops added with
   /// `alsoToSiblings`, in order. Never the sliders, a crop or a turn —
@@ -248,6 +295,17 @@ final class EditSession {
     _ops.addAll([for (final op in ops) _Pending(op, shared: alsoToSiblings)]);
   }
 
+  /// Replaces every op lined up so far, for an editor that keeps the list
+  /// itself — picking another filter takes the last one's place wherever
+  /// it stands. The sliders stay as they are.
+  void setOps(Iterable<ImageOp> ops) {
+    _assertOpen();
+    final next = [for (final op in ops) _Pending(op, shared: false)];
+    _ops
+      ..clear()
+      ..addAll(next);
+  }
+
   /// Drops the last added op; `null` when there was none. The sliders
   /// are not on this stack: [setAdjustments] puts them back.
   ImageOp? undo() {
@@ -277,32 +335,150 @@ final class EditSession {
     );
   });
 
-  /// Runs the edge detector over the preview as it stands — after the
-  /// pending ops, so the quad it returns is in the frame the user sees
-  /// and a `PerspectiveOp` of it lands where the corners were dragged.
-  /// `Ok(null)` is "nothing confident"; without a detector the session
-  /// says so as a failure, not a guess.
-  Future<Result<Quad?, VaultFailure>> detect({CancellationToken? cancel}) =>
+  /// The preview at half its size: quick enough to follow a finger on a
+  /// slider. The full [preview] takes over when the finger lifts.
+  ///
+  /// With [instead], the picture as it would be with those ops lined up in
+  /// the place of the ones that are, which stay: what a look not chosen yet
+  /// would make of it.
+  Future<Result<EditView, VaultFailure>> glance({
+    Iterable<ImageOp>? instead,
+    CancellationToken? cancel,
+  }) => guardUseCase(() async {
+    _assertOpen();
+    return _view(
+      instead == null ? ops : _recipe(instead),
+      decode: _half,
+      cancel: cancel,
+    );
+  });
+
+  /// The preview as it would be with [linedUp] in the place of the ops that
+  /// are, which stay: what the eraser's brush makes of the picture, stroke
+  /// by stroke.
+  Future<Result<EditView, VaultFailure>> viewWith(
+    Iterable<ImageOp> linedUp, {
+    CancellationToken? cancel,
+  }) => guardUseCase(() async {
+    _assertOpen();
+    return _view(_recipe(linedUp), cancel: cancel);
+  });
+
+  /// The picture in the frame it has now and nothing else done to it — no
+  /// look, no sliders, nothing erased, its own background: what all of those are judged
+  /// against. It has the preview's size and, but for a thumb impression that
+  /// Sharpen cut square, its shape.
+  Future<Result<EditView, VaultFailure>> before({CancellationToken? cancel}) =>
       guardUseCase(() async {
         _assertOpen();
-        final detector = _detector;
-        if (detector == null) {
-          return const Err(
-            ImageProcessingFailed('detectDocument: no detector'),
-          );
-        }
-        final rendered = await _render(cancel: cancel);
-        return rendered.asyncFlatMap((blobId) async {
-          final opened = await _services.blobStore.openRead(blobId);
-          return opened.asyncFlatMap((handle) async {
-            cancel?.throwIfCancelled();
-            final detected = await detector.detect(handle);
-            return detected.map(
-              (quad) => quad != null && quad.isProper() ? quad : null,
-            );
-          });
-        });
+        final frame = ops.where((op) => op.reframes).toList();
+        // What was framed inside the square Sharpen cuts has its place there.
+        final framed = frame.lastIndexWhere(
+          (op) => op is CropOp || op is PerspectiveOp,
+        );
+        return _view([
+          for (final (i, op) in frame.indexed)
+            if (op is! FilterOp || i < framed) op,
+        ], cancel: cancel);
       });
+
+  /// The decoder halves as long as this many pixels are left: once, for a
+  /// 1024 px preview of any usual shape.
+  static const _half = DecodeSpec(targetMaxPixels: 100 * 1000);
+
+  /// The picture as far as its backdrop, for the brush over the cut-out:
+  /// every op up to there, with [backdrop] in the place of the one that is
+  /// on (at the end, when none is) — or without any, for the picture
+  /// nobody was cut out of. A crop made after the backdrop is left out, so
+  /// a place on this picture is a place in [BackgroundSpec.strokes].
+  ///
+  /// The pending ops stay as they are. The first picture with a backdrop
+  /// takes the phone a second or more; it remembers the cut, and those
+  /// after it are quick.
+  Future<Result<EditView, VaultFailure>> viewBackdrop(
+    BackgroundOp? backdrop, {
+    CancellationToken? cancel,
+  }) => guardUseCase(() async {
+    _assertOpen();
+    final ops = this.ops;
+    final at = ops.lastIndexWhere((op) => op is BackgroundOp);
+    return _view([...at < 0 ? ops : ops.take(at), ?backdrop], cancel: cancel);
+  });
+
+  /// The preview with [ops] applied, as bytes; its scratch copy is gone
+  /// again when this returns.
+  Future<Result<EditView, VaultFailure>> _view(
+    List<ImageOp> ops, {
+    DecodeSpec? decode,
+    CancellationToken? cancel,
+  }) async {
+    if (ops.isEmpty && decode == null) {
+      return _services.blobStore
+          .readSmall(_basePreview, maxBytes: previewReadCapBytes)
+          .map(
+            (bytes) => EditView(
+              bytes: Uint8List.fromList(bytes),
+              aspectRatio: _baseMeta.width / _baseMeta.height,
+            ),
+          );
+    }
+    final opened = await _services.blobStore.openRead(_basePreview);
+    return opened.asyncFlatMap((handle) async {
+      cancel?.throwIfCancelled();
+      final applied = await _services.images.apply(
+        handle,
+        ops: ops,
+        decode: decode,
+        cancel: cancel,
+      );
+      return applied.asyncFlatMap((image) async {
+        try {
+          return await _services.blobStore
+              .readSmall(image.blobRef.id, maxBytes: previewReadCapBytes)
+              .map(
+                (bytes) => EditView(
+                  bytes: Uint8List.fromList(bytes),
+                  aspectRatio: image.meta.width / image.meta.height,
+                ),
+              );
+        } finally {
+          await _services.blobStore.purge(image.blobRef.id);
+        }
+      });
+    });
+  }
+
+  /// Runs the edge detector over the picture as it stands — after the
+  /// pending ops, so the quad it returns is in the frame the user sees
+  /// and a `PerspectiveOp` of it lands where the corners were dragged.
+  /// While nothing is pending it reads the full-size picture, not the
+  /// preview: a page is then cut to within a pixel or two of its edge.
+  /// [held] is the outline the scanner was holding when this picture was
+  /// taken. `Ok(null)` is "nothing confident"; without a detector the
+  /// session says so as a failure, not a guess.
+  Future<Result<Quad?, VaultFailure>> detect({
+    Quad? held,
+    CancellationToken? cancel,
+  }) => guardUseCase(() async {
+    _assertOpen();
+    final detector = _detector;
+    if (detector == null) {
+      return const Err(ImageProcessingFailed('detectDocument: no detector'));
+    }
+    final picture = ops.isEmpty
+        ? Ok<BlobId, VaultFailure>(_source)
+        : await _render(cancel: cancel);
+    return picture.asyncFlatMap((blobId) async {
+      final opened = await _services.blobStore.openRead(blobId);
+      return opened.asyncFlatMap((handle) async {
+        cancel?.throwIfCancelled();
+        final detected = await detector.detect(handle, held: held);
+        return detected.map(
+          (quad) => quad != null && quad.isProper() ? quad : null,
+        );
+      });
+    });
+  });
 
   /// Commits the pending ops as one derived version of [baseVersionId]
   /// and closes the session. An empty recipe is a no-op that still

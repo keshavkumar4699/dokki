@@ -1,9 +1,13 @@
 /// The Material 3 theme built from the tokens. One place; no per-screen
 /// colour literals.
 ///
-/// The scheme is seeded from cobalt (tonal spot: calm, faintly blue
-/// surfaces) with two overrides: a more vivid primary, and brass for the
-/// tertiary role, which dokki keeps for security affordances.
+/// Two schemes of one look: [DokkiTheme.dark] is the app — cream on
+/// charcoal — in both system modes, and [DokkiTheme.cream] is the light
+/// side of it, for the cream areas inside a screen (`CreamZone`).
+///
+/// The roles, in both: `primary` is what to press (cream on the ground,
+/// ink on cream), `secondary` is progress (sky), `secondaryContainer` a
+/// quieter button.
 library;
 
 import 'package:flutter/cupertino.dart';
@@ -12,33 +16,141 @@ import 'package:flutter/material.dart';
 import 'tokens.dart';
 
 abstract final class DokkiTheme {
-  static ThemeData light() => _build(scheme(Brightness.light));
+  static ThemeData dark() => _dark;
 
-  static ThemeData dark() => _build(scheme(Brightness.dark));
+  static ThemeData cream() => _cream;
 
-  static ColorScheme scheme(Brightness brightness) {
-    final dark = brightness == Brightness.dark;
-    return ColorScheme.fromSeed(
-      seedColor: DokkiColors.seed,
-      brightness: brightness,
-    ).copyWith(
-      primary: dark ? DokkiColors.primaryDark : DokkiColors.primaryLight,
-      onPrimary: dark ? const Color(0xFF0B2A86) : Colors.white,
-      tertiary: dark ? DokkiColors.brassDark : DokkiColors.brassLight,
-      onTertiary: dark ? const Color(0xFF3F2C00) : Colors.white,
-      tertiaryContainer: dark
-          ? const Color(0xFF5A4100)
-          : const Color(0xFFFFE3B3),
-      onTertiaryContainer: dark
-          ? const Color(0xFFFFDEA6)
-          : const Color(0xFF2E1F00),
-      surfaceTint: Colors.transparent,
+  static final ThemeData _dark = _build(_darkScheme);
+  static final ThemeData _cream = _build(_creamScheme);
+
+  static const _darkScheme = ColorScheme(
+    brightness: Brightness.dark,
+    primary: DokkiColors.cream,
+    onPrimary: DokkiColors.ink,
+    primaryContainer: Color(0xFF4F4A4E),
+    onPrimaryContainer: DokkiColors.cream,
+    secondary: DokkiColors.sky,
+    onSecondary: DokkiColors.ink,
+    secondaryContainer: Color(0xFF4F4A4E),
+    onSecondaryContainer: DokkiColors.cream,
+    tertiary: DokkiColors.sky,
+    onTertiary: DokkiColors.ink,
+    tertiaryContainer: Color(0xFF3B4A64),
+    onTertiaryContainer: Color(0xFFDCE8FD),
+    error: Color(0xFFFFB4AB),
+    onError: Color(0xFF56100B),
+    errorContainer: Color(0xFF6E2A27),
+    onErrorContainer: Color(0xFFFFDAD6),
+    surface: DokkiColors.ground,
+    onSurface: DokkiColors.cream,
+    onSurfaceVariant: Color(0xFFDAD6DB),
+    surfaceContainerLowest: Color(0xFF141416),
+    surfaceContainerLow: Color(0xFF2B292D),
+    surfaceContainer: Color(0xFF353236),
+    surfaceContainerHigh: DokkiColors.smoke,
+    surfaceContainerHighest: Color(0xFF4F4A4E),
+    outline: Color(0xFF9A949B),
+    outlineVariant: Color(0xFF5C565D),
+    inverseSurface: DokkiColors.cream,
+    onInverseSurface: DokkiColors.ink,
+    inversePrimary: Color(0xFF2F5DA8),
+    surfaceTint: Colors.transparent,
+  );
+
+  static const _creamScheme = ColorScheme(
+    brightness: Brightness.light,
+    primary: DokkiColors.ink,
+    onPrimary: DokkiColors.cream,
+    primaryContainer: DokkiColors.stone,
+    onPrimaryContainer: DokkiColors.ink,
+    secondary: DokkiColors.sky,
+    onSecondary: DokkiColors.ink,
+    secondaryContainer: Color(0xFFECE7DE),
+    onSecondaryContainer: DokkiColors.ink,
+    tertiary: Color(0xFF2F5DA8),
+    onTertiary: Colors.white,
+    tertiaryContainer: Color(0xFFD6E4FB),
+    onTertiaryContainer: Color(0xFF14305E),
+    error: Color(0xFFB3261E),
+    onError: Colors.white,
+    errorContainer: Color(0xFFF9DEDC),
+    onErrorContainer: Color(0xFF410E0B),
+    surface: DokkiColors.cream,
+    onSurface: DokkiColors.ink,
+    onSurfaceVariant: Color(0xFF5E595F),
+    surfaceContainerLowest: Colors.white,
+    surfaceContainerLow: Color(0xFFF7F2E8),
+    surfaceContainer: Color(0xFFF1ECE2),
+    surfaceContainerHigh: Color(0xFFEAE5DB),
+    surfaceContainerHighest: DokkiColors.stone,
+    outline: Color(0xFF8B858C),
+    outlineVariant: Color(0xFFD5D0C6),
+    inverseSurface: DokkiColors.ink,
+    onInverseSurface: DokkiColors.cream,
+    inversePrimary: DokkiColors.sky,
+    surfaceTint: Colors.transparent,
+  );
+
+  /// The Material roles over Outfit: light on weight, close-set when
+  /// large, generous between lines so no Indian script is clipped.
+  static TextTheme _text(TextTheme t) {
+    TextStyle? style(
+      TextStyle? s,
+      FontWeight weight, {
+      double? size,
+      double height = 1.35,
+      double spacing = 0,
+    }) => s?.copyWith(
+      fontWeight: weight,
+      fontSize: size,
+      height: height,
+      letterSpacing: spacing,
+    );
+    const w400 = FontWeight.w400;
+    const w500 = FontWeight.w500;
+    return t.copyWith(
+      displaySmall: style(
+        t.displaySmall,
+        w500,
+        size: 38,
+        height: 1.15,
+        spacing: -0.8,
+      ),
+      headlineLarge: style(
+        t.headlineLarge,
+        w500,
+        size: 32,
+        height: 1.2,
+        spacing: -0.5,
+      ),
+      headlineMedium: style(
+        t.headlineMedium,
+        w400,
+        size: 27,
+        height: 1.25,
+        spacing: -0.3,
+      ),
+      headlineSmall: style(
+        t.headlineSmall,
+        w400,
+        size: 23,
+        height: 1.25,
+        spacing: -0.2,
+      ),
+      titleLarge: style(t.titleLarge, w400, size: 20, height: 1.3),
+      titleMedium: style(t.titleMedium, w500, size: 17, height: 1.3),
+      titleSmall: style(t.titleSmall, w500, size: 15, height: 1.3),
+      bodyLarge: style(t.bodyLarge, w400, size: 16, height: 1.45),
+      bodyMedium: style(t.bodyMedium, w400, size: 14.5, height: 1.45),
+      bodySmall: style(t.bodySmall, w400, size: 13, height: 1.4),
+      labelLarge: style(t.labelLarge, w500, size: 15, height: 1.3),
+      labelMedium: style(t.labelMedium, w500, size: 13, height: 1.3),
+      labelSmall: style(t.labelSmall, w500, size: 11.5, height: 1.3),
     );
   }
 
   static ThemeData _build(ColorScheme scheme) {
     final isDark = scheme.brightness == Brightness.dark;
-    // Cards sit on the paper; in the dark the paper is the darker one.
     final card = isDark
         ? scheme.surfaceContainerLow
         : scheme.surfaceContainerLowest;
@@ -47,54 +159,36 @@ abstract final class DokkiTheme {
       brightness: scheme.brightness,
       useMaterial3: true,
       visualDensity: VisualDensity.standard,
+      fontFamily: DokkiFont.family,
     );
-    final t = base.textTheme;
-    final text = t.copyWith(
-      displaySmall: t.displaySmall?.copyWith(
-        fontWeight: FontWeight.w700,
-        letterSpacing: -1.2,
-        height: 1.1,
-      ),
-      headlineLarge: t.headlineLarge?.copyWith(
-        fontWeight: FontWeight.w700,
-        letterSpacing: -1,
-      ),
-      headlineMedium: t.headlineMedium?.copyWith(
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.8,
-      ),
-      headlineSmall: t.headlineSmall?.copyWith(
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.5,
-      ),
-      titleLarge: t.titleLarge?.copyWith(
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.3,
-      ),
-      titleMedium: t.titleMedium?.copyWith(
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.1,
-      ),
-      titleSmall: t.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-      bodyLarge: t.bodyLarge?.copyWith(height: 1.45),
-      bodyMedium: t.bodyMedium?.copyWith(height: 1.45),
-      bodySmall: t.bodySmall?.copyWith(height: 1.4),
-      labelLarge: t.labelLarge?.copyWith(
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.1,
-      ),
+    final text = _text(base.textTheme);
+    final button = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(DokkiRadius.button),
     );
-    const pill = StadiumBorder();
+    final chip = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(DokkiRadius.chip),
+    );
     WidgetStateProperty<Color?> selected(Color on, Color off) =>
         WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected) ? on : off,
         );
+    // A chip is cream until it is chosen, then it sinks into the panel.
+    final chipOn = isDark ? DokkiColors.smoke : DokkiColors.ink;
+    final chipOff = isDark ? DokkiColors.cream : Colors.white;
+    WidgetStateColor onChip() => WidgetStateColor.resolveWith((states) {
+      final color = states.contains(WidgetState.selected)
+          ? DokkiColors.cream
+          : DokkiColors.ink;
+      return states.contains(WidgetState.disabled)
+          ? color.withValues(alpha: 0.45)
+          : color;
+    });
 
     return base.copyWith(
       textTheme: text,
       scaffoldBackgroundColor: scheme.surface,
       appBarTheme: AppBarTheme(
-        backgroundColor: scheme.surface,
+        backgroundColor: Colors.transparent,
         foregroundColor: scheme.onSurface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -113,31 +207,25 @@ abstract final class DokkiTheme {
         ),
       ),
       chipTheme: ChipThemeData(
-        shape: pill,
+        shape: chip,
         side: WidgetStateBorderSide.resolveWith(
-          (states) => states.contains(WidgetState.selected)
-              ? BorderSide.none
-              : BorderSide(color: scheme.outlineVariant),
+          (states) => isDark && states.contains(WidgetState.selected)
+              ? BorderSide(color: scheme.outline)
+              : BorderSide.none,
         ),
-        color: selected(scheme.primary, card),
+        color: selected(chipOn, chipOff),
         // Chips resolve the label's *colour* against their state (not a
         // state-dependent text style), so the colour is what must vary.
-        labelStyle: text.labelLarge!.copyWith(
-          color: WidgetStateColor.resolveWith(
-            (states) => states.contains(WidgetState.disabled)
-                ? scheme.onSurface.withValues(alpha: 0.38)
-                : states.contains(WidgetState.selected)
-                ? scheme.onPrimary
-                : scheme.onSurface,
-          ),
-        ),
-        iconTheme: IconThemeData(size: 16, color: scheme.onSurfaceVariant),
+        labelStyle: text.labelLarge!.copyWith(color: onChip()),
+        secondaryLabelStyle: text.labelLarge!.copyWith(color: onChip()),
+        iconTheme: IconThemeData(size: 16, color: onChip()),
+        checkmarkColor: DokkiColors.cream,
         showCheckmark: false,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
-          shape: const WidgetStatePropertyAll(pill),
+          shape: WidgetStatePropertyAll(button),
           backgroundColor: selected(scheme.primary, Colors.transparent),
           foregroundColor: selected(scheme.onPrimary, scheme.onSurface),
           iconColor: selected(scheme.onPrimary, scheme.onSurfaceVariant),
@@ -150,11 +238,11 @@ abstract final class DokkiTheme {
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: card,
         surfaceTintColor: Colors.transparent,
-        modalBarrierColor: Colors.black.withValues(alpha: isDark ? 0.6 : 0.32),
+        modalBarrierColor: Colors.black.withValues(alpha: 0.62),
         elevation: 0,
         modalElevation: 0,
         showDragHandle: true,
-        dragHandleColor: scheme.outline.withValues(alpha: 0.4),
+        dragHandleColor: scheme.outline.withValues(alpha: 0.6),
         dragHandleSize: const Size(36, 4),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
@@ -167,62 +255,72 @@ abstract final class DokkiTheme {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(DokkiRadius.card + 6),
+          borderRadius: BorderRadius.circular(DokkiRadius.sheet),
         ),
         titleTextStyle: text.titleLarge?.copyWith(color: scheme.onSurface),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: isDark
-            ? scheme.surfaceContainer
+            ? scheme.surfaceContainerHigh
             : scheme.surfaceContainerLow,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: DokkiSpace.lg,
-          vertical: 14,
+        contentPadding: const EdgeInsets.fromLTRB(
+          DokkiSpace.lg,
+          DokkiSpace.sm,
+          DokkiSpace.lg,
+          10,
         ),
-        border: OutlineInputBorder(
+        border: FieldBorder(
           borderRadius: BorderRadius.circular(DokkiRadius.tile),
           borderSide: BorderSide.none,
         ),
-        enabledBorder: OutlineInputBorder(
+        enabledBorder: FieldBorder(
           borderRadius: BorderRadius.circular(DokkiRadius.tile),
           borderSide: BorderSide.none,
         ),
-        focusedBorder: OutlineInputBorder(
+        focusedBorder: FieldBorder(
           borderRadius: BorderRadius.circular(DokkiRadius.tile),
-          borderSide: BorderSide(color: scheme.primary, width: 1.5),
+          borderSide: BorderSide(color: scheme.secondary, width: 1.5),
         ),
-        errorBorder: OutlineInputBorder(
+        errorBorder: FieldBorder(
           borderRadius: BorderRadius.circular(DokkiRadius.tile),
           borderSide: BorderSide(color: scheme.error),
         ),
-        focusedErrorBorder: OutlineInputBorder(
+        focusedErrorBorder: FieldBorder(
           borderRadius: BorderRadius.circular(DokkiRadius.tile),
           borderSide: BorderSide(color: scheme.error, width: 1.5),
         ),
         hintStyle: text.bodyLarge?.copyWith(color: scheme.onSurfaceVariant),
       ),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: scheme.secondary,
+        selectionColor: scheme.secondary.withValues(alpha: 0.35),
+        selectionHandleColor: scheme.secondary,
+      ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          minimumSize: const Size.fromHeight(56),
-          padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.xl),
-          shape: pill,
+          foregroundBuilder: _centred,
+          minimumSize: const Size.fromHeight(54),
+          padding: _buttonPadding,
+          shape: button,
           textStyle: text.labelLarge?.copyWith(fontSize: 16),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size.fromHeight(56),
-          padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.xl),
-          shape: pill,
-          side: BorderSide(color: scheme.outlineVariant),
+          foregroundBuilder: _centred,
+          minimumSize: const Size.fromHeight(54),
+          padding: _buttonPadding,
+          shape: button,
+          side: BorderSide(color: scheme.outline),
           foregroundColor: scheme.onSurface,
           textStyle: text.labelLarge?.copyWith(fontSize: 16),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          shape: pill,
+          foregroundBuilder: _centred,
+          shape: button,
           foregroundColor: scheme.onSurface,
           textStyle: text.labelLarge,
         ),
@@ -231,17 +329,15 @@ abstract final class DokkiTheme {
         style: IconButton.styleFrom(foregroundColor: scheme.onSurface),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: scheme.primary,
-        foregroundColor: scheme.onPrimary,
+        backgroundColor: scheme.secondary,
+        foregroundColor: scheme.onSecondary,
         elevation: 3,
         focusElevation: 3,
         hoverElevation: 4,
         highlightElevation: 1,
         extendedTextStyle: text.labelLarge?.copyWith(fontSize: 15),
         extendedPadding: const EdgeInsets.symmetric(horizontal: 26),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(DokkiRadius.fab),
-        ),
+        shape: const StadiumBorder(),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
@@ -250,6 +346,8 @@ abstract final class DokkiTheme {
           color: scheme.onInverseSurface,
         ),
         actionTextColor: scheme.inversePrimary,
+        // The next step stays beside the words, not on a line of its own.
+        actionOverflowThreshold: 0.5,
         elevation: 0,
         insetPadding: const EdgeInsets.fromLTRB(
           DokkiSpace.lg,
@@ -265,10 +363,7 @@ abstract final class DokkiTheme {
       listTileTheme: ListTileThemeData(
         contentPadding: const EdgeInsets.symmetric(horizontal: DokkiSpace.lg),
         iconColor: scheme.onSurfaceVariant,
-        titleTextStyle: text.bodyLarge?.copyWith(
-          color: scheme.onSurface,
-          fontWeight: FontWeight.w500,
-        ),
+        titleTextStyle: text.bodyLarge?.copyWith(color: scheme.onSurface),
         subtitleTextStyle: text.bodySmall?.copyWith(
           color: scheme.onSurfaceVariant,
         ),
@@ -277,10 +372,10 @@ abstract final class DokkiTheme {
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
-        color: card,
+        color: isDark ? scheme.surfaceContainerHigh : card,
         surfaceTintColor: Colors.transparent,
         elevation: 6,
-        shadowColor: Colors.black.withValues(alpha: 0.25),
+        shadowColor: Colors.black.withValues(alpha: 0.35),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(DokkiRadius.tile),
         ),
@@ -289,26 +384,34 @@ abstract final class DokkiTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
       ),
       switchTheme: SwitchThemeData(
-        trackOutlineColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
-              ? Colors.transparent
-              : scheme.outline,
+        thumbColor: selected(DokkiColors.ink, scheme.outline),
+        trackColor: selected(
+          DokkiColors.sky,
+          isDark ? scheme.surfaceContainerHighest : scheme.surfaceContainerHigh,
         ),
+        trackOutlineColor: selected(Colors.transparent, scheme.outline),
       ),
       sliderTheme: SliderThemeData(
-        activeTrackColor: scheme.primary,
-        inactiveTrackColor: scheme.surfaceContainerHighest,
-        thumbColor: scheme.primary,
-        overlayColor: scheme.primary.withValues(alpha: 0.08),
+        trackHeight: 9,
+        activeTrackColor: DokkiColors.sky,
+        inactiveTrackColor: isDark
+            ? scheme.surfaceContainerHigh
+            : scheme.surfaceContainerHighest,
+        thumbColor: DokkiColors.sky,
+        overlayColor: DokkiColors.sky.withValues(alpha: 0.12),
+        valueIndicatorColor: DokkiColors.sky,
+        valueIndicatorTextStyle: text.labelMedium?.copyWith(
+          color: DokkiColors.ink,
+        ),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
-        color: scheme.primary,
+        color: DokkiColors.sky,
         linearTrackColor: scheme.surfaceContainerHighest,
         circularTrackColor: Colors.transparent,
       ),
-      badgeTheme: BadgeThemeData(
-        backgroundColor: scheme.primary,
-        textColor: scheme.onPrimary,
+      badgeTheme: const BadgeThemeData(
+        backgroundColor: DokkiColors.sky,
+        textColor: DokkiColors.ink,
       ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
@@ -336,4 +439,71 @@ abstract final class DokkiTheme {
       ),
     );
   }
+}
+
+/// Above and below only a label of two lines needs it: one line stands free
+/// in the button's height.
+const _buttonPadding = EdgeInsets.symmetric(
+  horizontal: DokkiSpace.xl,
+  vertical: DokkiSpace.sm,
+);
+
+/// A label that takes two lines (a long language, large text) keeps them in
+/// the middle of the button.
+Widget _centred(BuildContext context, Set<WidgetState> states, Widget? label) =>
+    DefaultTextStyle.merge(
+      textAlign: TextAlign.center,
+      child: label ?? const SizedBox.shrink(),
+    );
+
+/// A field's outline with the label inside the box, above the words: the
+/// boxes are filled and mostly have no line, so a label on the edge would
+/// hang half outside.
+class FieldBorder extends OutlineInputBorder {
+  const FieldBorder({super.borderSide, super.borderRadius});
+
+  @override
+  bool get isOutline => false;
+
+  @override
+  FieldBorder copyWith({
+    BorderSide? borderSide,
+    BorderRadius? borderRadius,
+    double? gapPadding,
+  }) => FieldBorder(
+    borderSide: borderSide ?? this.borderSide,
+    borderRadius: borderRadius ?? this.borderRadius,
+  );
+
+  @override
+  FieldBorder scale(double t) => FieldBorder(
+    borderSide: borderSide.scale(t),
+    borderRadius: borderRadius * t,
+  );
+
+  static FieldBorder _lerp(FieldBorder a, FieldBorder b, double t) =>
+      FieldBorder(
+        borderSide: BorderSide.lerp(a.borderSide, b.borderSide, t),
+        borderRadius: BorderRadius.lerp(a.borderRadius, b.borderRadius, t)!,
+      );
+
+  @override
+  ShapeBorder? lerpFrom(ShapeBorder? a, double t) =>
+      a is FieldBorder ? _lerp(a, this, t) : super.lerpFrom(a, t);
+
+  @override
+  ShapeBorder? lerpTo(ShapeBorder? b, double t) =>
+      b is FieldBorder ? _lerp(this, b, t) : super.lerpTo(b, t);
+
+  /// The line runs all the way round: there is no label on it to leave a
+  /// gap for.
+  @override
+  void paint(
+    Canvas canvas,
+    Rect rect, {
+    double? gapStart,
+    double gapExtent = 0,
+    double gapPercentage = 0,
+    TextDirection? textDirection,
+  }) => super.paint(canvas, rect, textDirection: textDirection);
 }

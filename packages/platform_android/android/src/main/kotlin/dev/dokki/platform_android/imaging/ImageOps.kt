@@ -30,6 +30,16 @@ object ImageOps {
         return List(array.length()) { array.getJSONObject(it) }
     }
 
+    /** What [CutPlaces] needs to know of [op]. */
+    internal fun step(op: JSONObject): CutPlaces.Step = CutPlaces.Step(
+        op.getString("op"),
+        when (op.getString("op")) {
+            "filter" -> op.getString("id")
+            "background" -> op.getJSONObject("spec").optString("method", "floodFill")
+            else -> null
+        },
+    )
+
     fun apply(input: Bitmap, op: JSONObject): Bitmap = when (op.getString("op")) {
         "crop" -> crop(input, op.getJSONObject("rect"))
         "rotate" -> rotate(input, op.getInt("quarterTurns"))
@@ -44,8 +54,12 @@ object ImageOps {
             op.optString("fit", "contain"),
             Color.WHITE,
         )
-        "filter" -> filter(input, op.getString("id"))
-        "perspective" -> perspective(input, op.getJSONObject("quad"))
+        "filter" -> if (op.getString("id") == Eraser.ID) erase(input, op) else filter(input, op.getString("id"))
+        "perspective" -> perspective(
+            input,
+            op.getJSONObject("quad"),
+            op.optDouble("aspect").takeIf { it.isFinite() && it > 0 },
+        )
         "denoise" -> denoise(input, op.getString("strength"))
         "background" -> background(input, op.getJSONObject("spec"))
         "adjust" -> adjust(input, op)
@@ -58,9 +72,10 @@ object ImageOps {
      * Perspective correction: warp the normalised quad to a rectangle.
      * The homography maps quad corners → output frame; output size follows
      * the quad's own edge lengths at the decoded scale (§5.3 normalised
-     * coordinates hold at any decode size).
+     * coordinates hold at any decode size), in the sheet's true shape
+     * when the recipe knows it ([aspect], width ÷ height).
      */
-    fun perspective(input: Bitmap, quadJson: JSONObject): Bitmap {
+    fun perspective(input: Bitmap, quadJson: JSONObject, aspect: Double? = null): Bitmap {
         val w = input.width
         val h = input.height
         val quadPx = FloatArray(8)
@@ -69,7 +84,7 @@ object ImageOps {
             quadPx[i * 2] = (p.getDouble("x") * w).toFloat()
             quadPx[i * 2 + 1] = (p.getDouble("y") * h).toFloat()
         }
-        val (outW, outH) = CvOps.warpOutputSize(quadPx)
+        val (outW, outH) = CvOps.warpOutputSize(quadPx, aspect)
         val dst = floatArrayOf(
             0f, 0f,
             outW.toFloat(), 0f,
@@ -190,50 +205,56 @@ object ImageOps {
      *   stays near the border's mean. Arithmetic, deterministic, and fine
      *   on a plain wall — but it has no idea what a subject is, so a busy
      *   room behind the sitter either survives or eats them.
-     * - `segment` asks rembg's bundled people model (u2net_human_seg)
-     *   which pixels are the person, refines that edge against the photo,
-     *   and paints the rest. Not arithmetic, so the version it
-     *   produces is marked non-deterministic and is never evicted.
+     * - `segment` cuts the person out with two networks ([CutoutNet]) and
+     *   takes the old background's colour out of the edge ([Backdrop]).
+     *   Its mask belongs to an earlier step of the recipe ([CutPlaces]),
+     *   so `NativeImaging.process` runs it: [mask], then [backdrop].
      *
      * An unknown method is refused rather than quietly skipped, so a
      * recipe from a future build cannot silently produce other pixels.
      */
     fun background(input: Bitmap, spec: JSONObject): Bitmap {
+        val method = spec.optString("method", "floodFill")
+        if (method != "floodFill") throw UnsupportedOpException("background:$method")
+        return pixels(input) {
+            CvOps.replaceBackground(
+                it,
+                input.width,
+                input.height,
+                spec.getInt("color"),
+                spec.optDouble("tolerance", 0.18),
+                spec.optDouble("blurRadius", 0.0).roundToInt(),
+            )
+        }
+    }
+
+    /** Who stays in [input], with the brush strokes of a `segment` backdrop's [spec] on it. */
+    internal fun mask(input: Bitmap, spec: JSONObject, cutouts: CutoutNet, checkpoint: () -> Unit): CutoutMemory.Held {
         val w = input.width
         val h = input.height
         val src = IntArray(w * h)
         input.getPixels(src, 0, w, 0, 0, w, h)
-        val color = spec.getInt("color")
-        val feather = spec.optDouble("blurRadius", 0.0).roundToInt()
-        val out = when (val method = spec.optString("method", "floodFill")) {
-            "floodFill" -> CvOps.replaceBackground(
-                src,
-                w,
-                h,
-                color,
-                spec.optDouble("tolerance", 0.18),
-                feather,
-            )
+        return cutouts.mask(src, w, h, strokes(spec.optJSONArray("strokes")), checkpoint)
+    }
 
-            "segment" -> {
-                val matte = PortraitMatte.mask(input)
-                CvOps.compositeRefined(
-                    src,
-                    w,
-                    h,
-                    matte.values,
-                    matte.width,
-                    matte.height,
-                    color,
-                    feather,
-                )
-            }
+    /** [color] behind what [mask] keeps of [input]. */
+    internal fun backdrop(input: Bitmap, mask: CutoutMemory.Held, color: Int): Bitmap = pixels(input) {
+        Backdrop.paint(it, input.width, input.height, mask.alpha, mask.width, mask.height, color)
+    }
 
-            else -> throw UnsupportedOpException("background:$method")
-        }
-        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        bitmap.setPixels(out, 0, w, 0, 0, w, h)
-        return replace(input, bitmap)
+    private fun strokes(json: JSONArray?): List<BrushStroke> = List(json?.length() ?: 0) {
+        val stroke = json!!.getJSONObject(it)
+        val points = stroke.getJSONArray("points")
+        BrushStroke(
+            stroke.getBoolean("keep"),
+            stroke.getDouble("radius").toFloat(),
+            FloatArray(points.length() / 2 * 2) { i -> points.getDouble(i).toFloat() },
+        )
+    }
+
+    /** `EraseOp`: what the brush went over is clean paper again ([Eraser]). */
+    private fun erase(input: Bitmap, op: JSONObject): Bitmap = pixels(input) {
+        Eraser.wipe(it, input.width, input.height, strokes(op.optJSONArray("strokes")))
     }
 
     fun filter(input: Bitmap, id: String): Bitmap = when (id) {
@@ -242,7 +263,9 @@ object ImageOps {
         "invert" -> pixels(input, PixelOps::invert)
         "bw" -> pixels(input, PixelOps::blackAndWhite)
         "thumb" -> thumbImpression(input)
-        else -> throw UnsupportedOpException("filter:$id")
+        else -> pixels(input) {
+            Looks.apply(it, input.width, input.height, id) ?: throw UnsupportedOpException("filter:$id")
+        }
     }
 
     /** `FilterOp('thumb')`: ink cleanup and a square crop (CvOps). */

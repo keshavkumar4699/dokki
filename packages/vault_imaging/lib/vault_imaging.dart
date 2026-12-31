@@ -20,4 +20,5 @@ export 'src/native/edge_detector_impl.dart';
 export 'src/native/native_image_processor.dart';
 export 'src/native/native_raster_engine.dart';
 export 'src/native/sealed_files.dart';
+export 'src/native/text_reader_impl.dart';
 export 'src/plaintext_source.dart';

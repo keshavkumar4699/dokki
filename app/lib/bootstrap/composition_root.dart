@@ -43,7 +43,11 @@ import 'app_boot.dart';
 import 'app_graph.dart';
 import 'boot_failure.dart';
 import 'error_boundary.dart';
+import 'intake.dart';
+import 'mark_painter.dart';
 import 'scanner.dart';
+import 'share_names.dart';
+import 'sounds.dart';
 
 export 'app_boot.dart';
 export 'app_graph.dart';
@@ -276,6 +280,11 @@ Future<AppBoot> composeBoot() async {
   AppDatabase? db;
   KeyRotationDriver? rotation;
 
+  // The vault's own recovery secret between the moment a create, restore
+  // or recovery used it and the moment the database that keeps it is open.
+  // Lost with the process, it costs nothing: the next backup makes one.
+  String? secretToKeep;
+
   Future<void> closeVault() async {
     await db?.close();
     db = null;
@@ -338,6 +347,13 @@ Future<AppBoot> composeBoot() async {
         await closeVault();
         return Err(mirrored.errOrNull!);
       }
+      final secrets = RecoverySecretStoreImpl(database);
+      if (secretToKeep case final secret?) {
+        final kept = await secrets.save(RecoverySecret(secret, applied: true));
+        kept.fold((_) => secretToKeep = null, (failure) {
+          log.w('recovery secret not kept [${failure.code}]');
+        });
+      }
       final syncState = SyncStateRepositoryImpl(database);
       final device = await _ensureDeviceId(syncState, ids, clock);
       if (device.isErr) {
@@ -373,25 +389,90 @@ Future<AppBoot> composeBoot() async {
         ids: ids,
         clock: clock,
         random: random,
+        nextHlc: context.nextHlc,
       );
+
+      // §8.6 step 4 runs in the background and resumes across opens: the
+      // epoch-scoped query is the checkpoint. A lock mid-way just stops
+      // it; the next open picks it up.
+      final rotationDriver = KeyRotationDriver();
+      rotation = rotationDriver;
+      final rewrapJob = KeyRotationJob(
+        keyManager: keyManager,
+        epochBlobs: BlobEpochRepositoryImpl(database),
+        blobStore: blobStore,
+        activeKeyEpoch: activeEpoch,
+      );
+      const analytics = NoopAnalytics();
+      Future<void> continueRewrap() async {
+        final drained = await rotationDriver.drain(rewrapJob);
+        drained.fold((_) => analytics.report(VaultEvent.keyRotationCompleted), (
+          failure,
+        ) {
+          log
+            ..w('key rotation rewrap paused [${failure.code}]')
+            // Debug builds only: the cause names the epoch and the reason.
+            ..d(
+              'rewrap stopped at epoch '
+              '${failure is KeyRotationFailed ? failure.fromEpoch : '?'}: '
+              '${failure.cause}',
+            );
+        });
+      }
+
+      /// The keyring gained epochs (rotated here, or taken in from another
+      /// phone): the database follows. `blobs.key_epoch` references
+      /// `key_epochs`, so the table must carry the new epoch before the
+      /// first row moves to it; a new active epoch also rekeys the file at
+      /// once — no crash from here on can strand it, and the open path
+      /// copes anyway — and starts the rewrap of every blob header.
+      Future<Result<void, VaultFailure>> followKeyring(int previous) =>
+          _mirrorKeyring(
+            keyring,
+            KeyEpochRepositoryImpl(database),
+          ).asyncFlatMap((_) async {
+            if (activeEpoch() == previous) {
+              return const Ok(null);
+            }
+            final newKey = await keyManager.deriveDbKey();
+            if (newKey case Err(:final error)) {
+              return Err(error);
+            }
+            await rekeyVault(database, newKey.okOrNull!);
+            unawaited(continueRewrap());
+            return const Ok(null);
+          });
+
       final syncSetup = SyncSetup(
         keyManager: keyManager,
         cloud: cloud,
         activeKeyEpoch: activeEpoch,
+        random: random,
         syncState: syncState,
+        secrets: secrets,
+        onEpochsAdded: followKeyring,
       );
       // Kicks only matter once an account is connected (§9.7 auth class):
       // the controller learns the state now and again on connect/disconnect.
       final signedIn =
           (await driveAuth.currentAccount()).getOrElse((_) => null) != null;
-      const analytics = NoopAnalytics();
       final controller = SyncController(
         runner: SyncEngineRunner(engine),
         syncState: syncState,
         context: context,
-        // A rotation or passphrase change makes the cloud keyring stale;
-        // nothing else goes up before it is current again (§9.9 step 2).
+        // A rotation or a new recovery secret makes the cloud keyring
+        // stale; nothing else goes up before it is current (§9.9 step 2).
         beforeCycle: () => syncSetup.ensureKeyringPublished(deviceId: deviceId),
+        // Keys rotated on another phone: its keyring is in the same Drive.
+        repair: (failure) async {
+          if (failure is! KeyEpochUnknown) {
+            return false;
+          }
+          final added = await syncSetup.mergeKeyringFromCloud(
+            deviceId: deviceId,
+          );
+          return added.getOrElse((_) => 0) > 0;
+        },
       )..enabled = signedIn;
 
       final entries = EntryRepositoryImpl(
@@ -409,6 +490,9 @@ Future<AppBoot> composeBoot() async {
       // the Dart fallback there is no CV, and the UI hides the action.
       final edgeDetector = nativeImaging
           ? EdgeDetectorImpl(bridge: imagingBridge, files: sealedFiles)
+          : null;
+      final textReader = nativeImaging
+          ? TextReaderImpl(bridge: imagingBridge, files: sealedFiles)
           : null;
       final rasterEngine = nativeImaging
           ? NativeRasterEngine(bridge: imagingBridge, files: sealedFiles)
@@ -444,20 +528,27 @@ Future<AppBoot> composeBoot() async {
         images: images,
         thumbnails: thumbnails,
       );
+      final sources = ExportSourceResolverImpl(
+        entries: entries,
+        rematerialize: RematerializeVersionUseCase(versionServices),
+      );
+      final signatureInk = SignatureInk(
+        resolver: sources,
+        blobStore: blobStore,
+        images: images,
+      );
       final exports = ExportUseCases(
         context: context,
         engine: ExportEngineImpl(
           entries: entries,
           blobStore: blobStore,
           raster: rasterEngine,
-          resolver: ExportSourceResolverImpl(
-            entries: entries,
-            rematerialize: RematerializeVersionUseCase(versionServices),
-          ),
+          resolver: sources,
           clock: clock,
           ids: ids,
           deviceId: deviceId,
           pdf: const PdfComposerImpl(),
+          painter: CopyMarkPainter(ink: signatureInk.of),
         ),
         entries: entries,
         blobStore: blobStore,
@@ -469,7 +560,7 @@ Future<AppBoot> composeBoot() async {
       released.fold((_) {}, (failure) {
         log.w('export artifact GC skipped [${failure.code}]');
       });
-      // Stage-two deletion (§6.5): tombstones past their 180 days become
+      // Stage-two deletion (§6.5): tombstones past their 30 days become
       // hard deletes and reclaimed files.
       final purged = await TombstoneGc(
         context: context,
@@ -491,15 +582,17 @@ Future<AppBoot> composeBoot() async {
       Future<Result<ShareHandle, VaultFailure>> prepareShare(
         List<ExportId> exportIds, {
         String? title,
+        Map<ExportId, String>? titles,
       }) async {
         // Whatever an earlier share left behind goes before this one is
         // written: at most one share's plaintext at a time.
         await sweepShareCache();
         final paths = <String>[];
         final names = <String>[];
-        final downloadNames = <String>[];
         final mimes = <String>[];
-        final downloadStem = _downloadStem(title);
+        final stems = fileStems([
+          for (final id in exportIds) titles?[id] ?? title,
+        ], fallback: 'dokki-${exportIds.first.substring(0, 8)}');
         Future<void> discardWritten() async {
           for (final path in paths) {
             await shareCache.discard(path);
@@ -523,24 +616,11 @@ Future<AppBoot> composeBoot() async {
               OutputFormat.webp => 'webp',
               OutputFormat.jpeg || null => 'jpg',
             };
-            // A neutral name: the receiving app sees no title or path.
-            // Ids are time-ordered, so exports made together share their
-            // first characters: several files are numbered instead.
-            final stem = 'dokki-${exportIds.first.substring(0, 8)}';
-            final fileName = exportIds.length == 1
-                ? '$stem.$extension'
-                : '$stem-${index + 1}.$extension';
+            final fileName = '${stems[index]}.$extension';
             final path = shareCache.pathFor(fileName);
             return blobStore.copyPlaintextTo(artifact, path).map((_) {
               paths.add(path);
               names.add(fileName);
-              downloadNames.add(
-                downloadStem == null
-                    ? fileName
-                    : exportIds.length == 1
-                    ? '$downloadStem.$extension'
-                    : '$downloadStem ${index + 1}.$extension',
-              );
               mimes.add(switch (format) {
                 OutputFormat.png => 'image/png',
                 OutputFormat.pdf => 'application/pdf',
@@ -560,13 +640,15 @@ Future<AppBoot> composeBoot() async {
             paths: List.unmodifiable(paths),
             mimeType: mime,
             fileNames: List.unmodifiable(names),
-            present: () async {
+            present: ({text}) async {
               shareInFlight = paths.toSet();
               try {
                 final outcome = await guardShare(
                   () => const NativeShare().shareFiles(
                     paths: paths,
                     mimeType: mime,
+                    text: text,
+                    subject: title,
                   ),
                 );
                 return outcome.map((o) => o.delivered);
@@ -581,7 +663,7 @@ Future<AppBoot> composeBoot() async {
                       saved.add(
                         await const NativeShare().saveToDownloads(
                           path: paths[i],
-                          displayName: downloadNames[i],
+                          displayName: names[i],
                           mimeType: mimes[i],
                         ),
                       );
@@ -594,33 +676,6 @@ Future<AppBoot> composeBoot() async {
         );
       }
 
-      // §8.6 step 4 runs in the background and resumes across opens: the
-      // epoch-scoped query is the checkpoint. A lock mid-way just stops
-      // it; the next open picks it up.
-      final rotationDriver = KeyRotationDriver();
-      rotation = rotationDriver;
-      final rewrapJob = KeyRotationJob(
-        keyManager: keyManager,
-        epochBlobs: BlobEpochRepositoryImpl(database),
-        blobStore: blobStore,
-        activeKeyEpoch: activeEpoch,
-      );
-      Future<void> continueRewrap() async {
-        final drained = await rotationDriver.drain(rewrapJob);
-        drained.fold((_) => analytics.report(VaultEvent.keyRotationCompleted), (
-          failure,
-        ) {
-          log
-            ..w('key rotation rewrap paused [${failure.code}]')
-            // Debug builds only: the cause names the epoch and the reason.
-            ..d(
-              'rewrap stopped at epoch '
-              '${failure is KeyRotationFailed ? failure.fromEpoch : '?'}: '
-              '${failure.cause}',
-            );
-        });
-      }
-
       final pendingRewrap = await BlobEpochRepositoryImpl(
         database,
       ).countBelowEpoch(activeEpoch());
@@ -628,36 +683,26 @@ Future<AppBoot> composeBoot() async {
         unawaited(continueRewrap());
       }
 
-      /// §8.6 key rotation: new master key (both factors verified first)
-      /// → rekey SQLCipher to the new `K_db` at once (so no crash from
-      /// here on can strand the file; the open path copes anyway) →
-      /// republish the keyring when connected (a wiped device must be
-      /// able to restore the new epoch) → rewrap every blob header in
-      /// the background. Old epochs stay readable throughout.
-      Future<Result<void, VaultFailure>> rotateKeys({
-        required String recoveryPassphrase,
-      }) async {
+      /// §8.6 key rotation: new master key under the vault's own recovery
+      /// secret → the database follows ([followKeyring]) → republish the
+      /// keyring when connected (a wiped device must be able to restore
+      /// the new epoch). Old epochs stay readable throughout.
+      Future<Result<void, VaultFailure>> rotateKeys() async {
+        final secret = await syncSetup.ensureRecoverySecret();
+        if (secret case Err(:final error)) {
+          return Err(error);
+        }
+        final previous = activeEpoch();
         final rotated = await keyManager.rotate(
-          recoveryPassphrase: recoveryPassphrase,
+          recoveryPassphrase: secret.okOrNull!,
         );
         if (rotated.isErr) {
           return rotated;
         }
-        // `blobs.key_epoch` references `key_epochs`: the table must carry
-        // the new epoch before the first row moves to it, or every rewrap
-        // fails on the foreign key after the file was already rewritten.
-        final mirrored = await _mirrorKeyring(
-          keyring,
-          KeyEpochRepositoryImpl(database),
-        );
-        if (mirrored.isErr) {
-          return mirrored;
+        final followed = await followKeyring(previous);
+        if (followed.isErr) {
+          return followed;
         }
-        final newKey = await keyManager.deriveDbKey();
-        if (newKey.isErr) {
-          return Err(newKey.errOrNull!);
-        }
-        await rekeyVault(database, newKey.okOrNull!);
         if (controller.enabled) {
           final published = await syncSetup.ensureKeyringPublished(
             deviceId: deviceId,
@@ -667,40 +712,19 @@ Future<AppBoot> composeBoot() async {
             log.w('keyring republish deferred [${failure.code}]');
           });
         }
-        unawaited(continueRewrap());
         return const Ok(null);
       }
 
-      /// Keys rotated on a peer: bring in the epochs this device lacks,
-      /// mirror them for the `blobs.key_epoch` foreign key, follow the
-      /// new active epoch (database rekey + background rewrap), then let
-      /// sync continue.
+      /// Keys rotated on a phone whose dokki still uses a PIN or words:
+      /// bring in the epochs this device lacks, then let sync continue.
       Future<Result<int, VaultFailure>> mergeCloudKeyring({
         required String recoveryPassphrase,
       }) async {
-        final before = activeEpoch();
         final merged = await syncSetup.mergeKeyringFromCloud(
+          deviceId: deviceId,
           recoveryPassphrase: recoveryPassphrase,
         );
-        if (merged.isErr) {
-          return merged;
-        }
-        final mirrored = await _mirrorKeyring(
-          keyring,
-          KeyEpochRepositoryImpl(database),
-        );
-        if (mirrored.isErr) {
-          return Err(mirrored.errOrNull!);
-        }
-        if (activeEpoch() != before) {
-          final newKey = await keyManager.deriveDbKey();
-          if (newKey.isErr) {
-            return Err(newKey.errOrNull!);
-          }
-          await rekeyVault(database, newKey.okOrNull!);
-          unawaited(continueRewrap());
-        }
-        if (merged.okOrNull! > 0) {
+        if (merged.getOrElse((_) => 0) > 0) {
           unawaited(controller.syncNow());
         }
         return merged;
@@ -745,7 +769,11 @@ Future<AppBoot> composeBoot() async {
             controller,
             context,
             syncState,
-            deviceLabel: Platform.localHostname,
+          ),
+          backupPhones: BackupPhones(
+            context: context,
+            syncState: syncState,
+            queue: controller,
           ),
           rotateKeys: rotateKeys,
           rotation: rotationDriver,
@@ -764,6 +792,17 @@ Future<AppBoot> composeBoot() async {
             context: context,
             recents: RecentsRepositoryImpl(database),
           ),
+          kitSizes: KitSizes(choices: DeviceChoicesRepositoryImpl(database)),
+          kitPlaces: KitPlaces(context: context, entries: entries),
+          signatureInk: signatureInk,
+          copyMemory: CopyMemory(
+            choices: DeviceChoicesRepositoryImpl(database),
+          ),
+          readPaper: ReadPaperUseCase(
+            reader: textReader,
+            blobStore: blobStore,
+            resolver: sources,
+          ),
           folders: FolderUseCases(
             context: context,
             folders: FolderRepositoryImpl(
@@ -781,23 +820,44 @@ Future<AppBoot> composeBoot() async {
     });
   }
 
+  /// The keyring's round trip while no database is open: restore, and
+  /// opening again after the phone's lock changed.
+  final cloudSetup = SyncSetup(
+    keyManager: keyManager,
+    cloud: cloud,
+    activeKeyEpoch: activeEpoch,
+    random: random,
+  );
+
+  /// The account in use, or the chooser when there is none (the sign-in
+  /// was revoked, or this is a phone that never had one).
+  Future<Result<void, VaultFailure>> ensureSignedIn() async {
+    final current = (await driveAuth.currentAccount()).getOrElse((_) => null);
+    return current == null ? driveAuth.signIn() : const Ok(null);
+  }
+
   return AppBoot(
     session: session,
     keyManager: keyManager,
     scanner: nativeAvailable
         ? const _NativeDocumentScanner()
         : const _NoScanner(),
+    intake: nativeAvailable ? _NativeFileIntake() : const NoIntake(),
     clipboard: ClipboardFuse(
       nativeAvailable
           ? const _NativeClipboard(NativeSecurity())
           : const FlutterClipboard(),
     ),
-    random: random,
     cryptoBackend: backend,
     log: log,
     openSystemSettings: (page) => nativeAvailable
         ? const NativeSecurity().openSystemSettings(page.name)
         : Future.value(false),
+    shareText: (text) async {
+      final shown = await guardShare(() => const NativeShare().shareText(text));
+      return shown.map((outcome) => outcome.delivered);
+    },
+    sounds: nativeAvailable ? const _NativeSounds() : const SilentSounds(),
     securitySignals: const NativeSecurity().rootSignals().catchError(
       (_) => const <String>[],
     ),
@@ -818,39 +878,63 @@ Future<AppBoot> composeBoot() async {
       await Future<void>.delayed(_shareGrace);
       await sweepShareCache();
     },
-    restoreFromDrive: ({required recoveryPassphrase}) async {
-      // Onboarding has usually signed in already; ask again only if not.
-      final current = (await driveAuth.currentAccount()).getOrElse((_) => null);
-      if (current == null) {
-        final signedIn = await driveAuth.signIn();
-        if (signedIn.isErr) {
-          return Err(signedIn.errOrNull!);
-        }
+    createVault: () async {
+      final secret = newRecoverySecret(random);
+      // Set before the keys open: the opening screen follows at once.
+      secretToKeep = secret;
+      final created = await session.createVault(recoveryPassphrase: secret);
+      if (created.isErr) {
+        secretToKeep = null;
       }
-      final setup = SyncSetup(
-        keyManager: keyManager,
-        cloud: cloud,
-        activeKeyEpoch: activeEpoch,
-      );
-      final restored = await setup.restoreKeyring(
+      return created;
+    },
+    restoreFromDrive: ({recoveryPassphrase}) async {
+      final signedIn = await ensureSignedIn();
+      if (signedIn.isErr) {
+        return signedIn;
+      }
+      final restored = await cloudSetup.restoreKeyring(
         recoveryPassphrase: recoveryPassphrase,
       );
-      if (restored.isErr) {
-        return restored;
-      }
       // The vault is now unlocked with the restored MK; opening it is the
       // caller's next step, followed by a sync cycle that replays the log.
-      return const Ok(null);
+      return restored.map((secret) => secretToKeep = secret);
+    },
+    recoverWithAccount: () async {
+      final signedIn = await ensureSignedIn();
+      if (signedIn.isErr) {
+        return signedIn;
+      }
+      return cloudSetup.fetchCloudKeyring().asyncFlatMap((there) async {
+        final secret = there.recoverySecret;
+        if (secret == null) {
+          return const Err(AuthenticationFailed(-1));
+        }
+        secretToKeep = secret;
+        var opened = await session.recover(secret);
+        if (opened.errOrNull is AuthenticationFailed) {
+          // Another phone published last: this phone's own keyring opens
+          // with an older secret, the copy in Drive with this one.
+          opened = await session.recover(secret, keyring: there);
+        }
+        if (opened.isErr) {
+          secretToKeep = null;
+        }
+        return opened;
+      });
     },
     // Android signs in with Google; Apple joins this list in the iOS build.
     accountKinds: const [AccountKind.google],
-    signIn: (kind) => switch (kind) {
-      AccountKind.google => driveAuth.signIn(),
-      AccountKind.apple => Future.value(
-        const Err<CloudAccount, VaultFailure>(
+    signIn: (kind, {another = false}) async {
+      if (kind != AccountKind.google) {
+        return const Err(
           SyncAuthRequired(cause: 'no Apple sign-in on this platform'),
-        ),
-      ),
+        );
+      }
+      if (another) {
+        await driveAuth.signOut();
+      }
+      return driveAuth.signIn();
     },
     devLocalOnly: _devLocalOnly,
     phoneLocked: nativeAvailable
@@ -869,17 +953,13 @@ Future<AppBoot> composeBoot() async {
       if (signedIn == null) {
         return const Ok(null);
       }
-      final setup = SyncSetup(
-        keyManager: keyManager,
-        cloud: cloud,
-        activeKeyEpoch: activeEpoch,
-      );
-      return switch (await setup.fetchCloudKeyring()) {
+      return switch (await cloudSetup.fetchCloudKeyring()) {
         Ok(:final value) => Ok(
           CloudBackup(
             account: signedIn.email,
             createdAt: value.createdAt,
             epochs: value.epochs.length,
+            needsPassphrase: value.recoverySecret == null,
           ),
         ),
         Err(error: RemoteObjectMissing()) => const Ok(null),
@@ -887,6 +967,20 @@ Future<AppBoot> composeBoot() async {
       };
     },
   );
+}
+
+/// The app's sounds through the plugin. A sound that cannot play is no
+/// failure anyone needs to hear about.
+final class _NativeSounds implements SoundPlayer {
+  const _NativeSounds();
+
+  @override
+  void prepare() =>
+      unawaited(const NativeSounds().prepare().catchError((_) {}));
+
+  @override
+  void play(DokkiSound sound) =>
+      unawaited(const NativeSounds().play(sound.name).catchError((_) => false));
 }
 
 /// §8.5 clipboard through the plugin: the sensitive flag on the way in,
@@ -911,16 +1005,14 @@ final class _DriveSyncLink implements SyncLink {
     this._setup,
     this._controller,
     this._context,
-    this._syncState, {
-    required this.deviceLabel,
-  });
+    this._syncState,
+  );
 
   final AccountAuth _auth;
   final SyncSetup _setup;
   final SyncController _controller;
   final VaultContext _context;
   final SyncStateRepositoryImpl _syncState;
-  final String deviceLabel;
 
   @override
   Future<CloudAuthState> authState() async {
@@ -953,16 +1045,6 @@ final class _DriveSyncLink implements SyncLink {
     final uploaded = await _setup.ensureKeyringPublished(deviceId: deviceId);
     if (uploaded.isErr) {
       return uploaded;
-    }
-    // §9.9 step 5: tell the peers this device exists.
-    final announced = await _setup.announceDevice(
-      deviceId: deviceId,
-      label: deviceLabel,
-      hlc: _context.nextHlc(),
-      now: _context.now(),
-    );
-    if (announced.isErr) {
-      return announced;
     }
     _controller.enabled = true;
     return const Ok(null);
@@ -1027,20 +1109,6 @@ final class _DriveSyncLink implements SyncLink {
 /// lets onboarding create a vault with no account, for emulators that
 /// have no Google account. A release build ignores it — sign-in is
 /// mandatory there.
-/// The stem of a file saved into Downloads: the item's own title, minus
-/// what a file name cannot hold, kept short. `null` (the neutral
-/// `dokki-…` name) when there is no usable title.
-String? _downloadStem(String? title) {
-  final cleaned = (title ?? '')
-      .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), ' ')
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .trim();
-  if (cleaned.isEmpty || cleaned.startsWith('.')) {
-    return null;
-  }
-  return cleaned.length <= 60 ? cleaned : cleaned.substring(0, 60).trim();
-}
-
 bool get _devLocalOnly =>
     !kReleaseMode &&
     // The one build-time switch, and only for dev builds.
@@ -1118,6 +1186,11 @@ final class _NativeDocumentScanner implements DocumentScanner {
   });
 
   @override
+  Future<void> trace({required bool on}) async {
+    await guardScanner(() => _native.trace(on: on));
+  }
+
+  @override
   Stream<ScanFrame> corners() => _native.corners().map(
     (quad) => ScanFrame(quad.points, steady: quad.steady),
   );
@@ -1147,6 +1220,83 @@ final class _NativeDocumentScanner implements DocumentScanner {
   }
 }
 
+/// Files from other apps and from the phone's file picker over the plugin
+/// (2026-12-28).
+final class _NativeFileIntake implements FileIntake {
+  final _native = NativeIntake();
+
+  @override
+  Stream<void> get arrivals => _native.arrivals;
+
+  @override
+  Future<List<IncomingFile>> arrived() async => (await guardIntake(
+    () async => _files(await _native.waiting()),
+  )).getOrElse((_) => const []);
+
+  @override
+  Future<Result<List<IncomingFile>, IntakeProblem>> pick({
+    required bool several,
+  }) => guardIntake(() async => _files(await _native.pick(several: several)));
+
+  List<IncomingFile> _files(List<NativeIncoming> files) => [
+    for (final file in files) _NativeIncomingFile(_native, file),
+  ];
+}
+
+final class _NativeIncomingFile implements IncomingFile {
+  const _NativeIncomingFile(this._native, this._file);
+
+  final NativeIntake _native;
+  final NativeIncoming _file;
+
+  /// What a page of text comes to; only counted for how far it is.
+  static const _aPage = 600 * 1024;
+
+  /// The longer side of a small picture: sharp on a card.
+  static const _small = 560;
+
+  @override
+  String? get name => _file.name;
+
+  @override
+  Future<Result<OpenedFile, IntakeProblem>> open({String? password}) =>
+      guardIntake(() async {
+        final opened = await _native.open(_file.id, password: password);
+        final title = titleFromFileName(_file.name);
+        return OpenedFile(
+          isPdf: opened.pages != null,
+          pages: switch (opened) {
+            NativeOpened(:final pages?) => [
+              for (var i = 0; i < pages; i++)
+                ImportSource(
+                  open: () => readDrawn(
+                    () async => File(await _native.page(_file.id, i)),
+                  ),
+                  byteSize: _aPage,
+                  mimeHint: 'image/jpeg',
+                  displayName: title,
+                ),
+            ],
+            NativeOpened(:final path, :final size) => [
+              ImportSource(
+                open: File(path!).openRead,
+                byteSize: size,
+                displayName: title,
+              ),
+            ],
+          },
+          glance: (index) async => (await guardIntake(
+            () => _native.glance(_file.id, index, longest: _small),
+          )).okOrNull,
+        );
+      });
+
+  @override
+  Future<void> drop() async {
+    await guardIntake(() => _native.drop(_file.id));
+  }
+}
+
 /// Hosts without the plugin (desktop runs, tests): no camera at all.
 final class _NoScanner implements DocumentScanner {
   const _NoScanner();
@@ -1155,6 +1305,9 @@ final class _NoScanner implements DocumentScanner {
   Future<Result<ScannerView, ScannerProblem>> start({
     required bool traceDocuments,
   }) async => const Err(ScannerProblem.noCamera);
+
+  @override
+  Future<void> trace({required bool on}) async {}
 
   @override
   Stream<ScanFrame> corners() => const Stream.empty();

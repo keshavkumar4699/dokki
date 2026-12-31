@@ -1,5 +1,7 @@
 /// GoRouter configuration (§15.2). One `redirect`: no vault exists →
-/// onboarding; a vault exists → never onboarding. Locking is not a place
+/// onboarding; a vault exists → never onboarding, but on to Home — or, for
+/// a vault made a moment ago, to the page that asks for the user's own
+/// photo and papers. Locking is not a place
 /// any more (2026-12-22): `LockGate` draws the lock over whatever screen
 /// is open and keeps it for the next unlock.
 library;
@@ -11,15 +13,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../bootstrap/providers.dart';
+import '../features/copies/copy_screen.dart';
+import '../features/copies/copy_tools.dart';
 import '../features/entry_detail/entry_detail_screen.dart';
 import '../features/folders/folder_screen.dart';
 import '../features/folders/people_screen.dart';
 import '../features/home/home_tab.dart';
+import '../features/kit/kit_screen.dart';
 import '../features/onboarding/onboarding_flow.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/shell/app_shell.dart';
 import '../features/vault_list/files_tab.dart';
-import '../features/vault_list/search_screen.dart';
 import 'routes.dart';
 import 'transitions.dart';
 
@@ -45,7 +49,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         return at == Routes.onboarding ? null : Routes.onboarding;
       }
       if (at == Routes.onboarding) {
-        return Routes.vault;
+        return ref.read(appBootProvider).introduceKit
+            ? Routes.start
+            : Routes.vault;
       }
       return null;
     },
@@ -55,7 +61,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (_, state) =>
             FadeThroughPage(key: state.pageKey, child: const OnboardingFlow()),
       ),
-      // The three tabs (2026-12-22): each keeps its own stack and scroll
+      GoRoute(
+        path: Routes.start,
+        pageBuilder: (_, state) => FadeThroughPage(
+          key: state.pageKey,
+          child: const KitScreen(first: true),
+        ),
+      ),
+      // The four tabs (2026-12-28): each keeps its own stack and scroll
       // position while another is in front.
       StatefulShellRoute(
         restorationScopeId: 'tabs',
@@ -76,6 +89,18 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
           StatefulShellBranch(
+            restorationScopeId: 'files',
+            routes: [
+              GoRoute(
+                path: Routes.files,
+                pageBuilder: (_, state) => NoTransitionPage(
+                  key: state.pageKey,
+                  child: const FilesTab(),
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
             restorationScopeId: 'people',
             routes: [
               GoRoute(
@@ -88,13 +113,13 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
           StatefulShellBranch(
-            restorationScopeId: 'files',
+            restorationScopeId: 'settings',
             routes: [
               GoRoute(
-                path: Routes.files,
+                path: Routes.settings,
                 pageBuilder: (_, state) => NoTransitionPage(
                   key: state.pageKey,
-                  child: const FilesTab(),
+                  child: const SettingsTab(),
                 ),
               ),
             ],
@@ -124,8 +149,23 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, state) =>
             FolderScreen(folderId: state.pathParameters['id']!),
       ),
-      GoRoute(path: Routes.settings, builder: (_, _) => const SettingsScreen()),
-      GoRoute(path: Routes.search, builder: (_, _) => const SearchScreen()),
+      GoRoute(
+        path: Routes.copyPattern,
+        builder: (_, state) => CopyScreen(
+          items: [
+            ...?state.uri.queryParameters['of']
+                ?.split(',')
+                .where((id) => id.isNotEmpty),
+          ],
+          start: CopyTool.values
+              .asNameMap()[state.uri.queryParameters['start']],
+        ),
+      ),
+      GoRoute(path: Routes.kit, builder: (_, _) => const KitScreen()),
+      GoRoute(
+        path: Routes.kitOfPattern,
+        builder: (_, state) => KitScreen(person: state.pathParameters['id']),
+      ),
     ],
   );
 });

@@ -307,6 +307,16 @@ void main() {
     final small = warpOutputSize(quad, 400, 300);
     expect(big, (width: 3200, height: 1800));
     expect(small, (width: 320, height: 180));
+    // The sheet's true shape, when the recipe knows it: the edge that is
+    // too short for it grows.
+    expect(warpOutputSize(quad, 400, 300, aspect: 2), (
+      width: 360,
+      height: 180,
+    ));
+    expect(warpOutputSize(quad, 400, 300, aspect: 1), (
+      width: 320,
+      height: 320,
+    ));
   });
 
   test('a degenerate quad is an ImageProcessingFailed, not a crash', () async {

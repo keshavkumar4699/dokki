@@ -233,4 +233,25 @@ void main() {
     final read = await store.readSmall(ref.id);
     expect(read.errOrNull, isA<KeyUnavailable>());
   });
+
+  test('a download that breaks off fails as what it is, and leaves no file '
+      'behind', () async {
+    Stream<List<int>> broken() async* {
+      yield [1, 2, 3];
+      throw const TransferInterruptedException(SyncTransportFailure());
+    }
+
+    final result = await store.writeSealed(
+      'ab000099-peer',
+      broken(),
+      expectedCiphertextSha256: '',
+    );
+    expect(result.errOrNull, isA<SyncTransportFailure>());
+    expect((await store.exists('ab000099-peer')).okOrNull, isFalse);
+    expect(
+      root.listSync(recursive: true).whereType<File>(),
+      isEmpty,
+      reason: 'no half file either',
+    );
+  });
 }

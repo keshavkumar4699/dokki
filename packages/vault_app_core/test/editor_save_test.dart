@@ -181,6 +181,40 @@ void main() {
     ]);
   });
 
+  test('pages that turn out to be a card are its sides, and back', () async {
+    final card = unwrap(
+      await save.createEntry(
+        type: EntryType.id,
+        title: 'Aadhaar',
+        pages: [await capture(400, 300), await capture(400, 301)],
+      ),
+    );
+    expect(card.failed, isEmpty);
+    expect(
+      [for (final side in card.entry.liveAssets) side.role],
+      [AssetRole.idFront, AssetRole.idBack],
+    );
+
+    final paper = unwrap(
+      await save.createEntry(
+        type: EntryType.document,
+        title: '10th marksheet',
+        pages: [
+          await capture(400, 300, role: AssetRole.idFront),
+          await capture(400, 301, role: AssetRole.idBack),
+        ],
+      ),
+    );
+    expect(paper.failed, isEmpty);
+    expect(
+      [
+        for (final page in paper.entry.liveAssets)
+          (page.role, page.ordinal, page.currentVersion!.meta.height),
+      ],
+      [(AssetRole.page, 0, 300), (AssetRole.page, 1, 301)],
+    );
+  });
+
   test('discarding leaves no capture and no scratch behind', () async {
     final pages = [await capture(400, 300), await capture(400, 300)];
     await open(pages[0]);

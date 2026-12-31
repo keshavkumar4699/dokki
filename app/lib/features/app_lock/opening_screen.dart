@@ -11,8 +11,10 @@ import '../../bootstrap/app_graph.dart';
 import '../../bootstrap/providers.dart';
 import '../../core_ui/failure_messages.dart';
 import '../../core_ui/motion.dart';
+import '../../core_ui/sounds.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
+import '../../core_ui/widgets/surfaces.dart';
 import '../../l10n/l10n.dart';
 import 'unlock_screen.dart' show LockMark;
 
@@ -34,11 +36,15 @@ class _OpeningScreenState extends ConsumerState<OpeningScreen> {
 
   Future<void> _open() async {
     setState(() => _failure = null);
-    final result = await ref.read(appBootProvider).openVault();
+    final boot = ref.read(appBootProvider);
+    // Loaded while the database opens, so the first one is on time.
+    boot.sounds.prepare();
+    final result = await boot.openVault();
     if (!mounted) {
       return;
     }
     result.fold((graph) {
+      playSound(context, DokkiSound.open);
       ref.read(openVaultProvider.notifier).state = graph;
       // Foreground sync on app open (§16 R15): background jobs are a
       // bonus, never the only path. Fire-and-forget; the controller
@@ -69,44 +75,64 @@ class _OpeningScreenState extends ConsumerState<OpeningScreen> {
     final failure = _failure;
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      body: failure == null
-          ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const LockMark(verifying: true, unlocked: true),
-                  const SizedBox(height: DokkiSpace.lg),
-                  FadeSlideIn.staggered(
-                    2,
-                    child: Text(
-                      context.l10n.openingVault,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
+      body: DokkiGround(
+        child: failure == null
+            ? Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const LockMark(verifying: true, unlocked: true),
+                    const SizedBox(height: DokkiSpace.lg),
+                    FadeSlideIn.staggered(
+                      2,
+                      child: Text(
+                        context.l10n.openingVault,
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+              )
+            : _Closed(
+                failure: failure,
+                onRetry: _open,
+                onLock: () => ref.read(sessionProvider).lock(),
               ),
-            )
-          : EmptyState(
-              icon: Icons.lock_person_outlined,
-              title: describeFailure(context.l10n, failure).title,
-              message: describeFailure(context.l10n, failure).detail,
-              action: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  FilledButton(
-                    onPressed: _open,
-                    child: Text(context.l10n.openingTryAgain),
-                  ),
-                  const SizedBox(height: DokkiSpace.sm),
-                  TextButton(
-                    onPressed: () => ref.read(sessionProvider).lock(),
-                    child: Text(context.l10n.openingLock),
-                  ),
-                ],
-              ),
-            ),
+      ),
+    );
+  }
+}
+
+/// The database would not open: why, and both ways on — never a dead end.
+class _Closed extends StatelessWidget {
+  const _Closed({
+    required this.failure,
+    required this.onRetry,
+    required this.onLock,
+  });
+
+  final VaultFailure failure;
+  final VoidCallback onRetry;
+  final VoidCallback onLock;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final copy = describeFailure(l, failure);
+    return EmptyState(
+      icon: Icons.lock_person_rounded,
+      title: copy.title,
+      message: copy.detail,
+      action: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FilledButton(onPressed: onRetry, child: Text(l.openingTryAgain)),
+          const SizedBox(height: DokkiSpace.sm),
+          TextButton(onPressed: onLock, child: Text(l.openingLock)),
+        ],
+      ),
     );
   }
 }

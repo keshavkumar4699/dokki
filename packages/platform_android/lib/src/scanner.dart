@@ -51,7 +51,8 @@ final class NativeScanner {
   static const EventChannel _events = EventChannel('dokki/scanner/events');
 
   /// Opens the back camera (asking for the permission the first time).
-  /// With [detect], [corners] reports the document it sees. Fails with
+  /// With [detect], [corners] reports the document it sees; [trace] turns
+  /// that on and off while the camera runs. Fails with
   /// `PERMISSION_DENIED` or `NO_CAMERA`.
   Future<ScannerFeed> start({required bool detect}) async {
     final map = await guardChannel(
@@ -70,8 +71,13 @@ final class NativeScanner {
     );
   }
 
-  /// The document the camera sees, steadied natively: an outline that
-  /// holds still, and when the page has stopped moving.
+  /// Whether [corners] looks for a document at all.
+  Future<void> trace({required bool on}) =>
+      guardChannel(() => _channel.invokeMethod<void>('trace', {'on': on}));
+
+  /// The document the camera sees, with every camera frame: the outline
+  /// moves as the picture does, and says when the page has stopped
+  /// moving.
   Stream<ScannerQuad> corners() => _events.receiveBroadcastStream().map((
     event,
   ) {

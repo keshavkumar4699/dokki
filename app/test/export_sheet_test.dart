@@ -33,7 +33,10 @@ void main() {
   /// no navigation to drive through — same seam `corner_editor_test.dart`
   /// uses for `showCornerEditor`.
   Widget host() => ProviderScope(
-    overrides: [openVaultProvider.overrideWith((ref) => g.graph)],
+    overrides: [
+      appBootProvider.overrideWithValue(g.boot),
+      openVaultProvider.overrideWith((ref) => g.graph),
+    ],
     child: MaterialApp(
       home: Scaffold(
         body: Builder(
@@ -219,10 +222,12 @@ void main() {
         ),
       );
       await open(tester);
-      expect(find.text('Impression 25 × 25'), findsOneWidget);
+      // A thumb impression lies across the same wide box.
+      expect(find.text('Form box 35 × 15'), findsOneWidget);
+      expect(find.text('Impression 30 × 30'), findsOneWidget);
       await tapExport(tester);
       final thumb = g.exportEngine.requests[1].raster!;
-      expect((thumb.width, thumb.height), (25, 25));
+      expect((thumb.width, thumb.height), (35, 15));
     });
 
     testWidgets('pixels: width and height flow straight through', (
@@ -390,7 +395,10 @@ void main() {
     testWidgets('side by side is still a tap away', (tester) async {
       target = await twoSidedId();
       await open(tester);
-      await tester.tap(find.text('2 side'));
+      final sideBySide = find.text('2 side by side');
+      await tester.ensureVisible(sideBySide);
+      await tester.pumpAndSettle();
+      await tester.tap(sideBySide);
       await tester.pumpAndSettle();
       await tapExport(tester);
       final page = g.exportEngine.requests.single.page!;
@@ -570,13 +578,15 @@ void main() {
   });
 
   group('one tap', () {
-    testWidgets('a photo offers the three form sizes, its own first, then '
-        'the original and a PDF', (tester) async {
+    testWidgets('a photo offers the sizes forms ask of a photo, the usual '
+        'one first, then the original and a PDF', (tester) async {
       await open(tester, more: false);
       final titles = [
-        'Photo for online forms',
-        'Signature for online forms',
-        'Thumb impression for online forms',
+        'Passport size, most forms',
+        'Bank exams',
+        'PAN card',
+        'Visa, 2 × 2 in',
+        'Postcard, 4 × 6 in',
         'Original size',
         'A4 PDF',
       ];
@@ -589,7 +599,7 @@ void main() {
     testWidgets('a form size exports exactly its pixels and KB window, and '
         'saves', (tester) async {
       await open(tester, more: false);
-      await tester.tap(find.text('Photo for online forms'));
+      await tester.tap(find.text('Bank exams'));
       await tester.pumpAndSettle();
       final request = g.exportEngine.requests.single;
       expect(request.format, OutputFormat.jpeg);
@@ -614,7 +624,7 @@ void main() {
     testWidgets('an ID is one tap from a photocopy PDF', (tester) async {
       target = await twoSidedId();
       await open(tester, more: false);
-      expect(find.text('Photo for online forms'), findsNothing);
+      expect(find.text('Bank exams'), findsNothing);
       await tester.tap(find.text('A4 PDF'));
       await tester.pumpAndSettle();
       final request = g.exportEngine.requests.single;
@@ -661,7 +671,7 @@ void main() {
       // "All pages" off: just the page on screen (the first).
       await tester.tap(find.text('All pages'));
       await tester.pumpAndSettle();
-      expect(find.text('1 of 3 pages \u00b7 JPEG, PNG or PDF'), findsOneWidget);
+      expect(find.text('1 of 3 pages \u00b7 JPG or PDF'), findsOneWidget);
       expect(find.text('Full quality'), findsOneWidget);
       expect(find.text('Dimensions'), findsNothing);
       await tester.tap(find.text('Full quality'));

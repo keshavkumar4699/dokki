@@ -21,6 +21,7 @@ final class ExportSummaryRow {
     required this.outWidth,
     required this.outHeight,
     required this.targetBytes,
+    required this.maxBytes,
     required this.layout,
     required this.paperSize,
     required this.retainArtifact,
@@ -38,6 +39,7 @@ final class ExportSummaryRow {
   final int? outWidth;
   final int? outHeight;
   final int? targetBytes;
+  final int? maxBytes;
   final String? layout;
   final String? paperSize;
   final bool retainArtifact;
@@ -85,6 +87,14 @@ class ExportsDao extends DatabaseAccessor<AppDatabase> with _$ExportsDaoMixin {
   Future<List<ExportRecordData>> exportRowsForEntry(String entryId) =>
       (select(exportRecords)..where((t) => t.entryId.equals(entryId))).get();
 
+  /// Stage-two purge of a page (§6.5): the export history no longer names
+  /// its versions.
+  Future<void> deleteSourcesOf(List<String> versionIds) => versionIds.isEmpty
+      ? Future.value()
+      : (delete(
+          exportRecordSources,
+        )..where((t) => t.versionId.isIn(versionIds))).go();
+
   /// Hard delete (stage-two purge of the entry, §6.5); sources cascade.
   Future<void> deleteExportRow(String exportId) =>
       (delete(exportRecords)..where((t) => t.id.equals(exportId))).go();
@@ -115,6 +125,7 @@ class ExportsDao extends DatabaseAccessor<AppDatabase> with _$ExportsDaoMixin {
             outWidth: row.outWidth,
             outHeight: row.outHeight,
             targetBytes: row.targetBytes,
+            maxBytes: row.maxBytes,
             layout: row.layout,
             paperSize: row.paperSize,
             retainArtifact: row.retainArtifact,

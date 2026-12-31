@@ -4,6 +4,8 @@
 /// encoding (a bounded JPEG/PNG) crosses into Dart.
 library;
 
+import 'dart:typed_data';
+
 import 'package:platform_android/platform_android.dart';
 import 'package:vault_domain/vault_domain.dart';
 
@@ -33,10 +35,58 @@ final class NativeRasterEngine implements RasterEngine {
       grayscale: plan.color.grayscale,
       bw: plan.color.bw,
       background: plan.color.backgroundColor,
+      patches: _patches(plan.patches),
       maxDecodedPixels: plan.maxDecodedPixels,
     );
     return NativePreparedRaster._(bridge, handle);
   });
+
+  @override
+  Future<Result<PreparedRaster, VaultFailure>> prepareSheet(
+    List<BlobHandle> sources, {
+    required SheetPlan plan,
+    CancellationToken? cancel,
+  }) => guardImaging('prepareSheet', () async {
+    cancel?.throwIfCancelled();
+    final cells = <SheetCellInput>[];
+    for (final (index, cell) in plan.cells.indexed) {
+      final input = await files.resolve(sources[index]);
+      cells.add(
+        SheetCellInput(
+          inputPath: input.path,
+          purpose: input.purpose,
+          left: cell.left,
+          top: cell.top,
+          right: cell.right,
+          bottom: cell.bottom,
+          fit: cell.fit.name,
+        ),
+      );
+    }
+    final handle = await bridge.prepareSheet(
+      width: plan.width,
+      height: plan.height,
+      cells: cells,
+      grayscale: plan.color.grayscale,
+      bw: plan.color.bw,
+      background: plan.color.backgroundColor,
+      patches: _patches(plan.patches),
+      maxDecodedPixels: plan.maxDecodedPixels,
+    );
+    return NativePreparedRaster._(bridge, handle);
+  });
+
+  static List<PatchInput> _patches(List<RasterPatch> patches) => [
+    for (final RasterPatch(:area, :png, :color) in patches)
+      PatchInput(
+        left: area.left,
+        top: area.top,
+        right: area.right,
+        bottom: area.bottom,
+        png: png == null ? null : Uint8List.fromList(png),
+        color: color,
+      ),
+  ];
 }
 
 final class NativePreparedRaster implements PreparedRaster {

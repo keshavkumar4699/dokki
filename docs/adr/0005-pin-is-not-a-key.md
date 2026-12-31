@@ -1,7 +1,7 @@
 # ADR 0005: PIN is not a key
 
 - **Date:** 2026-09-15
-- **Status:** Superseded in part (2026-10-16)
+- **Status:** Superseded (2026-10-16, 2026-12-22)
 - **Source:** docs/ARCHITECTURE.md §8.2, §19 (M1)
 
 ## Context
@@ -33,3 +33,11 @@ secret. That PIN alone (Argon2id, 256 MiB, t = 4) protects the keyring in
 Drive, which is the case this ADR warns about: an attacker with the Drive
 data can search all 10⁶ PINs offline. The risk is recorded in
 THREAT_MODEL §4; the on-device key is unaffected.
+
+## Update (2026-12-22)
+
+The vault PIN is gone too. dokki makes the recovery secret itself, 32
+random bytes, and keeps it in the same Drive file as the keys it opens:
+Google sign-in is all a restore asks for (ADR 0011). dokki has no PIN of
+any kind any more. Only a backup made with one before this date still asks
+for it, once.

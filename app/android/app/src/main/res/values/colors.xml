@@ -2,6 +2,7 @@
 <resources>
     <!-- Mirrors DokkiColors in app/lib/core_ui/tokens.dart. -->
     <color name="ic_launcher_background">#15171B</color>
-    <color name="dokki_paper">#F6F5F2</color>
-    <color name="dokki_slate">#0E0F11</color>
+    <color name="dokki_ground_top">#2E2D35</color>
+    <color name="dokki_ground">#1B1B1C</color>
+    <color name="dokki_ground_bottom">#26252C</color>
 </resources>

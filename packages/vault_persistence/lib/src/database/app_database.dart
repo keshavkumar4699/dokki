@@ -4,8 +4,11 @@
 // ignore_for_file: no_adjacent_strings_in_list
 library;
 
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
+import 'package:vault_domain/vault_domain.dart' show tombstoneTtl;
 
 import '../daos/devices_dao.dart';
 import '../daos/entries_dao.dart';
@@ -13,6 +16,7 @@ import '../daos/epochs_dao.dart';
 import '../daos/exports_dao.dart';
 import '../daos/sync_dao.dart';
 import '../daos/versions_dao.dart';
+import '../repositories/op_log_append.dart';
 import 'tables.dart';
 
 part 'app_database.g.dart';
@@ -64,6 +68,7 @@ const List<String> vaultIndexDdl = [
       'WHERE resolved_at IS NULL',
   'CREATE INDEX ix_tombstones_purge ON tombstones(purge_after)',
   'CREATE INDEX ix_log_ops_segment ON sync_log_ops(device_id, seq)',
+  'CREATE INDEX ix_blobs_asset ON blobs(asset_id) WHERE asset_id IS NOT NULL',
 ];
 
 /// Triggers standing in for the `assets.current_version_id` foreign key
@@ -139,6 +144,9 @@ END''',
     SyncCursor,
     Conflicts,
     Tombstones,
+    TombstoneAcks,
+    PurgedAssets,
+    RemoteGarbageBlobs,
   ],
   daos: [DevicesDao, EntriesDao, EpochsDao, ExportsDao, SyncDao, VersionsDao],
 )
@@ -150,8 +158,10 @@ class AppDatabase extends _$AppDatabase {
   factory AppDatabase.inMemory() => AppDatabase(NativeDatabase.memory());
 
   /// v2 (2026-10-15): `folders`, `vault_entries.folder_id`.
+  /// v3 (2026-12-27): `tombstone_acks`, `purged_assets`, `remote_garbage`,
+  /// `tombstones.purged_at`, `blobs.asset_id`, `devices.forgotten_at`.
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -165,6 +175,7 @@ class AppDatabase extends _$AppDatabase {
       if (present.read<int>('n') > 0) {
         // Whatever version it was, it ends up at this one.
         await _ensureFolders(m);
+        await _ensureRemoteDeletion(m);
         return;
       }
       await m.createAll();
@@ -179,7 +190,10 @@ class AppDatabase extends _$AppDatabase {
       if (from < 2) {
         await _ensureFolders(m);
       }
-      if (to > 2) {
+      if (from < 3) {
+        await _ensureRemoteDeletion(m);
+      }
+      if (to > 3) {
         throw StateError('No migration path from v$from to v$to yet (§6.6).');
       }
     },
@@ -192,22 +206,138 @@ class AppDatabase extends _$AppDatabase {
   /// v1 → v2, idempotent: the `folders` table, the entries' `folder_id`
   /// column and its index, each only when missing.
   Future<void> _ensureFolders(Migrator m) async {
-    final table = await customSelect(
-      'SELECT count(*) AS n FROM sqlite_master '
-      "WHERE type = 'table' AND name = 'folders'",
-    ).getSingle();
-    if (table.read<int>('n') == 0) {
-      await m.createTable(folders);
-    }
-    final columns = await customSelect(
-      'PRAGMA table_info(vault_entries)',
-    ).get();
-    if (!columns.any((c) => c.read<String>('name') == 'folder_id')) {
-      await m.addColumn(vaultEntries, vaultEntries.folderId);
-    }
+    await _ensureTable(m, folders);
+    await _ensureColumn(m, vaultEntries, vaultEntries.folderId);
     await customStatement(
       'CREATE INDEX IF NOT EXISTS ix_entries_folder '
       'ON vault_entries(folder_id) WHERE deleted_at IS NULL',
     );
+  }
+
+  /// v2 → v3, idempotent: what it takes to know when a deleted item's copy
+  /// in the cloud may go (§9.8), filled in for the items already here.
+  Future<void> _ensureRemoteDeletion(Migrator m) async {
+    await _ensureTable(m, tombstoneAcks);
+    await _ensureTable(m, purgedAssets);
+    await _ensureTable(m, remoteGarbageBlobs);
+    await _ensureColumn(m, tombstones, tombstones.purgedAt);
+    await _ensureColumn(m, devices, devices.forgottenAt);
+    await _ensureColumn(m, blobs, blobs.assetId);
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS ix_blobs_asset '
+      'ON blobs(asset_id) WHERE asset_id IS NOT NULL',
+    );
+    // Whoever made a deletion has it.
+    await customStatement(
+      'INSERT OR IGNORE INTO tombstone_acks (entity_kind, entity_id, device_id) '
+      'SELECT entity_kind, entity_id, origin_device FROM tombstones',
+    );
+    await customStatement(
+      'UPDATE blobs SET asset_id = '
+      '(SELECT v.asset_id FROM asset_versions v WHERE v.blob_id = blobs.id) '
+      "WHERE asset_id IS NULL AND storage_class = 'ASSET'",
+    );
+    // Deletions used to wait 180 days. Whatever waits longer than it would
+    // if it were deleted now, waits no longer than that.
+    await customStatement(
+      'UPDATE tombstones SET purge_after = MIN(purge_after, '
+      "CAST(strftime('%s', 'now') AS INTEGER) * 1000 + ?)",
+      [tombstoneTtl.inMilliseconds],
+    );
+    await _adoptEvictedBlobs();
+    await _sendWhatNeverLeft();
+  }
+
+  /// An evicted version's row no longer names its blob, but this phone's
+  /// own log still says which asset the blob was made for.
+  Future<void> _adoptEvictedBlobs() async {
+    final ownerless = {
+      for (final row in await customSelect(
+        'SELECT id FROM blobs '
+        "WHERE asset_id IS NULL AND storage_class = 'ASSET'",
+      ).get())
+        row.read<String>('id'),
+    };
+    if (ownerless.isEmpty) {
+      return;
+    }
+    final log = await customSelect(
+      'SELECT op_json FROM sync_log_ops '
+      "WHERE op_json LIKE '%\"addVersion\"%'",
+    ).get();
+    for (final row in log) {
+      final op = jsonDecode(row.read<String>('op_json')) as Map;
+      final blobId = op['blobId'];
+      final assetId = op['assetId'];
+      if (blobId is String && assetId is String && ownerless.contains(blobId)) {
+        await customStatement('UPDATE blobs SET asset_id = ? WHERE id = ?', [
+          assetId,
+          blobId,
+        ]);
+      }
+    }
+  }
+
+  /// Versions before this one could leave a part of this phone's log
+  /// behind. What is missing there may be a deletion, and no file goes
+  /// from the cloud on the word of a log that does not say so (§9.8).
+  Future<void> _sendWhatNeverLeft() async {
+    const ownSealed =
+        'FROM sync_log_segments s '
+        'JOIN devices d ON d.id = s.device_id AND d.is_self = 1 '
+        'WHERE s.sealed_at IS NOT NULL AND s.blob_id IS NOT NULL';
+    // An op that was added while its segment was being sealed was filed
+    // under it, but is not in the file.
+    final short = await customSelect(
+      'SELECT s.device_id AS device_id, s.seq AS seq, s.op_count AS sealed '
+      '$ownSealed AND s.op_count < (SELECT COUNT(*) FROM sync_log_ops o '
+      'WHERE o.device_id = s.device_id AND o.seq = s.seq) ORDER BY s.seq',
+    ).get();
+    for (final segment in short) {
+      await refileLateOps(
+        syncDao,
+        segment.read<String>('device_id'),
+        segment.read<int>('seq'),
+        sealedCount: segment.read<int>('sealed'),
+      );
+    }
+    // A segment whose upload was not queued before the app was closed.
+    await customStatement(
+      'INSERT OR IGNORE INTO sync_queue (op_type, target_kind, target_id, '
+      'idempotency_key, priority, next_attempt_at, created_at) '
+      "SELECT 'UPLOAD_BLOB', 'BLOB', s.blob_id, "
+      "'segment:' || s.device_id || ':' || s.seq, 50, s.sealed_at, s.sealed_at "
+      '$ownSealed',
+    );
+    // An upload that failed twelve times was put off by ten years.
+    await customStatement(
+      'UPDATE sync_queue SET next_attempt_at = created_at '
+      "WHERE state = 'PENDING' "
+      'AND next_attempt_at - created_at > 86400000 * 3000',
+    );
+  }
+
+  Future<void> _ensureTable(Migrator m, TableInfo<Table, Object?> table) async {
+    final found = await customSelect(
+      "SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' "
+      'AND name = ?',
+      variables: [Variable.withString(table.actualTableName)],
+    ).getSingle();
+    if (found.read<int>('n') == 0) {
+      await m.createTable(table);
+    }
+  }
+
+  Future<void> _ensureColumn(
+    Migrator m,
+    TableInfo<Table, Object?> table,
+    GeneratedColumn<Object> column,
+  ) async {
+    final columns = await customSelect(
+      'PRAGMA table_info(${table.actualTableName})',
+    ).get();
+    if (!columns.any((c) => c.read<String>('name') == column.name)) {
+      await m.addColumn(table, column);
+    }
   }
 }

@@ -4,7 +4,7 @@ description: >-
   DOCUMENT entries with client-side encryption and optional Google Drive
   sync.
 publish_to: 'none'
-version: 1.1.0+8
+version: 1.2.0+9
 
 environment:
   sdk: ^3.10.4
@@ -63,3 +63,15 @@ flutter:
   uses-material-design: true
   # gen-l10n: app/lib/l10n/*.arb -> AppLocalizations (see l10n.yaml).
   generate: true
+  assets:
+    # The font's licence travels with it, as the OFL asks.
+    - assets/fonts/OFL.txt
+  fonts:
+    # Outfit, from Google Fonts (SIL Open Font License 1.1).
+    - family: Outfit
+      fonts:
+        - asset: assets/fonts/Outfit-Regular.ttf
+        - asset: assets/fonts/Outfit-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Outfit-SemiBold.ttf
+          weight: 600

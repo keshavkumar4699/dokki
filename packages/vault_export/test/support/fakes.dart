@@ -93,6 +93,9 @@ final class FakeRasterEngine implements RasterEngine {
   final List<CurveRaster> prepared = [];
   final List<RasterPlan> plans = [];
 
+  /// The sheets asked for, with the pictures put on each.
+  final List<({List<String> sources, SheetPlan plan})> sheets = [];
+
   /// The most rasters alive (prepared, not yet disposed) at any moment:
   /// the peak-memory assertion for long documents.
   int maxAlive = 0;
@@ -108,20 +111,65 @@ final class FakeRasterEngine implements RasterEngine {
     if (failure != null) {
       return Err(failure!);
     }
-    final w = plan.width ?? width;
-    final h = plan.height ?? height;
-    lastRaster = CurveRaster(
-      width: w,
-      height: h,
-      sourceWidth: width,
-      sourceHeight: height,
+    return Ok(
+      _handOut(
+        CurveRaster(
+          width: plan.width ?? width,
+          height: plan.height ?? height,
+          sourceWidth: width,
+          sourceHeight: height,
+        ),
+      ),
     );
-    prepared.add(lastRaster!);
+  }
+
+  @override
+  Future<Result<PreparedRaster, VaultFailure>> prepareSheet(
+    List<BlobHandle> sources, {
+    required SheetPlan plan,
+    CancellationToken? cancel,
+  }) async {
+    sheets.add((
+      sources: [for (final source in sources) source.token],
+      plan: plan,
+    ));
+    if (failure != null) {
+      return Err(failure!);
+    }
+    return Ok(_handOut(CurveRaster(width: plan.width, height: plan.height)));
+  }
+
+  CurveRaster _handOut(CurveRaster raster) {
+    lastRaster = raster;
+    prepared.add(raster);
     final alive = prepared.where((r) => !r.disposed).length;
     if (alive > maxAlive) {
       maxAlive = alive;
     }
-    return Ok(lastRaster!);
+    return raster;
+  }
+}
+
+/// Answers with one patch per mark and remembers what it was asked for.
+final class FakeMarkPainter implements MarkPainter {
+  FakeMarkPainter({this.failure});
+
+  final VaultFailure? failure;
+  final List<({List<CopyMark> marks, int width, int height})> asked = [];
+
+  @override
+  Future<Result<List<RasterPatch>, VaultFailure>> paint(
+    List<CopyMark> marks, {
+    required int width,
+    required int height,
+  }) async {
+    asked.add((marks: marks, width: width, height: height));
+    return failure != null
+        ? Err(failure!)
+        : Ok([
+            for (final _ in marks)
+              const RasterPatch.filled(RectN(0, 0, 1, 1), 0xFF000000),
+          ]);
   }
 }
 
@@ -318,10 +366,41 @@ final class CannedResolver implements ExportSourceResolver {
   }
 }
 
+/// Finds every version a source names, in its order, each as a picture of
+/// the size [sizes] says (1000 × 800 otherwise).
+final class NamingResolver implements ExportSourceResolver {
+  NamingResolver({this.sizes = const {}, this.insteadOf = const {}});
+
+  final Map<VersionId, (int, int)> sizes;
+
+  /// Versions that are gone, and what stands in for them.
+  final Map<VersionId, VersionId> insteadOf;
+
+  @override
+  Future<Result<List<ResolvedSource>, VaultFailure>> resolve(
+    ExportSource source,
+  ) async => Ok([
+    for (final id in switch (source) {
+      SingleVersionSource(:final versionId) => [versionId],
+      IdPairSource(:final front, :final back) => [?front, ?back],
+      DocumentPagesSource(:final pages) => pages,
+      CurrentOfEntrySource() || SeveralSource() => <VersionId>[],
+    })
+      resolved(
+        entryId: 'entry-of-$id',
+        versionId: id,
+        actualVersionId: insteadOf[id],
+        width: sizes[id]?.$1 ?? 1000,
+        height: sizes[id]?.$2 ?? 800,
+      ),
+  ]);
+}
+
 ResolvedSource resolved({
   String entryId = 'entry-1',
   String assetId = 'asset-1',
   String versionId = 'v-1',
+  String? actualVersionId,
   String blobId = 'blob-src',
   int width = 1000,
   int height = 800,
@@ -330,7 +409,7 @@ ResolvedSource resolved({
   entryId: entryId,
   assetId: assetId,
   requestedVersionId: versionId,
-  versionId: versionId,
+  versionId: actualVersionId ?? versionId,
   blobId: blobId,
   meta: ImageMeta(
     width: width,

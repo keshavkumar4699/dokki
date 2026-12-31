@@ -9,6 +9,7 @@
 library;
 
 import '../failures/vault_failure.dart';
+import '../ids.dart';
 import '../result.dart';
 import 'blob_store.dart';
 
@@ -55,6 +56,22 @@ final class ByteRange {
   bool get isEmpty => end != null && start != null && end! <= start!;
 }
 
+/// The name a vault file has in the cloud (§9.2): opaque, and the same on
+/// every phone.
+String blobRemoteName(BlobId id) => 'b_$id.bin';
+
+/// The name of a phone's [seq]-th log segment in the cloud (§9.2).
+String segmentRemoteName(DeviceId deviceId, int seq) =>
+    'l_${shortDeviceId(deviceId)}_${seq.toString().padLeft(7, '0')}.bin';
+
+/// Thrown into a download's stream when the connection breaks off halfway:
+/// it brings the failure to whoever reads the bytes.
+final class TransferInterruptedException implements Exception {
+  const TransferInterruptedException(this.failure);
+
+  final VaultFailure failure;
+}
+
 abstract interface class CloudProvider {
   /// Stable identifier, e.g. `google_drive`.
   String get providerId;
@@ -64,8 +81,9 @@ abstract interface class CloudProvider {
   /// Triggers sign-in if needed. Returns when authorised.
   Future<Result<void, VaultFailure>> ensureAuthorized();
 
-  /// Uploads [ciphertext] under [opaqueName]. Idempotent by name: a
-  /// retry with the same bytes is a no-op.
+  /// Uploads [ciphertext] under [opaqueName]. Idempotent by name: an
+  /// object already there is left as it is, so a retry is a no-op. To
+  /// change an object's content, see [replace].
   Future<Result<RemoteObject, VaultFailure>> put(
     String opaqueName,
     Stream<List<int>> ciphertext, {
@@ -76,16 +94,25 @@ abstract interface class CloudProvider {
     CancellationToken? cancel,
   });
 
-  /// Downloads the object's bytes.
+  /// Makes [bytes] the content of [opaqueName], whatever it held before —
+  /// for the one object that changes under a fixed name, the keyring.
+  /// (`put` leaves an existing object as it is.) The old content stays
+  /// readable until the new one is complete.
+  Future<Result<RemoteObject, VaultFailure>> replace(
+    String opaqueName,
+    List<int> bytes,
+  );
+
+  /// Downloads the object's bytes. A connection that is lost while they
+  /// arrive ends the stream with a [TransferInterruptedException].
   Future<Result<Stream<List<int>>, VaultFailure>> get(
     String remoteId, {
     ByteRange? range,
   });
 
-  Future<Result<List<RemoteObject>, VaultFailure>> list({
-    String? namePrefix,
-    String? pageToken,
-  });
+  /// Every object whose name starts with [namePrefix], however many there
+  /// are. Never a part of them: what is missing here counts as gone.
+  Future<Result<List<RemoteObject>, VaultFailure>> list({String? namePrefix});
 
   Future<Result<void, VaultFailure>> delete(String remoteId);
 

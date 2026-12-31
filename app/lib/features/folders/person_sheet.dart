@@ -14,19 +14,30 @@ import '../../core_ui/feedback.dart';
 import '../../core_ui/insets.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
+import '../../core_ui/widgets/common.dart';
 import '../../l10n/l10n.dart';
 import '../capture_import/scanner_screen.dart';
+import '../kit/kit_providers.dart';
 import 'person_avatar.dart';
 
-/// Opens the sheet; resolves to the person as saved, or `null`.
-Future<Folder?> showPersonSheet(BuildContext context, {Folder? existing}) =>
-    showModalBottomSheet<Folder>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      sheetAnimationStyle: DokkiMotion.sheet,
-      builder: (_) => _PersonSheet(existing: existing),
-    );
+/// Opens the sheet; resolves to the person as saved, or `null`. With
+/// [self] the new person is the user: the relation is filled in.
+Future<Folder?> showPersonSheet(
+  BuildContext context, {
+  Folder? existing,
+  bool self = false,
+}) => showModalBottomSheet<Folder>(
+  context: context,
+  // Over the bar at the foot of the tabs, not above it.
+  useRootNavigator: true,
+  isScrollControlled: true,
+  useSafeArea: true,
+  sheetAnimationStyle: DokkiMotion.sheet,
+  builder: (context) => _PersonSheet(
+    existing: existing,
+    relation: self ? context.l10n.personRelationName('self') : null,
+  ),
+);
 
 /// The relations offered as one-tap chips (the field takes anything).
 const _relations = [
@@ -41,9 +52,12 @@ const _relations = [
 ];
 
 class _PersonSheet extends ConsumerStatefulWidget {
-  const _PersonSheet({this.existing});
+  const _PersonSheet({this.existing, this.relation});
 
   final Folder? existing;
+
+  /// Filled in for a new person.
+  final String? relation;
 
   @override
   ConsumerState<_PersonSheet> createState() => _PersonSheetState();
@@ -54,7 +68,7 @@ class _PersonSheetState extends ConsumerState<_PersonSheet> {
     text: widget.existing?.name ?? '',
   );
   late final TextEditingController _relation = TextEditingController(
-    text: widget.existing?.relation ?? '',
+    text: widget.existing?.relation ?? widget.relation ?? '',
   );
   late String? _birthDate = widget.existing?.birthDate;
   late Uint8List? _photo = widget.existing?.photo;
@@ -110,15 +124,15 @@ class _PersonSheetState extends ConsumerState<_PersonSheet> {
     }
     final outcome = choice == 'camera'
         ? await showScanner(Navigator.of(context), type: EntryType.photo)
-        : await pickFromGallery(ref, many: false);
-    if (outcome == null || outcome.sources.isEmpty || !mounted) {
+        : await pickFromGallery(ref.read(imageSourcePickerProvider));
+    if (outcome == null || outcome.shots.isEmpty || !mounted) {
       return;
     }
     setState(() => _working = true);
     final made = await ref
         .read(appGraphProvider)
         .folders
-        .photoFrom(outcome.sources.first);
+        .photoFrom(outcome.shots.first.source);
     await outcome.discard?.call();
     if (!mounted) {
       return;
@@ -201,6 +215,9 @@ class _PersonSheetState extends ConsumerState<_PersonSheet> {
       originDevice: '',
     );
     final born = DateTime.tryParse(_birthDate ?? '');
+    // Without a picture of their own the app shows the photo in their form
+    // kit; so does this preview.
+    final face = ref.watch(facesProvider)[widget.existing?.id];
     return Padding(
       padding: EdgeInsets.fromLTRB(
         DokkiSpace.gutter,
@@ -231,6 +248,7 @@ class _PersonSheetState extends ConsumerState<_PersonSheet> {
                           key: ValueKey((_photo?.length, _name.text)),
                           folder: preview,
                           size: 104,
+                          fallback: face,
                         ),
                       ),
                       Positioned(
@@ -281,9 +299,7 @@ class _PersonSheetState extends ConsumerState<_PersonSheet> {
               decoration: InputDecoration(labelText: l.personRelation),
             ),
             const SizedBox(height: DokkiSpace.sm),
-            Wrap(
-              spacing: DokkiSpace.xs,
-              runSpacing: DokkiSpace.xs,
+            ChipRows(
               children: [
                 for (final relation in _relations)
                   ChoiceChip(

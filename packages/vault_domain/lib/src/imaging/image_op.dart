@@ -7,6 +7,7 @@ library;
 
 import 'dart:convert';
 
+import 'brush_stroke.dart';
 import 'geometry.dart';
 
 /// Denoise strength levels.
@@ -40,10 +41,11 @@ enum BackgroundMethod {
   /// version carrying it can be rebuilt.
   floodFill,
 
-  /// A learned matte: the segmenter is asked which pixels are the
-  /// subject, and everything else takes the new colour. It is the only
+  /// A learned matte: networks on the phone are asked which pixels are
+  /// the person, and everything else takes the new colour. It is the only
   /// method that copes with a busy background, because it recognises the
-  /// person rather than guessing from the border inward.
+  /// person rather than guessing from the border inward. What they got
+  /// wrong is put right by hand, with [BackgroundSpec.strokes].
   ///
   /// A model is not arithmetic — another device or model revision may
   /// answer slightly differently — so a version carrying this can never
@@ -59,12 +61,14 @@ final class BackgroundSpec {
     this.blurRadius = 0,
     this.tolerance = 0.18,
     this.method = BackgroundMethod.floodFill,
+    this.strokes = const [],
   });
 
   /// Fill color as ARGB.
   final int color;
 
-  /// Optional edge blur in pixels (0 = hard edge).
+  /// Optional edge blur in pixels (0 = hard edge). Only
+  /// [BackgroundMethod.floodFill] reads it: a matte has soft edges.
   final double blurRadius;
 
   /// How far a pixel's colour may sit from the border's average and
@@ -74,11 +78,25 @@ final class BackgroundSpec {
 
   final BackgroundMethod method;
 
+  /// The brush over the matte, in the order it was painted. Only
+  /// [BackgroundMethod.segment] reads them.
+  final List<BrushStroke> strokes;
+
+  BackgroundSpec copyWith({int? color, List<BrushStroke>? strokes}) =>
+      BackgroundSpec(
+        color: color ?? this.color,
+        blurRadius: blurRadius,
+        tolerance: tolerance,
+        method: method,
+        strokes: strokes ?? this.strokes,
+      );
+
   Map<String, Object?> toJson() => {
     'color': color,
     'blurRadius': blurRadius,
     'tolerance': tolerance,
     'method': method.name,
+    if (strokes.isNotEmpty) 'strokes': [for (final s in strokes) s.toJson()],
   };
 
   static BackgroundSpec fromJson(Map<String, Object?> json) => BackgroundSpec(
@@ -88,6 +106,10 @@ final class BackgroundSpec {
     method:
         BackgroundMethod.values.asNameMap()[json['method']] ??
         BackgroundMethod.floodFill,
+    strokes: [
+      for (final s in json['strokes'] as List<Object?>? ?? const [])
+        BrushStroke.fromJson((s! as Map<Object?, Object?>).cast()),
+    ],
   );
 
   @override
@@ -96,10 +118,18 @@ final class BackgroundSpec {
       other.color == color &&
       other.blurRadius == blurRadius &&
       other.tolerance == tolerance &&
-      other.method == method;
+      other.method == method &&
+      other.strokes.length == strokes.length &&
+      strokes.indexed.every((s) => other.strokes[s.$1] == s.$2);
 
   @override
-  int get hashCode => Object.hash(color, blurRadius, tolerance, method);
+  int get hashCode => Object.hash(
+    color,
+    blurRadius,
+    tolerance,
+    method,
+    Object.hashAll(strokes),
+  );
 }
 
 /// One declarative image operation.
@@ -109,7 +139,12 @@ sealed class ImageOp {
   /// Non-deterministic ops (ML) cannot be re-materialized (§5.3).
   bool get deterministic => true;
 
-  /// Stable op tag, used in serialisation.
+  /// Whether pixels move: a crop, a turn. Everything else only changes
+  /// what they look like, and a place on the picture stays that place.
+  bool get reframes => false;
+
+  /// Stable op tag: what the version history calls the step, and — for all
+  /// but [EraseOp] — its name in serialisation.
   String get opType;
 
   Map<String, Object?> toJson() => {'op': opType};
@@ -126,6 +161,7 @@ sealed class ImageOp {
       'sharpen' => SharpenOp.fromJson(json),
       'denoise' => DenoiseOp.fromJson(json),
       'resize' => ResizeOp.fromJson(json),
+      'filter' when json['id'] == EraseOp.id => EraseOp.fromJson(json),
       'filter' => FilterOp.fromJson(json),
       'background' => BackgroundOp.fromJson(json),
       'adjust' => AdjustOp.fromJson(json),
@@ -150,6 +186,9 @@ final class CropOp extends ImageOp {
 
   @override
   String get opType => 'crop';
+
+  @override
+  bool get reframes => true;
 
   final RectN rect;
 
@@ -186,12 +225,20 @@ final class CropOp extends ImageOp {
 
 /// Perspective-corrects to the given quadrilateral.
 final class PerspectiveOp extends ImageOp {
-  const PerspectiveOp(this.quad);
+  const PerspectiveOp(this.quad, {this.aspect});
 
   @override
   String get opType => 'perspective';
 
+  @override
+  bool get reframes => true;
+
   final Quad quad;
+
+  /// Width ÷ height of the picture that comes out ([Quad.sheetAspect]);
+  /// `null` takes the lengths of the quad's sides as they are, as every
+  /// recipe before 2026-12-28 did.
+  final double? aspect;
 
   @override
   Map<String, Object?> toJson() => {
@@ -200,6 +247,7 @@ final class PerspectiveOp extends ImageOp {
       for (var i = 0; i < 4; i++)
         'p$i': {'x': quad.corners[i].x, 'y': quad.corners[i].y},
     },
+    'aspect': ?aspect,
   };
 
   static PerspectiveOp fromJson(Map<String, Object?> json) {
@@ -212,15 +260,16 @@ final class PerspectiveOp extends ImageOp {
 
     return PerspectiveOp(
       Quad(point('p0'), point('p1'), point('p2'), point('p3')),
+      aspect: (json['aspect'] as num?)?.toDouble(),
     );
   }
 
   @override
   bool operator ==(Object other) =>
-      other is PerspectiveOp && other.quad == quad;
+      other is PerspectiveOp && other.quad == quad && other.aspect == aspect;
 
   @override
-  int get hashCode => Object.hash(opType, quad);
+  int get hashCode => Object.hash(opType, quad, aspect);
 }
 
 /// Rotates by a number of 90° turns, clockwise.
@@ -229,6 +278,9 @@ final class RotateOp extends ImageOp {
 
   @override
   String get opType => 'rotate';
+
+  @override
+  bool get reframes => true;
 
   final int quarterTurns;
 
@@ -487,6 +539,9 @@ final class ResizeOp extends ImageOp {
   @override
   String get opType => 'resize';
 
+  @override
+  bool get reframes => true;
+
   final int? width;
   final int? height;
   final FitMode fit;
@@ -523,6 +578,10 @@ final class FilterOp extends ImageOp {
   @override
   String get opType => 'filter';
 
+  /// A thumb impression is also cut square.
+  @override
+  bool get reframes => id == 'thumb';
+
   final FilterId id;
 
   @override
@@ -536,6 +595,49 @@ final class FilterOp extends ImageOp {
 
   @override
   int get hashCode => Object.hash(opType, id);
+}
+
+/// The eraser: what the brush went over is clean paper again, in the
+/// paper's own colours — a finger, a punch hole, a stray mark. Where a
+/// stroke keeps the writing ([BrushStroke.keep]), only the stain on it
+/// goes. Nothing is ever added.
+///
+/// It is written down as a filter with strokes
+/// (`{"op":"filter","id":"erase","strokes":[…]}`): an app from before it
+/// cannot open an entry that has an op it does not know, while a filter it
+/// does not know only keeps it from making the picture again.
+final class EraseOp extends ImageOp {
+  const EraseOp(this.strokes);
+
+  static const FilterId id = 'erase';
+
+  @override
+  String get opType => 'erase';
+
+  /// In the order they were painted; a stroke that keeps nothing wins over
+  /// one that keeps the writing, whichever came first.
+  final List<BrushStroke> strokes;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'op': 'filter',
+    'id': id,
+    'strokes': [for (final s in strokes) s.toJson()],
+  };
+
+  static EraseOp fromJson(Map<String, Object?> json) => EraseOp([
+    for (final s in json['strokes'] as List<Object?>? ?? const [])
+      BrushStroke.fromJson((s! as Map<Object?, Object?>).cast()),
+  ]);
+
+  @override
+  bool operator ==(Object other) =>
+      other is EraseOp &&
+      other.strokes.length == strokes.length &&
+      strokes.indexed.every((s) => other.strokes[s.$1] == s.$2);
+
+  @override
+  int get hashCode => Object.hash(opType, Object.hashAll(strokes));
 }
 
 /// Background removal/replacement. Deterministic when the mask comes

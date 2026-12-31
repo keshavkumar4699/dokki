@@ -7,6 +7,7 @@ import 'package:vault_domain/vault_domain.dart';
 
 import '../context/vault_context.dart';
 import '../error_boundary.dart';
+import '../kit/form_kit.dart';
 import 'form_sizes.dart';
 
 // ── Presets ─────────────────────────────────────────────────────────────
@@ -84,7 +85,7 @@ final class A4PdfPreset implements ExportPreset {
             context.currentFor(AssetRole.idBack.dbValue) != null,
       IdPairSource(:final front, :final back) => front != null && back != null,
       DocumentPagesSource(:final pages) => pages.length >= 2,
-      SingleVersionSource() => false,
+      SingleVersionSource() || SeveralSource() => false,
     };
   }
 }
@@ -237,6 +238,61 @@ final class ExportUseCases {
     cancel: cancel,
   );
 
+  /// An item of the form kit in the size chosen for it (2026-12-22): one
+  /// file, or one per side or page ([KitFormat.images]). A failure half
+  /// way through leaves what was made in the history and says why.
+  Future<Result<List<ExportResult>, VaultFailure>> forKit(
+    EntryId entryId,
+    KitSize size, {
+    ProgressSink? progress,
+    CancellationToken? cancel,
+  }) => guardUseCase(() async {
+    Result<List<ExportResult>, VaultFailure> one(
+      Result<ExportResult, VaultFailure> made,
+    ) => made.map((result) => [result]);
+    switch (size.format) {
+      case KitFormat.image:
+        return one(
+          await forForm(
+            entryId,
+            size.form!,
+            progress: progress,
+            cancel: cancel,
+          ),
+        );
+      case KitFormat.pdf:
+        return one(
+          await quick(
+            entryId,
+            presetId: 'a4pdf',
+            quality: QualitySpec(quality: 90, maxBytes: size.maxKB * 1024),
+            progress: progress,
+            cancel: cancel,
+          ),
+        );
+      case KitFormat.images:
+        final found = await entries.findEntry(entryId);
+        return found.asyncFlatMap((entry) async {
+          final made = <ExportResult>[];
+          for (final asset in entry.liveAssets) {
+            final result = await quick(
+              entryId,
+              presetId: 'full',
+              onlyVersion: asset.currentVersionId,
+              quality: QualitySpec(quality: 90, maxBytes: size.maxKB * 1024),
+              progress: progress,
+              cancel: cancel,
+            );
+            if (result case Err(:final error)) {
+              return Err(error);
+            }
+            made.add(result.okOrNull!);
+          }
+          return Ok(made);
+        });
+    }
+  });
+
   /// A caller-built request (the configured editor, or a preset with
   /// overrides).
   Future<Result<ExportResult, VaultFailure>> configured(
@@ -270,20 +326,13 @@ final class ExportUseCases {
       }
       final original = record.request;
       return engine.run(
-        ExportRequest(
+        original.copyWith(
           source: replaySource(record),
           // An older export made as PNG comes out as JPEG now: the same
           // pixels in the format forms accept (2026-12-22).
           format: original.format == OutputFormat.png
               ? OutputFormat.jpeg
               : original.format,
-          quality: original.quality,
-          raster: original.raster,
-          page: original.page,
-          color: original.color,
-          caption: original.caption,
-          extensions: original.extensions,
-          requestSchemaVersion: original.requestSchemaVersion,
         ),
         progress: progress,
         cancel: cancel,
@@ -309,9 +358,43 @@ final class ExportUseCases {
         back: versions.length == 2 ? versions[1] : null,
       ),
       DocumentPagesSource() => DocumentPagesSource(versions),
+      SeveralSource(:final parts) => _replayParts(parts, versions),
       _ when versions.length == 1 => SingleVersionSource(versions.single),
       _ => DocumentPagesSource(versions),
     };
+  }
+
+  /// Hands [versions] back out to the [parts] they were made from. A part
+  /// names its versions one by one, so how many are its own is known;
+  /// where the count does not come out, the request runs as it was.
+  static ExportSource _replayParts(
+    List<ExportPart> parts,
+    List<VersionId> versions,
+  ) {
+    var next = 0;
+    final replayed = <ExportPart>[];
+    for (final part in parts) {
+      final count = switch (part.source) {
+        SingleVersionSource() => 1,
+        IdPairSource(:final front, :final back) => [?front, ?back].length,
+        DocumentPagesSource(:final pages) => pages.length,
+        CurrentOfEntrySource() || SeveralSource() => 0,
+      };
+      if (count == 0 || next + count > versions.length) {
+        return SeveralSource(parts);
+      }
+      final own = versions.sublist(next, next += count);
+      replayed.add(
+        ExportPart(
+          own.length == 1
+              ? SingleVersionSource(own.single)
+              : DocumentPagesSource(own),
+          sheet: part.sheet,
+          page: part.page,
+        ),
+      );
+    }
+    return SeveralSource(next == versions.length ? replayed : parts);
   }
 
   Future<Result<List<ExportRecordSummary>, VaultFailure>> history(

@@ -21,11 +21,37 @@ final class PointerState {
   final Hlc hlc;
 }
 
+/// What this phone has noted of the edits of an entry: the timestamps of
+/// its details, its pages and their versions, and the pages it holds.
+typedef EntryEdits = ({Set<AssetId> assets, List<Hlc> stamps});
+
+/// Where an entry or an asset stands on this phone when a peer's op about
+/// it arrives.
+enum EntityStanding {
+  /// Never heard of: the op that creates it has not arrived yet.
+  unknown,
+
+  /// Here, live or deleted (stage one).
+  present,
+
+  /// Deleted, and its rows are already gone (stage two).
+  purged,
+}
+
 abstract interface class SyncApplyPort {
   // ── Reads for conflict detection ─────────────────────────────────────
 
+  Future<Result<EntityStanding, VaultFailure>> entryStanding(EntryId id);
+
+  Future<Result<EntityStanding, VaultFailure>> assetStanding(AssetId id);
+
   /// The entry's last-write HLC, or null if it does not exist locally.
   Future<Result<Hlc?, VaultFailure>> entryHlc(EntryId id);
+
+  /// Every edit of an entry noted here, whichever phone made it; nothing
+  /// when it does not exist locally. Not only its last write: that one
+  /// says nothing of a page another phone went on with.
+  Future<Result<EntryEdits, VaultFailure>> entryEdits(EntryId id);
 
   /// The asset's current pointer (version + when it was set), or null if
   /// the asset does not exist locally.
@@ -40,14 +66,14 @@ abstract interface class SyncApplyPort {
   /// version is unknown.
   Future<Result<List<VersionId>, VaultFailure>> versionLineage(VersionId id);
 
-  /// Whether an asset row exists (live or tombstoned).
-  Future<Result<bool, VaultFailure>> assetExists(AssetId id);
-
   // ── Idempotent remote application ────────────────────────────────────
 
   /// Insert or LWW-update an entry from a remote `UpsertEntryOp`. The
   /// sealed fields travel opaque (§6 column encryption). Returns true if
   /// the local row changed.
+  ///
+  /// A deleted entry stays deleted: one whose tombstone arrived first is
+  /// inserted as deleted, and one that is already purged is left out.
   Future<Result<bool, VaultFailure>> upsertEntryRemote({
     required EntryId id,
     required String type,
@@ -77,7 +103,10 @@ abstract interface class SyncApplyPort {
     required DeviceId originDevice,
   });
 
-  /// Insert (or no-op update) an asset row from a remote `UpsertAssetOp`.
+  /// Insert (or no-op update) an asset row from a remote `UpsertAssetOp`;
+  /// its entry must be here. Deleted assets stay deleted, as for entries.
+  /// When two phones each added a page in the same place, the one that
+  /// arrives here second goes to the end.
   Future<Result<bool, VaultFailure>> upsertAssetRemote({
     required AssetId id,
     required EntryId entryId,
@@ -90,7 +119,8 @@ abstract interface class SyncApplyPort {
   });
 
   /// Insert a version row from a remote `AddVersionOp`; no-op when the
-  /// version already exists (P6).
+  /// version already exists (P6). Its asset, its parent version and its
+  /// blob row ([markBlobRemoteOnly]) must be here.
   Future<Result<void, VaultFailure>> addVersionRemote({
     required VersionId id,
     required AssetId assetId,
@@ -112,14 +142,17 @@ abstract interface class SyncApplyPort {
   });
 
   /// Move the current pointer after the reducer decided the remote op
-  /// wins (fast-forward or provisional conflict winner).
+  /// wins (fast-forward or provisional conflict winner). A version whose
+  /// file was evicted here cannot be current (I3): the pointer stays.
   Future<Result<void, VaultFailure>> setCurrentRemote({
     required AssetId assetId,
     required VersionId versionId,
     required Hlc hlc,
   });
 
-  /// Apply a remote page order (the reducer checked it is newer).
+  /// Apply a remote page order (the reducer checked it is newer). Pages
+  /// the order does not name, because the other phone did not know them,
+  /// follow after the ones it does.
   Future<Result<void, VaultFailure>> reorderPagesRemote({
     required EntryId entryId,
     required List<AssetId> order,
@@ -128,15 +161,16 @@ abstract interface class SyncApplyPort {
 
   /// Soft-evict a version's binary (§10.3). Returns the blob the version
   /// held so the caller can drop its local file, or `null` when the row
-  /// was unknown or already evicted (P6 idempotence reporting).
+  /// was unknown or already evicted (P6 idempotence reporting), or when
+  /// the version is current here (I3).
   Future<Result<BlobId?, VaultFailure>> evictVersionRemote(
     VersionId id, {
     required DateTime evictedAt,
   });
 
   /// Record a remote tombstone and mark the entity deleted (stage one of
-  /// two-stage deletion, §6.5). No-op when an equal-or-newer tombstone
-  /// exists.
+  /// two-stage deletion, §6.5). The first tombstone counts: another one
+  /// for the same entity changes nothing here.
   Future<Result<void, VaultFailure>> applyTombstoneRemote({
     required TombstoneEntityKind entityKind,
     required String entityId,
@@ -153,20 +187,30 @@ abstract interface class SyncApplyPort {
     required String refId,
   });
 
-  /// Register a blob the remote references but we have not downloaded:
   /// Whether this device holds key [epoch] (`key_epochs` row). A peer's
   /// blob sealed under an epoch we do not have cannot be registered — the
   /// reducer turns that into [KeyEpochUnknown] instead of a foreign-key
   /// crash, so the UI can ask for the passphrase and merge the keyring.
   Future<Result<bool, VaultFailure>> keyEpochKnown(int epoch);
 
-  /// `blobs.local_state = REMOTE_ONLY`, no file on disk (§9.9 step 7).
+  /// Register a blob of [assetId] that the remote references but we have
+  /// not downloaded: `blobs.local_state = REMOTE_ONLY`, no file on disk
+  /// (§9.9 step 7).
   Future<Result<void, VaultFailure>> markBlobRemoteOnly({
     required BlobId blobId,
+    required AssetId assetId,
     required int keyEpoch,
     required int plaintextSize,
     required String plaintextSha256,
     required String ciphertextSha256,
     required DateTime now,
+  });
+
+  /// A peer added a version to an asset that is already purged here: it
+  /// had not heard of the deletion yet. Nothing is stored but the note
+  /// that the cloud may hold one more file of the deleted item (§9.8).
+  Future<Result<void, VaultFailure>> noteOrphanBlob({
+    required AssetId assetId,
+    required BlobId blobId,
   });
 }

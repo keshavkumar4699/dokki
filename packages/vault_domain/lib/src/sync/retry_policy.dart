@@ -12,11 +12,17 @@ final class RetryPolicy {
     this.base = const Duration(seconds: 2),
     this.cap = const Duration(hours: 6),
     this.maxAttempts = 12,
+    this.rest = const Duration(days: 1),
   });
 
   final Duration base;
   final Duration cap;
+
+  /// After this many attempts an op is tried once per [rest]. Never less:
+  /// a log segment that does not arrive leaves a hole no other phone can
+  /// read past, and a deletion that is dropped leaves the file for good.
   final int maxAttempts;
+  final Duration rest;
 
   /// `sleep = random(0, min(cap, base * 2^attempt))` — full jitter.
   Duration delayForAttempt(int attempt, RandomSource random) {
@@ -34,4 +40,8 @@ final class RetryPolicy {
   }
 
   bool hasAttemptsLeft(int attempt) => attempt < maxAttempts;
+
+  /// How long an op waits after its [attempt]-th failure.
+  Duration delayAfterFailure(int attempt, RandomSource random) =>
+      hasAttemptsLeft(attempt) ? delayForAttempt(attempt, random) : rest;
 }

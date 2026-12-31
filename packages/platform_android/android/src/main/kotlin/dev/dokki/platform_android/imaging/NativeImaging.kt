@@ -2,6 +2,7 @@ package dev.dokki.platform_android.imaging
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.media.ExifInterface
@@ -14,6 +15,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.OutputStream
 import java.security.MessageDigest
+import org.opencv.core.CvType
+import org.opencv.core.Mat
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -40,9 +43,18 @@ class DecodedImage(val bitmap: Bitmap, val mime: String, val sourceWidth: Int, v
  * [memoryCeilingPixels] caps every decode below what the device can hold
  * (two ARGB bitmaps at once), whatever the caller asked for.
  */
-class NativeImaging(session: KeySession, private val memoryCeilingPixels: () -> Long = { Long.MAX_VALUE }) {
+class NativeImaging(
+    session: KeySession,
+    private val memoryCeilingPixels: () -> Long = { Long.MAX_VALUE },
+    /** Bytes the phone can spare, for the networks of the backdrop and of reading. */
+    private val spareBytes: () -> Long = { Long.MAX_VALUE },
+) {
     private val reader = EnvelopeReader(session)
     private val writer = EnvelopeWriter(session)
+    private val cutouts = CutoutNet(spareBytes)
+
+    /** What is remembered of pictures goes with the keys. */
+    fun forget() = cutouts.forget()
 
     // ── Inspection ──────────────────────────────────────────────────────────
 
@@ -185,9 +197,19 @@ class NativeImaging(session: KeySession, private val memoryCeilingPixels: () -> 
             // Cancellation is cooperative and checked between stages
             // (§11.3): after the decode, between ops, before the encode
             // and before the seal — never mid-kernel.
-            for (op in ImageOps.parse(opsJson)) {
+            val ops = ImageOps.parse(opsJson)
+            // A backdrop's mask is taken earlier than its colour is painted.
+            val places = CutPlaces.of(ops.map(ImageOps::step))
+            val masks = HashMap<Int, CutoutMemory.Held>()
+            for ((i, op) in ops.withIndex()) {
                 checkpoint()
-                bitmap = ImageOps.apply(bitmap, op)
+                places[i]?.let { masks[it] = ImageOps.mask(bitmap, ops[it].getJSONObject("spec"), cutouts, ::checkpoint) }
+                val mask = masks.remove(i)
+                bitmap = if (mask == null) {
+                    ImageOps.apply(bitmap, op)
+                } else {
+                    ImageOps.backdrop(bitmap, mask, op.getJSONObject("spec").getInt("color"))
+                }
             }
             checkpoint()
             if (maxEdge > 0) {
@@ -245,28 +267,76 @@ class NativeImaging(session: KeySession, private val memoryCeilingPixels: () -> 
     // ── Edge detection (Phase 8, §5.3) ──────────────────────────────────────
 
     /**
-     * Finds the document quad in a sealed image. Decodes small on purpose
-     * (≤ 1 MP: detection does not need pixels the user will never see),
-     * runs the OpenCV detector ([DocDetector]; the hand-written one only
-     * if OpenCV failed to load), and returns corners normalised to
-     * 0..1 — or null when no confident quad exists (the caller falls back
-     * to manual corners).
+     * Finds the page in a sealed image ([PageFinder.inStill]) and returns
+     * its corners normalised to 0..1 — or null when there is none to be
+     * sure of (the caller falls back to manual corners). [held] is the
+     * outline the scanner was drawing when the shot was taken, normalised
+     * too.
      */
-    fun detectQuad(sealed: File, purpose: Int): FloatArray? {
-        val decoded = decode(sealed, purpose, 1024 * 1024L, 4 * 1024 * 1024L)
-        // The subsampled decode can still be up to 4 MP; the detector
-        // wants ~0.5 MP (a filtered downscale also smooths grain), and
-        // corners are normalised so the scale never leaves this method.
+    fun detectQuad(sealed: File, purpose: Int, held: FloatArray? = null): FloatArray? {
+        val decoded = decode(sealed, purpose, DETECT_MAX_EDGE * DETECT_MAX_EDGE * 3L / 4, 4 * 1024 * 1024L)
+        // Corners are normalised, so the scale never leaves this method.
         val bitmap = fitWithin(decoded.bitmap, DETECT_MAX_EDGE)
         try {
-            val src = IntArray(bitmap.width * bitmap.height)
-            bitmap.getPixels(src, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-            val quad = DocDetector.findQuad(src, bitmap.width, bitmap.height) ?: return null
-            // Pixels → normalised 0..1.
-            return FloatArray(8) { i ->
-                if (i % 2 == 0) (quad.corners[i] / bitmap.width).coerceIn(0f, 1f)
-                else (quad.corners[i] / bitmap.height).coerceIn(0f, 1f)
+            val w = bitmap.width
+            val h = bitmap.height
+            val src = IntArray(w * h)
+            bitmap.getPixels(src, 0, w, 0, 0, w, h)
+            val quad = PageFinder.inStill(src, w, h, held?.let { q -> FloatArray(8) { q[it] * (if (it % 2 == 0) w else h) } })
+                ?: return null
+            return FloatArray(8) { (quad[it] / (if (it % 2 == 0) w else h)).coerceIn(0f, 1f) }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    // ── Reading (2026-12-28) ────────────────────────────────────────────────
+
+    /**
+     * What is printed on the paper in a sealed picture ([TextReader]). The
+     * corners are shares of the picture, so the scale it was read at never
+     * leaves this method. Nothing is kept: what was read is as private as
+     * the paper.
+     */
+    fun read(sealed: File, purpose: Int, isCancelled: () -> Boolean = { false }): List<ReadLine> {
+        fun checkpoint() {
+            if (isCancelled()) throw JobCancelledException()
+        }
+        checkpoint()
+        // The same library finds the page in the scanner; without it, nothing is read.
+        if (!DocDetector.available()) return emptyList()
+        // Reading starts by itself: it must not be what makes the phone close apps.
+        if (spareBytes() < READ_BYTES) throw OutOfMemoryError("reading a paper")
+        val picture = bgr(decode(sealed, purpose, READ_PIXELS, READ_MAX_PIXELS).bitmap)
+        try {
+            checkpoint()
+            return TextReader.read(picture, ::checkpoint)
+        } finally {
+            picture.release()
+        }
+    }
+
+    /** [bitmap] for OpenCV, copied in bands so a large page never lies on the Java heap; the bitmap is gone after. */
+    private fun bgr(bitmap: Bitmap): Mat {
+        val w = bitmap.width
+        val h = bitmap.height
+        val mat = Mat(h, w, CvType.CV_8UC3)
+        try {
+            val argb = IntArray(w * min(h, BAND))
+            val bytes = ByteArray(argb.size * 3)
+            for (top in 0 until h step BAND) {
+                val rows = min(BAND, h - top)
+                bitmap.getPixels(argb, 0, w, 0, top, w, rows)
+                var to = 0
+                for (i in 0 until w * rows) {
+                    val c = argb[i]
+                    bytes[to++] = c.toByte()
+                    bytes[to++] = (c shr 8).toByte()
+                    bytes[to++] = (c shr 16).toByte()
+                }
+                mat.put(top, 0, bytes, 0, to)
             }
+            return mat
         } finally {
             bitmap.recycle()
         }
@@ -311,6 +381,7 @@ class NativeImaging(session: KeySession, private val memoryCeilingPixels: () -> 
         bw: Boolean,
         background: Int?,
         maxDecodedPixels: Long,
+        patches: List<Patch> = emptyList(),
     ): Raster {
         // Decode no more than needed: the plan's target (if any) times a
         // small margin so resampling has real pixels to work from.
@@ -328,12 +399,69 @@ class NativeImaging(session: KeySession, private val memoryCeilingPixels: () -> 
         if (width != null || height != null) {
             bitmap = ImageOps.resize(bitmap, width, height, fit, background ?: Color.WHITE)
         }
-        if (bw) {
-            bitmap = ImageOps.filter(bitmap, "bw")
-        } else if (grayscale) {
-            bitmap = ImageOps.filter(bitmap, "grayscale")
-        }
+        bitmap = Patch.lay(patches, coloured(bitmap, grayscale, bw), background ?: Color.WHITE)
         return Raster(bitmap, decoded.sourceWidth, decoded.sourceHeight, background ?: Color.WHITE)
+    }
+
+    private fun coloured(bitmap: Bitmap, grayscale: Boolean, bw: Boolean): Bitmap = when {
+        bw -> ImageOps.filter(bitmap, "bw")
+        grayscale -> ImageOps.filter(bitmap, "grayscale")
+        else -> bitmap
+    }
+
+    /** A picture on a sheet and its place there, in the sheet's pixels. */
+    class SheetCell(
+        val input: File,
+        val purpose: Int,
+        val left: Int,
+        val top: Int,
+        val right: Int,
+        val bottom: Int,
+        val fit: String,
+    )
+
+    /**
+     * Several pictures put together on one of [width] × [height]: an ID's
+     * two sides, a photo with the signature under it. They are decoded one
+     * after the other, each no larger than its place needs. A phone that
+     * cannot hold a sheet of that size gets a smaller one rather than none.
+     */
+    fun prepareSheet(
+        width: Int,
+        height: Int,
+        cells: List<SheetCell>,
+        grayscale: Boolean,
+        bw: Boolean,
+        background: Int?,
+        maxDecodedPixels: Long,
+        patches: List<Patch> = emptyList(),
+    ): Raster {
+        val factor = fitFactor(width.toLong() * height, min(maxDecodedPixels, memoryCeilingPixels()))
+        fun at(px: Int): Int = (px * factor).roundToInt()
+        val paper = background ?: Color.WHITE
+        val sheet = Bitmap.createBitmap(
+            at(width).coerceAtLeast(1),
+            at(height).coerceAtLeast(1),
+            Bitmap.Config.ARGB_8888,
+        )
+        sheet.eraseColor(paper)
+        val canvas = Canvas(sheet)
+        for (cell in cells) {
+            val w = (at(cell.right) - at(cell.left)).coerceAtLeast(1)
+            val h = (at(cell.bottom) - at(cell.top)).coerceAtLeast(1)
+            val decoded = decode(cell.input, cell.purpose, min(w.toLong() * h * 4, maxDecodedPixels), maxDecodedPixels)
+            val fitted = ImageOps.resize(decoded.bitmap, w, h, cell.fit, paper)
+            canvas.drawBitmap(
+                fitted,
+                (at(cell.left) + (w - fitted.width) / 2).toFloat(),
+                (at(cell.top) + (h - fitted.height) / 2).toFloat(),
+                null,
+            )
+            fitted.recycle()
+        }
+        // Painted over in full: nothing on it is see-through any more.
+        sheet.setHasAlpha(false)
+        return Raster(Patch.lay(patches, coloured(sheet, grayscale, bw), paper), width, height, paper)
     }
 
     /**
@@ -395,6 +523,19 @@ class NativeImaging(session: KeySession, private val memoryCeilingPixels: () -> 
         /** `inSampleSize` never goes past this: a 2^15 subsample of anything is a dot. */
         private const val MAX_SAMPLE = 1 shl 15
 
+        /**
+         * A paper is read from at least so many pixels, if it has them:
+         * small print on a full page is some twenty pixels high then.
+         */
+        private const val READ_PIXELS = 5_000_000L
+        private const val READ_MAX_PIXELS = 16_000_000L
+
+        /** What that takes: up to 172 MB for the finder (measured), the page beside it. */
+        private const val READ_BYTES = 260L * 1024 * 1024
+
+        /** Rows copied at a time. */
+        private const val BAND = 128
+
         /** A probe up to this size is kept for the final encode; beyond it, counted only. */
         const val MAX_CACHED_PROBE = 4 * 1024 * 1024
 
@@ -424,8 +565,8 @@ class NativeImaging(session: KeySession, private val memoryCeilingPixels: () -> 
          * bitmaps live in native memory (API 26+), so a third of the
          * available RAM is the budget for both.
          */
-        /** Longest edge the document detector looks at (Phase 8). */
-        const val DETECT_MAX_EDGE = 800
+        /** Longest edge a page's corners are placed in: fine enough to cut along the paper. */
+        const val DETECT_MAX_EDGE = 1600
 
         fun memoryCeilingFor(availableBytes: Long): Long =
             max(4L * 1024 * 1024, availableBytes / 3 / 4 / 2)

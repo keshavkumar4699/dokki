@@ -670,69 +670,6 @@ object CvOps {
         return blendOverColor(src, mask, color)
     }
 
-    /**
-     * Turns a foreground-confidence matte into the background alpha the
-     * blender wants: `a = 255 - confidence`, sampled up to the image's
-     * size, then feathered by [featherRadius].
-     *
-     * The matte is the model's 320-square, and a phone photo is thousands of
-     * pixels a side: nearest-neighbour would cut the hairline into 10 px
-     * stairs. Bilinear interpolation between matte cells, with pixel centres
-     * aligned, gives a continuous edge; the feather that follows is the same
-     * box blur the flood-fill path uses.
-     */
-    fun matteToBackgroundAlpha(
-        matte: FloatArray,
-        matteW: Int,
-        matteH: Int,
-        w: Int,
-        h: Int,
-        featherRadius: Int,
-    ): ByteArray {
-        require(matteW > 0 && matteH > 0) { "empty matte" }
-        val raw = ByteArray(w * h)
-        val scaleX = matteW.toFloat() / w
-        val scaleY = matteH.toFloat() / h
-        for (y in 0 until h) {
-            val sy = ((y + 0.5f) * scaleY - 0.5f).coerceIn(0f, (matteH - 1).toFloat())
-            val y0 = sy.toInt()
-            val y1 = min(y0 + 1, matteH - 1)
-            val fy = sy - y0
-            for (x in 0 until w) {
-                val sx = ((x + 0.5f) * scaleX - 0.5f).coerceIn(0f, (matteW - 1).toFloat())
-                val x0 = sx.toInt()
-                val x1 = min(x0 + 1, matteW - 1)
-                val fx = sx - x0
-                val top = matte[y0 * matteW + x0] * (1 - fx) + matte[y0 * matteW + x1] * fx
-                val bottom = matte[y1 * matteW + x0] * (1 - fx) + matte[y1 * matteW + x1] * fx
-                val fg = (top * (1 - fy) + bottom * fy).coerceIn(0f, 1f)
-                raw[y * w + x] = (255 - (fg * 255f).roundToInt()).toByte()
-            }
-        }
-        return boxBlurMask(raw, w, h, featherRadius)
-    }
-
-    /**
-     * Paints [color] behind the subject: the same blend as
-     * [replaceBackground], over a mask that came from a matte rather than
-     * from a border flood fill. Pure arithmetic, so it is unit-testable
-     * without a device even though what feeds it is not.
-     */
-    fun compositeOverColor(
-        src: IntArray,
-        w: Int,
-        h: Int,
-        matte: FloatArray,
-        matteW: Int,
-        matteH: Int,
-        color: Int,
-        featherRadius: Int,
-    ): IntArray {
-        if (w < 1 || h < 1) return src.copyOf()
-        val mask = matteToBackgroundAlpha(matte, matteW, matteH, w, h, featherRadius)
-        return blendOverColor(src, mask, color)
-    }
-
     /** `(orig * (255 - a) + colour * a) / 255` for every pixel. */
     private fun blendOverColor(src: IntArray, mask: ByteArray, color: Int): IntArray {
         val cr = (color shr 16) and 0xFF
@@ -750,50 +687,11 @@ object CvOps {
         return out
     }
 
-    // ── rembg's portrait matte (u2net_human_seg) ────────────────────────────
-
-    private val U2NET_MEAN = floatArrayOf(0.485f, 0.456f, 0.406f)
-    private val U2NET_STD = floatArrayOf(0.229f, 0.224f, 0.225f)
+    // ── A rough mask made a good one ────────────────────────────────────────
 
     /**
-     * rembg's `normalize` for U²-Net, NHWC: every channel divided by the
-     * brightest channel value in the image (not by 255 — rembg's own
-     * quirk, kept so the model sees what it was run on), then ImageNet
-     * mean/std.
-     */
-    fun u2netInput(px: IntArray): FloatArray {
-        var top = 1
-        for (c in px) {
-            top = max(top, max((c shr 16) and 0xFF, max((c shr 8) and 0xFF, c and 0xFF)))
-        }
-        val scale = 1f / top
-        val out = FloatArray(px.size * 3)
-        for (i in px.indices) {
-            val c = px[i]
-            out[i * 3] = (((c shr 16) and 0xFF) * scale - U2NET_MEAN[0]) / U2NET_STD[0]
-            out[i * 3 + 1] = (((c shr 8) and 0xFF) * scale - U2NET_MEAN[1]) / U2NET_STD[1]
-            out[i * 3 + 2] = ((c and 0xFF) * scale - U2NET_MEAN[2]) / U2NET_STD[2]
-        }
-        return out
-    }
-
-    /** rembg's post-processing: the prediction stretched to fill 0..1. */
-    fun minMaxNormalize(values: FloatArray) {
-        var lo = Float.MAX_VALUE
-        var hi = -Float.MAX_VALUE
-        for (v in values) {
-            if (v < lo) lo = v
-            if (v > hi) hi = v
-        }
-        val span = hi - lo
-        for (i in values.indices) {
-            values[i] = if (span <= 1e-6f) 0f else ((values[i] - lo) / span).coerceIn(0f, 1f)
-        }
-    }
-
-    /**
-     * The model's low-resolution matte, cleaned and refined against the
-     * photo itself — what rembg's alpha matting is for — in four steps:
+     * A network's low-resolution matte, cleaned and refined against the
+     * photo itself, in four steps:
      *
      * 1. [cleanMatte]: blobs the model half-believed in away from the
      *    person (a chair, a poster) are dropped and pinholes filled.
@@ -986,7 +884,7 @@ object CvOps {
     }
 
     /** Connected regions of [mask]: a label per pixel (−1 outside) and each region's area. */
-    private fun components(mask: BooleanArray, w: Int, h: Int, eight: Boolean): Pair<IntArray, IntArray> {
+    internal fun components(mask: BooleanArray, w: Int, h: Int, eight: Boolean): Pair<IntArray, IntArray> {
         val labels = IntArray(w * h) { -1 }
         val areas = ArrayList<Int>()
         val queue = IntArray(w * h)
@@ -1020,7 +918,7 @@ object CvOps {
     }
 
     /** [mask] grown by a (2r+1)² square — two separable passes. */
-    private fun dilate(mask: BooleanArray, w: Int, h: Int, r: Int): BooleanArray {
+    internal fun dilate(mask: BooleanArray, w: Int, h: Int, r: Int): BooleanArray {
         val tmp = BooleanArray(mask.size)
         for (y in 0 until h) {
             val row = y * w
@@ -1051,24 +949,8 @@ object CvOps {
         return out
     }
 
-    /** [refinedBackgroundAlpha], then the usual blend over [color]. */
-    fun compositeRefined(
-        src: IntArray,
-        w: Int,
-        h: Int,
-        matte: FloatArray,
-        matteW: Int,
-        matteH: Int,
-        color: Int,
-        featherRadius: Int,
-    ): IntArray {
-        if (w < 1 || h < 1) return src.copyOf()
-        val mask = refinedBackgroundAlpha(src, w, h, matte, matteW, matteH, featherRadius)
-        return blendOverColor(src, mask, color)
-    }
-
     /** Bilinear sample of a [mw] × [mh] grid at normalised (u, v), centres aligned. */
-    private fun sampleMatte(m: FloatArray, mw: Int, mh: Int, u: Float, v: Float): Float {
+    internal fun sampleMatte(m: FloatArray, mw: Int, mh: Int, u: Float, v: Float): Float {
         val sx = (u * mw - 0.5f).coerceIn(0f, (mw - 1).toFloat())
         val sy = (v * mh - 0.5f).coerceIn(0f, (mh - 1).toFloat())
         val x0 = sx.toInt()
@@ -1083,7 +965,7 @@ object CvOps {
     }
 
     /** Mean over a (2r+1)² window, edges clamped — two running-sum passes. */
-    private fun boxMean(src: FloatArray, w: Int, h: Int, r: Int): FloatArray {
+    internal fun boxMean(src: FloatArray, w: Int, h: Int, r: Int): FloatArray {
         val tmp = FloatArray(src.size)
         val out = FloatArray(src.size)
         val span = 2 * r + 1
@@ -1114,14 +996,17 @@ object CvOps {
      * edge lengths, so a recipe recorded at any decode scale produces a
      * proportional, uncropped rectangle.
      */
-    fun warpOutputSize(quadPx: FloatArray): Pair<Int, Int> {
+    fun warpOutputSize(quadPx: FloatArray, aspect: Double? = null): Pair<Int, Int> {
         fun dist(i: Int, j: Int): Double {
             val dx = (quadPx[j * 2] - quadPx[i * 2]).toDouble()
             val dy = (quadPx[j * 2 + 1] - quadPx[i * 2 + 1]).toDouble()
             return sqrt(dx * dx + dy * dy)
         }
-        val width = (dist(0, 1) + dist(3, 2)) / 2.0
-        val height = (dist(0, 3) + dist(1, 2)) / 2.0
+        var width = (dist(0, 1) + dist(3, 2)) / 2.0
+        var height = (dist(0, 3) + dist(1, 2)) / 2.0
+        if (aspect != null && aspect > 0) {
+            if (width < height * aspect) width = height * aspect else height = width / aspect
+        }
         return max(1, width.roundToInt()) to max(1, height.roundToInt())
     }
 

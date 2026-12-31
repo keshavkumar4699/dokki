@@ -1,16 +1,16 @@
 /// Phase 9 surfaces: the clipboard fuse (sensitive copy, 30 s clear only
-/// if still ours), the "keys were rotated elsewhere" path in Settings →
-/// Sync (card → PIN + passphrase → merge → sync kicked), and the
-/// allowlisted analytics events landing on the port.
+/// if still ours), the "keys were rotated elsewhere by an older dokki"
+/// path in Settings (card → that vault's PIN → merge → sync kicked), and
+/// the allowlisted analytics events landing on the port.
 library;
 
 import 'package:dokki/core_ui/clipboard.dart';
 import 'package:dokki/features/settings/settings_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_domain/vault_domain.dart';
 
-import 'lock_gate_test.dart' show app;
+import 'lock_gate_test.dart' show app, enterPin;
 import 'support/fakes.dart';
 import 'support/test_graph.dart';
 
@@ -53,6 +53,56 @@ void main() {
       await tester.pump(const Duration(seconds: 11));
       expect(clipboard.current, isNull);
     });
+
+    testWidgets('a number for a form has time to get there', (tester) async {
+      final clipboard = FakeClipboard();
+      final fuse = ClipboardFuse(clipboard);
+      addTearDown(fuse.dispose);
+      await fuse.copy('99887766', clearAfter: ClipboardFuse.forForms);
+      await tester.pump(const Duration(seconds: 119));
+      expect(clipboard.current, '99887766');
+      await tester.pump(const Duration(seconds: 2));
+      expect(clipboard.current, isNull);
+    });
+
+    testWidgets('what was due in the background goes when the user is back', (
+      tester,
+    ) async {
+      final g = TestGraph(unlocked: true);
+      await tester.pumpWidget(app(g));
+      await tester.pumpAndSettle();
+      final clipboard = g.fakeClipboard;
+      final states = tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await g.boot.clipboard.copy('99887766');
+      clipboard.hidden = true;
+      states
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump(const Duration(minutes: 5));
+      expect(clipboard.current, '99887766');
+
+      clipboard.hidden = false;
+      states
+        ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(clipboard.current, isNull);
+      expect(g.boot.clipboard.armed, isFalse);
+
+      // Something else the user copied since is theirs, then too.
+      await g.boot.clipboard.copy('55443322');
+      clipboard.current = 'a phone number';
+      await tester.pump(const Duration(minutes: 1));
+      states
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(clipboard.current, 'a phone number');
+      expect(g.boot.clipboard.armed, isFalse);
+    });
   });
 
   group('keys rotated on another device', () {
@@ -69,34 +119,24 @@ void main() {
 
       await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
-      expect(find.byType(SettingsScreen), findsOneWidget);
-      final card = find.text('Keys were rotated on another device');
-      await tester.scrollUntilVisible(card, 200);
-      await tester.ensureVisible(card);
+      expect(find.byType(SettingsTab), findsOneWidget);
+      expect(find.text('Keys were rotated on another device'), findsOneWidget);
+      await tester.ensureVisible(find.text('Update keys'));
       await tester.pumpAndSettle();
-      await tester.tap(card);
+      await tester.tap(find.text('Update keys'));
       await tester.pumpAndSettle();
       expect(find.text('Update encryption keys'), findsOneWidget);
 
       // A wrong PIN: the sheet says so and stays.
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Vault PIN (or recovery words)'),
-        '482916',
-      );
-      await tester.tap(find.text('Update keys'));
-      await tester.pumpAndSettle();
+      await enterPin(tester, '482916');
       expect(find.text('Update encryption keys'), findsOneWidget);
+      expect(find.textContaining('didn’t open this vault'), findsOneWidget);
       expect(g.mergeCalls, 1);
 
       // The right one: merged, sync continues.
       g.runner.failWith = null;
       final cyclesBefore = g.runner.calls;
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Vault PIN (or recovery words)'),
-        ' 482915 ',
-      );
-      await tester.tap(find.text('Update keys'));
-      await tester.pumpAndSettle();
+      await enterPin(tester, '482915');
       expect(find.text('Update encryption keys'), findsNothing);
       expect(g.mergeCalls, 2);
       expect(find.textContaining('Keys updated'), findsOneWidget);

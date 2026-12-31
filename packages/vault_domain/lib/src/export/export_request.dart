@@ -6,6 +6,8 @@ library;
 
 import '../ids.dart';
 import '../imaging/image_op.dart';
+import 'copy_mark.dart';
+import 'placed_cell.dart' show RectMm, SizeMm;
 
 enum OutputFormat {
   jpeg,
@@ -57,6 +59,58 @@ final class CurrentOfEntrySource extends ExportSource {
   const CurrentOfEntrySource(this.entryId);
 
   final EntryId entryId;
+}
+
+/// Several items in one file, one after the other: the papers of a form
+/// that takes a single PDF.
+final class SeveralSource extends ExportSource {
+  const SeveralSource(this.parts);
+
+  final List<ExportPart> parts;
+}
+
+/// One item of a [SeveralSource], put on the page its own way.
+final class ExportPart {
+  const ExportPart(this.source, {this.sheet, this.page});
+
+  /// Never a [SeveralSource] itself.
+  final ExportSource source;
+  final SheetSpec? sheet;
+
+  /// How its pictures sit on the page; null for the request's own way. The
+  /// paper is the request's either way: one file, one size of paper.
+  final PageLayoutSpec? page;
+}
+
+/// Several pictures put together on one: an ID's two sides side by side
+/// with room for a signature under them, a photo with the signature below
+/// it. What is put together leaves as a single picture, on a PDF's page as
+/// well as in a JPG.
+final class SheetSpec {
+  const SheetSpec({
+    required this.widthMm,
+    required this.heightMm,
+    required this.cells,
+  });
+
+  final double widthMm;
+  final double heightMm;
+
+  /// Where each picture of the source goes, in order.
+  final List<SheetCell> cells;
+
+  SizeMm get size => SizeMm(widthMm, heightMm);
+}
+
+/// One picture's place on a [SheetSpec].
+final class SheetCell {
+  const SheetCell(this.frame, {this.fit = FitMode.contain});
+
+  final RectMm frame;
+
+  /// [FitMode.contain] leaves white around a picture of another shape,
+  /// [FitMode.cover] cuts it to the frame's.
+  final FitMode fit;
 }
 
 /// A physical/pixel unit for [RasterSpec] dimensions (§11.1, §17 "select
@@ -255,6 +309,25 @@ final class PageLayoutSpec {
     captionBandMm: mm,
   );
 
+  /// The same spec on the paper of [other]: a file has one size of page,
+  /// whatever is on it.
+  PageLayoutSpec onPaperOf(PageLayoutSpec other) => PageLayoutSpec(
+    paper: other.paper,
+    orientation: other.orientation,
+    margins: margins,
+    spacingMm: spacingMm,
+    layout: layout,
+    gridColumns: gridColumns,
+    gridRows: gridRows,
+    cellFit: cellFit,
+    centerContent: centerContent,
+    customWidthMm: other.customWidthMm,
+    customHeightMm: other.customHeightMm,
+    contentWidthMm: contentWidthMm,
+    copies: copies,
+    captionBandMm: captionBandMm,
+  );
+
   /// This spec's sheet in millimetres, portrait: the standard size, or
   /// the custom one (0 × 0 when custom dimensions are missing, which
   /// validation rejects).
@@ -359,6 +432,8 @@ final class ExportRequest {
     required this.quality,
     this.raster,
     this.page,
+    this.sheet,
+    this.marks = const [],
     this.color = const ColorSpec(),
     this.caption,
     this.extensions = const {},
@@ -376,6 +451,13 @@ final class ExportRequest {
   /// Required iff [format] == [OutputFormat.pdf].
   final PageLayoutSpec? page;
 
+  /// Puts the source's pictures together on one before anything else. A
+  /// [SeveralSource] has one per part instead.
+  final SheetSpec? sheet;
+
+  /// What is drawn on the pictures as they leave.
+  final List<CopyMark> marks;
+
   final ColorSpec color;
 
   /// Printed under each image on a PDF page; ignored by the raster
@@ -386,4 +468,29 @@ final class ExportRequest {
   final Map<String, Object?> extensions;
 
   final int requestSchemaVersion;
+
+  /// The same request with some of it changed; what is left out stays.
+  ExportRequest copyWith({
+    ExportSource? source,
+    OutputFormat? format,
+    QualitySpec? quality,
+    RasterSpec? raster,
+    PageLayoutSpec? page,
+    SheetSpec? sheet,
+    List<CopyMark>? marks,
+    CaptionSpec? caption,
+    Map<String, Object?>? extensions,
+  }) => ExportRequest(
+    source: source ?? this.source,
+    format: format ?? this.format,
+    quality: quality ?? this.quality,
+    raster: raster ?? this.raster,
+    page: page ?? this.page,
+    sheet: sheet ?? this.sheet,
+    marks: marks ?? this.marks,
+    color: color,
+    caption: caption ?? this.caption,
+    extensions: extensions ?? this.extensions,
+    requestSchemaVersion: requestSchemaVersion,
+  );
 }

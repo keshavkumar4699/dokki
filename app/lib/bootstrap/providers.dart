@@ -146,6 +146,7 @@ VaultEntrySummary _unfiled(VaultEntrySummary e) => VaultEntrySummary(
   id: e.id,
   type: e.type,
   title: e.title,
+  tags: e.tags,
   createdAt: e.createdAt,
   updatedAt: e.updatedAt,
   assetCount: e.assetCount,
@@ -263,6 +264,19 @@ final rotationRemainingProvider = StreamProvider<int>((ref) {
 final syncStatusProvider = StreamProvider<SyncStatus>(
   (ref) => ref.watch(appGraphProvider).sync.watchStatus(),
 );
+
+/// The other phones in this backup (§9.8), looked up again whenever a
+/// backup has finished: that is when dokki hears from them.
+final backupPhonesProvider = FutureProvider.autoDispose<List<DeviceRecord>>((
+  ref,
+) async {
+  ref.watch(syncStatusProvider.select((s) => s.valueOrNull?.lastCycleAt));
+  final result = await ref.watch(appGraphProvider).backupPhones.others();
+  return result.fold(
+    (phones) => phones,
+    (failure) => throw VaultFailureException(failure),
+  );
+});
 
 /// §7.6 storage accounting for the settings card.
 final storageBudgetProvider = FutureProvider<StorageBudgetReport>((ref) async {

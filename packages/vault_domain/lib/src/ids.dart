@@ -15,3 +15,7 @@ typedef ExportId = String;
 typedef FolderId = String;
 typedef ConflictId = String;
 typedef SyncOpId = int;
+
+/// The first eight characters of a device id: all that an HLC's text and a
+/// log segment's name carry of it (§9.2, §9.4).
+String shortDeviceId(DeviceId id) => id.length <= 8 ? id : id.substring(0, 8);

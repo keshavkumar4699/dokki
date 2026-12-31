@@ -1,37 +1,20 @@
 /// A person's face: their folder photo in a circle; without one, the
-/// newest photo filed under them (a passport photo, usually); failing
-/// both, their initials on a soft tint picked from the name, so two people
-/// never look alike.
+/// passport photo in their form kit (`facesProvider`); failing both, their
+/// initials on a soft tint picked from the name, so two people never look
+/// alike.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:vault_domain/vault_domain.dart';
 
+import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/thumbnail_image.dart';
 import '../../l10n/l10n.dart';
 
-/// Per person, the cover of the newest photo filed under them — the face
-/// shown for someone with no photo of their own.
-Map<FolderId, VersionId> facesFor(List<VaultEntrySummary> entries) {
-  final newest = <FolderId, VaultEntrySummary>{};
-  for (final e in entries) {
-    final folder = e.folderId;
-    if (folder == null ||
-        e.type != EntryType.photo ||
-        e.coverVersionId == null) {
-      continue;
-    }
-    final seen = newest[folder];
-    if (seen == null || e.updatedAt.isAfter(seen.updatedAt)) {
-      newest[folder] = e;
-    }
-  }
-  return {
-    for (final MapEntry(:key, :value) in newest.entries)
-      key: value.coverVersionId!,
-  };
-}
+/// What a person is called where their whole name is too long.
+String firstNameOf(Folder folder) =>
+    folder.name.trim().split(RegExp(r'\s+')).first;
 
 /// The hero tag a person's avatar flies under between screens.
 String personHeroTag(FolderId id) => 'person-$id';
@@ -47,8 +30,8 @@ class PersonAvatar extends StatelessWidget {
   final Folder folder;
   final double size;
 
-  /// A photo entry's cover to show when the person has no photo of
-  /// their own.
+  /// What to show when the person has no picture of their own: the photo
+  /// in their form kit.
   final VersionId? fallback;
 
   static String initials(String name) {
@@ -59,24 +42,25 @@ class PersonAvatar extends StatelessWidget {
     return letters.join().toUpperCase();
   }
 
+  /// A colour of the person's own, picked from the name: a soft pastel
+  /// that ink reads on.
+  static Color colorFor(String name) => HSLColor.fromAHSL(
+    1,
+    (name.hashCode % 360).abs().toDouble(),
+    0.62,
+    0.82,
+  ).toColor();
+
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final photo = folder.photo;
-    final hue = (folder.name.hashCode % 360).abs().toDouble();
-    final tint = HSLColor.fromAHSL(
-      1,
-      hue,
-      0.35,
-      scheme.brightness == Brightness.dark ? 0.32 : 0.82,
-    ).toColor();
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: tint,
-        border: Border.all(color: scheme.surface, width: size / 28),
+        color: colorFor(folder.name),
+        border: Border.all(color: DokkiColors.cream, width: size / 24),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.12),
@@ -85,23 +69,28 @@ class PersonAvatar extends StatelessWidget {
           ),
         ],
       ),
-      clipBehavior: Clip.antiAlias,
       alignment: Alignment.center,
+      // A picture is cut to the circle inside the ring: cut to the outer
+      // one, its straight sides would show on top of the ring.
       child: photo != null
-          ? Image.memory(
-              photo,
-              width: size,
-              height: size,
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
+          ? ClipOval(
+              child: Image.memory(
+                photo,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+              ),
             )
           : fallback != null
-          ? SizedBox.square(
-              dimension: size,
-              child: ThumbnailImage(
-                versionId: fallback!,
-                size: size > 48 ? ThumbnailSizeClass.m : ThumbnailSizeClass.s,
-                type: EntryType.photo,
+          ? ClipOval(
+              child: SizedBox.square(
+                dimension: size,
+                child: ThumbnailImage(
+                  versionId: fallback!,
+                  size: size > 48 ? ThumbnailSizeClass.m : ThumbnailSizeClass.s,
+                  type: EntryType.photo,
+                ),
               ),
             )
           : Text(
@@ -109,7 +98,7 @@ class PersonAvatar extends StatelessWidget {
               style: TextStyle(
                 fontSize: size * 0.36,
                 fontWeight: FontWeight.w600,
-                color: scheme.onSurface,
+                color: DokkiColors.ink,
               ),
             ),
     );

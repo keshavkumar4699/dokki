@@ -13,13 +13,16 @@ import 'support/in_memory_entry_repository.dart';
 final class _FakeEdgeDetector implements EdgeDetector {
   Quad? quad;
   final List<String> seen = [];
+  Quad? lastHeld;
 
   @override
   Future<Result<Quad?, VaultFailure>> detect(
     BlobHandle source, {
+    Quad? held,
     ProgressSink? progress,
   }) async {
     seen.add(source.token);
+    lastHeld = held;
     return Ok(quad);
   }
 }
@@ -100,7 +103,7 @@ void main() {
       expect(log, 'rotate;');
       expect(session.aspectRatio, closeTo(0.75, 1e-9));
 
-      session.addAll(DocumentFilterOps.grayscale);
+      session.add(const FilterOp('grayscale'));
       (w, h, log) = FakeImageProcessor.decode(unwrap(await session.preview()));
       expect(log, 'rotate;filter;');
 
@@ -113,6 +116,30 @@ void main() {
 
       // Still one version: previewing is not committing.
       expect((await reload()).versions, hasLength(1));
+    },
+  );
+
+  test(
+    'setOps puts a whole new list in place and leaves the sliders',
+    () async {
+      final session = unwrap(await start.execute(asset.id))
+        ..addAll(DocumentFilter.lighten.ops)
+        ..add(const RotateOp(1))
+        ..setAdjustments(const AdjustOp(shadows: 0.2))
+        // Another look takes the first one's place, behind the turn.
+        ..setOps(const [RotateOp(1), FilterOp('grayscale')]);
+      expect(session.ops, const [
+        RotateOp(1),
+        FilterOp('grayscale'),
+        AdjustOp(shadows: 0.2),
+      ]);
+      // From its own list too: nothing is lost on the way.
+      session.setOps(session.ops.take(1));
+      expect(session.ops, const [RotateOp(1), AdjustOp(shadows: 0.2)]);
+      session
+        ..setOps(const [])
+        ..setAdjustments(const AdjustOp());
+      expect(session.isDirty, isFalse);
     },
   );
 
@@ -139,7 +166,7 @@ void main() {
     session
       ..add(const RotateOp(1))
       ..add(const DenoiseOp(DenoiseStrength.strong))
-      ..addAll(DocumentFilterOps.blackAndWhite);
+      ..add(const FilterOp('bw'));
     final blobsBefore = store.blobs.length;
     final saved = unwrap(await session.save()).asset;
     expect(saved.versions, hasLength(2));
@@ -200,7 +227,7 @@ void main() {
     final pages = doc.liveAssets.toList();
     final session = unwrap(await start.execute(pages[1].id))
       ..add(const RotateOp(1))
-      ..addAll(DocumentFilterOps.grayscale, alsoToSiblings: true)
+      ..add(const FilterOp('grayscale'), alsoToSiblings: true)
       ..setAdjustments(const AdjustOp(brightness: 0.2));
     expect(session.sharedOps, [const FilterOp('grayscale')]);
     // Page 3's bytes are on the cloud: it cannot take the edit.
@@ -248,6 +275,194 @@ void main() {
     expect(session.ops, isEmpty);
     expect(session.isDirty, isFalse);
     expect(session.undo(), isNull);
+    await session.discard();
+  });
+
+  test('a backdrop is painted after the looks, whenever they were chosen, '
+      'and what moves pixels keeps its side of it', () async {
+    final session = unwrap(await start.execute(asset.id));
+    const backdrop = BackgroundOp(
+      BackgroundSpec(color: 0xFFFFFFFF, method: BackgroundMethod.segment),
+    );
+    const crop = CropOp(RectN(0.1, 0.1, 0.9, 0.9));
+    session
+      ..add(const RotateOp(1))
+      ..add(backdrop)
+      ..add(crop)
+      ..addAll(const [BrightnessOp(0.1), FilterOp('grayscale')])
+      ..setAdjustments(const AdjustOp(warmth: 0.2));
+    expect(session.ops, const [
+      RotateOp(1),
+      BrightnessOp(0.1),
+      FilterOp('grayscale'),
+      AdjustOp(warmth: 0.2),
+      backdrop,
+      crop,
+    ]);
+    // A thumb's filter also cuts the picture: that is no look.
+    session
+      ..setOps(const [backdrop, FilterOp('thumb'), SharpenOp(0.2)])
+      ..setAdjustments(const AdjustOp());
+    expect(session.ops, const [SharpenOp(0.2), backdrop, FilterOp('thumb')]);
+    await session.discard();
+  });
+
+  test('the eraser works on the picture as photographed: before the looks, '
+      'and on its side of what moves pixels', () async {
+    const wiped = EraseOp([
+      BrushStroke(keep: false, radius: 0.02, points: [0.1, 0.1, 0.2, 0.2]),
+    ]);
+    const more = EraseOp([
+      BrushStroke(keep: true, radius: 0.02, points: [0.5, 0.5]),
+    ]);
+    const crop = CropOp(RectN(0.1, 0.1, 0.9, 0.9));
+    final session = unwrap(await start.execute(asset.id))
+      ..setOps(const [
+        RotateOp(1),
+        FilterOp('page.magic'),
+        SharpenOp(0.25),
+        wiped,
+        crop,
+        more,
+      ])
+      ..setAdjustments(const AdjustOp(warmth: 0.2));
+    expect(session.ops, const [
+      RotateOp(1),
+      wiped,
+      FilterOp('page.magic'),
+      SharpenOp(0.25),
+      crop,
+      more,
+      AdjustOp(warmth: 0.2),
+    ]);
+    // It is compared with the picture it found.
+    unwrap(await session.before());
+    expect(images.applied.last, const [RotateOp(1), crop]);
+    // A thumb's filter also cuts the picture: the strokes are in its square.
+    session
+      ..setOps(const [FilterOp('thumb'), SharpenOp(0.2), wiped])
+      ..setAdjustments(const AdjustOp());
+    expect(session.ops, const [FilterOp('thumb'), wiped, SharpenOp(0.2)]);
+
+    // Its brush asks for the picture stroke by stroke.
+    final lined = session.ops;
+    unwrap(await session.preview());
+    final before = store.blobs.length;
+    final view = unwrap(
+      await session.viewWith(const [FilterOp('page.magic'), more]),
+    );
+    expect(images.applied.last, const [more, FilterOp('page.magic')]);
+    expect(view.bytes, isNotEmpty);
+    expect(view.aspectRatio, 400 / 300);
+    expect(session.ops, lined);
+    expect(store.blobs.length, before);
+    await session.discard();
+  });
+
+  test('the brush sees the picture as far as the backdrop, with any backdrop '
+      'or none, and leaves nothing behind', () async {
+    final session = unwrap(await start.execute(asset.id));
+    const white = BackgroundOp(
+      BackgroundSpec(color: 0xFFFFFFFF, method: BackgroundMethod.segment),
+    );
+    final brushed = BackgroundOp(
+      white.spec.copyWith(
+        strokes: const [
+          BrushStroke(keep: false, radius: 0.02, points: [0.1, 0.1, 0.2, 0.2]),
+        ],
+      ),
+    );
+    // Before there is one, it goes at the end.
+    session.add(const RotateOp(1));
+    unwrap(await session.viewBackdrop(white));
+    expect(images.applied.last, const [RotateOp(1), white]);
+
+    session
+      ..add(white)
+      ..add(const CropOp(RectN(0, 0, 0.5, 1)))
+      ..add(const BrightnessOp(0.1));
+    unwrap(await session.preview());
+    final before = store.blobs.length;
+    final view = unwrap(await session.viewBackdrop(brushed));
+    expect(images.applied.last, [
+      const RotateOp(1),
+      const BrightnessOp(0.1),
+      brushed,
+    ]);
+    expect(view.aspectRatio, 300 / 400);
+    expect(view.bytes, isNotEmpty);
+    unwrap(await session.viewBackdrop(null));
+    expect(images.applied.last, const [RotateOp(1), BrightnessOp(0.1)]);
+    expect(store.blobs.length, before);
+    // Nothing was lined up by looking.
+    expect(session.ops, contains(white));
+    expect(session.ops, isNot(contains(brushed)));
+    await session.discard();
+  });
+
+  test('a glance shows every pending op at once, and leaves nothing behind '
+      'it', () async {
+    final session = unwrap(await start.execute(asset.id))
+      ..add(const RotateOp(1))
+      ..setAdjustments(const AdjustOp(warmth: 0.3));
+    unwrap(await session.preview());
+    final before = store.blobs.length;
+    final view = unwrap(await session.glance());
+    expect(images.applied.last, session.ops);
+    expect(view.aspectRatio, session.aspectRatio);
+    expect(store.blobs.length, before);
+    await session.discard();
+  });
+
+  test('a look not chosen yet is shown with the sliders and the backdrop in '
+      'their places, and nothing is lined up by looking', () async {
+    const backdrop = BackgroundOp(
+      BackgroundSpec(color: 0xFFFFFFFF, method: BackgroundMethod.segment),
+    );
+    final session = unwrap(await start.execute(asset.id))
+      ..setOps(const [backdrop, FilterOp('grayscale')])
+      ..setAdjustments(const AdjustOp(warmth: 0.3));
+    unwrap(await session.preview());
+    final lined = session.ops;
+    final before = store.blobs.length;
+    unwrap(await session.glance(instead: const [backdrop, FilterOp('bw')]));
+    expect(images.applied.last, const [
+      FilterOp('bw'),
+      AdjustOp(warmth: 0.3),
+      backdrop,
+    ]);
+    unwrap(await session.glance(instead: const []));
+    expect(images.applied.last, const [AdjustOp(warmth: 0.3)]);
+    expect(session.ops, lined);
+    expect(store.blobs.length, before);
+    await session.discard();
+  });
+
+  test('before is the same frame with no look, no sliders and its own '
+      'background', () async {
+    const crop = CropOp(RectN(0, 0, 0.5, 1));
+    final session = unwrap(await start.execute(asset.id))
+      ..setOps(const [
+        RotateOp(1),
+        BackgroundOp(BackgroundSpec(color: 0xFFFFFFFF)),
+        FilterOp('page.magic'),
+        SharpenOp(0.25),
+        crop,
+      ])
+      ..setAdjustments(const AdjustOp(brightness: 0.4));
+    final view = unwrap(await session.before());
+    expect(images.applied.last, const [RotateOp(1), crop]);
+    unwrap(await session.preview());
+    expect(view.aspectRatio, session.aspectRatio);
+
+    // Sharpen cuts a thumb square. Without a frame set inside the square,
+    // the photo as it was says more; with one, it needs the square.
+    session.setOps(const [FilterOp('thumb'), RotateOp(1)]);
+    unwrap(await session.before());
+    expect(images.applied.last, const [RotateOp(1)]);
+    session.setOps(const [FilterOp('thumb'), crop, RotateOp(1)]);
+    unwrap(await session.before());
+    expect(images.applied.last, const [FilterOp('thumb'), crop, RotateOp(1)]);
     await session.discard();
   });
 
@@ -326,6 +541,26 @@ void main() {
       await session.discard();
     },
   );
+
+  test('detect reads the full-size picture while nothing is pending, and '
+      'passes the scanner\'s outline on', () async {
+    detector.quad = _skewed;
+    final session = unwrap(await start.execute(asset.id));
+    const held = Quad(
+      PointN(0.12, 0.1),
+      PointN(0.88, 0.05),
+      PointN(0.93, 0.9),
+      PointN(0.06, 0.93),
+    );
+    expect(unwrap(await session.detect(held: held)), _skewed);
+    expect(detector.lastHeld, held);
+    expect(detector.seen.single, asset.currentVersion!.blobId);
+    session.add(const RotateOp(1));
+    expect(unwrap(await session.detect()), _skewed);
+    expect(detector.lastHeld, isNull);
+    expect(detector.seen.last, isNot(asset.currentVersion!.blobId));
+    await session.discard();
+  });
 
   test('without a detector, detect is an honest failure and canDetect is '
       'false', () async {

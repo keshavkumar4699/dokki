@@ -84,6 +84,10 @@ class VersionsDao extends DatabaseAccessor<AppDatabase>
   Future<void> insertBlobOrIgnore(BlobsCompanion companion) =>
       into(blobs).insert(companion, mode: InsertMode.insertOrIgnore);
 
+  /// Inserts a blob row, or brings the one that is there up to date.
+  Future<void> upsertBlob(BlobsCompanion companion) =>
+      into(blobs).insert(companion, onConflict: DoUpdate((_) => companion));
+
   Future<BlobData?> blobById(String id) =>
       (select(blobs)..where((t) => t.id.equals(id))).getSingleOrNull();
 
@@ -133,6 +137,39 @@ class VersionsDao extends DatabaseAccessor<AppDatabase>
       ..where(thumbnails.versionId.isIn(versionIds));
     return [for (final row in await query.get()) row.read(thumbnails.blobId)!];
   }
+
+  /// Every file that was ever made for an asset, those of its evicted
+  /// versions included.
+  Future<List<String>> blobIdsOfAsset(String assetId) {
+    final query = selectOnly(blobs)
+      ..addColumns([blobs.id])
+      ..where(blobs.assetId.equals(assetId));
+    return query.map((row) => row.read(blobs.id)!).get();
+  }
+
+  /// Whether something still holds on to a blob once asset [purged] is
+  /// gone: a row that points at it, or another asset it was made for.
+  Future<bool> isBlobInUse(String id, {String? purged}) async {
+    final row = await customSelect(
+      'SELECT EXISTS (SELECT 1 FROM asset_versions WHERE blob_id = ?1) '
+      'OR EXISTS (SELECT 1 FROM thumbnails WHERE blob_id = ?1) '
+      'OR EXISTS (SELECT 1 FROM export_records WHERE artifact_blob_id = ?1) '
+      'OR EXISTS (SELECT 1 FROM sync_log_segments WHERE blob_id = ?1) '
+      'OR EXISTS (SELECT 1 FROM blobs b JOIN assets a ON a.id = b.asset_id '
+      "WHERE b.id = ?1 AND a.id <> COALESCE(?2, '')) AS in_use",
+      variables: [Variable.withString(id), Variable<String>(purged)],
+    ).getSingle();
+    return row.read<bool>('in_use');
+  }
+
+  /// Hands a shared blob over from the asset it was made for to one that
+  /// still uses it, whose purge finds it one day.
+  Future<void> passOnBlob(String id, {required String from}) => customStatement(
+    'UPDATE blobs SET asset_id = '
+    '(SELECT v.asset_id FROM asset_versions v WHERE v.blob_id = blobs.id) '
+    'WHERE id = ? AND asset_id = ?',
+    [id, from],
+  );
 
   Future<void> deleteBlobRow(String id) =>
       (delete(blobs)..where((t) => t.id.equals(id))).go();

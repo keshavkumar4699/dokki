@@ -4,6 +4,8 @@
 /// 4000 px original still applies to a 1000 px preview (§5.3).
 library;
 
+import 'dart:math' as math;
+
 /// A point in normalised 0..1 image coordinates.
 final class PointN {
   const PointN(this.x, this.y)
@@ -122,6 +124,87 @@ final class Quad {
   /// produce. Anything else is "no quad", never a kernel error.
   bool isProper({double minArea = 0.01}) =>
       isConvex && signedArea > 0 && area >= minArea;
+
+  /// The same sheet with [by] of its width and height gone on every side.
+  ///
+  /// Corners are found to within a few pixels. Where one lies outside the
+  /// paper, a sliver of the desk comes along when the sheet is laid flat,
+  /// and a black-and-white look makes a black line of it.
+  Quad inset(double by) {
+    PointN at(double u, double v) => PointN(
+      (1 - v) * ((1 - u) * topLeft.x + u * topRight.x) +
+          v * ((1 - u) * bottomLeft.x + u * bottomRight.x),
+      (1 - v) * ((1 - u) * topLeft.y + u * topRight.y) +
+          v * ((1 - u) * bottomLeft.y + u * bottomRight.y),
+    );
+    return Quad(at(by, by), at(1 - by, by), at(1 - by, 1 - by), at(by, 1 - by));
+  }
+
+  /// Width ÷ height of the flat sheet this quad is the picture of, in a
+  /// picture of [frame] (width ÷ height).
+  ///
+  /// Photographed at a slant, a sheet looks shorter than it is, so the
+  /// lengths of its sides do not say what shape it has. How they run
+  /// together does (Zhang and He, "Whiteboard scanning and image
+  /// enhancement", 2007), given how much the camera sees: here a phone's
+  /// main camera, whose lens is about as long as three quarters of the
+  /// picture's long edge. Lenses differ, but only a steep slant would
+  /// show it.
+  ///
+  /// A result far from what the sides themselves say is not believed,
+  /// and a shape within [near] of one of [likely] (width ÷ height, either
+  /// way up) is taken to be that one: corners are found to a few pixels,
+  /// paper is cut to a standard.
+  double sheetAspect(
+    double frame, {
+    List<double> likely = const [],
+    double near = 0.06,
+  }) {
+    final width =
+        _side(topLeft, topRight, frame) + _side(bottomLeft, bottomRight, frame);
+    final height =
+        _side(topLeft, bottomLeft, frame) + _side(topRight, bottomRight, frame);
+    final sides = height <= 0 ? 1.0 : width / height;
+    final lens = 0.76 * math.max(frame, 1);
+    List<double> at(PointN p) => [(p.x - 0.5) * frame, p.y - 0.5, 1];
+    double det(List<double> a, List<double> b, List<double> c) =>
+        (a[1] * b[2] - a[2] * b[1]) * c[0] +
+        (a[2] * b[0] - a[0] * b[2]) * c[1] +
+        (a[0] * b[1] - a[1] * b[0]) * c[2];
+    final (a, b, c, d) = (
+      at(topLeft),
+      at(topRight),
+      at(bottomLeft),
+      at(bottomRight),
+    );
+    final across = det(a, d, c) / det(b, d, c);
+    final down = det(a, d, b) / det(c, d, b);
+    double length(List<double> to, double k) {
+      final x = (k * to[0] - a[0]) / lens;
+      final y = (k * to[1] - a[1]) / lens;
+      final z = k * to[2] - a[2];
+      return math.sqrt(x * x + y * y + z * z);
+    }
+
+    var aspect = length(b, across) / length(c, down);
+    if (!aspect.isFinite || aspect < sides * 0.65 || aspect > sides / 0.65) {
+      aspect = sides;
+    }
+    for (final shape in likely) {
+      for (final known in [shape, 1 / shape]) {
+        if ((aspect / known - 1).abs() <= near) {
+          return known;
+        }
+      }
+    }
+    return aspect;
+  }
+
+  static double _side(PointN a, PointN b, double frame) {
+    final dx = (b.x - a.x) * frame;
+    final dy = b.y - a.y;
+    return math.sqrt(dx * dx + dy * dy);
+  }
 
   @override
   bool operator ==(Object other) =>

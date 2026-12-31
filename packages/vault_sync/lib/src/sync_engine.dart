@@ -1,9 +1,11 @@
 /// `SyncEngine`: one full sync cycle (§9.3–§9.8).
 ///
 /// ```
-/// seal due local segment → drain uploads → list remote segments
-///   → fetch + register new ones → replay them in order → mark applied
-///   → enqueue blob downloads → drain again
+/// say that this phone exists (once) → seal due local segment
+///   → drain uploads → list remote segments → fetch + register new ones
+///   → replay all of them together → mark applied
+///   → queue what is missing here, and what no phone needs in the cloud
+///   → acknowledge the other phones' deletions → drain again
 /// ```
 ///
 /// The engine moves ciphertext exclusively: it never needs the master
@@ -12,7 +14,9 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:vault_crypto/vault_crypto.dart' show EnvelopeHeader;
 import 'package:vault_domain/vault_domain.dart';
 
 import 'error_boundary.dart';
@@ -26,18 +30,26 @@ final class SyncCycleReport {
   const SyncCycleReport({
     required this.sealedSegment,
     required this.uploads,
-    required this.downloads,
-    required this.segmentsApplied,
-    required this.conflictsRaised,
     required this.paused,
+    this.downloads = 0,
+    this.remoteDeletions = 0,
+    this.segmentsApplied = 0,
+    this.conflictsRaised = 0,
+    this.more = false,
   });
 
   final bool sealedSegment;
   final int uploads;
   final int downloads;
+
+  /// Files of deleted items that went from the cloud (§9.8).
+  final int remoteDeletions;
   final int segmentsApplied;
   final int conflictsRaised;
   final bool paused;
+
+  /// Files are still waiting: one cycle moves only so many.
+  final bool more;
 }
 
 final class SyncEngine {
@@ -51,6 +63,7 @@ final class SyncEngine {
     required this.ids,
     required this.clock,
     required this.random,
+    required this.nextHlc,
     this.retry = const RetryPolicy(),
   });
 
@@ -63,6 +76,9 @@ final class SyncEngine {
   final IdGenerator ids;
   final Clock clock;
   final RandomSource random;
+
+  /// The vault's own clock, for the ops the engine writes itself.
+  final Hlc Function() nextHlc;
   final RetryPolicy retry;
 
   /// The remote layout is FLAT inside `appDataFolder` (§9.2 names are
@@ -70,11 +86,6 @@ final class SyncEngine {
   /// `l_<dev>_<seq>.bin`, blobs `b_<uuid>.bin`; the format version lives
   /// in the sealed payload header, not in names.
   static const _logsPrefix = 'l_';
-  static const _blobsPrefix = 'b_';
-
-  /// Our device id shortened the same way segment names shorten it (§9.2).
-  String get _deviceShort =>
-      deviceId.length <= 8 ? deviceId : deviceId.substring(0, 8);
 
   /// Runs one full cycle. A rate-limit or auth failure ends the cycle
   /// early but is not an error of the cycle itself — the queue just
@@ -97,25 +108,27 @@ final class SyncEngine {
       random: random,
     );
 
+    final isNew = await _introduceSelf();
     final sealed =
-        unwrapSync(await sealer.sealIfDue(deviceId, force: sealNow)) != null;
+        unwrapSync(await sealer.sealIfDue(deviceId, force: sealNow || isNew)) !=
+        null;
     final up = unwrapSync(await executor.drain(cancel: cancel));
     if (up.paused) {
       return SyncCycleReport(
         sealedSegment: sealed,
-        uploads: up.completed,
-        downloads: 0,
-        segmentsApplied: 0,
-        conflictsRaised: 0,
+        uploads: up.done[SyncQueueOpType.uploadBlob] ?? 0,
         paused: true,
       );
     }
 
-    final applied = await _fetchAndReplay(cancel);
-    final report = applied.report;
-    final down = applied.downloadsQueued
-        ? unwrapSync(await executor.drain(cancel: cancel))
-        : const DrainReport(completed: 0, rescheduled: 0, paused: false);
+    final listed = unwrapSync(await cloud.list(namePrefix: _logsPrefix));
+    final log = await _catchUp(listed, cancel);
+    unwrapSync(await syncState.reconcileTransfers(now: clock.now()));
+    if (log.failure == null) {
+      await _queueRemoteDeletions({for (final object in listed) object.name});
+    }
+    await _acknowledgeDeletions(sealer);
+    final rest = unwrapSync(await executor.drain(cancel: cancel));
 
     unwrapSync(
       await syncState.updateDeviceCursor(
@@ -124,219 +137,341 @@ final class SyncEngine {
         lastSyncedAt: clock.now(),
       ),
     );
-    // Whatever could be applied was; a listing or segment fetch that
-    // failed still makes this an unfinished cycle, and the status surface
+    // Whatever could be applied was; a segment that could not be fetched
+    // or read still makes this an unfinished cycle, and the status surface
     // must say so rather than "up to date".
-    final fetchFailure = applied.failure;
-    if (fetchFailure != null) {
-      throw SyncException(fetchFailure);
+    if (log.failure case final failure?) {
+      throw SyncException(failure);
     }
+    int moved(SyncQueueOpType type) =>
+        (up.done[type] ?? 0) + (rest.done[type] ?? 0);
     return SyncCycleReport(
       sealedSegment: sealed,
-      uploads: up.completed,
-      downloads: down.completed,
-      segmentsApplied: report.segmentsApplied,
-      conflictsRaised: report.conflictsRaised,
-      paused: down.paused,
+      uploads: moved(SyncQueueOpType.uploadBlob),
+      downloads: moved(SyncQueueOpType.downloadBlob),
+      remoteDeletions: moved(SyncQueueOpType.deleteRemote),
+      segmentsApplied: log.segmentsApplied,
+      conflictsRaised: log.conflictsRaised,
+      paused: rest.paused,
+      more: rest.more,
     );
   });
 
-  /// Lists remote log segments, downloads the unknown ones, and replays
-  /// them in (deviceId, seq) order — the order that keeps every device's
-  /// replay deterministic (§9.3).
-  Future<_FetchOutcome> _fetchAndReplay(CancellationToken? cancel) async {
-    final listed = await cloud.list(namePrefix: _logsPrefix);
-    if (listed.isErr) {
-      return _FetchOutcome(
-        const MergeReport(0, 0),
-        downloadsQueued: false,
-        failure: listed.errOrNull,
-      );
+  // ── This phone's own log ───────────────────────────────────────────────
+
+  /// A phone that has written nothing yet says that it exists, before it
+  /// reads anything (§9.9 step 5). From then on no other phone deletes a
+  /// file from the cloud without having heard from this one (§9.8).
+  Future<bool> _introduceSelf() async {
+    final open = unwrapSync(await syncState.openSegment(deviceId));
+    final sealed = unwrapSync(await syncState.sealedSegments());
+    if (open != null || sealed.any((s) => s.deviceId == deviceId)) {
+      return false;
     }
-    VaultFailure? fetchFailure;
-    var downloadsQueued = false;
-    for (final remote in listed.okOrNull!) {
+    final devices = unwrapSync(await syncState.listDevices());
+    final self = devices.where((d) => d.id == deviceId).firstOrNull;
+    unwrapSync(
+      await syncState.appendLogOp(
+        DeviceJoinedOp(
+          hlc: nextHlc(),
+          origin: deviceId,
+          deviceId: deviceId,
+          label: self?.label ?? '',
+        ),
+        now: clock.now(),
+      ),
+    );
+    return true;
+  }
+
+  /// Tells the other phones which of their deletions hold here as well.
+  /// Until they know, they keep the files in the cloud (§9.8).
+  Future<void> _acknowledgeDeletions(SegmentSealer sealer) async {
+    final entities = unwrapSync(
+      await syncState.unacknowledgedTombstones(deviceId),
+    );
+    if (entities.isEmpty) {
+      return;
+    }
+    unwrapSync(
+      await syncState.appendLogOp(
+        AckTombstonesOp(hlc: nextHlc(), origin: deviceId, entities: entities),
+        now: clock.now(),
+      ),
+    );
+    unwrapSync(await syncState.recordTombstoneAcks(deviceId, entities));
+    unwrapSync(await sealer.sealIfDue(deviceId, force: true));
+  }
+
+  // ── The other phones' logs ─────────────────────────────────────────────
+
+  /// Brings in the [listed] segments this phone does not hold yet and
+  /// replays them together with the ones an earlier cycle left behind.
+  ///
+  /// Together, not one after the other: a phone's log refers to what other
+  /// phones wrote. What still builds on a segment that is not here stays
+  /// unapplied, and one that cannot be fetched or read holds up no other.
+  Future<_CatchUp> _catchUp(
+    List<RemoteObject> listed,
+    CancellationToken? cancel,
+  ) async {
+    final remotes = {for (final object in listed) object.name: object};
+    final held = {
+      for (final segment in unwrapSync(await syncState.sealedSegments()))
+        segment.remoteName: segment,
+    };
+    final due = <String>{
+      for (final segment in held.values)
+        if (segment.appliedAt == null) segment.remoteName,
+      for (final name in remotes.keys)
+        if (!held.containsKey(name)) name,
+    }.toList()..sort(); // by phone, then in the order it wrote them
+
+    VaultFailure? failure;
+    final opened = <_OpenedSegment>[];
+    for (final name in due) {
       cancel?.throwIfCancelled();
-      final parsed = _parseSegmentName(remote.name);
-      if (parsed == null || parsed.deviceIdShort == _deviceShort) {
-        continue; // our own segments are local already
-      }
-      final lastSeq = unwrapSync(
-        await syncState.lastAppliedSeq(parsed.deviceIdShort),
-      );
-      if (parsed.seq <= lastSeq) {
-        continue; // T13: refuse to go backwards
-      }
-      final got = await cloud.get(remote.remoteId);
-      if (got.isErr) {
-        // A vanished or unreachable segment skips this round, not the
-        // cycle — but the cycle reports it.
-        fetchFailure ??= got.errOrNull;
+      final known = held[name];
+      if (known?.deviceId == deviceId) {
+        // Written here: what it says is this phone's own state already.
+        unwrapSync(
+          await syncState.markSegmentApplied(known!, now: clock.now()),
+        );
         continue;
       }
-      // No hash check against the listing here: the provider's checksum
-      // is advisory (§9.2); the authoritative integrity check is the
-      // envelope's AEAD verification at replay time (T12).
-      final blobId = 'seg-${parsed.deviceIdShort}-${parsed.seq}';
-      final stored = await blobStore.writeSealed(
-        blobId,
-        got.okOrNull!,
-        storageClass: StorageClass.syncLog,
-        expectedCiphertextSha256: '',
+      final parsed = _parseSegmentName(name);
+      if (parsed == null || parsed.deviceShort == shortDeviceId(deviceId)) {
+        continue;
+      }
+      final read = await _openSegment(
+        name,
+        blobId: 'seg-${parsed.deviceShort}-${parsed.seq}',
+        known: known,
+        remote: remotes[name],
         cancel: cancel,
       );
-      if (stored.isErr) {
-        fetchFailure ??= stored.errOrNull;
-        continue;
-      }
-      unwrapSync(
-        await syncState.upsertRemoteSegment(
-          LogSegmentRecord(
-            deviceId: parsed.deviceIdShort,
-            seq: parsed.seq,
-            remoteName: remote.name,
-            remoteId: remote.remoteId,
-            blobId: blobId,
-            opCount: 0,
-            sealedAt: remote.modifiedAt,
-            uploadedAt: remote.modifiedAt,
-          ),
-        ),
-      );
+      read.fold(opened.add, (f) {
+        // Missing keys can be fetched (`SyncController.repair`): that one
+        // must not hide behind another.
+        if (failure == null || f is KeyEpochUnknown) {
+          failure = f;
+        }
+      });
     }
-    // Replay ALL unapplied segments in deterministic order, not just the
-    // ones fetched now — an earlier interrupted cycle may have left some.
-    final pending = unwrapSync(await syncState.unappliedSegments());
+
     final reducer = MergeReducer(
       apply: apply,
       syncState: syncState,
       ids: ids,
       clock: clock,
     );
-    var appliedCount = 0;
-    var conflictCount = 0;
-    for (final segment in pending) {
-      cancel?.throwIfCancelled();
-      final payload = await _readSegmentPayload(segment, cancel);
-      if (payload == null) {
+    final report = unwrapSync(
+      await reducer.replay([
+        for (final segment in opened) ...segment.ops,
+      ], cancel: cancel),
+    );
+    // A peer evicted these versions' binaries (§10.3 replicated
+    // retention): the rows are marked, the files go.
+    for (final blobId in report.evictedBlobIds) {
+      await blobStore.purge(blobId);
+    }
+    final deferred = Set<SyncOp>.identity()..addAll(report.deferred);
+    var applied = 0;
+    for (final (:record, :ops) in opened) {
+      if (ops.any(deferred.contains)) {
         continue;
       }
-      final report = unwrapSync(await reducer.replay(payload.ops));
-      conflictCount += report.conflictsRaised;
-      // A peer evicted these versions' binaries (§10.3 replicated
-      // retention): the rows are marked, the files go.
-      for (final blobId in report.evictedBlobIds) {
-        await blobStore.purge(blobId);
-      }
-      unwrapSync(await syncState.markSegmentApplied(segment, now: clock.now()));
-      unwrapSync(
-        await syncState.setLastAppliedSeq(
-          segment.deviceId,
-          segment.seq,
-          hlc: payload.ops.isEmpty ? Hlc(0, 0, deviceId) : payload.ops.last.hlc,
-        ),
+      unwrapSync(await syncState.markSegmentApplied(record, now: clock.now()));
+      final cursor = unwrapSync(
+        await syncState.lastAppliedSeq(record.deviceId),
       );
-      appliedCount++;
-      // Queue downloads for blobs the merge registered as REMOTE_ONLY.
-      // The op carries what the download needs to verify the bytes (the
-      // ciphertext digest and key epoch, §9.2 routing metadata); the
-      // remote id is looked up by name at download time.
-      for (final op in payload.ops) {
-        if (op is AddVersionOp &&
-            op.blobId != null &&
-            op.evictedAtMillis == null) {
-          final blobId = op.blobId!;
-          final remoteName = '$_blobsPrefix$blobId.bin';
-          final known = unwrapSync(await syncState.findCloudObject(blobId));
-          if (known == null) {
-            unwrapSync(
-              await syncState.upsertCloudObject(
-                CloudObjectRecord(
-                  blobId: blobId,
-                  remoteName: remoteName,
-                  ciphertextSha256: op.blobCiphertextSha256 ?? '',
-                  keyEpoch: op.blobKeyEpoch ?? 1,
-                  state: CloudObjectState.remoteOnly,
-                ),
-              ),
-            );
-          }
-          unwrapSync(
-            await syncState.enqueueDownloadBlob(
-              blobId: blobId,
-              remoteName: remoteName,
-              idempotencyKey: 'download:$blobId',
-              priority: 100,
-              now: clock.now(),
-            ),
-          );
-          downloadsQueued = true;
-        }
+      if (record.seq > cursor) {
+        unwrapSync(
+          await syncState.setLastAppliedSeq(
+            record.deviceId,
+            record.seq,
+            hlc: ops.isEmpty ? Hlc(0, 0, record.deviceId) : ops.last.hlc,
+          ),
+        );
       }
+      applied++;
     }
-    return _FetchOutcome(
-      MergeReport(appliedCount, conflictCount),
-      downloadsQueued: downloadsQueued,
-      failure: fetchFailure,
+    return _CatchUp(
+      segmentsApplied: applied,
+      conflictsRaised: report.conflictsRaised,
+      failure: failure,
     );
   }
 
-  /// Decrypts a segment blob and parses its payload.
-  Future<SegmentPayload?> _readSegmentPayload(
-    LogSegmentRecord segment,
-    CancellationToken? cancel,
-  ) async {
-    final blobId = segment.blobId;
-    if (blobId == null) {
-      return null;
+  /// Fetches a segment, unless its file is here, and opens it. One that is
+  /// new is registered. A file that does not open is dropped, so the next
+  /// cycle fetches it again.
+  Future<Result<_OpenedSegment, VaultFailure>> _openSegment(
+    String name, {
+    required BlobId blobId,
+    required LogSegmentRecord? known,
+    required RemoteObject? remote,
+    required CancellationToken? cancel,
+  }) async {
+    final result = await guardSync('openSegment', () async {
+      ({int ciphertextSize, String ciphertextSha256})? fetched;
+      if (known == null || !unwrapSync(await blobStore.exists(blobId))) {
+        final remoteId = remote?.remoteId;
+        if (remoteId == null) {
+          throw SyncException(RemoteObjectMissing(name));
+        }
+        // No hash check here: the provider's checksum is advisory (§9.2);
+        // the authoritative integrity check is the envelope's AEAD
+        // verification below (T12).
+        fetched = unwrapSync(
+          await blobStore.writeSealed(
+            blobId,
+            unwrapSync(await cloud.get(remoteId)),
+            storageClass: StorageClass.syncLog,
+            expectedCiphertextSha256: '',
+            cancel: cancel,
+          ),
+        );
+      }
+      final sealed = await _sealedBytes(blobId);
+      final header = EnvelopeHeader.parse(sealed);
+      // Keys were rotated on another phone. Say so (its keyring is in the
+      // same cloud) rather than fail on a file this phone cannot open.
+      if (!unwrapSync(await apply.keyEpochKnown(header.keyEpoch))) {
+        throw SyncException(KeyEpochUnknown(header.keyEpoch));
+      }
+      final plaintext = unwrapSync(
+        await crypto.openSmall(
+          sealed,
+          expectedPurpose: EnvelopePurpose.logSegment,
+        ),
+      );
+      final payload = decodeSegmentPayload(utf8.decode(plaintext));
+      if (segmentRemoteName(payload.deviceId, payload.seq) != name) {
+        throw SyncException(RemoteObjectTampered(name));
+      }
+      if (known != null) {
+        return (record: known, ops: payload.ops);
+      }
+      final record = LogSegmentRecord(
+        deviceId: payload.deviceId,
+        seq: payload.seq,
+        remoteName: name,
+        remoteId: remote?.remoteId,
+        blobId: blobId,
+        opCount: payload.ops.length,
+        hlcLow: payload.ops.firstOrNull?.hlc.toSortableString(),
+        hlcHigh: payload.ops.lastOrNull?.hlc.toSortableString(),
+        sealedAt: remote?.modifiedAt,
+        uploadedAt: remote?.modifiedAt,
+      );
+      unwrapSync(
+        await syncState.registerRemoteSegment(
+          record,
+          file: (
+            keyEpoch: header.keyEpoch,
+            wrappedDek: header.wrappedDek,
+            plaintextSize: plaintext.length,
+            ciphertextSize: fetched!.ciphertextSize,
+            ciphertextSha256: fetched.ciphertextSha256,
+          ),
+          now: clock.now(),
+        ),
+      );
+      return (record: record, ops: payload.ops);
+    });
+    if (result.errOrNull case DecryptionFailed() || RemoteObjectTampered()) {
+      await blobStore.purge(blobId);
     }
-    final bytes = <int>[];
-    final opened = await blobStore.openRead(blobId);
-    if (opened.isErr) {
-      return null;
+    return result;
+  }
+
+  Future<Uint8List> _sealedBytes(BlobId blobId) async {
+    final handle = unwrapSync(await blobStore.openRead(blobId));
+    final bytes = BytesBuilder(copy: false);
+    await blobStore.ciphertextStream(handle)!.forEach(bytes.add);
+    return bytes.takeBytes();
+  }
+
+  // ── Deletions in the cloud ─────────────────────────────────────────────
+
+  /// Queues the deletion of the files no phone needs any more (§9.8).
+  /// [SharedLogView] says which those are, from logs that this very cycle
+  /// read to the end: this must not run after one that failed.
+  Future<void> _queueRemoteDeletions(Set<String> listedSegmentNames) async {
+    final garbage = unwrapSync(await syncState.remoteGarbage());
+    if (garbage.isEmpty) {
+      return;
     }
-    final stream = crypto.openStream(
-      blobStore.ciphertextStream(opened.okOrNull!)!,
-      expectedPurpose: EnvelopePurpose.logSegment,
+    final unsent = unwrapSync(await syncState.openSegmentOps(deviceId));
+    final view = SharedLogView(
+      self: deviceId,
+      devices: unwrapSync(await syncState.listDevices()),
+      segments: unwrapSync(await syncState.sealedSegments()),
+      listedSegmentNames: listedSegmentNames,
+      unsentDeletions: {
+        for (final op in unsent)
+          if (op is TombstoneOp) (kind: op.entityKind, id: op.entityId),
+      },
     );
-    await for (final chunk in stream) {
-      cancel?.throwIfCancelled();
-      bytes.addAll(chunk);
+    final released = garbage.where(view.mayDelete).toList();
+    if (released.isEmpty) {
+      return;
     }
-    return decodeSegmentPayload(utf8.decode(bytes));
+    // By name as well as by id: another phone may have uploaded the file,
+    // and two that did so at once left it there twice.
+    final listed = await cloud.list();
+    if (listed.isErr) {
+      return; // the next cycle asks again
+    }
+    final idsByName = <String, List<String>>{};
+    for (final object in listed.okOrNull!) {
+      idsByName.putIfAbsent(object.name, () => []).add(object.remoteId);
+    }
+    for (final file in released) {
+      final remoteIds = {
+        ?file.remoteId,
+        ...?idsByName[blobRemoteName(file.blobId)],
+      };
+      for (final remoteId in remoteIds) {
+        unwrapSync(
+          await syncState.enqueueDeleteRemote(
+            remoteId: remoteId,
+            idempotencyKey: 'delete:$remoteId',
+            now: clock.now(),
+          ),
+        );
+      }
+      unwrapSync(await syncState.dropRemoteGarbage(file.blobId));
+    }
   }
 
   /// `l_<devShort>_<seq7>.bin` → (deviceShort, seq) (§9.2 opaque names).
   /// Device ids are UUIDs — the short form keeps hyphens.
-  ({DeviceId deviceIdShort, int seq})? _parseSegmentName(String name) {
+  ({String deviceShort, int seq})? _parseSegmentName(String name) {
     final match = RegExp(r'^l_([A-Za-z0-9-]+)_(\d+)\.bin$').firstMatch(name);
     if (match == null) {
       return null;
     }
-    return (deviceIdShort: match[1]!, seq: int.tryParse(match[2]!) ?? 0);
+    return (deviceShort: match[1]!, seq: int.tryParse(match[2]!) ?? 0);
   }
 }
 
+typedef _OpenedSegment = ({LogSegmentRecord record, List<SyncOp> ops});
+
 /// What the fetch+replay phase did.
-final class MergeReport {
-  const MergeReport(this.segmentsApplied, this.conflictsRaised);
-
-  final int segmentsApplied;
-  final int conflictsRaised;
-}
-
-final class _FetchOutcome {
-  const _FetchOutcome(
-    this.report, {
-    required this.downloadsQueued,
+final class _CatchUp {
+  const _CatchUp({
+    required this.segmentsApplied,
+    required this.conflictsRaised,
     required this.failure,
   });
 
-  final MergeReport report;
-  final bool downloadsQueued;
+  final int segmentsApplied;
+  final int conflictsRaised;
 
-  /// The first listing/fetch failure of the phase, if any: reported as
-  /// the cycle's outcome once everything that could be applied was.
+  /// What kept a segment from being fetched or read, if anything: reported
+  /// as the cycle's outcome once everything that could be applied was.
   final VaultFailure? failure;
 }
 
@@ -355,7 +490,10 @@ final class SyncEngineRunner implements SyncRunner {
   }) => _engine
       .syncNow(cancel: cancel, sealNow: sealNow)
       .map(
-        (report) =>
-            report.paused ? SyncCycleOutcome.paused : SyncCycleOutcome.done,
+        (report) => report.paused
+            ? SyncCycleOutcome.paused
+            : report.more
+            ? SyncCycleOutcome.more
+            : SyncCycleOutcome.done,
       );
 }

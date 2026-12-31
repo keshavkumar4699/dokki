@@ -11,12 +11,13 @@ import '../database/tables.dart';
 part 'entries_dao.g.dart';
 
 /// Lightweight projection used to build a [VaultEntrySummary]; the title
-/// bytes travel raw so the repository can decrypt them.
+/// and tag bytes travel raw so the repository can decrypt them.
 final class EntrySummaryRow {
   const EntrySummaryRow({
     required this.id,
     required this.type,
     required this.titleEnc,
+    required this.tagsEnc,
     required this.createdAt,
     required this.updatedAt,
     required this.assetCount,
@@ -28,6 +29,7 @@ final class EntrySummaryRow {
   final String id;
   final String type;
   final Uint8List? titleEnc;
+  final Uint8List? tagsEnc;
   final DateTime createdAt;
   final DateTime updatedAt;
   final int assetCount;
@@ -61,6 +63,7 @@ class EntriesDao extends DatabaseAccessor<AppDatabase> with _$EntriesDaoMixin {
         vaultEntries.id,
         vaultEntries.type,
         vaultEntries.titleEnc,
+        vaultEntries.tagsEnc,
         vaultEntries.createdAt,
         vaultEntries.updatedAt,
       ])
@@ -83,6 +86,7 @@ class EntriesDao extends DatabaseAccessor<AppDatabase> with _$EntriesDaoMixin {
             id: row.read(vaultEntries.id)!,
             type: row.read(vaultEntries.type)!,
             titleEnc: row.read(vaultEntries.titleEnc),
+            tagsEnc: row.read(vaultEntries.tagsEnc),
             createdAt: row.readWithConverter(vaultEntries.createdAt)!,
             updatedAt: row.readWithConverter(vaultEntries.updatedAt)!,
             assetCount: row.read(_liveAssetCount())!,
@@ -183,6 +187,23 @@ class EntriesDao extends DatabaseAccessor<AppDatabase> with _$EntriesDaoMixin {
     'WHERE a.entry_id = vault_entries.id AND a.deleted_at IS NULL '
     'ORDER BY a.ordinal ASC, a.created_at ASC LIMIT 1)',
   );
+
+  /// The HLCs of everything that was changed about an entry: its details,
+  /// its pages, their versions, and the pages taken out of it.
+  Future<List<String>> editStamps(String entryId) async {
+    final rows = await customSelect(
+      'SELECT updated_hlc AS hlc FROM vault_entries WHERE id = ?1 '
+      'UNION SELECT updated_hlc FROM assets WHERE entry_id = ?1 '
+      'UNION SELECT v.created_hlc FROM asset_versions v '
+      'JOIN assets a ON a.id = v.asset_id WHERE a.entry_id = ?1 '
+      'UNION SELECT deleted_hlc FROM tombstones '
+      "WHERE entity_kind = 'ASSET' AND entity_id IN ( "
+      'SELECT id FROM assets WHERE entry_id = ?1 '
+      'UNION SELECT asset_id FROM purged_assets WHERE entry_id = ?1)',
+      variables: [Variable.withString(entryId)],
+    ).get();
+    return [for (final row in rows) row.read<String>('hlc')];
+  }
 
   Future<void> insertAsset(AssetsCompanion companion) =>
       into(assets).insert(companion);

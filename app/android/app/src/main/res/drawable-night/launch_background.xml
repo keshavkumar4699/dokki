@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Window background while the Flutter engine starts: the same ground the
+     first Flutter frame paints (DokkiGround), so the hand-off is
+     invisible. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@color/dokki_slate" />
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:startColor="@color/dokki_ground_top"
+                android:centerColor="@color/dokki_ground"
+                android:centerY="0.45"
+                android:endColor="@color/dokki_ground_bottom" />
+        </shape>
+    </item>
 </layer-list>

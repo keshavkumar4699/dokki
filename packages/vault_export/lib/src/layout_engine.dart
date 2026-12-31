@@ -28,6 +28,31 @@ final class LayoutEngine {
   static int pageCount(List<PlacedCell> placed) =>
       placed.isEmpty ? 0 : placed.last.pageIndex + 1;
 
+  /// Where the first [count] pictures of [sheet] go when the whole of it
+  /// is [width] × [height] px. Edges are rounded, not sizes: two pictures
+  /// that touch on the sheet touch in the pixels too.
+  static List<SheetPlanCell> sheetCells(
+    SheetSpec sheet, {
+    required int count,
+    required int width,
+    required int height,
+  }) {
+    int across(double mm) =>
+        (mm / sheet.widthMm * width).round().clamp(0, width);
+    int down(double mm) =>
+        (mm / sheet.heightMm * height).round().clamp(0, height);
+    return [
+      for (final SheetCell(:frame, :fit) in sheet.cells.take(count))
+        SheetPlanCell(
+          left: across(frame.left),
+          top: down(frame.top),
+          right: math.max(across(frame.right), across(frame.left) + 1),
+          bottom: math.max(down(frame.bottom), down(frame.top) + 1),
+          fit: fit,
+        ),
+    ];
+  }
+
   /// Places [contentSizes] (natural sizes in mm) in render order, filling
   /// each page row by row before starting the next — or, for
   /// [LayoutMode.flow]/[LayoutMode.tile], from the top-left corner at a

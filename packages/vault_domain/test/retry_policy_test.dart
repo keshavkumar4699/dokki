@@ -58,10 +58,17 @@ void main() {
       expect(policy.hasAttemptsLeft(11), isTrue);
       expect(policy.hasAttemptsLeft(12), isFalse);
     });
+
+    test('after maxAttempts it goes on, once a day', () {
+      final random = _SeededRandom(1);
+      expect(policy.delayAfterFailure(11, random), lessThan(policy.cap));
+      expect(policy.delayAfterFailure(12, random), const Duration(days: 1));
+      expect(policy.delayAfterFailure(500, random), const Duration(days: 1));
+    });
   });
 
   group('Tombstone', () {
-    test('purgeAfter = deletedAt + 180 days (M14)', () {
+    test('purgeAfter = deletedAt + 30 days (M14)', () {
       final deletedAt = DateTime.fromMillisecondsSinceEpoch(1700000000000);
       final tombstone = Tombstone.of(
         entityKind: TombstoneEntityKind.entry,
@@ -70,7 +77,7 @@ void main() {
         originDevice: 'dev-a',
         deletedAt: deletedAt,
       );
-      expect(tombstone.purgeAfter, deletedAt.add(const Duration(days: 180)));
+      expect(tombstone.purgeAfter, deletedAt.add(const Duration(days: 30)));
     });
 
     test('entity kinds round-trip through DB values', () {

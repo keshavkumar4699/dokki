@@ -2,8 +2,10 @@ package dev.dokki.platform_android
 
 import android.app.ActivityManager
 import android.content.Context
+import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.util.Base64
 import dev.dokki.platform_android.crypto.EnvelopeFormatException
 import dev.dokki.platform_android.crypto.EnvelopePurposeMismatch
@@ -11,10 +13,13 @@ import dev.dokki.platform_android.crypto.Primitives
 import dev.dokki.platform_android.crypto.TagVerificationFailed
 import dev.dokki.platform_android.imaging.DecodeTooLargeException
 import dev.dokki.platform_android.imaging.JobCancelledException
+import dev.dokki.platform_android.imaging.ModelAsset
 import dev.dokki.platform_android.imaging.NativeImaging
-import dev.dokki.platform_android.imaging.PortraitMatte
+import dev.dokki.platform_android.imaging.NobodyException
+import dev.dokki.platform_android.imaging.Patch
 import dev.dokki.platform_android.imaging.UndecodableImageException
 import dev.dokki.platform_android.imaging.UnsupportedOpException
+import dev.dokki.platform_android.intake.IntakeChannel
 import dev.dokki.platform_android.keystore.AuthFailedException
 import dev.dokki.platform_android.keystore.KeyInvalidatedException
 import dev.dokki.platform_android.keystore.KeySession
@@ -28,6 +33,7 @@ import dev.dokki.platform_android.keystore.UserCancelledException
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
@@ -57,21 +63,28 @@ abstract class WorkerChannel : MethodChannel.MethodCallHandler {
             )
             return
         }
-        worker.execute {
-            val outcome = runCatching { handle(call) }
-            main.post {
-                outcome.fold(
-                    onSuccess = { result.success(it) },
-                    onFailure = { e ->
-                        if (e is NotImplementedError) result.notImplemented()
-                        else result.error(codeFor(e), null, null)
-                    },
-                )
-            }
+        onWorker(result) { handle(call) }
+    }
+
+    /** Runs [job] on the worker, or another [thread], and answers [result] with what comes of it. */
+    protected fun onWorker(
+        result: MethodChannel.Result,
+        thread: ExecutorService = worker,
+        job: () -> Any?,
+    ) = thread.execute {
+        val outcome = runCatching(job)
+        main.post {
+            outcome.fold(
+                onSuccess = { result.success(it) },
+                onFailure = { e ->
+                    if (e is NotImplementedError) result.notImplemented()
+                    else result.error(codeFor(e), null, null)
+                },
+            )
         }
     }
 
-    private fun codeFor(e: Throwable): String = when (e) {
+    protected open fun codeFor(e: Throwable): String = when (e) {
         is TagVerificationFailed -> "TAG_VERIFICATION_FAILED"
         is AuthFailedException -> "AUTH_FAILED"
         is KeyInvalidatedException -> "KEY_INVALIDATED"
@@ -83,12 +96,15 @@ abstract class WorkerChannel : MethodChannel.MethodCallHandler {
         is DecodeTooLargeException -> "DECODE_TOO_LARGE"
         is UnsupportedOpException -> "UNSUPPORTED_OP"
         is JobCancelledException -> "CANCELLED"
+        is NobodyException -> "NOBODY"
         is OutOfMemoryError -> "OUT_OF_MEMORY"
         is java.io.IOException -> "STORAGE_IO"
         else -> "NATIVE_${e::class.java.simpleName.uppercase()}"
     }
 
-    fun shutdown() = worker.shutdownNow()
+    open fun shutdown() {
+        worker.shutdownNow()
+    }
 
     protected fun MethodCall.bytes(key: String): ByteArray = Base64.decode(argument<String>(key)!!, Base64.NO_WRAP)
     protected fun MethodCall.string(key: String): String = argument<String>(key)!!
@@ -281,34 +297,58 @@ class CryptoChannel(private val session: KeySession) : WorkerChannel() {
  * on lock, since they are plaintext pixels.
  */
 class ImagingChannel(private val session: KeySession, private val context: Context) : WorkerChannel() {
-    private val imaging = NativeImaging(session) { memoryCeiling() }
+    private val imaging = NativeImaging(
+        session,
+        memoryCeilingPixels = { NativeImaging.memoryCeilingFor(freeMemory()) },
+        spareBytes = ::freeMemory,
+    )
 
-    /** Rasters are plaintext pixels: they go with the keys. */
-    private val dropRasters = KeySession.LockListener { clearRasters() }
+    /** Rasters are plaintext pixels, a backdrop's mask is somebody's outline: they go with the keys. */
+    private val dropPictures = KeySession.LockListener { clearPictures() }
     private val rasters = HashMap<Int, NativeImaging.Raster>()
     private var nextRasterId = 1
 
     /** Jobs cancelled from Dart while (or before) they run on the worker. */
     private val cancelled = java.util.Collections.synchronizedSet(HashSet<Int>())
 
+    /**
+     * Reading a paper takes a second or two, and nobody should wait for it
+     * to save a file: it has a thread of its own, one that gives way to
+     * what is on the screen. The networks' threads take after it.
+     */
+    private val reader = Executors.newSingleThreadExecutor { job ->
+        Thread {
+            Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT + 5)
+            job.run()
+        }
+    }
+
     override val immediateMethods = setOf("ping", "cancelJob")
 
     init {
-        session.onLock(dropRasters)
-        // The backdrop's person matte loads its model from the app's assets.
-        PortraitMatte.install(context.assets)
+        session.onLock(dropPictures)
+        // The backdrop's networks are in the app's assets.
+        ModelAsset.install(context.assets)
     }
 
     /**
      * R2: what the device can hold right now. Bitmaps live in native
      * memory on API 26+, so the Java heap is not the limit — free RAM is.
      */
-    private fun memoryCeiling(): Long {
+    private fun freeMemory(): Long {
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
             ?: return Long.MAX_VALUE
         val info = ActivityManager.MemoryInfo()
         manager.getMemoryInfo(info)
-        return NativeImaging.memoryCeilingFor(info.availMem)
+        return info.availMem
+    }
+
+    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        if (call.method == "readText") {
+            onWorker(result, reader) { readText(call) }
+        } else {
+            super.onMethodCall(call, result)
+        }
     }
 
     override fun handle(call: MethodCall): Any? = when (call.method) {
@@ -317,6 +357,7 @@ class ImagingChannel(private val session: KeySession, private val context: Conte
         "inspect" -> inspect(call)
         "process" -> process(call)
         "prepareRaster" -> prepareRaster(call)
+        "prepareSheet" -> prepareSheet(call)
         "measureRaster" -> imaging.measure(raster(call), call.string("format"), call.int("quality"))
         "encodeRaster" -> encodeRaster(call)
         "downscaleRaster" -> register(imaging.downscale(raster(call), call.argument<Double>("factor")!!))
@@ -329,9 +370,11 @@ class ImagingChannel(private val session: KeySession, private val context: Conte
      * becomes a `PerspectiveOp` in the recipe, so upgrading the detector
      * later never invalidates a stored recipe. */
     private fun detectDocument(call: MethodCall): Map<String, Any?> {
+        val held = call.argument<List<Double>>("held")?.takeIf { it.size == 8 }
         val quad = imaging.detectQuad(
             File(call.string("inputPath")),
             call.int("purpose"),
+            held?.let { q -> FloatArray(8) { q[it].toFloat() } },
         ) ?: return mapOf("found" to false)
         return mapOf(
             "found" to true,
@@ -342,6 +385,26 @@ class ImagingChannel(private val session: KeySession, private val context: Conte
                 "p3" to mapOf("x" to quad[6].toDouble(), "y" to quad[7].toDouble()),
             ),
         )
+    }
+
+    /** What is printed on a paper, line by line. */
+    private fun readText(call: MethodCall): List<Map<String, Any?>> {
+        val jobId = call.int("jobId")
+        val lines = try {
+            imaging.read(File(call.string("inputPath")), call.int("purpose")) { jobId in cancelled }
+        } finally {
+            cancelled.remove(jobId)
+        }
+        return lines.map { line ->
+            mapOf(
+                "text" to line.text,
+                "sure" to line.sure,
+                "rivals" to line.rivals,
+                "rivalSure" to line.rivalSure,
+                "at" to line.at,
+                "place" to line.place,
+            )
+        }
     }
 
     private fun inspect(call: MethodCall): Map<String, Any?> {
@@ -392,11 +455,51 @@ class ImagingChannel(private val session: KeySession, private val context: Conte
             fit = call.argument<String>("fit") ?: "contain",
             grayscale = call.argument<Boolean>("grayscale") ?: false,
             bw = call.argument<Boolean>("bw") ?: false,
-            background = call.argument<Number>("background")?.toLong()?.toInt(),
+            background = call.color("background"),
             maxDecodedPixels = call.long("maxDecodedPixels"),
+            patches = patches(call),
         )
         return register(raster)
     }
+
+    private fun prepareSheet(call: MethodCall): Map<String, Any?> {
+        val raster = imaging.prepareSheet(
+            width = call.int("width"),
+            height = call.int("height"),
+            cells = call.argument<List<Map<String, Any?>>>("cells")!!.map { cell ->
+                NativeImaging.SheetCell(
+                    input = File(cell["inputPath"] as String),
+                    purpose = cell["purpose"] as Int,
+                    left = cell["left"] as Int,
+                    top = cell["top"] as Int,
+                    right = cell["right"] as Int,
+                    bottom = cell["bottom"] as Int,
+                    fit = cell["fit"] as String,
+                )
+            },
+            grayscale = call.argument<Boolean>("grayscale") ?: false,
+            bw = call.argument<Boolean>("bw") ?: false,
+            background = call.color("background"),
+            maxDecodedPixels = call.long("maxDecodedPixels"),
+            patches = patches(call),
+        )
+        return register(raster)
+    }
+
+    private fun patches(call: MethodCall): List<Patch> =
+        call.argument<List<Map<String, Any?>>>("patches").orEmpty().map { patch ->
+            Patch(
+                left = (patch["left"] as Number).toDouble(),
+                top = (patch["top"] as Number).toDouble(),
+                right = (patch["right"] as Number).toDouble(),
+                bottom = (patch["bottom"] as Number).toDouble(),
+                png = patch["png"] as ByteArray?,
+                color = (patch["color"] as Number?)?.toLong()?.toInt() ?: 0,
+            )
+        }
+
+    /** An ARGB colour: with full opacity it does not fit a signed 32-bit number, so it arrives as a long. */
+    private fun MethodCall.color(key: String): Int? = argument<Number>(key)?.toLong()?.toInt()
 
     private fun encodeRaster(call: MethodCall): Map<String, Any?> {
         val raster = raster(call)
@@ -431,16 +534,29 @@ class ImagingChannel(private val session: KeySession, private val context: Conte
     }
 
     @Synchronized
-    fun clearRasters() {
+    private fun clearRasters() {
         rasters.values.forEach { it.bitmap.recycle() }
         rasters.clear()
     }
 
-    /** The engine is going: its rasters and its place on the session's list too. */
-    fun close() {
-        session.removeOnLock(dropRasters)
+    private fun clearPictures() {
         clearRasters()
+        imaging.forget()
+    }
+
+    /** A picture that is not in the vault yet, upright and with about [pixels] pixels: see [IntakeChannel]. */
+    fun decode(bytes: ByteArray, pixels: Long): Bitmap = imaging.decodeBytes(bytes, pixels, Long.MAX_VALUE).bitmap
+
+    /** The engine is going: its pictures and its place on the session's list too. */
+    fun close() {
+        session.removeOnLock(dropPictures)
+        clearPictures()
         shutdown()
+    }
+
+    override fun shutdown() {
+        reader.shutdownNow()
+        super.shutdown()
     }
 
     private fun MethodCall.long(key: String): Long = (argument<Number>(key)!!).toLong()

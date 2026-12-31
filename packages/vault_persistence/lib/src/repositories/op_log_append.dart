@@ -3,7 +3,8 @@
 /// caller's transaction.
 ///
 /// Used by `EntryRepositoryImpl` (op emission on every local mutation)
-/// and by `SyncStateRepositoryImpl.appendLogOp`.
+/// and by `SyncStateRepositoryImpl.appendLogOp`; [refileLateOps] is for
+/// the sealing of a segment.
 library;
 
 import 'package:drift/drift.dart';
@@ -56,8 +57,18 @@ Future<void> appendOpRows(SyncDao sync, SyncOp op) async {
   }
 }
 
-/// `l_<devShort>_<seq7>.bin` (§9.2: opaque names, no semantics).
-String segmentRemoteName(DeviceId deviceId, int seq) {
-  final short = deviceId.length <= 8 ? deviceId : deviceId.substring(0, 8);
-  return 'l_${short}_${seq.toString().padLeft(7, '0')}.bin';
+/// Moves the ops of a sealed segment that are not in its file to the open
+/// one: they were added while the file was being written. The file holds
+/// the first [sealedCount]. MUST be called inside an outer transaction,
+/// with the segment sealed.
+Future<void> refileLateOps(
+  SyncDao sync,
+  DeviceId deviceId,
+  int seq, {
+  required int sealedCount,
+}) async {
+  for (final late in await sync.opsAfterFirst(sealedCount, deviceId, seq)) {
+    await sync.deleteOpRow(late.id);
+    await appendOpRows(sync, decodeSyncOp(late.opJson));
+  }
 }

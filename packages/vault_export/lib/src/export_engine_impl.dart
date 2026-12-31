@@ -32,6 +32,7 @@ final class ExportEngineImpl implements ExportEngine {
     required this.ids,
     required this.deviceId,
     this.pdf,
+    this.painter,
     this.solver = const SizeSolver(),
     this.layout = const LayoutEngine(),
     this.artifactTtl = const Duration(days: 7),
@@ -46,6 +47,10 @@ final class ExportEngineImpl implements ExportEngine {
 
   /// `null` until Phase 6: PDF requests fail validation as unsupported.
   final PdfComposer? pdf;
+
+  /// Draws what goes on the copy. Without one a request with marks fails:
+  /// a copy that was to hide something never leaves without it.
+  final MarkPainter? painter;
   final SizeSolver solver;
   final LayoutEngine layout;
   final Clock clock;
@@ -67,6 +72,10 @@ final class ExportEngineImpl implements ExportEngine {
   /// that follows the export (and a lock/unlock in between), short enough
   /// that nothing lingers. Retention proper (§11.7) is opt-in.
   final Duration shareWindow;
+
+  /// Print resolution: what a page starts at, and what a sheet of several
+  /// pictures is worth in pixels.
+  static const printDpi = 300;
 
   Set<OutputFormat> get supportedFormats => {
     OutputFormat.jpeg,
@@ -97,14 +106,13 @@ final class ExportEngineImpl implements ExportEngine {
     final plan = validated.okOrNull!.plan;
 
     stage(ExportStage.resolve);
-    final resolved = await resolver.resolve(request.source);
+    final resolved = await _resolve(request);
     if (resolved.isErr) {
       return Err(resolved.errOrNull!);
     }
-    final sources = resolved.okOrNull!;
-    if (sources.isEmpty) {
-      return const Err(InvalidExportDimensions('nothing to export'));
-    }
+    final parts = resolved.okOrNull!;
+    final pictures = [for (final part in parts) ...part.pictures];
+    final sources = [for (final picture in pictures) ...picture.sources];
     final entryId = sources.first.entryId;
 
     final outcome = await guardExport('run', () async {
@@ -112,10 +120,12 @@ final class ExportEngineImpl implements ExportEngine {
       final warnings = <ExportWarning>{
         for (final source in sources) ...source.warnings,
       };
+      _checkMarks(request.marks, pictures);
+      final marks = _Marks(painter, request.marks);
       if (request.format == OutputFormat.pdf) {
-        return _runPdf(request, sources, warnings, stage, cancel);
+        return _runPdf(request, parts, marks, warnings, stage, cancel);
       }
-      if (sources.length > 1) {
+      if (pictures.length > 1) {
         throw const ExportException(
           UnsupportedFormat('multi-image raster export; use pdf'),
         );
@@ -123,7 +133,8 @@ final class ExportEngineImpl implements ExportEngine {
       return _runRaster(
         request,
         plan!,
-        sources.single,
+        pictures.single,
+        marks,
         warnings,
         stage,
         cancel,
@@ -156,21 +167,123 @@ final class ExportEngineImpl implements ExportEngine {
     };
   }
 
+  // ── What leaves ─────────────────────────────────────────────────────────
+
+  /// Each part's pictures, in the order they go out.
+  Future<Result<List<_Part>, VaultFailure>> _resolve(
+    ExportRequest request,
+  ) async {
+    final parts = <_Part>[];
+    for (final ExportPart(:source, :sheet, :page) in partsOf(request)) {
+      final resolved = await resolver.resolve(source);
+      if (resolved case Err(:final error)) {
+        return Err(error);
+      }
+      final found = resolved.okOrNull!;
+      if (found.isEmpty) {
+        return const Err(InvalidExportDimensions('nothing to export'));
+      }
+      if (sheet != null && sheet.cells.length < found.length) {
+        return const Err(
+          InvalidExportDimensions('the sheet has no place for every picture'),
+        );
+      }
+      parts.add(
+        _Part(
+          sheet == null
+              ? [
+                  for (final one in found) _Picture([one]),
+                ]
+              : [_Picture(found, sheet: sheet)],
+          page: page,
+        ),
+      );
+    }
+    return Ok(parts);
+  }
+
+  /// A mark must have its picture, and a bar that hides something must lie
+  /// on the very picture it was laid on: on another version it could miss
+  /// what it was to hide.
+  static void _checkMarks(List<CopyMark> marks, List<_Picture> pictures) {
+    for (final mark in marks) {
+      final on = mark.on;
+      if (on != null && (on < 0 || on >= pictures.length)) {
+        throw const ExportException(
+          InvalidExportDimensions('a mark has no picture to go on'),
+        );
+      }
+      if (mark is! CoverMark) {
+        continue;
+      }
+      for (final (index, picture) in pictures.indexed) {
+        for (final source in picture.sources) {
+          if (mark.isOn(index) &&
+              source.versionId != source.requestedVersionId) {
+            throw ExportException(MissingVersion(source.requestedVersionId));
+          }
+        }
+      }
+    }
+  }
+
+  Future<List<BlobHandle>> _open(_Picture picture) async => [
+    for (final source in picture.sources)
+      _unwrap(await blobStore.openRead(source.blobId)),
+  ];
+
+  /// [picture] decoded as [plan] says, put together first if it is made of
+  /// several.
+  Future<Result<PreparedRaster, VaultFailure>> _prepare(
+    _Picture picture,
+    List<BlobHandle> handles,
+    RasterPlan plan,
+    CancellationToken? cancel,
+  ) {
+    final sheet = picture.sheet;
+    if (sheet == null) {
+      return raster.prepare(handles.single, plan: plan, cancel: cancel);
+    }
+    return raster.prepareSheet(
+      handles,
+      plan: SheetPlan(
+        width: plan.width!,
+        height: plan.height!,
+        cells: LayoutEngine.sheetCells(
+          sheet,
+          count: handles.length,
+          width: plan.width!,
+          height: plan.height!,
+        ),
+        color: plan.color,
+        patches: plan.patches,
+        maxDecodedPixels: plan.maxDecodedPixels,
+      ),
+      cancel: cancel,
+    );
+  }
+
   // ── Raster path ─────────────────────────────────────────────────────────
 
   Future<_Produced> _runRaster(
     ExportRequest request,
-    RasterPlan plan,
-    ResolvedSource source,
+    RasterPlan asked,
+    _Picture picture,
+    _Marks marks,
     Set<ExportWarning> warnings,
     void Function(ExportStage) stage,
     CancellationToken? cancel,
   ) async {
     stage(ExportStage.raster);
-    final handle = _unwrap(await blobStore.openRead(source.blobId));
-    final prepared = _unwrap(
-      await raster.prepare(handle, plan: plan, cancel: cancel),
+    final handles = await _open(picture);
+    final out = picture.outputFor(asked);
+    final plan = asked.copyWith(
+      // A sheet has no pixels of its own to keep: its size is always said.
+      width: picture.sheet == null ? null : out.width,
+      height: picture.sheet == null ? null : out.height,
+      patches: await marks.on(0, out.width, out.height),
     );
+    final prepared = _unwrap(await _prepare(picture, handles, plan, cancel));
     try {
       if (prepared.width > prepared.sourceWidth ||
           prepared.height > prepared.sourceHeight) {
@@ -268,7 +381,8 @@ final class ExportEngineImpl implements ExportEngine {
 
   Future<_Produced> _runPdf(
     ExportRequest request,
-    List<ResolvedSource> sources,
+    List<_Part> parts,
+    _Marks marks,
     Set<ExportWarning> warnings,
     void Function(ExportStage) stage,
     CancellationToken? cancel,
@@ -283,30 +397,43 @@ final class ExportEngineImpl implements ExportEngine {
         ? request.caption
         : null;
     final band = caption?.heightMm ?? 0.0;
-    final page = band > 0 ? request.page!.withCaptionBand(band) : request.page!;
-    const initialDpi = 300;
-    // Natural content sizes in millimetres at print resolution: the
-    // layout only needs the aspect ratio for `fitCell`/`fillCell`, but
-    // `actualSize` places the image at the size it would print at.
-    final sizes = [
-      for (final source in sources)
-        SizeMm(
-          source.meta.width * 25.4 / initialDpi,
-          source.meta.height * 25.4 / initialDpi,
-        ),
-    ];
-    final placements = layout.layout(page, sizes);
-    // A copy is another placement of the same image, so a source's
+    PageLayoutSpec banded(PageLayoutSpec spec) =>
+        band > 0 ? spec.withCaptionBand(band) : spec;
+    final page = banded(request.page!);
+    const initialDpi = printDpi;
+    // Every part starts a page of its own and sits on it its own way; the
+    // paper is the same for all of them.
+    final pictures = <_Picture>[];
+    final placements = <PlacedCell>[];
+    for (final part in parts) {
+      final own = part.page;
+      final placed = layout.layout(
+        own == null ? page : banded(own.onPaperOf(page)),
+        [for (final picture in part.pictures) picture.size],
+      );
+      final firstPage = LayoutEngine.pageCount(placements);
+      for (final cell in placed) {
+        placements.add(
+          PlacedCell(
+            pageIndex: firstPage + cell.pageIndex,
+            frame: cell.frame,
+            contentIndex: pictures.length + cell.contentIndex,
+          ),
+        );
+      }
+      pictures.addAll(part.pictures);
+    }
+    // A copy is another placement of the same image, so a picture's
     // raster plan comes from its first placement (they are all one size).
     final firstPlacement = <int, RectMm>{};
     for (final cell in placements) {
       firstPlacement.putIfAbsent(cell.contentIndex, () => cell.frame);
     }
     stage(ExportStage.raster);
-    final handles = <BlobHandle>[];
-    for (final source in sources) {
+    final handles = <List<BlobHandle>>[];
+    for (final picture in pictures) {
       cancel?.throwIfCancelled();
-      handles.add(_unwrap(await blobStore.openRead(source.blobId)));
+      handles.add(await _open(picture));
     }
 
     // Pixels stay in the raster engine (native on device, M10): each
@@ -319,20 +446,41 @@ final class ExportEngineImpl implements ExportEngine {
     // round); a long one gets streamed rasters that decode, encode and
     // release page by page inside every compose, so peak memory is one
     // page whatever the page count.
-    RasterPlan planFor(int i, int dpi) {
+    ({int width, int height}) needFor(int i, int dpi) {
       final frame = firstPlacement[i] ?? placements[i].frame;
-      final need = embeddedPixels(
+      final own = pictures[i].pixels;
+      return embeddedPixels(
         band > 0
             ? RectMm(frame.left, frame.top, frame.width, frame.height - band)
             : frame,
         dpi,
-        sourceWidth: sources[i].meta.width,
-        sourceHeight: sources[i].meta.height,
+        sourceWidth: own.width,
+        sourceHeight: own.height,
       );
-      return RasterPlan(
-        width: need.width,
-        height: need.height,
-        color: request.color,
+    }
+
+    /// Picture [i] decoded at [size] with its marks on, or the failure
+    /// that names it.
+    Future<PreparedRaster> prepareAt(
+      int i,
+      ({int width, int height}) size,
+    ) async {
+      final prepared = await _prepare(
+        pictures[i],
+        handles[i],
+        RasterPlan(
+          width: size.width,
+          height: size.height,
+          color: request.color,
+          patches: await marks.on(i, size.width, size.height),
+        ),
+        cancel,
+      );
+      return prepared.fold(
+        (r) => r,
+        (failure) => throw ExportException(
+          PdfGenerationFailed(pageIndex: i, cause: failure),
+        ),
       );
     }
 
@@ -347,20 +495,18 @@ final class ExportEngineImpl implements ExportEngine {
 
     Future<void> prepareRound(int dpi) async {
       disposeRasters();
-      final plans = [for (var i = 0; i < sources.length; i++) planFor(i, dpi)];
+      final sizes = [for (var i = 0; i < pictures.length; i++) needFor(i, dpi)];
       var pixels = 0;
-      for (final plan in plans) {
-        pixels += plan.width! * plan.height!;
+      for (final size in sizes) {
+        pixels += size.width * size.height;
       }
       if (pixels > liveRasterBudgetPixels) {
         rasters = [
-          for (var i = 0; i < sources.length; i++)
+          for (final (i, size) in sizes.indexed)
             _StreamedRaster(
-              raster,
-              handles[i],
-              plans[i],
-              pageIndex: i,
-              cancel: cancel,
+              () => prepareAt(i, size),
+              width: size.width,
+              height: size.height,
             ),
         ];
         rastersDpi = dpi;
@@ -369,11 +515,9 @@ final class ExportEngineImpl implements ExportEngine {
       final prepared = <PreparedRaster>[];
       var complete = false;
       try {
-        for (var i = 0; i < sources.length; i++) {
+        for (final (i, size) in sizes.indexed) {
           cancel?.throwIfCancelled();
-          prepared.add(
-            await _prepareOrFail(raster, handles[i], plans[i], i, cancel),
-          );
+          prepared.add(await prepareAt(i, size));
         }
         complete = true;
       } finally {
@@ -757,23 +901,6 @@ final class ExportEngineImpl implements ExportEngine {
     );
   }
 
-  /// One page's raster for the PDF path, or the page-scoped failure.
-  static Future<PreparedRaster> _prepareOrFail(
-    RasterEngine raster,
-    BlobHandle handle,
-    RasterPlan plan,
-    int pageIndex,
-    CancellationToken? cancel,
-  ) async {
-    final result = await raster.prepare(handle, plan: plan, cancel: cancel);
-    return result.fold(
-      (r) => r,
-      (failure) => throw ExportException(
-        PdfGenerationFailed(pageIndex: pageIndex, cause: failure),
-      ),
-    );
-  }
-
   static int? _dpiOf(RasterSpec? raster) =>
       raster == null || raster.unit == DimensionUnit.px ? null : raster.dpi;
 
@@ -786,45 +913,133 @@ final class ExportEngineImpl implements ExportEngine {
   );
 }
 
+/// One item of what leaves, on pages of its own.
+final class _Part {
+  const _Part(this.pictures, {this.page});
+
+  final List<_Picture> pictures;
+  final PageLayoutSpec? page;
+}
+
+/// One picture that leaves: a source as it is, or several put together.
+final class _Picture {
+  const _Picture(this.sources, {this.sheet});
+
+  /// A single one unless there is a [sheet] for them.
+  final List<ResolvedSource> sources;
+  final SheetSpec? sheet;
+
+  /// Its size before it is fitted anywhere: a source's own pixels, a
+  /// sheet's at print resolution.
+  ({int width, int height}) get pixels {
+    final sheet = this.sheet;
+    if (sheet == null) {
+      final meta = sources.single.meta;
+      return (width: meta.width, height: meta.height);
+    }
+    int px(double mm) =>
+        math.max(1, (mm / 25.4 * ExportEngineImpl.printDpi).round());
+    return (width: px(sheet.widthMm), height: px(sheet.heightMm));
+  }
+
+  /// The same in millimetres at print resolution: the layout only needs
+  /// the aspect ratio for `fitCell`/`fillCell`, but `actualSize` places
+  /// the image at the size it would print at.
+  SizeMm get size {
+    final own = pixels;
+    return SizeMm(
+      own.width * 25.4 / ExportEngineImpl.printDpi,
+      own.height * 25.4 / ExportEngineImpl.printDpi,
+    );
+  }
+
+  /// The pixels [plan] makes of it.
+  ({int width, int height}) outputFor(RasterPlan plan) {
+    final own = pixels;
+    final (width, height) = (plan.width, plan.height);
+    if (width == null && height == null) {
+      return own;
+    }
+    final aspect = own.width / own.height;
+    final wide = width ?? math.max(1, (height! * aspect).round());
+    final high = height ?? math.max(1, (width! / aspect).round());
+    if (sheet == null && plan.fit != FitMode.contain) {
+      return (width: wide, height: high);
+    }
+    final scale = math.min(wide / own.width, high / own.height);
+    return (
+      width: (own.width * scale).round().clamp(1, wide),
+      height: (own.height * scale).round().clamp(1, high),
+    );
+  }
+}
+
+/// The drawings for a request's marks. Each set of them is painted once
+/// for a size: a search for the right quality asks for the same page again
+/// and again.
+final class _Marks {
+  _Marks(this._painter, this._marks);
+
+  final MarkPainter? _painter;
+  final List<CopyMark> _marks;
+  final _painted = <(String, int, int), List<RasterPatch>>{};
+
+  /// What goes on picture [index], which comes out at [width] × [height].
+  Future<List<RasterPatch>> on(int index, int width, int height) async {
+    final here = [
+      for (final (i, mark) in _marks.indexed)
+        if (mark.isOn(index)) i,
+    ];
+    if (here.isEmpty) {
+      return const [];
+    }
+    final painter = _painter;
+    if (painter == null) {
+      throw const ExportException(
+        InvalidExportDimensions('nobody to draw the marks'),
+      );
+    }
+    return _painted[(
+      here.join(','),
+      width,
+      height,
+    )] ??= ExportEngineImpl._unwrap(
+      await painter.paint(
+        [for (final i in here) _marks[i]],
+        width: width,
+        height: height,
+      ),
+    );
+  }
+}
+
 /// A PDF page raster that exists only while it is being encoded: the
 /// native bitmap is prepared on demand and released before `encode`
 /// returns, so a 100-page document never holds more than one page.
-/// Dimensions are known up front from the plan (the frame's pixel need).
+/// Dimensions are known up front from the frame's pixel need.
 final class _StreamedRaster implements PreparedRaster {
   const _StreamedRaster(
-    this._engine,
-    this._handle,
-    this._plan, {
-    required this.pageIndex,
-    required CancellationToken? cancel,
-  }) : _cancel = cancel;
+    this._prepare, {
+    required this.width,
+    required this.height,
+  });
 
-  final RasterEngine _engine;
-  final BlobHandle _handle;
-  final RasterPlan _plan;
-  final int pageIndex;
-  final CancellationToken? _cancel;
+  final Future<PreparedRaster> Function() _prepare;
 
   @override
-  int get width => _plan.width!;
+  final int width;
 
   @override
-  int get height => _plan.height!;
+  final int height;
 
   @override
-  int get sourceWidth => _plan.width!;
+  int get sourceWidth => width;
 
   @override
-  int get sourceHeight => _plan.height!;
+  int get sourceHeight => height;
 
   Future<T> _withLive<T>(Future<T> Function(PreparedRaster live) body) async {
-    final live = await ExportEngineImpl._prepareOrFail(
-      _engine,
-      _handle,
-      _plan,
-      pageIndex,
-      _cancel,
-    );
+    final live = await _prepare();
     try {
       return await body(live);
     } finally {
@@ -841,16 +1056,8 @@ final class _StreamedRaster implements PreparedRaster {
       _withLive((live) => live.encode(format, quality));
 
   @override
-  Future<PreparedRaster> downscale(double factor) async => _StreamedRaster(
-    _engine,
-    _handle,
-    _plan.copyWith(
-      width: math.max(1, (width * factor).round()),
-      height: math.max(1, (height * factor).round()),
-    ),
-    pageIndex: pageIndex,
-    cancel: _cancel,
-  );
+  Future<PreparedRaster> downscale(double factor) =>
+      _withLive((live) => live.downscale(factor));
 
   @override
   void dispose() {}

@@ -7,7 +7,9 @@
 /// There is no app PIN: the device wrap opens only after the phone's own
 /// authentication (fingerprint, face, or the screen-lock PIN / pattern /
 /// password), which the backend asks for itself. The recovery passphrase
-/// is the second way in, for a new phone or a changed screen lock.
+/// is the second way in, for a new phone or a changed screen lock. dokki
+/// makes it itself and keeps it with the backup (ADR 0011); in a vault
+/// from before that it is a PIN or six words the user chose.
 library;
 
 import '../failures/vault_failure.dart';
@@ -40,8 +42,14 @@ abstract interface class KeyManager {
   /// Re-creates this phone's device wrap from the local keyring's
   /// recovery form, after the hardware key was invalidated, and unlocks.
   /// A wrong passphrase is `AuthenticationFailed`.
+  ///
+  /// With [keyring] the recovery forms come from there instead: the copy
+  /// in Drive, when another phone published it last and its secret is not
+  /// the one this phone's own copy opens with. It must be this vault's and
+  /// hold every epoch this phone has, or it is `AuthenticationFailed` too.
   Future<Result<void, VaultFailure>> recoverOnThisDevice({
     required String recoveryPassphrase,
+    RecoveryKeyringBlob? keyring,
   });
 
   /// Locks immediately: the native session zeroes the MK.

@@ -26,6 +26,9 @@ final class SyncStatus {
 
   final bool enabled;
   final bool running;
+
+  /// Files on their way up or down. A deletion in the cloud is not one:
+  /// nothing the user has is waiting for it.
   final int pendingOps;
   final int openConflicts;
   final DateTime? lastCycleAt;
@@ -38,6 +41,7 @@ final class SyncController implements SyncQueuePort {
     required this.syncState,
     required this.context,
     this.beforeCycle,
+    this.repair,
     this.analytics = const NoopAnalytics(),
     this.debounce = const Duration(seconds: 5),
   });
@@ -53,6 +57,11 @@ final class SyncController implements SyncQueuePort {
   /// the cycle's failure — nothing is uploaded on top of a keyring the
   /// cloud does not have.
   final Future<Result<void, VaultFailure>> Function()? beforeCycle;
+
+  /// Asked once when a cycle fails: fixes what stopped it if it can (keys
+  /// rotated on another phone — its keyring is in the same Drive) and
+  /// answers whether the cycle is worth running again.
+  final Future<bool> Function(VaultFailure failure)? repair;
 
   /// §8.5 allowlisted, content-free events (`syncCycleCompleted`).
   final AnalyticsPort analytics;
@@ -102,14 +111,14 @@ final class SyncController implements SyncQueuePort {
   }
 
   Future<SyncStatus> _snapshot() async {
-    final pending = (await syncState.pendingOps()).getOrElse((_) => const []);
+    final pending = (await pendingCount()).getOrElse((_) => 0);
     final conflicts = (await syncState.openConflicts()).getOrElse(
       (_) => const [],
     );
     return SyncStatus(
       enabled: _enabled,
       running: _running,
-      pendingOps: pending.length,
+      pendingOps: pending,
       openConflicts: conflicts.length,
       lastCycleAt: _lastCycleAt,
       lastError: _lastError,
@@ -164,14 +173,24 @@ final class SyncController implements SyncQueuePort {
         return Err(prepared.errOrNull!);
       }
     }
-    final report = await runner.syncNow(sealNow: sealNow);
+    var report = await runner.syncNow(sealNow: sealNow);
+    if (report case Err(:final error)) {
+      if (await repair?.call(error) ?? false) {
+        report = await runner.syncNow(sealNow: sealNow);
+      }
+    }
     report.fold((outcome) {
       _lastCycleAt = context.now();
       _lastError = null;
       analytics.report(VaultEvent.syncCycleCompleted);
-      if (outcome == SyncCycleOutcome.paused) {
-        // The cloud asked for a back-off: hold kicks for a beat (§9.7).
-        unawaited(pause(const Duration(minutes: 1)));
+      switch (outcome) {
+        case SyncCycleOutcome.done:
+          break;
+        case SyncCycleOutcome.more:
+          _kickDuringRun = true; // the next one follows right after
+        case SyncCycleOutcome.paused:
+          // The cloud asked for a back-off: hold kicks for a beat (§9.7).
+          unawaited(pause(const Duration(minutes: 1)));
       }
     }, (f) => _lastError = f);
     return report;
@@ -211,7 +230,10 @@ final class SyncController implements SyncQueuePort {
 
   @override
   Future<Result<int, VaultFailure>> pendingCount() =>
-      syncState.pendingOps().map((ops) => ops.length);
+      syncState.pendingOps().map(
+        (ops) =>
+            ops.where((op) => op.opType != SyncQueueOpType.deleteRemote).length,
+      );
 
   /// Pauses the queue (rate limit, auth failure). Kicks are ignored
   /// until [resume].

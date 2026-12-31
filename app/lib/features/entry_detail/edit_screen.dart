@@ -9,17 +9,20 @@
 ///
 /// A document's pages get a **+** beside them — after the first page,
 /// on both sides of a middle page, on both sides of the last — and an ID
-/// one for its missing side. A new document page has its corners traced
+/// one for its missing side. A new page or card has its corners traced
 /// and is straightened by itself, the outline drawn before your eyes.
 /// Tools along the bottom work on the page in view: straighten, crop,
-/// rotate, filter (asking about the other pages), backdrop (a photo),
-/// and the sliders.
+/// rotate, the looks (each shown on this page before it is chosen, and
+/// open by themselves on a fresh scan), backdrop (a photo, with a brush
+/// over the cut-out), and the sliders, which the picture follows under the
+/// finger. Holding **Before** shows the picture without any of it.
 library;
 
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,11 +36,17 @@ import '../../core_ui/feedback.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
 import '../../core_ui/widgets/common.dart';
+import '../../core_ui/widgets/tight_label.dart';
+import '../../core_ui/widgets/tool_button.dart';
 import '../../l10n/l10n.dart';
+import '../capture_import/name_sheet.dart';
 import '../capture_import/scanner_screen.dart';
+import '../kit/kit_providers.dart' show ownFoldersProvider;
+import 'backdrop_panel.dart';
+import 'brush_screen.dart';
 import 'corner_editor.dart';
 import 'crop_editor.dart';
-import 'untitled.dart';
+import 'look_strip.dart';
 
 /// What the editor opens on.
 sealed class EditorTarget {
@@ -53,13 +62,16 @@ final class EditExisting extends EditorTarget {
 }
 
 /// A new entry of [type] from fresh images; it exists only in the editor
-/// until Save. [folderId] is the person it is saved under, if any.
+/// until Save, which asks what it is called. [folderId] is the person it
+/// is saved under and [slot] the place in the form kit it was shot for,
+/// if any.
 final class EditNew extends EditorTarget {
-  const EditNew(this.type, this.outcome, {this.folderId});
+  const EditNew(this.type, this.outcome, {this.folderId, this.slot});
 
   final EntryType type;
   final ScanOutcome outcome;
   final FolderId? folderId;
+  final KitSlot? slot;
 }
 
 /// What Save did: the entry, and what to tell the user about it.
@@ -106,30 +118,48 @@ class EditScreen extends ConsumerStatefulWidget {
   ConsumerState<EditScreen> createState() => _EditScreenState();
 }
 
-/// One user action on a page's stack — a filter is several ops but one
-/// undo; a slider is the [tool] it moved and the sliders as they were.
+/// One thing lined up on a page — a filter is several ops but one edit; a
+/// slider is the [tool] it moved and the sliders as they were.
 final class _Edit {
-  const _Edit.ops(this.label, this.ops) : tool = null, before = null;
+  const _Edit.ops(this.label, this.ops, {this.pick})
+    : tool = null,
+      before = null;
 
   const _Edit.adjust(this.label, AdjustTool this.tool, AdjustOp this.before)
-    : ops = 0;
+    : ops = const [],
+      pick = null;
 
   final String label;
-  final int ops;
+  final List<ImageOp> ops;
+
+  /// The [DocumentFilter], [Backdrop] or [_TouchUp] this put on. A picture
+  /// has one of each at most: the next one picked takes the last one's
+  /// place.
+  final Object? pick;
   final AdjustTool? tool;
   final AdjustOp? before;
 }
 
+/// What the brush did over the cut-out: it goes into the backdrop's op.
+final class _TouchUp {
+  const _TouchUp(this.strokes);
+
+  final List<BrushStroke> strokes;
+}
+
+/// What was lined up on a page at some moment.
+typedef _Step = ({List<_Edit> edits, AdjustOp sliders});
+
 /// A page in the editor, with what the screen keeps about it.
 final class _Page {
-  _Page(this.page, {this.hint});
+  _Page(this.page, {this.shot});
 
   final EditorPage page;
 
-  /// The page's corners as the scanner held them when the shot was taken
-  /// (normalised `[x0, y0, … x3, y3]`), if it was a document scan: used
-  /// when the still itself gives no confident corners.
-  final List<double>? hint;
+  /// The picture as it came from the camera or the gallery, with what the
+  /// camera knew about it: the outline it was tracing, or the frame over
+  /// the picture. `null` for a page the vault had already.
+  final ScanShot? shot;
   Uint8List? preview;
   double aspect = 3 / 4;
   final List<_Edit> edits = [];
@@ -137,8 +167,34 @@ final class _Page {
   bool rendering = false;
   bool renderAgain = false;
 
+  /// The render that is wanted next only has to keep up with a finger.
+  bool quick = false;
+
+  /// [preview] is such a quick one: the next takes its place without a
+  /// fade.
+  bool wasQuick = false;
+
+  /// Counts the pictures that fade into each other.
+  int look = 0;
+
   /// Its pending ops changed while it was out of view.
   bool stale = false;
+
+  /// The page in every look, for the tiles.
+  final LookPictures looks = LookPictures();
+
+  /// The picture without its look, sliders and backdrop, and the frame it
+  /// was made in.
+  EditView? before;
+  List<ImageOp>? beforeIn;
+
+  /// The look the other pages have: a page added to them gets it, too, as
+  /// soon as it has its frame.
+  _Edit? inherits;
+
+  /// A new page got its frame — or none could be found. Until then it is
+  /// not what will be saved.
+  bool framed = false;
 
   /// Corners found on a new page, being traced before the straighten
   /// lands.
@@ -150,6 +206,232 @@ final class _Page {
 
   bool get ready =>
       page.session != null && !page.session!.isClosed && preview != null;
+
+  /// It has its frame: a place on it stays that place.
+  bool get settled => framed || !page.isNew;
+
+  /// The look, the backdrop or the brushwork that is on.
+  T? on<T extends Object>() =>
+      edits.map((edit) => edit.pick).whereType<T>().lastOrNull;
+
+  /// Whether there is a "before" that differs.
+  bool get isTouched =>
+      ready && page.session!.ops.any((op) => !op.reframes || op is FilterOp);
+
+  /// Decrypted pixels, all of them: gone with the lock.
+  void forget() {
+    preview = null;
+    stale = true;
+    tracing = null;
+    before = null;
+    beforeIn = null;
+    looks.drop();
+  }
+
+  /// What the tile showed, until the full picture is there.
+  void showAtOnce(EditView small) {
+    look++;
+    preview = small.bytes;
+    aspect = small.aspectRatio;
+    wasQuick = true;
+  }
+
+  /// What Undo goes back to, one user action at a time.
+  final List<_Step> _past = [];
+
+  bool get canUndo => _past.isNotEmpty;
+
+  void _remember() =>
+      _past.add((edits: [...edits], sliders: page.session!.adjustments));
+
+  /// Lines [edit] up, in the place of the pick it replaces. [more]: the
+  /// finger that chose the last one is still choosing, and one Undo is
+  /// enough for all of it.
+  void put(_Edit edit, {bool more = false}) {
+    if (!more) {
+      _remember();
+    }
+    _set(_with(edit));
+  }
+
+  /// The page as photographed again; what else was done to it stays.
+  void takeLookOff() {
+    final without = _withoutLook();
+    if (without.length != edits.length) {
+      _remember();
+      _set(without);
+    }
+  }
+
+  /// What the page's ops would be with [look] on, or with none.
+  List<ImageOp> opsWith(DocumentFilter? look) => _ops(
+    look == null
+        ? _withoutLook()
+        : _with(_Edit.ops(look.name, look.ops, pick: look)),
+  );
+
+  /// Where the eraser's strokes are; -1 when there are none, or when a crop
+  /// or a turn was made since: they are places on the picture before that.
+  int get _wipedAt {
+    final at = edits.lastIndexWhere(
+      (edit) => edit.ops.any((op) => op is EraseOp || op.reframes),
+    );
+    return at >= 0 && edits[at].ops.first is EraseOp ? at : -1;
+  }
+
+  /// What the eraser did to the picture in the frame it has now.
+  List<BrushStroke> get wiped => switch (_wipedAt) {
+    -1 => const [],
+    final at => (edits[at].ops.first as EraseOp).strokes,
+  };
+
+  List<_Edit> _wiping(List<BrushStroke> strokes, String label) {
+    final at = _wipedAt;
+    final edit = _Edit.ops(label, [EraseOp(strokes)]);
+    return [
+      for (final (i, other) in edits.indexed)
+        if (i != at) other else if (strokes.isNotEmpty) edit,
+      if (at < 0 && strokes.isNotEmpty) edit,
+    ];
+  }
+
+  /// [strokes] are all the eraser does to the picture in this frame.
+  void wipe(List<BrushStroke> strokes, String label) {
+    _remember();
+    _set(_wiping(strokes, label));
+  }
+
+  /// What the page's ops would be with them.
+  List<ImageOp> opsWiped(List<BrushStroke> strokes) =>
+      _ops(_wiping(strokes, ''));
+
+  /// The edits with [edit] in the place of the pick it replaces.
+  List<_Edit> _with(_Edit edit) {
+    if (edit.pick is DocumentFilter) {
+      return [..._withoutLook(), edit];
+    }
+    final last = edit.pick == null
+        ? -1
+        : edits.lastIndexWhere(
+            (e) => e.pick.runtimeType == edit.pick.runtimeType,
+          );
+    // Another colour is painted where the last one was, whatever was done
+    // since: behind the same cut-out, under the same brushwork.
+    return last < 0 ? [...edits, edit] : ([...edits]..[last] = edit);
+  }
+
+  List<_Edit> _withoutLook() {
+    final last = edits.lastIndexWhere((e) => e.pick is DocumentFilter);
+    return [
+      for (final (i, edit) in edits.indexed)
+        if (i != last || _framedOver(i)) edit,
+    ];
+  }
+
+  void _set(List<_Edit> next) {
+    edits
+      ..clear()
+      ..addAll(next);
+    _tell();
+  }
+
+  /// The frame of a fresh picture ([edit]; `null`: it has none, or none
+  /// was found where one was [sought]), and after it the look it
+  /// [inherits].
+  void frameWith(_Edit? edit, {required bool sought}) {
+    framed = true;
+    tracing = null;
+    noEdges = sought && edit == null;
+    if (edit != null) {
+      put(edit);
+    }
+    if (inherits case final look?) {
+      inherits = null;
+      put(look);
+    }
+  }
+
+  static bool _ofBackdrop(_Edit edit) =>
+      edit.pick is Backdrop || edit.pick is _TouchUp;
+
+  /// The photo's own background again.
+  void takeBackdropOff() {
+    _remember();
+    edits.removeWhere(_ofBackdrop);
+    _tell();
+  }
+
+  /// Nobody was found to put a backdrop behind: there never was one.
+  void noBackdrop() {
+    edits.removeWhere(_ofBackdrop);
+    for (final step in _past) {
+      step.edits.removeWhere(_ofBackdrop);
+    }
+    while (_past.isNotEmpty &&
+        listEquals(_past.last.edits, edits) &&
+        _past.last.sliders == page.session!.adjustments) {
+      _past.removeLast();
+    }
+    _tell();
+  }
+
+  /// [tool] moved, from [before] to where the session has the sliders now.
+  /// Moved again right after, it is still the one edit; back where it
+  /// began, it is none.
+  void slid(AdjustTool tool, AdjustOp before, String label) {
+    final last = edits.lastOrNull;
+    final again = last != null && last.tool == tool;
+    if (again) {
+      edits.removeLast();
+    } else {
+      _past.add((edits: [...edits], sliders: before));
+    }
+    final began = again ? last.before! : before;
+    if (page.session!.adjustments == began) {
+      _past.removeLast();
+    } else {
+      edits.add(_Edit.adjust(label, tool, began));
+    }
+  }
+
+  /// Takes the last action back.
+  void undo() {
+    final was = _past.removeLast();
+    edits
+      ..clear()
+      ..addAll(was.edits);
+    page.session!.setAdjustments(was.sliders);
+    _tell();
+  }
+
+  void _tell() => page.session!.setOps(_ops(edits));
+
+  static List<ImageOp> _ops(List<_Edit> edits) {
+    final strokes = edits
+        .map((edit) => edit.pick)
+        .whereType<_TouchUp>()
+        .lastOrNull;
+    return [
+      for (final edit in edits)
+        for (final op in edit.ops)
+          if (op is BackgroundOp)
+            BackgroundOp(
+              op.spec.copyWith(strokes: strokes?.strokes ?? const []),
+            )
+          else
+            op,
+    ];
+  }
+
+  /// Sharpen also cuts a thumb impression square. A frame set after that
+  /// was set in the square, the eraser's strokes were painted in it, and
+  /// both would be wrong without it.
+  bool _framedOver(int i) =>
+      edits[i].pick == DocumentFilter.sharpen &&
+      edits
+          .skip(i + 1)
+          .expand((edit) => edit.ops)
+          .any((op) => op is CropOp || op is PerspectiveOp || op is EraseOp);
 }
 
 /// The sliders, each one field of the session's [AdjustOp]. All but
@@ -202,29 +484,9 @@ String _signed(int value) => value > 0
 
 enum _Panel { none, filter, backdrop, adjust }
 
-/// The colours a passport-style photo is asked to sit on. Light blue
-/// first: it is what most forms want.
-final class _Backdrop {
-  const _Backdrop(this.id, this.color);
-
-  /// Key for the colour's name in the translations.
-  final String id;
-  final int color;
-
-  String label(AppLocalizations l) => l.backdropColor(id);
-}
-
-const _backdrops = [
-  _Backdrop('lightBlue', 0xFFADD8E6),
-  _Backdrop('white', 0xFFFFFFFF),
-  _Backdrop('offWhite', 0xFFF2F2F2),
-  _Backdrop('grey', 0xFFBFBFBF),
-  _Backdrop('red', 0xFFD64545),
-];
-
 /// The canvas behind the image: dark whatever the app theme, the way
 /// photo editors are, so the picture and not the chrome owns the eye.
-const _canvas = Color(0xFF101114);
+const _canvas = DokkiColors.bar;
 
 class _EditScreenState extends ConsumerState<EditScreen> {
   final List<_Page> _pages = [];
@@ -252,10 +514,33 @@ class _EditScreenState extends ConsumerState<EditScreen> {
   _Panel _panel = _Panel.none;
   AdjustTool _tool = AdjustTool.brightness;
 
-  /// The slider's position while the finger is on it, −100…100; the
-  /// session hears about it on release.
+  /// The slider's position while the finger is on it, −100…100, and the
+  /// page it changes, with its sliders as they were when it came down.
   double? _dragging;
-  _Backdrop _backdrop = _backdrops.first;
+  ({_Page page, AdjustOp before})? _slid;
+
+  /// A finger is choosing a colour on the pad.
+  bool _mixing = false;
+
+  /// A finger is on Before.
+  bool _showsBefore = false;
+
+  /// A look is on its way to the other pages.
+  bool _spreading = false;
+
+  /// The person is being cut out before a colour is picked.
+  CancellationToken? _warming;
+
+  /// The sessions are being opened again after a lock.
+  Future<void> _resuming = Future.value();
+
+  /// Fresh pages are getting their frames, one after the other.
+  Future<void> _framing = Future.value();
+
+  /// Which paper the new item says it is, for the question what to call
+  /// it: read while the user looks at the first page.
+  final _paper = ValueNotifier<PaperKind?>(null);
+  CancellationToken? _reading;
 
   /// A new Photo cropped to a signature box or a thumb impression is
   /// saved as one (2026-12-22: the three are added as Photo, and the size
@@ -278,7 +563,7 @@ class _EditScreenState extends ConsumerState<EditScreen> {
 
   bool get _ready => !_blocked && (_current?.ready ?? false);
 
-  bool get _canSave => !_blocked && _pages.isNotEmpty && _dirty;
+  bool get _canSave => !_blocked && !_spreading && _pages.isNotEmpty && _dirty;
 
   @override
   void initState() {
@@ -292,16 +577,22 @@ class _EditScreenState extends ConsumerState<EditScreen> {
         _index = startIndex.clamp(0, math.max(0, _pages.length - 1));
       case EditNew(:final outcome):
         _preparing = true;
-        _toPrepare = outcome.sources.length;
+        _toPrepare = outcome.shots.length;
     }
     _pager = PageController(initialPage: _index);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _boot());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        // The message about the item before would lie over Save.
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        unawaited(_boot());
+      }
+    });
     // Kept under the lock (LockGate): the previews are decrypted pixels
     // and go with the keys; the unsaved edits stay, and carry over to the
     // fresh graph once the vault opens again.
     ref.listenManual<bool>(vaultOpenProvider, (_, open) {
       if (open) {
-        unawaited(_resumeAfterLock());
+        _resuming = _resumeAfterLock();
       } else {
         _dropPreviews();
       }
@@ -317,11 +608,9 @@ class _EditScreenState extends ConsumerState<EditScreen> {
   }
 
   void _dropPreviews() {
+    _letGo();
     for (final page in _pages) {
-      page
-        ..preview = null
-        ..stale = true
-        ..tracing = null;
+      page.forget();
     }
     if (mounted) {
       setState(() {});
@@ -349,11 +638,18 @@ class _EditScreenState extends ConsumerState<EditScreen> {
       }
     }
     await _show(_index);
+    // What the lock came in between of.
+    await (_framing = _frame());
   }
 
   @override
   void dispose() {
+    _reading?.cancel();
+    _paper.dispose();
     _pager.dispose();
+    for (final page in _pages) {
+      page.looks.dispose();
+    }
     // Left without Save or Discard (the route was killed): the scratch
     // copies and every unsaved capture go.
     if (!_closed) {
@@ -371,14 +667,24 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     await _show(_index);
   }
 
-  /// A new entry: seal every image, then show the first. A document's
-  /// pages are straightened — the first with its outline traced on
-  /// screen, the rest quietly behind it.
+  /// A picture in the vault's storage; the camera seals those itself that
+  /// it takes one after the other.
+  Future<Result<ImportedBlob, VaultFailure>> _seal(ScanShot shot) async =>
+      shot.sealed == null
+      ? await ref.read(appGraphProvider).sealCapture(shot.source)
+      : Ok(shot.sealed!);
+
+  /// A new entry: seal every image, then show the first. Pages and cards
+  /// are straightened — the first with its outline traced on screen, the
+  /// rest quietly behind it.
   Future<void> _prepare(ScanOutcome outcome) async {
-    final graph = ref.read(appGraphProvider);
-    final role = firstRoleFor(_type);
-    for (final (i, source) in outcome.sources.indexed) {
-      final sealed = await graph.sealCapture(source);
+    final first = firstRoleFor(_type);
+    for (final (i, shot) in outcome.shots.indexed) {
+      // A card's second picture is its back.
+      final role = first == AssetRole.idFront && i > 0
+          ? AssetRole.idBack
+          : first;
+      final sealed = await _seal(shot);
       if (!mounted) {
         if (sealed.okOrNull case final imported?) {
           unawaited(
@@ -389,12 +695,7 @@ class _EditScreenState extends ConsumerState<EditScreen> {
       }
       switch (sealed) {
         case Ok(:final value):
-          _pages.add(
-            _Page(
-              EditorPage.capture(value, role: role),
-              hint: outcome.hints?.elementAtOrNull(i),
-            ),
-          );
+          _pages.add(_Page(EditorPage.capture(value, role: role), shot: shot));
         case Err(:final error):
           _failed(error);
       }
@@ -410,14 +711,100 @@ class _EditScreenState extends ConsumerState<EditScreen> {
       return;
     }
     setState(() => _preparing = false);
-    if (_type == EntryType.document) {
-      await _autoStraighten(_pages.first, animate: true);
-      for (final page in _pages.skip(1).toList()) {
-        await _autoStraighten(page, animate: false);
+    await (_framing = _frame());
+  }
+
+  /// Gives fresh pictures their frame: the edges of the page or card, or
+  /// what was in the camera's frame. On the first the outline is drawn.
+  Future<void> _frame() async {
+    final sheets = _type == EntryType.document || _type == EntryType.id;
+    final fresh = [
+      for (final page in _pages)
+        if (page.page.isNew && !page.framed) page,
+    ];
+    for (final page in fresh) {
+      final session = _pages.contains(page) ? await _open(page) : null;
+      if (session == null || session.isClosed || !mounted) {
+        continue;
       }
-    } else {
-      await _show(0);
+      if (page.shot?.whole ?? false) {
+        // Drawn from a PDF: straight, clean, and nothing around it.
+        await _framed(page, null, looks: false);
+      } else if (sheets) {
+        await _autoStraighten(page, animate: identical(page, fresh.first));
+      } else {
+        await _framed(page, _cutToFrame(page));
+      }
     }
+  }
+
+  /// A fresh picture got its frame ([edit]; `null`: none, although one was
+  /// [sought] or because there is none to it). Then the [looks] come up to
+  /// choose from, each on this very picture: a good scan is one tap away.
+  /// A portrait needs its crop and its backdrop more.
+  Future<void> _framed(
+    _Page page,
+    _Edit? edit, {
+    bool sought = false,
+    bool looks = true,
+  }) async {
+    setState(() => page.frameWith(edit, sought: sought));
+    // Out of view it is drawn when its turn comes.
+    if (!identical(page, _current)) {
+      page.stale = true;
+      return;
+    }
+    await _render(page);
+    unawaited(_readPaper());
+    if (mounted &&
+        looks &&
+        page.ready &&
+        !page.noEdges &&
+        !_blocked &&
+        identical(page, _current) &&
+        _type != EntryType.photo &&
+        _panel == _Panel.none) {
+      setState(() => _panel = _Panel.filter);
+      _fillStrip();
+    }
+  }
+
+  /// Reads the first page as it was shot, once, and the second where the
+  /// first says nothing: one side of a card may be all Hindi. That it
+  /// cannot be read is nobody's problem.
+  Future<void> _readPaper() async {
+    final read = ref.read(appGraphProvider).readPaper;
+    if (!mounted ||
+        !_isNew ||
+        _reading != null ||
+        !read.canRead ||
+        (_type != EntryType.document && _type != EntryType.id)) {
+      return;
+    }
+    final cancel = _reading = CancellationToken();
+    for (final page in _pages.take(2).toList()) {
+      final text = await read.capture(page.page.capture!, cancel: cancel);
+      if (!mounted) {
+        return;
+      }
+      if (text.okOrNull?.kind case final kind?) {
+        _paper.value = kind;
+        return;
+      }
+    }
+  }
+
+  /// A shot taken inside the camera's frame is cut to it — an edit like
+  /// any other, so Undo brings the whole picture back. The still and the
+  /// live picture show the same (ScannerChannel.kt); should a phone's not,
+  /// the cut still has the frame's shape and its place in the middle.
+  _Edit? _cutToFrame(_Page page) {
+    final frame = page.shot?.frame;
+    return frame == null
+        ? null
+        : _Edit.ops(context.l10n.editChipCropped, [
+            CropOp(frame.within(page.page.session!.aspectRatio)),
+          ]);
   }
 
   /// The page at [i] is in view: open it if it never was, and catch its
@@ -430,6 +817,52 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     final session = await _open(page);
     if (session != null && (page.preview == null || page.stale)) {
       await _render(page);
+    }
+    _fillStrip();
+  }
+
+  /// The tiles of the page in view, while they are up.
+  void _fillStrip() {
+    final page = _current;
+    for (final (i, other) in _pages.indexed) {
+      if ((i - _index).abs() > 2) {
+        other.looks.drop();
+      } else if (!identical(other, page)) {
+        other.looks.rest();
+      }
+    }
+    if (_panel == _Panel.filter && page != null && page.ready) {
+      unawaited(page.looks.make(page.page.session!, _looks, page.opsWith));
+    }
+  }
+
+  List<DocumentFilter> get _looks => DocumentFilter.forType(_type);
+
+  /// Has the picture as it was ready, so that it is there the moment a
+  /// finger asks for it.
+  Future<void> _readyBefore(_Page page) async {
+    final session = page.page.session;
+    if (session == null || session.isClosed || !page.isTouched) {
+      return;
+    }
+    final frame = session.ops.where((op) => op.reframes).toList();
+    if (listEquals(frame, page.beforeIn)) {
+      return;
+    }
+    page
+      ..before = null
+      ..beforeIn = frame;
+    final view = (await session.before()).okOrNull;
+    if (!mounted || !identical(frame, page.beforeIn)) {
+      return;
+    }
+    setState(() {
+      page
+        ..before = view
+        ..beforeIn = view == null ? null : frame;
+    });
+    if (view != null) {
+      await precacheImage(MemoryImage(view.bytes), context, onError: (_, _) {});
     }
   }
 
@@ -464,12 +897,14 @@ class _EditScreenState extends ConsumerState<EditScreen> {
   }
 
   /// Re-renders [page]'s preview; renders asked for while one runs fold
-  /// into one more pass with the latest ops.
-  Future<void> _render(_Page page) async {
+  /// into one more pass with the latest ops. A [quick] one is smaller, to
+  /// keep up with a finger; the whole one follows when it lifts.
+  Future<void> _render(_Page page, {bool quick = false}) async {
     final session = page.page.session;
     if (session == null || session.isClosed) {
       return;
     }
+    page.quick = quick;
     if (page.rendering) {
       page.renderAgain = true;
       return;
@@ -480,58 +915,120 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     }
     do {
       page.renderAgain = false;
-      final rendered = await session.preview();
+      final small = page.quick;
+      final rendered = small
+          ? await session.glance()
+          : (await session.preview()).map(
+              (bytes) =>
+                  EditView(bytes: bytes, aspectRatio: session.aspectRatio),
+            );
       if (!mounted) {
         return;
       }
       switch (rendered) {
         case Ok(:final value):
+          if (!small && !page.wasQuick) {
+            page.look++;
+          }
           page
-            ..preview = value
-            ..aspect = session.aspectRatio
+            ..wasQuick = small
+            ..preview = value.bytes
+            ..aspect = value.aspectRatio
             ..stale = false;
+          // Under a finger every picture shows, not only the last.
+          if (small && page.renderAgain) {
+            setState(() {});
+          }
         case Err(:final error):
+          if (error is NobodyInPicture && page.on<Backdrop>() != null) {
+            page
+              ..noBackdrop()
+              ..renderAgain = true;
+          }
           _failed(error);
       }
     } while (page.renderAgain && !session.isClosed);
     page.rendering = false;
     if (mounted) {
       setState(() {});
+      if (!page.quick) {
+        unawaited(_readyBefore(page));
+        _fillStrip();
+      }
     }
   }
 
-  /// A new document page: find its corners and straighten it. In view,
-  /// the outline is traced on the photo first and the straightened page
-  /// follows; out of view it just happens.
+  /// A new page or card: find its corners and straighten it. In view, the
+  /// outline is traced on the photo first and the straightened page
+  /// follows; out of view it just happens. A card without edges to be
+  /// found (white on white) was still inside the camera's frame.
   Future<void> _autoStraighten(_Page page, {required bool animate}) async {
-    final session = await _open(page);
-    if (session == null) {
-      return;
-    }
-    if (page.preview == null) {
+    final session = page.page.session!;
+    if (page.preview == null && identical(page, _current)) {
       await _render(page);
     }
-    if (!mounted) {
+    if (!mounted || session.isClosed) {
       return;
     }
-    // The still's own corners first (full detail); failing those, the
-    // outline the scanner was holding steady when the shot was taken.
-    final found = session.canDetect ? (await session.detect()).okOrNull : null;
-    final detected = found ?? _quadFrom(page.hint);
-    if (!mounted) {
+    // The still's own corners (full detail), looked for with the outline
+    // the camera was tracing in mind; failing those, that outline.
+    final held = _quadFrom(page.shot?.outline);
+    final found = session.canDetect
+        ? (await session.detect(held: held)).okOrNull
+        : null;
+    // Taken out again meanwhile, or locked: then after the unlock.
+    if (!mounted || session.isClosed || !ref.read(vaultOpenProvider)) {
       return;
     }
-    if (detected == null) {
-      setState(() => page.noEdges = true);
-      return;
-    }
-    if (animate && identical(page, _current)) {
+    final detected = (found ?? held)?.inset(_margin);
+    if (detected != null && animate && identical(page, _current)) {
       setState(() => page.tracing = detected);
       return;
     }
-    _addOps(page, context.l10n.editChipStraightened, [PerspectiveOp(detected)]);
-    await _render(page);
+    await _framed(
+      page,
+      detected == null ? _cutToFrame(page) : _flattened(session, detected),
+      sought: true,
+    );
   }
+
+  /// The edit that lays the sheet at [quad] flat, in its true shape.
+  _Edit _flattened(EditSession session, Quad quad) =>
+      _Edit.ops(context.l10n.editChipStraightened, [_flatten(session, quad)]);
+
+  /// At a slant a sheet looks shorter than it is. How much, the picture
+  /// tells — as long as it is the whole one the camera took: a crop has
+  /// lost the middle the lens looked through.
+  PerspectiveOp _flatten(EditSession session, Quad quad) {
+    final frame = session.aspectRatio;
+    final long = math.max(frame, 1 / frame);
+    final whole =
+        ((long - 4 / 3).abs() < 0.02 || (long - 16 / 9).abs() < 0.03) &&
+        !session.ops.any((op) => op is CropOp || op is PerspectiveOp);
+    return PerspectiveOp(
+      quad,
+      aspect: whole
+          ? quad.sheetAspect(
+              frame,
+              likely: switch (_type) {
+                EntryType.document => const [_a4],
+                EntryType.id => const [_card, _passport],
+                _ => const [],
+              },
+            )
+          : null,
+    );
+  }
+
+  /// What an outline that was found is taken in by, 1 mm of an A4 page.
+  /// Of 86 pages traced right, 88 % showed a sliver of the desk without
+  /// it, 10 % with it.
+  static const _margin = 0.005;
+
+  /// Width ÷ height of what most pages and cards are cut to.
+  static const _a4 = 210 / 297;
+  static const _card = 85.6 / 54;
+  static const _passport = 125 / 88;
 
   static Quad? _quadFrom(List<double>? p) {
     if (p == null || p.length != 8) {
@@ -545,50 +1042,49 @@ class _EditScreenState extends ConsumerState<EditScreen> {
 
   void _finishTrace(_Page page) {
     final quad = page.tracing;
-    if (quad == null || page.page.session == null) {
-      return;
+    final session = page.page.session;
+    if (quad != null && session != null && !session.isClosed) {
+      unawaited(_framed(page, _flattened(session, quad)));
     }
-    setState(() {
-      page.tracing = null;
-      _addOps(page, context.l10n.editChipStraightened, [PerspectiveOp(quad)]);
-    });
-    unawaited(_render(page));
   }
 
-  void _addOps(_Page page, String label, List<ImageOp> ops) {
-    page.page.session!.addAll(ops);
-    page.edits.add(_Edit.ops(label, ops.length));
-  }
-
-  Future<void> _apply(String label, List<ImageOp> ops) async {
+  /// Puts [edit] on the page in view. An open tool stays open, so that the
+  /// next look is one tap away.
+  Future<void> _apply(_Edit edit) async {
     final page = _current;
     if (page == null || page.page.session == null) {
       return;
     }
-    setState(() {
-      _addOps(page, label, ops);
-      _panel = _Panel.none;
-    });
+    setState(() => page.put(edit));
     await _render(page);
   }
 
   Future<void> _undo() async {
     final page = _current;
-    if (page == null || page.edits.isEmpty) {
+    if (page == null || !page.canUndo) {
       return;
     }
-    final session = page.page.session!;
-    final last = page.edits.removeLast();
-    final before = last.before;
-    if (before != null) {
-      session.setAdjustments(before);
-    } else {
-      for (var i = 0; i < last.ops; i++) {
-        session.undo();
+    setState(() {
+      _letGo();
+      page.undo();
+    });
+    await _render(page);
+  }
+
+  /// No finger is on a slider or the pad any more. A slider left halfway
+  /// goes back to where it was.
+  void _letGo() {
+    if (_slid case (:final page, :final before)?) {
+      final session = page.page.session;
+      if (session != null && !session.isClosed) {
+        session.setAdjustments(before);
+        page.stale = true;
       }
     }
-    setState(() => _dragging = null);
-    await _render(page);
+    _dragging = null;
+    _slid = null;
+    _mixing = false;
+    _showsBefore = false;
   }
 
   /// The shapes a picture is cropped to: its kind's main size first;
@@ -671,78 +1167,254 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     }
     final cropped = result.rect != const RectN(0, 0, 1, 1);
     await _apply(
-      cropped ? context.l10n.editChipCropped : context.l10n.editChipRotated,
-      [
-        if (result.turns > 0) RotateOp(result.turns),
-        if (cropped) CropOp(result.rect),
-      ],
+      _Edit.ops(
+        cropped ? context.l10n.editChipCropped : context.l10n.editChipRotated,
+        [
+          if (result.turns > 0) RotateOp(result.turns),
+          if (cropped) CropOp(result.rect),
+        ],
+      ),
     );
   }
 
-  /// A filter applies the moment it is picked. With several pages the
-  /// question comes right here — this page / side, or all of them.
-  Future<void> _chooseFilter(DocumentFilter filter) async {
-    final l = context.l10n;
-    final name = l.filterName(filter.name);
-    var everywhere = false;
-    if (_pages.length > 1) {
-      final all = await _askFilterScope(_pages.length);
-      if (all == null || !mounted) {
-        return;
-      }
-      everywhere = all;
-    }
-    if (!everywhere) {
-      await _apply(name, filter.ops);
+  _Edit _putOn(DocumentFilter look) =>
+      _Edit.ops(lookName(context.l10n, look), look.ops, pick: look);
+
+  /// A look goes on the moment its tile is tapped, in the place of the one
+  /// before; `null` is the page as photographed. What the tile showed shows
+  /// at once, the full picture follows.
+  Future<void> _chooseLook(DocumentFilter? look) async {
+    final page = _current;
+    if (page == null || !page.ready || page.on<DocumentFilter>() == look) {
       return;
     }
-    final label = _type == EntryType.id
-        ? l.editChipBothSides(name)
-        : l.editChipAllPages(name);
-    final current = _current;
-    setState(() => _panel = _Panel.none);
-    for (final page in _pages) {
-      final session = await _open(page);
-      if (session == null || !mounted) {
-        continue;
+    final small = page.looks[look];
+    setState(() {
+      if (look == null) {
+        page.takeLookOff();
+      } else {
+        page.put(_putOn(look));
       }
-      setState(() {
-        _addOps(page, label, filter.ops);
-        page.stale = !identical(page, current);
-      });
-    }
-    if (current != null) {
-      await _render(current);
+      if (small != null) {
+        page.showAtOnce(small);
+      }
+    });
+    await _render(page);
+  }
+
+  void _showBefore(bool shows) {
+    if (_showsBefore != shows) {
+      setState(() => _showsBefore = shows);
     }
   }
 
-  /// Cut the subject out (rembg's people model, edges refined against the
-  /// photo) and paint the new colour behind them.
-  Future<void> _applyBackdrop() =>
-      _apply(context.l10n.editChipBackdrop(_backdrop.label(context.l10n)), [
-        BackgroundOp(
-          BackgroundSpec(
-            color: _backdrop.color,
-            blurRadius: 2,
-            method: BackgroundMethod.segment,
-          ),
-        ),
-      ]);
+  /// Whether every page has the look of the one in view.
+  bool get _sameEverywhere {
+    final look = _current?.on<DocumentFilter>();
+    return _pages.every((page) => page.on<DocumentFilter>() == look);
+  }
 
-  void _toggle(_Panel panel) => setState(() {
-    _panel = _panel == panel ? _Panel.none : panel;
-    _dragging = null;
-  });
+  /// The look of the page in view for all the others.
+  Future<void> _lookEverywhere() async {
+    final current = _current;
+    final look = current?.on<DocumentFilter>();
+    setState(() => _spreading = true);
+    for (final page in _pages.toList()) {
+      if (identical(page, current) || page.on<DocumentFilter>() == look) {
+        continue;
+      }
+      final session = await _open(page);
+      if (!mounted) {
+        return;
+      }
+      if (session == null || session.isClosed) {
+        continue;
+      }
+      if (!page.framed && page.page.isNew) {
+        // It is still getting its frame, which the look goes on.
+        page.inherits = look == null ? null : _putOn(look);
+      } else if (look == null) {
+        page.takeLookOff();
+      } else {
+        page.put(_putOn(look));
+      }
+      page.stale = true;
+    }
+    setState(() => _spreading = false);
+  }
+
+  /// Cuts the person out and paints [backdrop] behind them. While a finger
+  /// is still [moving] over the colours, the picture follows it.
+  Future<void> _paintBackdrop(Backdrop backdrop, {bool moving = false}) async {
+    final page = _current;
+    if (page == null || page.page.session == null) {
+      return;
+    }
+    final more = _mixing;
+    _mixing = moving;
+    if (!more && page.on<Backdrop>() == backdrop) {
+      return;
+    }
+    setState(
+      () => page.put(
+        _Edit.ops(context.l10n.editChipBackdrop(backdrop.label(context.l10n)), [
+          _cutOut(backdrop),
+        ], pick: backdrop),
+        more: more,
+      ),
+    );
+    await _render(page, quick: moving);
+  }
+
+  static BackgroundOp _cutOut(
+    Backdrop backdrop, {
+    List<BrushStroke> strokes = const [],
+  }) => BackgroundOp(
+    BackgroundSpec(
+      color: backdrop.color,
+      method: BackgroundMethod.segment,
+      strokes: strokes,
+    ),
+  );
+
+  Future<void> _removeBackdrop() async {
+    final page = _current;
+    if (page == null || page.on<Backdrop>() == null) {
+      return;
+    }
+    setState(page.takeBackdropOff);
+    await _render(page);
+  }
+
+  /// The brush over the cut-out. It works on the picture as it was when the
+  /// backdrop went on; a crop made since stays out of its way.
+  Future<void> _touchUp() async {
+    final page = _current;
+    final backdrop = page?.on<Backdrop>();
+    if (page == null || backdrop == null) {
+      return;
+    }
+    final before = page.on<_TouchUp>()?.strokes ?? const <BrushStroke>[];
+    final after = await showMatteBrush(
+      context,
+      color: Color(backdrop.color),
+      aspectRatio: page.aspect,
+      strokes: before,
+      view: (strokes) => _viewFor(
+        page,
+        (session) => session.viewBackdrop(
+          strokes == null ? null : _cutOut(backdrop, strokes: strokes),
+        ),
+      ),
+    );
+    if (after == null || !mounted || listEquals(after, before)) {
+      return;
+    }
+    await _apply(
+      _Edit.ops(
+        context.l10n.editChipTouchedUp,
+        const [],
+        pick: _TouchUp(after),
+      ),
+    );
+  }
+
+  /// The eraser on a paper. Another visit goes on with the strokes of the
+  /// last one, unless the picture got another frame since.
+  Future<void> _erase() async {
+    final page = _current;
+    if (page == null || page.page.session == null) {
+      return;
+    }
+    setState(_letGo);
+    final before = page.wiped;
+    final after = await showEraser(
+      context,
+      aspectRatio: page.aspect,
+      strokes: before,
+      view: (strokes) => _viewFor(
+        page,
+        (session) => session.viewWith(page.opsWiped(strokes ?? const [])),
+      ),
+    );
+    if (after == null || !mounted || listEquals(after, before)) {
+      return;
+    }
+    setState(() => page.wipe(after, context.l10n.brushErase));
+    await _render(page);
+  }
+
+  /// A picture of [page] for a screen that stays open over a lock: after it
+  /// the page has a fresh session, once that is there.
+  Future<Result<EditView, VaultFailure>> _viewFor(
+    _Page page,
+    Future<Result<EditView, VaultFailure>> Function(EditSession session) view,
+  ) async {
+    await Future<void>.value();
+    await _resuming;
+    final session = page.page.session;
+    return session == null || session.isClosed
+        ? const Err(OperationCancelled())
+        : await view(session);
+  }
+
+  /// Cutting somebody out takes a phone a second or more: it starts when
+  /// the colours come up, and is mostly done when one is tapped.
+  void _warmUp() {
+    final page = _current;
+    final session = page?.page.session;
+    _warming?.cancel();
+    _warming = null;
+    if (_panel == _Panel.backdrop &&
+        session != null &&
+        !session.isClosed &&
+        page!.on<Backdrop>() == null) {
+      final warming = _warming = CancellationToken();
+      unawaited(
+        session.viewBackdrop(_cutOut(Backdrop.usual.first), cancel: warming),
+      );
+    }
+  }
+
+  void _toggle(_Panel panel) {
+    setState(() {
+      _panel = _panel == panel ? _Panel.none : panel;
+      _letGo();
+    });
+    _warmUp();
+    unawaited(_show(_index));
+  }
 
   /// Another slider in the Adjust panel; the panel stays open.
-  void _pickTool(AdjustTool tool) => setState(() {
-    _tool = tool;
-    _dragging = null;
-  });
+  void _pickTool(AdjustTool tool) {
+    setState(() {
+      _tool = tool;
+      _letGo();
+    });
+    unawaited(_show(_index));
+  }
 
-  /// The slider let go: the page's sliders take the new value and its
-  /// preview re-renders. Moving the same slider again replaces its chip;
-  /// back to where it started drops it.
+  /// The slider under the finger: the picture follows it.
+  void _slide(double position) {
+    final page = _current;
+    final session = page?.page.session;
+    if (page == null || session == null || session.isClosed) {
+      return;
+    }
+    final now = session.adjustments;
+    _slid ??= (page: page, before: now);
+    setState(() => _dragging = position);
+    final next = _tool.write(now, _share(position));
+    if (next != now) {
+      session.setAdjustments(next);
+      unawaited(_render(page, quick: true));
+    }
+  }
+
+  static double _share(double position) =>
+      (position.round() / 100).clamp(-1.0, 1.0);
+
+  /// The slider let go at [position].
   Future<void> _commitAdjust(double position) async {
     final page = _current;
     final session = page?.page.session;
@@ -750,28 +1422,25 @@ class _EditScreenState extends ConsumerState<EditScreen> {
       return;
     }
     final tool = _tool;
-    final value = (position.round() / 100).clamp(-1.0, 1.0);
-    final current = session.adjustments;
-    final next = tool.write(current, value);
-    setState(() => _dragging = null);
-    if (next == current) {
-      return;
-    }
+    final before = _slid?.before ?? session.adjustments;
+    final next = tool.write(session.adjustments, _share(position));
     session.setAdjustments(next);
-    final label =
-        '${context.l10n.adjustTool(tool.name)} ${_signed(position.round())}';
     setState(() {
-      final last = page.edits.lastOrNull;
-      if (last != null && last.tool == tool) {
-        page.edits.removeLast();
-        if (next != last.before) {
-          page.edits.add(_Edit.adjust(label, tool, last.before!));
-        }
-      } else {
-        page.edits.add(_Edit.adjust(label, tool, current));
+      _slid = null;
+      _letGo();
+      if (next != before) {
+        page.slid(
+          tool,
+          before,
+          '${context.l10n.adjustTool(tool.name)} '
+          '${_signed(position.round())}',
+        );
       }
     });
-    await _render(page);
+    // Also when it is back where it was: what shows is a quick one.
+    if (next != before || page.quick || page.wasQuick) {
+      await _render(page);
+    }
   }
 
   /// Detect on the page as it stands, let the user adjust the corners
@@ -789,7 +1458,7 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     if (session.canDetect) {
       switch (await session.detect()) {
         case Ok(:final value):
-          initial = value;
+          initial = value?.inset(_margin);
         case Err(:final error):
           if (!mounted) {
             return;
@@ -806,8 +1475,9 @@ class _EditScreenState extends ConsumerState<EditScreen> {
       bytes: preview,
       aspectRatio: session.aspectRatio,
       detected: initial,
-      redetect: () async =>
-          session.canDetect ? (await session.detect()).okOrNull : null,
+      redetect: () async => session.canDetect
+          ? (await session.detect()).okOrNull?.inset(_margin)
+          : null,
       turns: turns,
     );
     if (result == null || !mounted) {
@@ -815,16 +1485,18 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     }
     final ops = [
       if (result.turns > 0) RotateOp(result.turns),
-      if (!result.isFullFrame) PerspectiveOp(result.quad),
+      if (!result.isFullFrame) _flatten(session, result.quad),
     ];
     if (ops.isEmpty) {
       return;
     }
     await _apply(
-      result.isFullFrame
-          ? context.l10n.editChipRotated
-          : context.l10n.editChipStraightened,
-      ops,
+      _Edit.ops(
+        result.isFullFrame
+            ? context.l10n.editChipRotated
+            : context.l10n.editChipStraightened,
+        ops,
+      ),
     );
   }
 
@@ -862,30 +1534,30 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     final outcome = await showScanner(
       Navigator.of(context),
       type: type,
-      pickMany: type == EntryType.document,
+      several: type == EntryType.document,
     );
     if (outcome == null || !mounted) {
       return;
     }
+    // One look for the whole document, when that is what it has so far.
+    final look = _sameEverywhere ? _current?.on<DocumentFilter>() : null;
+    final inherits = look == null ? null : _putOn(look);
     setState(() => _adding = true);
-    final graph = ref.read(appGraphProvider);
     var at = switch (role) {
       AssetRole.idFront => 0,
       AssetRole.idBack => _pages.length,
       _ => before ? _index : _index + 1,
     };
     final added = <_Page>[];
-    for (final (i, source) in outcome.sources.indexed) {
-      final sealed = await graph.sealCapture(source);
+    for (final shot in outcome.shots) {
+      final sealed = await _seal(shot);
       if (!mounted) {
         return;
       }
       switch (sealed) {
         case Ok(:final value):
-          final page = _Page(
-            EditorPage.capture(value, role: role),
-            hint: outcome.hints?.elementAtOrNull(i),
-          );
+          final page = _Page(EditorPage.capture(value, role: role), shot: shot)
+            ..inherits = inherits;
           _pages.insert(at++, page);
           added.add(page);
         case Err(:final error):
@@ -912,14 +1584,8 @@ class _EditScreenState extends ConsumerState<EditScreen> {
         curve: DokkiCurves.standard,
       );
     }
-    if (type == EntryType.document) {
-      await _autoStraighten(added.first, animate: true);
-      for (final page in added.skip(1)) {
-        await _autoStraighten(page, animate: false);
-      }
-    } else {
-      await _show(target);
-    }
+    // After the ones that are still at it.
+    await (_framing = _framing.then((_) => _frame()));
   }
 
   /// Takes a page added in this editor back out (nothing of it was ever
@@ -935,6 +1601,7 @@ class _EditScreenState extends ConsumerState<EditScreen> {
       _index = at.clamp(0, _pages.length - 1);
       _panel = _Panel.none;
     });
+    page.looks.dispose();
     unawaited(_saveEditor.discard([page.page]));
     if (_pager.hasClients) {
       _pager.jumpToPage(_index);
@@ -957,13 +1624,47 @@ class _EditScreenState extends ConsumerState<EditScreen> {
 
   // ── Saving and leaving ─────────────────────────────────────────────────
 
+  /// What a new entry is called: always asked, since it is also the
+  /// file's name when shared or downloaded. `null`: back to the editor.
+  Future<NamedItem?> _askName(EditNew target) async {
+    final folders = ref.read(foldersProvider).valueOrNull ?? const <Folder>[];
+    return askItemName(
+      context,
+      type: _type,
+      slot: target.slot,
+      folder: folders.where((f) => f.id == target.folderId).firstOrNull,
+      fileName: target.outcome.shots.firstOrNull?.source.displayName,
+      preview: _pages.firstOrNull?.preview,
+      pages: _pages.length,
+      paper: _paper,
+    );
+  }
+
   Future<void> _save() async {
     final l = context.l10n;
+    setState(() => _panel = _Panel.none);
+    NamedItem? named;
+    if (widget.target case final EditNew target) {
+      named = await _askName(target);
+      if (named == null || !mounted) {
+        return;
+      }
+      if (named.type != _type) {
+        _kind = named.type;
+      }
+    }
     setState(() {
       _saving = true;
       _panel = _Panel.none;
       _savingWhat = l.editSaving;
     });
+    // Pages at the back of a long scan may still be waiting to be
+    // straightened; none is saved as it was photographed.
+    await _framing;
+    if (!mounted) {
+      return;
+    }
+    _pages.where((page) => page.tracing != null).forEach(_finishTrace);
     final graph = ref.read(appGraphProvider);
     final pages = [for (final p in _pages) p.page];
     void progress(int done, int? total) {
@@ -974,13 +1675,22 @@ class _EditScreenState extends ConsumerState<EditScreen> {
 
     final Result<EditorSaved, VaultFailure> saved;
     switch (widget.target) {
-      case EditNew(:final folderId):
-        final type = _type;
-        final title = await untitledTitleFor(ref, l, type);
+      case EditNew(:final folderId, :final slot):
         saved = await graph.saveEditor.createEntry(
-          type: type,
+          type: named!.type,
           pages: pages,
-          title: title,
+          title: named.title,
+          tags: [
+            ...named.tags,
+            // Made for this place of the kit, so it is in it.
+            if (slot != null)
+              graph.kitPlaces.tagFor(
+                slot,
+                person: folderId,
+                folder: folderId,
+                own: ref.read(ownFoldersProvider),
+              ),
+          ],
           folderId: folderId,
           progress: progress,
         );
@@ -1016,46 +1726,6 @@ class _EditScreenState extends ConsumerState<EditScreen> {
     }
   }
 
-  /// `true` — every page / both sides; `false` — this one; `null` —
-  /// dismissed, the filter is not applied.
-  Future<bool?> _askFilterScope(int count) {
-    final isId = _type == EntryType.id;
-    return showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(
-          isId
-              ? context.l10n.editApplyBothSidesTitle
-              : context.l10n.editApplyAllPagesTitle,
-        ),
-        content: Text(
-          isId
-              ? context.l10n.editApplyBothSidesBody
-              : context.l10n.editApplyAllPagesBody(count),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(
-              isId
-                  ? context.l10n.editThisSideOnly
-                  : context.l10n.editThisPageOnly,
-            ),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(
-              isId
-                  ? context.l10n.editBothSides
-                  : context.l10n.editAllPages(count),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Future<void> _close() async {
     if (_saving) {
       return;
@@ -1064,10 +1734,10 @@ class _EditScreenState extends ConsumerState<EditScreen> {
       final l = context.l10n;
       final discard = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
-          title: Text(_isNew ? l.editorDiscardNewTitle : l.editDiscardTitle),
-          content: Text(_isNew ? l.editorDiscardNewBody : l.editDiscardBody),
-          actions: [
+        builder: (context) => QuestionDialog(
+          title: _isNew ? l.editorDiscardNewTitle : l.editDiscardTitle,
+          message: _isNew ? l.editorDiscardNewBody : l.editDiscardBody,
+          answers: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
               child: Text(l.editKeepEditing),
@@ -1143,12 +1813,9 @@ class _EditScreenState extends ConsumerState<EditScreen> {
                             ? l.editorNewTitle(_type.name)
                             : l.editTitle,
                         label: _label(_index),
-                        canUndo: _ready && edits.isNotEmpty,
-                        canSave: _canSave,
-                        saving: _saving,
+                        canUndo: _ready && (page?.canUndo ?? false),
                         onClose: _saving ? null : _close,
                         onUndo: _undo,
-                        onSave: _save,
                       ),
                       Expanded(
                         child: Stack(
@@ -1168,17 +1835,59 @@ class _EditScreenState extends ConsumerState<EditScreen> {
                               onPageChanged: (i) {
                                 setState(() {
                                   _index = i;
-                                  _panel = _Panel.none;
-                                  _dragging = null;
+                                  // The looks and the sliders stay up for
+                                  // the next page.
+                                  if (_panel == _Panel.backdrop) {
+                                    _panel = _Panel.none;
+                                  }
+                                  _letGo();
                                 });
+                                _warmUp();
                                 unawaited(_show(i));
                               },
-                              itemBuilder: (context, i) => _PageCanvas(
+                              // A finger that stays on the picture asks for
+                              // the same as the Before button.
+                              itemBuilder: (context, i) => GestureDetector(
                                 key: ObjectKey(_pages[i]),
-                                page: _pages[i],
-                                onTraced: () => _finishTrace(_pages[i]),
+                                onLongPressStart: (_) => _showBefore(true),
+                                onLongPressEnd: (_) => _showBefore(false),
+                                onLongPressCancel: () => _showBefore(false),
+                                child: _PageCanvas(
+                                  page: _pages[i],
+                                  before:
+                                      _showsBefore &&
+                                      i == _index &&
+                                      _pages[i].isTouched,
+                                  onTraced: () => _finishTrace(_pages[i]),
+                                ),
                               ),
                             ),
+                            if (!_blocked &&
+                                page != null &&
+                                page.isTouched &&
+                                page.tracing == null)
+                              Positioned.fill(
+                                child: LayoutBuilder(
+                                  builder: (context, canvas) {
+                                    // Where the picture is small the
+                                    // button makes room for it.
+                                    final low = canvas.maxHeight < 260;
+                                    return Align(
+                                      alignment: canvas.maxHeight < 170
+                                          // Beside the + for a page before.
+                                          ? const Alignment(-0.5, 1)
+                                          : low
+                                          ? Alignment.bottomLeft
+                                          : Alignment.bottomCenter,
+                                      child: BeforeButton(
+                                        key: ObjectKey(page),
+                                        compact: low,
+                                        onChanged: _showBefore,
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
                             if (places != null) ...[
                               if (places.before)
                                 Align(
@@ -1225,30 +1934,60 @@ class _EditScreenState extends ConsumerState<EditScreen> {
               ),
               // The panel's own surface runs under a three-button
               // navigation bar; its controls stop above it.
-              _BottomPanel(
-                edits: edits,
-                canDetect: session?.canDetect ?? false,
-                ready: _ready,
-                panel: _panel,
-                tool: _tool,
-                sliderValue: sliderValue,
-                sliderEnabled: _ready,
-                onSliderChanged: (v) => setState(() => _dragging = v),
-                onSliderEnd: _commitAdjust,
-                onPickTool: _pickTool,
-                onToggle: _toggle,
-                backdrop: _backdrop,
-                onBackdrop: (b) => setState(() => _backdrop = b),
-                onApplyBackdrop: _applyBackdrop,
-                showBackdrop: _type == EntryType.photo,
-                filters: DocumentFilter.forType(_type),
-                onFilter: _chooseFilter,
-                onCrop: _crop,
-                onRemovePage: (page?.page.isNew ?? false) && _pages.length > 1
-                    ? _removePage
-                    : null,
-                hint: hint,
-                scheme: scheme,
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  // The photo keeps the rest: every tool is about it.
+                  maxHeight: MediaQuery.sizeOf(context).height * 0.64,
+                ),
+                child: _BottomPanel(
+                  edits: edits,
+                  canDetect: session?.canDetect ?? false,
+                  ready: _ready,
+                  panel: _panel,
+                  tool: _tool,
+                  sliderValue: sliderValue,
+                  sliderEnabled: _ready,
+                  onSliderChanged: _slide,
+                  onSliderEnd: _commitAdjust,
+                  onPickTool: _pickTool,
+                  onToggle: _toggle,
+                  backdrop: page?.on<Backdrop>(),
+                  onBackdrop: _paintBackdrop,
+                  onTouchUp: _touchUp,
+                  onRemoveBackdrop: _removeBackdrop,
+                  showBackdrop: _type == EntryType.photo,
+                  onErase: _ready && (page?.settled ?? false) ? _erase : null,
+                  looks: page == null
+                      ? const SizedBox.shrink()
+                      : _LookPanel(
+                          strip: LookStrip(
+                            key: ObjectKey(page),
+                            looks: _looks,
+                            on: page.on<DocumentFilter>(),
+                            pictures: page.looks,
+                            page: page.preview,
+                            aspect: page.aspect,
+                            enabled: _ready,
+                            onPick: _chooseLook,
+                          ),
+                          pages: _pages.length,
+                          sides: _type == EntryType.id,
+                          on: page.on<DocumentFilter>() != null,
+                          everywhere: _sameEverywhere,
+                          busy: _spreading,
+                          onEverywhere: _ready && !_spreading
+                              ? _lookEverywhere
+                              : null,
+                        ),
+                  onCrop: _crop,
+                  onRemovePage: (page?.page.isNew ?? false) && _pages.length > 1
+                      ? _removePage
+                      : null,
+                  hint: hint,
+                  scheme: scheme,
+                  saving: _saving,
+                  onSave: _canSave ? _save : null,
+                ),
               ),
             ],
           ),
@@ -1263,21 +2002,15 @@ class _TopBar extends StatelessWidget {
     required this.title,
     required this.label,
     required this.canUndo,
-    required this.canSave,
-    required this.saving,
     required this.onClose,
     required this.onUndo,
-    required this.onSave,
   });
 
   final String title;
   final String label;
   final bool canUndo;
-  final bool canSave;
-  final bool saving;
   final VoidCallback? onClose;
   final VoidCallback onUndo;
-  final VoidCallback onSave;
 
   @override
   Widget build(BuildContext context) {
@@ -1302,11 +2035,9 @@ class _TopBar extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                FittingText(
                   title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: text.titleMedium?.copyWith(color: Colors.white),
+                  style: text.titleMedium!.copyWith(color: Colors.white),
                 ),
                 AnimatedSwitcher(
                   duration: DokkiDuration.fast,
@@ -1332,28 +2063,6 @@ class _TopBar extends StatelessWidget {
             color: Colors.white,
             disabledColor: Colors.white24,
           ),
-          const SizedBox(width: DokkiSpace.xs),
-          // Sized here on purpose: the app's FilledButton theme is
-          // full-width (`Size.fromHeight`), which in a row means "as wide
-          // as the row" — this stays a pill.
-          FilledButton(
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 40),
-              padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.lg),
-              shape: const StadiumBorder(),
-              backgroundColor: Colors.white,
-              foregroundColor: _canvas,
-              disabledBackgroundColor: Colors.white12,
-              disabledForegroundColor: Colors.white38,
-            ),
-            onPressed: canSave ? onSave : null,
-            child: saving
-                ? const SizedBox.square(
-                    dimension: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text(context.l10n.commonSave),
-          ),
         ],
       ),
     );
@@ -1364,10 +2073,21 @@ class _TopBar extends StatelessWidget {
 /// dimmed under a spinner while it renders, and — on a page just
 /// scanned — the outline of its corners being traced.
 class _PageCanvas extends StatelessWidget {
-  const _PageCanvas({required this.page, required this.onTraced, super.key});
+  const _PageCanvas({
+    required this.page,
+    required this.before,
+    required this.onTraced,
+  });
 
   final _Page page;
+
+  /// Shows the picture as it was instead.
+  final bool before;
   final VoidCallback onTraced;
+
+  /// Nearly square, unlike the app's cards: whether a page was cut right
+  /// shows in its corners.
+  static final _corners = BorderRadius.circular(4);
 
   @override
   Widget build(BuildContext context) {
@@ -1382,23 +2102,41 @@ class _PageCanvas extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final rect = CornerEditor.imageRect(
+          final was = before ? page.before : null;
+          Rect fit(double aspect) => CornerEditor.imageRect(
             constraints.biggest,
-            page.aspect <= 0 ? 3 / 4 : page.aspect,
+            aspect <= 0 ? 3 / 4 : aspect,
           );
+          final rect = fit(page.aspect);
           return Stack(
             fit: StackFit.expand,
             children: [
-              if (preview != null)
+              if (was != null)
+                // At once and in the same place: that is how a difference
+                // is seen.
+                Positioned.fromRect(
+                  rect: fit(was.aspectRatio),
+                  child: ClipRRect(
+                    borderRadius: _corners,
+                    child: Image.memory(
+                      was.bytes,
+                      key: const ValueKey('before'),
+                      fit: BoxFit.fill,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
+                  ),
+                )
+              else if (preview != null)
                 Positioned.fromRect(
                   rect: rect,
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(DokkiRadius.card),
+                    borderRadius: _corners,
                     child: AnimatedSwitcher(
                       duration: DokkiDuration.normal,
                       child: Image.memory(
                         preview,
-                        key: ValueKey(identityHashCode(preview)),
+                        key: ValueKey(page.look),
                         fit: BoxFit.fill,
                         width: rect.width,
                         height: rect.height,
@@ -1420,17 +2158,13 @@ class _PageCanvas extends StatelessWidget {
                   rect: rect,
                   child: _TraceOverlay(quad: quad, onDone: onTraced),
                 ),
-              if (preview == null || page.rendering)
-                const IgnorePointer(
-                  child: Center(
-                    child: SizedBox.square(
-                      dimension: 32,
-                      child: CircularProgressIndicator(
-                        color: Colors.white70,
-                        strokeWidth: 2.5,
-                      ),
-                    ),
-                  ),
+              if (preview == null ||
+                  (page.rendering && !page.quick && !page.wasQuick))
+                _Working(
+                  caption: page.on<Backdrop>() == null
+                      ? null
+                      : context.l10n.backdropWorking,
+                  late: preview != null,
                 ),
             ],
           );
@@ -1577,6 +2311,70 @@ class _AddPageButton extends StatelessWidget {
   }
 }
 
+/// The picture is being made: a spinner over the last one — [late], so
+/// that what takes no time shows none — and, when it does take a while,
+/// what the phone is busy with.
+class _Working extends StatelessWidget {
+  const _Working({required this.caption, required this.late});
+
+  final String? caption;
+  final bool late;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: TweenAnimationBuilder<double>(
+      tween: Tween(begin: late ? 0 : 0.5, end: 1),
+      duration: const Duration(milliseconds: 1200),
+      builder: (context, t, child) => Opacity(
+        opacity: ((t - 0.2) * 5).clamp(0, 1),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.black38,
+                shape: BoxShape.circle,
+              ),
+              child: Padding(
+                padding: EdgeInsets.all(DokkiSpace.md),
+                child: SizedBox.square(
+                  dimension: 32,
+                  child: CircularProgressIndicator(
+                    color: Colors.white,
+                    strokeWidth: 2.5,
+                  ),
+                ),
+              ),
+            ),
+            if (caption case final caption?)
+              Opacity(
+                opacity: ((t - 0.7) * 5).clamp(0, 1),
+                child: Container(
+                  margin: const EdgeInsets.only(top: DokkiSpace.md),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: DokkiSpace.md,
+                    vertical: DokkiSpace.xs,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black54,
+                    borderRadius: BorderRadius.circular(DokkiRadius.chip),
+                  ),
+                  child: Text(
+                    caption,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.labelLarge?.copyWith(color: Colors.white),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 /// Work in progress over the canvas: a veil, a spinner and what is
 /// happening.
 class _Busy extends StatelessWidget {
@@ -1609,6 +2407,113 @@ class _Busy extends StatelessWidget {
   );
 }
 
+/// The looks as tiles, and with several pages the one button that gives the
+/// chosen look to all of them.
+class _LookPanel extends StatelessWidget {
+  const _LookPanel({
+    required this.strip,
+    required this.pages,
+    required this.sides,
+    required this.on,
+    required this.everywhere,
+    required this.busy,
+    required this.onEverywhere,
+  });
+
+  final Widget strip;
+  final int pages;
+
+  /// The pages are the two sides of a card.
+  final bool sides;
+
+  /// The page in view has a look, and [everywhere]: all of them have the
+  /// same one.
+  final bool on;
+  final bool everywhere;
+  final bool busy;
+  final VoidCallback? onEverywhere;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    final several = pages > 1 && (on || !everywhere);
+    return Padding(
+      padding: const EdgeInsets.only(top: DokkiSpace.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          strip,
+          AnimatedSize(
+            duration: DokkiDuration.fast,
+            alignment: Alignment.topCenter,
+            child: !several
+                ? const SizedBox(width: double.infinity)
+                : Padding(
+                    padding: const EdgeInsets.only(top: DokkiSpace.sm),
+                    child: AnimatedSwitcher(
+                      duration: DokkiDuration.fast,
+                      child: everywhere
+                          ? SizedBox(
+                              key: const ValueKey('done'),
+                              height: 48,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    Icons.check_rounded,
+                                    size: 18,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: DokkiSpace.sm),
+                                  Flexible(
+                                    child: TightLabel(
+                                      sides
+                                          ? l.editOnBothSides
+                                          : l.editOnAllPages(pages),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelLarge
+                                          ?.copyWith(
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : SizedBox(
+                              key: const ValueKey('offer'),
+                              height: 48,
+                              child: FilledButton.tonalIcon(
+                                onPressed: onEverywhere,
+                                icon: busy
+                                    ? const SizedBox.square(
+                                        dimension: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(
+                                        Icons.library_add_check_outlined,
+                                        size: 20,
+                                      ),
+                                label: TightLabel(
+                                  sides
+                                      ? l.editUseOnBothSides
+                                      : l.editUseOnAllPages(pages),
+                                ),
+                              ),
+                            ),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _BottomPanel extends StatelessWidget {
   const _BottomPanel({
     required this.edits,
@@ -1624,14 +2529,17 @@ class _BottomPanel extends StatelessWidget {
     required this.onToggle,
     required this.backdrop,
     required this.onBackdrop,
-    required this.onApplyBackdrop,
+    required this.onTouchUp,
+    required this.onRemoveBackdrop,
     required this.showBackdrop,
-    required this.filters,
-    required this.onFilter,
+    required this.onErase,
+    required this.looks,
     required this.onCrop,
     required this.onRemovePage,
     required this.hint,
     required this.scheme,
+    required this.saving,
+    required this.onSave,
   });
 
   final List<_Edit> edits;
@@ -1645,16 +2553,20 @@ class _BottomPanel extends StatelessWidget {
   final ValueChanged<double> onSliderEnd;
   final ValueChanged<AdjustTool> onPickTool;
   final ValueChanged<_Panel> onToggle;
-  final _Backdrop backdrop;
-  final ValueChanged<_Backdrop> onBackdrop;
-  final VoidCallback onApplyBackdrop;
 
-  /// A backdrop is a portrait idea: only a photo offers it.
+  /// What is behind the person now; a tap on another colour paints that.
+  final Backdrop? backdrop;
+  final void Function(Backdrop backdrop, {bool moving}) onBackdrop;
+  final VoidCallback onTouchUp;
+  final VoidCallback onRemoveBackdrop;
+
+  /// A backdrop is a portrait idea: only a photo offers it. Everything else
+  /// is on paper, and has the eraser there.
   final bool showBackdrop;
+  final VoidCallback? onErase;
 
-  /// The filter chips for this entry's type; a tap applies one.
-  final List<DocumentFilter> filters;
-  final ValueChanged<DocumentFilter> onFilter;
+  /// What the Filter tool opens.
+  final Widget looks;
 
   /// The frame: crop, rotate and straighten in one place.
   final VoidCallback onCrop;
@@ -1663,46 +2575,61 @@ class _BottomPanel extends StatelessWidget {
   final VoidCallback? onRemovePage;
   final String hint;
   final ColorScheme scheme;
+  final bool saving;
+
+  /// `null` while there is nothing to save yet, or work is under way.
+  final VoidCallback? onSave;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final l = context.l10n;
+    // The rows of chips are as high as their words need.
+    final textScale = math.max<double>(
+      1,
+      MediaQuery.textScalerOf(context).scale(1),
+    );
     // Few and big (2026-12-22, like Instagram's editor): the frame, the
-    // looks, the fine-tuning, and a photo's backdrop. Rotate and
-    // Straighten live in Crop; the sliders live in Adjust.
+    // looks, the fine-tuning, and a photo's backdrop or a paper's eraser.
+    // Rotate and Straighten live in Crop; the sliders live in Adjust.
     final tools = <Widget>[
       // A page just added (and so never saved) can go again; first in the
       // row, where a retake is looked for.
       if (onRemovePage != null)
-        _Tool(
+        ToolButton(
           icon: Icons.delete_outline_rounded,
           label: l.editorRemovePage,
           onTap: ready ? onRemovePage : null,
         ),
-      _Tool(
+      ToolButton(
         icon: Icons.crop_rotate_rounded,
         label: l.editToolCrop,
         onTap: ready ? onCrop : null,
       ),
-      _Tool(
+      ToolButton(
         icon: Icons.auto_fix_high_outlined,
         label: l.editToolFilter,
         active: panel == _Panel.filter,
         onTap: ready ? () => onToggle(_Panel.filter) : null,
       ),
-      _Tool(
+      ToolButton(
         icon: Icons.tune_rounded,
         label: l.adjustTool('adjust'),
         active: panel == _Panel.adjust,
         onTap: sliderEnabled ? () => onToggle(_Panel.adjust) : null,
       ),
       if (showBackdrop)
-        _Tool(
+        ToolButton(
           icon: Icons.format_paint_outlined,
           label: l.editToolBackdrop,
           active: panel == _Panel.backdrop,
           onTap: ready ? () => onToggle(_Panel.backdrop) : null,
+        )
+      else
+        ToolButton(
+          icon: Icons.cleaning_services_outlined,
+          label: l.brushErase,
+          onTap: onErase,
         ),
     ];
     return DecoratedBox(
@@ -1715,165 +2642,188 @@ class _BottomPanel extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.only(
-            top: DokkiSpace.md,
-            bottom: DokkiSpace.md,
-          ),
+          padding: const EdgeInsets.symmetric(vertical: DokkiSpace.md),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // What is lined up on this page, newest last — the Undo
-              // target.
-              AnimatedSize(
-                duration: DokkiDuration.fast,
-                alignment: Alignment.topCenter,
-                child: edits.isEmpty
-                    ? const SizedBox(width: double.infinity)
-                    : Padding(
-                        padding: const EdgeInsets.only(bottom: DokkiSpace.sm),
-                        child: SizedBox(
-                          height: 32,
-                          child: ListView.separated(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: DokkiSpace.lg,
-                            ),
-                            scrollDirection: Axis.horizontal,
-                            itemCount: edits.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(width: DokkiSpace.xs),
-                            itemBuilder: (context, i) => Chip(
-                              label: Text(edits[i].label),
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              avatar: Icon(
-                                Icons.check,
-                                size: 16,
-                                color: scheme.primary,
+              // On a small phone, or with large text, an open tool can need
+              // more than its share: then this part scrolls, from the foot
+              // up so the tool shows first, and Save stays where it is.
+              Flexible(
+                child: SingleChildScrollView(
+                  reverse: true,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // What is lined up on this page, newest last — the Undo
+                      // target.
+                      AnimatedSize(
+                        duration: DokkiDuration.fast,
+                        alignment: Alignment.topCenter,
+                        // The tile with the ring says it, and the
+                        // picture can use the room.
+                        child: edits.isEmpty || panel == _Panel.filter
+                            ? const SizedBox(width: double.infinity)
+                            : Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: DokkiSpace.sm,
+                                ),
+                                child: SizedBox(
+                                  height: 12 + 20 * textScale,
+                                  child: ListView.separated(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: DokkiSpace.gutter,
+                                    ),
+                                    scrollDirection: Axis.horizontal,
+                                    itemCount: edits.length,
+                                    separatorBuilder: (_, _) =>
+                                        const SizedBox(width: DokkiSpace.xs),
+                                    itemBuilder: (context, i) => Chip(
+                                      label: Text(edits[i].label),
+                                      // The tick stands in a square of its own, so
+                                      // it brings the space before the word along.
+                                      labelPadding:
+                                          const EdgeInsetsDirectional.only(
+                                            end: DokkiSpace.md,
+                                          ),
+                                      visualDensity: VisualDensity.compact,
+                                      padding: const EdgeInsetsDirectional.only(
+                                        start: DokkiSpace.xs,
+                                        top: DokkiSpace.xs,
+                                        bottom: DokkiSpace.xs,
+                                      ),
+                                      avatar: const Icon(
+                                        Icons.check,
+                                        size: 16,
+                                        color: DokkiColors.ink,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
+                      ),
+                      // What the picture is and what Save does — until a tool is
+                      // open, which says what it does itself.
+                      AnimatedSize(
+                        duration: DokkiDuration.fast,
+                        alignment: Alignment.topCenter,
+                        child: panel != _Panel.none
+                            ? const SizedBox(width: double.infinity)
+                            : Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  DokkiSpace.gutter,
+                                  0,
+                                  DokkiSpace.gutter,
+                                  DokkiSpace.md,
+                                ),
+                                child: AnimatedSwitcher(
+                                  duration: DokkiDuration.fast,
+                                  child: Text(
+                                    hint,
+                                    key: ValueKey(hint),
+                                    textAlign: TextAlign.center,
+                                    style: text.bodySmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: DokkiSpace.sm,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (final tool in tools) Expanded(child: tool),
+                          ],
                         ),
                       ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.lg),
-                child: AnimatedSwitcher(
-                  duration: DokkiDuration.fast,
-                  child: Text(
-                    hint,
-                    key: ValueKey(hint),
-                    textAlign: TextAlign.center,
-                    style: text.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
+                      AnimatedSize(
+                        duration: DokkiDuration.normal,
+                        curve: DokkiCurves.standard,
+                        alignment: Alignment.topCenter,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: DokkiSpace.gutter,
+                          ),
+                          child: switch (panel) {
+                            _Panel.none => const SizedBox(
+                              width: double.infinity,
+                            ),
+                            _Panel.adjust => Column(
+                              key: const ValueKey('adjust'),
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const SizedBox(height: DokkiSpace.md),
+                                // Which slider: one tap apart, the panel stays.
+                                ChipStrip(
+                                  children: [
+                                    for (final t in AdjustTool.values)
+                                      ChoiceChip(
+                                        avatar: Icon(
+                                          t.icon,
+                                          size: 18,
+                                          color: t == tool
+                                              ? DokkiColors.cream
+                                              : DokkiColors.ink,
+                                        ),
+                                        showCheckmark: false,
+                                        label: Text(l.adjustTool(t.name)),
+                                        selected: t == tool,
+                                        onSelected: sliderEnabled
+                                            ? (_) => onPickTool(t)
+                                            : null,
+                                      ),
+                                  ],
+                                ),
+                                _AdjustPanel(
+                                  key: ValueKey(tool),
+                                  tool: tool,
+                                  value: sliderValue,
+                                  enabled: sliderEnabled,
+                                  onChanged: onSliderChanged,
+                                  onChangeEnd: onSliderEnd,
+                                ),
+                              ],
+                            ),
+                            _Panel.filter => KeyedSubtree(
+                              key: const ValueKey('filter'),
+                              child: looks,
+                            ),
+                            _Panel.backdrop => BackdropPanel(
+                              key: const ValueKey('backdrop'),
+                              on: backdrop,
+                              enabled: ready,
+                              onPick: onBackdrop,
+                              onTouchUp: onTouchUp,
+                              onRemove: onRemoveBackdrop,
+                            ),
+                          },
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
               const SizedBox(height: DokkiSpace.md),
+              // Where the thumb is, the size of the app's other main
+              // buttons.
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: DokkiSpace.sm),
-                child: Row(
-                  children: [for (final tool in tools) Expanded(child: tool)],
+                padding: const EdgeInsets.symmetric(
+                  horizontal: DokkiSpace.gutter,
                 ),
-              ),
-              AnimatedSize(
-                duration: DokkiDuration.normal,
-                curve: DokkiCurves.standard,
-                alignment: Alignment.topCenter,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: DokkiSpace.lg,
-                  ),
-                  child: switch (panel) {
-                    _Panel.none => const SizedBox(width: double.infinity),
-                    _Panel.adjust => Column(
-                      key: const ValueKey('adjust'),
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const SizedBox(height: DokkiSpace.md),
-                        // Which slider: one tap apart, the panel stays.
-                        SizedBox(
-                          height: 40,
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: AdjustTool.values.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(width: DokkiSpace.xs),
-                            itemBuilder: (context, i) {
-                              final t = AdjustTool.values[i];
-                              return ChoiceChip(
-                                avatar: Icon(t.icon, size: 18),
-                                showCheckmark: false,
-                                label: Text(l.adjustTool(t.name)),
-                                selected: t == tool,
-                                onSelected: sliderEnabled
-                                    ? (_) => onPickTool(t)
-                                    : null,
-                              );
-                            },
-                          ),
-                        ),
-                        _AdjustPanel(
-                          key: ValueKey(tool),
-                          tool: tool,
-                          value: sliderValue,
-                          enabled: sliderEnabled,
-                          onChanged: onSliderChanged,
-                          onChangeEnd: onSliderEnd,
-                        ),
-                      ],
-                    ),
-                    _Panel.filter => Padding(
-                      key: const ValueKey('filter'),
-                      padding: const EdgeInsets.only(top: DokkiSpace.md),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Wrap(
-                            spacing: DokkiSpace.sm,
-                            runSpacing: DokkiSpace.xs,
-                            children: [
-                              for (final f in filters)
-                                ActionChip(
-                                  label: Text(context.l10n.filterName(f.name)),
-                                  onPressed: ready ? () => onFilter(f) : null,
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: DokkiSpace.sm),
-                          Text(
-                            context.l10n.editFilterSubtitle,
-                            style: text.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    _Panel.backdrop => _PanelBody(
-                      key: const ValueKey('backdrop'),
-                      subtitle: context.l10n.editBackdropSubtitle,
-                      control: Wrap(
-                        spacing: DokkiSpace.sm,
-                        runSpacing: DokkiSpace.xs,
-                        children: [
-                          for (final b in _backdrops)
-                            ChoiceChip(
-                              avatar: CircleAvatar(
-                                backgroundColor: Color(b.color),
-                                radius: 8,
-                              ),
-                              label: Text(b.label(context.l10n)),
-                              selected: backdrop.id == b.id,
-                              onSelected: (_) => onBackdrop(b),
-                            ),
-                        ],
-                      ),
-                      action: context.l10n.editReplaceBackground,
-                      onApply: ready ? onApplyBackdrop : null,
-                    ),
-                  },
+                child: FilledButton(
+                  onPressed: onSave,
+                  child: saving
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(l.commonSave),
                 ),
               ),
             ],
@@ -1885,7 +2835,7 @@ class _BottomPanel extends StatelessWidget {
 }
 
 /// One slider: its name and value, the track, and Reset back to the
-/// middle. The preview follows on release, not on every pixel of drag.
+/// middle.
 class _AdjustPanel extends StatelessWidget {
   const _AdjustPanel({
     required this.tool,
@@ -1940,123 +2890,13 @@ class _AdjustPanel extends StatelessWidget {
             min: min,
             max: 100,
             divisions: tool.signed ? 200 : 100,
+            // As wide as the row above it and Save below.
+            padding: const EdgeInsets.symmetric(vertical: 14),
             label: _signed(shown.round()),
             onChanged: enabled ? onChanged : null,
             onChangeEnd: enabled ? onChangeEnd : null,
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _PanelBody extends StatelessWidget {
-  const _PanelBody({
-    required this.subtitle,
-    required this.control,
-    required this.action,
-    required this.onApply,
-    super.key,
-  });
-
-  final String subtitle;
-  final Widget control;
-  final String action;
-  final VoidCallback? onApply;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.only(top: DokkiSpace.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          control,
-          const SizedBox(height: DokkiSpace.sm),
-          Text(
-            subtitle,
-            style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: DokkiSpace.sm),
-          FilledButton.tonal(onPressed: onApply, child: Text(action)),
-        ],
-      ),
-    );
-  }
-}
-
-/// A round tool button with its name under it; [active] while its
-/// panel is open. Fixed width, so a row of them can scroll.
-class _Tool extends StatelessWidget {
-  const _Tool({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.active = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
-  final bool active;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Semantics(
-      button: true,
-      selected: active,
-      label: label,
-      excludeSemantics: true,
-      child: PressScale(
-        scale: 0.9,
-        enabled: onTap != null,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(DokkiRadius.tile),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: DokkiSpace.xs),
-            child: AnimatedOpacity(
-              duration: DokkiDuration.fast,
-              opacity: onTap == null ? 0.4 : 1,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Thumb-sized: 60 dp round, like a photo editor's.
-                  AnimatedContainer(
-                    duration: DokkiDuration.normal,
-                    curve: DokkiSprings.snappy,
-                    width: 60,
-                    height: 60,
-                    decoration: BoxDecoration(
-                      color: active
-                          ? scheme.primary
-                          : scheme.surfaceContainerHighest,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      icon,
-                      size: 28,
-                      color: active ? scheme.onPrimary : scheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: DokkiSpace.xs),
-                  Text(
-                    label,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                    ),
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

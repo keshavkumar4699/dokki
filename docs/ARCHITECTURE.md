@@ -13,7 +13,7 @@ I have made the following assumptions. Each one is a lever that materially chang
 |---|---|---|---|
 | A1 | `minSdk = 26` (Android 8.0), `targetSdk` current | Keystore AES-GCM, `StrongBox` at 28, `setUserAuthenticationParameters` at 30 | Below 26 forces a weaker key story and a fallback path |
 | A2 | Multi-device sync is a **v1.x** goal, not v1.0 | Conflict machinery is ~30% of total complexity | If v1.0, Phase 7 moves earlier and Phases 4/8 slip |
-| A3 | A **recovery passphrase is mandatory** before sync can be enabled | Without it, device loss = permanent data loss | If optional, we must ship a very loud irreversible-loss warning |
+| A3 | A **recovery passphrase is mandatory** before sync can be enabled *(revised 2026-12-22: dokki makes the secret itself and keeps it with the backup, ADR 0011)* | Without it, device loss = permanent data loss | If optional, we must ship a very loud irreversible-loss warning |
 | A4 | Single user per vault (no sharing, no multi-tenant) in v1 | Removes key-sharing / re-encryption-for-recipient design | Sharing needs per-object key wrapping from day one |
 | A5 | APK size budget allows OpenCV **only** from Phase 8, via ABI-split App Bundle | OpenCV adds ~20–40 MB per ABI | If budget is tight, Phase 8 needs a smaller CV kernel set written by hand |
 | A6 | Drive scope will be `drive.appdata` (see §9.2) | Invisible, opaque, minimal privilege | `drive.file` if you want user-visible backup folders |
@@ -153,7 +153,28 @@ Note what the widget never sees: file paths, keys, bytes, SQL, blob IDs.
 
 **A caption is print geometry, not an edit (§11.5).** `ExportRequest.caption` prints one line — the name and date a form wants under a photo — inside a fixed `PageLayoutSpec.captionBandMm` strip at the bottom of every cell. The layout fits the picture into the cell *minus* the strip and keeps the strip in the frame, so a 35 mm photo with a 6 mm caption occupies 35 × (picture + 6) and the picture keeps its print size. The PDF composer draws it as vector text. It is deliberately not an `ImageOp`: text rendering differs between Android's canvas and the Dart reference, and a stored version whose bytes depend on which pipeline drew a glyph could not be re-materialized (§10.3). An export artifact has no such promise to keep.
 
-**Background replacement says which kind it is (§5.3).** `BackgroundSpec.method` decides. `floodFill` grows a region inward from the frame's border while the colour stays within `tolerance` of the border's integer mean, box-blurs that mask by `blurRadius`, and mixes each pixel toward the new colour — the same integer expressions in `dart_cv.replaceBackground` and Kotlin `CvOps.replaceBackground`, so either pipeline rebuilds the other's bytes and `BackgroundOp.deterministic` is true. It is also blind: it knows a border colour, not a subject, so a busy background defeats it. `segment` asks a bundled person-segmentation model for a matte — rembg's `u2net_human_seg`, converted to LiteRT (`PortraitMatte`, Android only, since 2026-10-15) — and composites over it with `CvOps.compositeRefined`: the mask is sampled to the image and its edge refined against the photo by a guided filter before the blend. The Dart reference processor has no model and refuses `segment` rather than degrading to a flood fill, which would put different pixels under a recipe that asked for a matte.
+**Background replacement says which kind it is (§5.3).** `BackgroundSpec.method` decides. `floodFill` grows a region inward from the frame's border while the colour stays within `tolerance` of the border's integer mean, box-blurs that mask by `blurRadius`, and mixes each pixel toward the new colour — the same integer expressions in `dart_cv.replaceBackground` and Kotlin `CvOps.replaceBackground`, so either pipeline rebuilds the other's bytes and `BackgroundOp.deterministic` is true. It is also blind: it knows a border colour, not a subject, so a busy background defeats it. `segment` cuts the person out with two bundled networks (`Cutout`, Android only, since 2026-12-28; rembg's `u2net_human_seg` before that). MediaPipe's selfie segmenter looks at the whole picture and says where the person is; BiRefNet Lite then cuts that part at 512 × 512. The cut is checked against the first look: parts of the person it lost, or left half-transparent, are looked at again closer up, and pieces that belong to nobody are dropped. Where nobody is found the op fails with `NobodyInPicture` instead of painting over the photo. `Backdrop` blends in the colour after taking the old background's own colour out of hair and other soft edges, so no fringe of the room is left. Without the memory for the second network (about 450 MB while it runs) the first one's mask is used. The Dart reference processor has no model and refuses `segment` rather than degrading to a flood fill, which would put different pixels under a recipe that asked for a matte.
+
+**The person is cut out of the photo, not of its filters.** The mask is taken before the looks that directly precede a `segment` op (`CutPlaces`), and `EditSession.ops` puts such looks before the backdrop, so neither a filter nor a slider moves the edge. `CutoutMemory` keeps the last cuts by what the picture looks like: another colour, a brush stroke or Save does not cut again. It is emptied when the vault locks.
+
+**The brush is part of the recipe.** `BackgroundSpec.strokes` holds what the user erased or brought back over the cut-out (`BrushStroke`): places as shares of the picture and a radius as a share of its longer edge, so strokes made on the 1024 px preview land in the same place on the original. A crop that comes later in the recipe does not move them, and another colour keeps them.
+
+**The eraser is a step before the looks (2026-12-29).** `EraseOp` holds brush strokes like the backdrop's and is written into a recipe as `{'op':'filter','id':'erase','strokes':[…]}`. It runs after the crop and before the looks, so "Magic color" works on clean paper. A stroke either puts paper over everything or takes only stains off and leaves the writing (`BrushStroke.keep`). The kernels (`Eraser.kt`, `eraser.dart`) use integer arithmetic only and mirror each other line for line, so the op is deterministic and an evicted version can be made again.
+
+**Looks start from the page's light (2026-12-28).** The filters `page.*`, `card.*`, `ink.*` and `photo.auto` (`Looks.kt`, `looks.dart`) first measure how bright the paper is at every place and divide by it. They follow the same rule: integer arithmetic, the same checksums in both tests. A filter id that a stored recipe uses never changes its arithmetic; a better look gets a new id.
+
+**The camera's outline is followed, not guessed anew (2026-12-28).** `PageFinder` weighs a small corner network (`PageNet`) against the edges in the picture. `FrameMotion` moves the outline with the picture between two finds, and `PageTracker` decides when a page seen somewhere else is really another one. The outline held at the shot leads the search in the full picture. `EdgeDetector.detect` still answers with a `Quad`, so no recipe knows the difference.
+
+**A mark belongs to a copy, never to the paper (2026-12-28).** `CopyMark` (a signature with words, a purpose across the page, a name and date strip, a bar that hides something) is part of an `ExportRequest`. The marks are drawn into the exported pixels after the version was read, and the version stays as it is. An export whose marks cannot be drawn fails; it never leaves without a bar or a signature that was asked for. `SeveralSource` joins several entries in one PDF, and `SheetSpec` puts several pictures on one.
+
+**Files from outside come in through one door (2026-12-28).** `IntakeActivity` takes pictures and PDFs from other apps' share sheets, `IntakeChannel` from the phone's file picker.
+
+- A shared file waits as an address until the vault is open and dokki asks for it. Only `content:` addresses of other apps count, so a share cannot reach dokki's own files.
+- It is then copied to `cache/intake_tmp`, sealed into the vault like a camera shot, and the copy is deleted. What a crash left there goes at the next start.
+- A PDF's pages are drawn by `PdfPagesService`, in a process of its own without files, network, permissions or keys. A page that takes too long ends that process.
+- `PdfUnlocker` removes a password from a PDF in memory. The password is used once and stored nowhere.
+
+**What is printed is read on the phone and kept nowhere (2026-12-28).** `TextReader` is a port. Its Android half finds the lines on a page and reads them with two bundled networks, on a worker of its own that gives way to the screen, and not at all when memory is short. `vault_app_core` turns the lines into what is worth offering (`PaperText`): numbers whose check digits or pattern hold, dates by their label, names, an address, the kind of paper. A field is only ever offered to the user. Nothing that was read is written to the database, the log or the backup, and the lock drops it from memory.
 
 **A non-deterministic version is never evicted (§10.2).** Eviction is a cache decision, and it is only sound while the bytes can be earned back from the recipe. A chain containing an ML matte cannot be replayed, so dropping it would not free a cache entry — it would delete the version. `VersionGraph.isReplayable` answers “could this be rebuilt if it were evicted?” and the retention policy filters on it; `isRematerializable` remains the narrower question asked of a row that is already evicted. Conversely `ImageProcessor.apply` may run a non-deterministic op — it is the edit the user just asked for, and its bytes are about to be stored — while `applyChain`, which exists to reproduce evicted bytes, still refuses one.
 
@@ -310,6 +331,7 @@ final class SharpenOp     extends ImageOp { final double amount; }
 final class DenoiseOp     extends ImageOp { final DenoiseStrength s; }
 final class ResizeOp      extends ImageOp { final int? w, h; final FitMode fit; }
 final class FilterOp      extends ImageOp { final FilterId id; }
+final class EraseOp       extends ImageOp { final List<BrushStroke> strokes; } // 2026-12-29
 final class BackgroundOp  extends ImageOp { final BackgroundSpec spec; } // non-deterministic
 ```
 
@@ -357,7 +379,8 @@ CREATE TABLE devices (
   is_self        INTEGER NOT NULL DEFAULT 0,
   created_at     INTEGER NOT NULL,
   last_seen_hlc  TEXT,
-  last_synced_at INTEGER
+  last_synced_at INTEGER,                       -- another phone: its newest segment
+  forgotten_at   INTEGER                        -- v3: removed by the user (§9.8)
 );
 CREATE UNIQUE INDEX ux_devices_self ON devices(is_self) WHERE is_self = 1;
 
@@ -477,10 +500,14 @@ CREATE TABLE blobs (
   local_state       TEXT    NOT NULL,           -- PRESENT|EVICTED|REMOTE_ONLY|CORRUPT
   created_at        INTEGER NOT NULL,
   last_verified_at  INTEGER,
+  asset_id          TEXT,                       -- v3: the asset the file was made for. An
+                                                -- evicted version no longer names its blob,
+                                                -- but the cloud still holds it (§9.8)
   CHECK (storage_class IN ('ASSET','THUMBNAIL','EXPORT','SYNC_LOG'))
 );
 CREATE UNIQUE INDEX ux_blobs_path ON blobs(rel_path);
 CREATE INDEX ix_blobs_state ON blobs(local_state, storage_class);
+CREATE INDEX ix_blobs_asset ON blobs(asset_id) WHERE asset_id IS NOT NULL;
 
 CREATE TABLE thumbnails (
   id               TEXT    PRIMARY KEY,
@@ -567,7 +594,8 @@ CREATE TABLE sync_queue (
   lease_owner     TEXT,               -- worker/isolate id
   lease_expires_at INTEGER,
   created_at      INTEGER NOT NULL,
-  CHECK (state IN ('PENDING','INFLIGHT','DONE','FAILED','DEAD'))
+  CHECK (state IN ('PENDING','INFLIGHT','DONE','FAILED','DEAD'))  -- DEAD is unused: no op
+                                                                  -- is ever given up (§9.7)
 );
 CREATE UNIQUE INDEX ux_sync_idem  ON sync_queue(idempotency_key);
 CREATE INDEX ix_sync_ready ON sync_queue(state, next_attempt_at, priority);
@@ -632,10 +660,31 @@ CREATE TABLE tombstones (
   entity_id     TEXT    NOT NULL,
   deleted_hlc   TEXT    NOT NULL,
   origin_device TEXT    NOT NULL REFERENCES devices(id) ON DELETE RESTRICT,
-  purge_after   INTEGER NOT NULL,        -- deleted_at + TOMBSTONE_TTL (default 180d)
+  purge_after   INTEGER NOT NULL,        -- deleted_at + TOMBSTONE_TTL (30d);
+                                         -- another phone's: counted from its arrival here
+  purged_at     INTEGER,                 -- v3: when stage two ran; the row itself stays
   PRIMARY KEY (entity_kind, entity_id)
 );
 CREATE INDEX ix_tombstones_purge ON tombstones(purge_after);
+
+-- v3 (2026-12-27): when a deleted item's copy in the cloud may go (§9.8).
+CREATE TABLE tombstone_acks (            -- the phones that have a deletion too
+  entity_kind   TEXT    NOT NULL,
+  entity_id     TEXT    NOT NULL,
+  device_id     TEXT    NOT NULL,
+  PRIMARY KEY (entity_kind, entity_id, device_id)
+);
+
+CREATE TABLE purged_assets (             -- the assets whose rows stage two removed
+  asset_id      TEXT PRIMARY KEY,
+  entry_id      TEXT                     -- NULL if the entry never arrived here
+);
+
+CREATE TABLE remote_garbage (            -- their files, which the cloud may still hold
+  blob_id       TEXT PRIMARY KEY,
+  asset_id      TEXT NOT NULL,
+  remote_id     TEXT                     -- Drive fileId, if it was known at the purge
+);
 ```
 
 ### 6.5 Deletion behaviour
@@ -651,7 +700,9 @@ CREATE INDEX ix_tombstones_purge ON tombstones(purge_after);
 | `*_versions.blob_id → blobs` | `ON DELETE RESTRICT` | Blob rows are never hard-deleted while referenced |
 | `cloud_objects → blobs` | `ON DELETE RESTRICT` | Never lose the remote pointer while the blob exists |
 
-**Two-stage deletion is the rule everywhere.** Stage 1 is a tombstone + `deleted_at`, immediate and reversible, synced to peers. Stage 2 is a purge job that runs after `purge_after`, hard-deletes rows, and reclaims files. Never skip to stage 2, or a peer that has been offline for a week will resurrect the entry on next sync.
+**Two-stage deletion is the rule everywhere.** Stage 1 is a tombstone + `deleted_at`, immediate and synced to peers. Stage 2 is a purge job that runs after `purge_after`, hard-deletes rows, and reclaims files. Never skip to stage 2, or a peer that has been offline for a week will resurrect the entry on next sync.
+
+*(Revised 2026-12-27.)* The tombstone row outlives stage 2, so a late op from a peer cannot bring the item back. The copy in the cloud goes after stage 2, under a rule of its own (§9.8). And stage 1 is not reversible, as this section used to say: the app's Undo only delays the deletion, and the log has no undelete.
 
 ### 6.6 Migration strategy
 
@@ -822,6 +873,12 @@ A `StorageBudget` service reports: originals, derived versions, thumbnails, reta
 > invalidated gets back in (`KeyManager.recoverOnThisDevice`). V1 keyrings
 > read as invalidated and are recovered the same way. See README
 > "Deviations".
+>
+> **Revised 2026-12-22 — the Google account opens the backup (ADR 0011).**
+> The recovery passphrase below is a random 32-byte secret that dokki makes
+> itself and keeps in `v1/keyring.bin`, next to the keys it opens. Google
+> sign-in is all a restore needs, and the backup is as safe as that
+> account. Backups made earlier still open with their PIN or six words.
 
 ```
                     ┌───────────────────────────────────────┐
@@ -867,6 +924,8 @@ A `StorageBudget` service reports: originals, derived versions, thumbnails, reta
 **The recovery passphrase is a genuine password**, enforced at ≥ 6 Diceware words or equivalent, run through Argon2id with a memory cost high enough (256 MiB) to make offline cracking expensive. It is the only thing standing between a stolen Drive dataset and plaintext, so it cannot be a PIN.
 
 > **Superseded by product decision (2026-10-16):** the recovery secret is now a user-chosen 6-digit vault PIN (same Argon2id parameters). The Drive keyring is therefore crackable offline by whoever holds the account's app folder — see THREAT_MODEL §4. Vaults made with six words keep them.
+>
+> **Superseded again (2026-12-22):** the recovery secret is random, made by dokki and stored in the same Drive file (ADR 0011). It is not a line of defence any more: the Google account is.
 
 **Per-file DEKs make rotation cheap.** Rotating MK means: generate MK', unwrap each DEK with the old `K_files`, rewrap with the new one, update `blobs.wrapped_dek` and file headers. That is a metadata-only pass over a few thousand short rows. Rotating without per-file DEKs would mean re-encrypting and re-uploading every blob, which nobody ever actually does, which means rotation never happens.
 
@@ -911,7 +970,7 @@ Dart offers no reliable memory zeroing (strings are immutable, the GC copies). T
 - `FLAG_SECURE` on the vault activity, plus `setRecentsScreenshotEnabled(false)` on API 33+. Applied always, not conditionally, because "only on sensitive screens" is a bug waiting to happen when a new screen is added.
 - A logging facade (`VaultLog`) with a compile-time `kReleaseMode` guard and a `SensitiveValue<T>` wrapper whose `toString()` returns `***`. Key types, `BlobId`, `Uint8List`, and `ImageMeta` all wrap. A CI lint rejects raw `print`, `debugPrint`, and `log` outside the facade.
 - No crash reporter in v1. When one is added, it must run through a scrubber and must never capture the file path, the entry title, or any `SensitiveValue`.
-- Clipboard: any copied value is cleared after 30 s, and OCR/text export is out of scope for v1.
+- Clipboard: any copied value is cleared after 30 s. *(Revised 2026-12-28: papers are read on the phone, and a number copied off one stays two minutes, because it is on its way into a form in another app. Android lets no app look at the clipboard from the background, so what was due there is cleared when dokki comes back to the front.)*
 - `android:excludeFromRecents` is *not* used (it breaks navigation); `FLAG_SECURE` handles the screenshot concern.
 
 ### 8.6 Key rotation
@@ -942,20 +1001,21 @@ Old epochs stay readable until the rewrap completes, so rotation is never a clif
 |---|---|---|---|
 | T1 | **Stolen phone, locked** | **Yes** | Blobs + DB encrypted; MK needs the auth-bound Keystore key (hardware, rate-limited by the phone's own lock screen). *(Revised 2026-10-12: no separate app PIN — the phone's lock is the factor.)* Android FBE adds a second layer |
 | T2 | **Stolen phone, unlocked and app open** | **No** | Nothing can protect an unlocked vault on an unlocked device. Mitigated by lock on screen-off *(revised 2026-10-12: no background timer — the vault stays open while the phone stays unlocked; revised 2026-12-22: lock when the phone locks, not at screen-off)*, `FLAG_SECURE` |
-| T3 | **Malicious app, no root** | **Yes** | Android sandbox isolates `/data/data/<pkg>`. No exported components, no content provider, no external storage, `allowBackup=false`. Share intents use a scoped `FileProvider` with per-URI grants |
+| T3 | **Malicious app, no root** | **Yes** | Android sandbox isolates `/data/data/<pkg>`. No content provider, no external storage, `allowBackup=false`. Share intents use a scoped `FileProvider` with per-URI grants. *(Revised 2026-12-28: beside the launcher one component is exported, `IntakeActivity`, for files shared to dokki. It shows nothing, answers nothing and takes only `content:` addresses that belong to another app; the user decides about every file.)* |
 | T4 | **Malicious app with root / compromised OS** | **No** | Out of scope. Root can read our memory while unlocked. We do add root/emulator/debugger *detection* as a warning signal in Phase 9, not as a defence |
-| T5 | **Stolen Google Drive files** | **Yes** | Every blob is AES-256-GCM sealed under a key never sent to Google. Filenames opaque, `appProperties` carry no semantics. Residual leak: object count, sizes, timestamps, activity pattern |
-| T6 | **Compromised Google account** | **Yes (confidentiality)** / **Partial (availability + freshness)** | Attacker gets ciphertext only. They *can* delete blobs (denial of service) and *can* withhold newer segments (freshness attack, see below). They cannot forge a valid blob without a key |
+| T5 | **Stolen Google Drive files** | **Only without the keyring** | Every blob is AES-256-GCM sealed; filenames opaque, `appProperties` carry no semantics. *(Revised 2026-12-22: `v1/keyring.bin` carries the secret that opens it, ADR 0011.)* Residual leak without it: object count, sizes, timestamps, activity pattern |
+| T6 | **Compromised Google account** | **No** *(revised 2026-12-22)* | The account opens the backup (ADR 0011): an attacker can read it, delete it, withhold newer segments and forge valid blobs. Mitigated only by the account's own protection. The vault on the phone is unaffected. *(Revised 2026-12-27: the files of deleted items leave the backup, 30 days later at the earliest, §9.8; their names stay in the log)* |
 | T7 | **Database extraction (adb, backup, forensics)** | **Yes** | SQLCipher full-file encryption; key not in the DB or in `SharedPreferences`. Leaks: row counts and file sizes, via the file's length |
 | T8 | **Local blob file extraction** | **Yes** | Envelope v1 AEAD; header authenticated; no filename semantics |
-| T9 | **Lost encryption key (Keystore wiped, biometric re-enrolled, app data cleared)** | **Yes, if enrolled** | Recovery passphrase unwraps MK from the recovery blob stored locally + in Drive. **If neither the device key nor the passphrase survives, the data is permanently unrecoverable and we will not pretend otherwise** |
-| T10 | **Device replacement** | **Yes** | New device: sign in to Drive → download keyring blob → enter recovery passphrase → unwrap MK → rewrap under the new device's Keystore → replay log segments → lazily fetch blobs |
+| T9 | **Lost encryption key (Keystore wiped, biometric re-enrolled, app data cleared)** | **Yes, once backed up** | Continue with Google: the keyring in Drive opens with its own secret *(revised 2026-12-22)*. **A vault that was never backed up, or whose Google account is lost, is permanently unrecoverable and we will not pretend otherwise** |
+| T10 | **Device replacement** | **Yes** | New device: sign in to Google → download the keyring → open it with its own secret *(revised 2026-12-22; nothing is typed)* → rewrap under the new device's Keystore → replay log segments → lazily fetch blobs |
 | T11 | **Sync conflict / concurrent edits** | **Yes** | Immutable blobs + HLC causality + `conflicts` table. Nothing is overwritten or discarded silently (§9.5) |
 | T12 | **Maliciously modified cloud blob** | **Yes (detect)** | GCM tag fails → `DecryptionFailed`, object marked `TAMPERED`, never surfaced as content. Chunk counter + final flag block reorder and truncation. `ciphertext_sha256` cross-check before decrypt |
 | T13 | **Rollback / freshness attack** (serving an older *valid* segment, or withholding a new one) | **Partial** | We store `last_applied_seq` per device locally and refuse to go backwards, so replaying old segments is rejected. We **cannot** detect pure withholding by a hostile cloud. Documented limitation; a signed monotonic head would need a server we do not have |
 | T14 | **Shoulder surfing / screenshots by another app** | **Partial** | `FLAG_SECURE` blocks screenshots and most screen capture; an accessibility-service-abusing app or a physical camera is out of scope |
 | T15 | **Supply-chain (malicious dependency)** | **Partial** | Pinned versions, `pubspec.lock` committed, a small allowlist of deps, license + provenance review per dep (§15), no dep with network access inside the crypto or storage packages, an OSV scan of the lockfile in CI |
 | T16 | **Coercion / rubber-hose** | **No** | Explicitly out of scope. No duress PIN, no hidden volume, in v1 |
+| T17 | **Hostile file** (a picture or PDF made to break its reader) *(added 2026-12-28)* | **Partial** | PDF pages are drawn in an isolated process with no files, network, permissions or keys; one that hangs is ended. Unlocking a PDF is dokki's own memory-safe code. Pictures, as before, are decoded by Android's decoder inside the app |
 
 **We do not invent cryptography.** Primitives: AES-256-GCM, HKDF-SHA256, Argon2id, SHA-256, `SecureRandom`. Constructions: Tink's `StreamingAead`, SQLCipher, Android Keystore. Every one is a published, reviewed, widely deployed design.
 
@@ -1011,7 +1071,7 @@ I recommend `appdata` because invisibility is the privacy-preserving default, an
 ```
 appDataFolder/
 ├── v1/
-│   ├── keyring.bin                  MK wrapped under KEK_recovery + epoch metadata
+│   ├── keyring.bin                  MK wrapped under KEK_recovery + epoch metadata + the recovery secret (ADR 0011)
 │   ├── manifest.bin                 (optional bootstrap hint; opaque)
 │   ├── blobs/
 │   │   ├── b_3f2a...c91.bin         Envelope v1, byte-identical to local file
@@ -1052,9 +1112,19 @@ final class ReorderPagesOp    extends SyncOp { /* entryId, [assetId] in order */
 final class EvictVersionOp    extends SyncOp { /* versionId  (binary only) */ }
 final class TombstoneOp       extends SyncOp { /* entityKind, entityId */ }
 final class ResolveConflictOp extends SyncOp { /* conflictId, resolution */ }
+final class UpsertFolderOp    extends SyncOp { /* id, sealed name, photo, ... */ }
+final class DeviceJoinedOp    extends SyncOp { /* deviceId, label  (§9.9) */ }
+final class AckTombstonesOp   extends SyncOp { /* [(entityKind, entityId)]  (§9.8) */ }
 ```
 
 Replay is a deterministic reducer: `(state, ops sorted by HLC) → state`. Two devices that have seen the same set of segments arrive at byte-identical state. That property is what makes the sync engine testable.
+
+*As built (revised 2026-12-27):*
+
+- **Sealing is one transaction.** It closes the segment over exactly the ops that are in the file, moves any that were added meanwhile to the next segment, and queues the upload.
+- **One replay for all segments that are due.** Their ops are sorted together, because one phone's log refers to what another wrote. An op whose entry, page or version is not here yet waits for the op that creates it. If that one is missing, the segment stays unapplied and is replayed again in the next cycle.
+- **A segment that cannot be fetched or opened holds up no other.** The cycle still ends as a failure, so the app does not say "up to date".
+- **One exception to byte-identical state:** a phone that deleted an item before it heard of a newer edit stays without it (§9.5).
 
 ### 9.4 Causality: hybrid logical clocks, never wall clock
 
@@ -1117,9 +1187,9 @@ Conflict classes and their policies:
 |---|---|---|
 | `ASSET_CURRENT` | Both set a different current version | Both preserved + pinned; deterministic provisional winner; user can change it |
 | `ENTRY_FIELD` | Both renamed the entry | Last-writer-wins by HLC, **loser value retained** in the conflict row so nothing is lost |
-| `ASSET_SET` | A added page 5, B deleted page 5 | Delete-wins only if the delete is causally after the add; otherwise conflict, page kept |
+| `ASSET_SET` | A added page 5, B deleted page 5 | Delete-wins only if the delete is causally after the add; otherwise conflict, page kept. *(As built: a deleted page stays deleted)* |
 | `PAGE_ORDER` | Both reordered a document | Deterministic winner by HLC; the losing order is stored for manual restore |
-| `TOMBSTONE_VS_EDIT` | A deleted the entry, B edited it | **Edit wins by default**, tombstone downgraded to a conflict. Deleting someone's edit silently is worse than an unexpected undelete |
+| `TOMBSTONE_VS_EDIT` | A deleted the entry, B edited it | **Edit wins by default**, tombstone downgraded to a conflict. Deleting someone's edit silently is worse than an unexpected undelete. *(Revised 2026-12-27: this holds on every phone that still has the entry, whichever of the two it hears of first. One that has deleted the entry already stays without it)* |
 
 The `conflicts` table and `ResolveConflictOp` exist from Phase 7 even though the manual-resolution UI is Phase 11+. The data model must record conflicts from day one or the eventual UI has nothing to show.
 
@@ -1140,6 +1210,7 @@ final class RetryPolicy {
   static const base = Duration(seconds: 2);
   static const cap  = Duration(hours: 6);
   static const maxAttempts = 12;
+  static const rest = Duration(days: 1);   // after maxAttempts: once a day, never dropped
   // Full jitter (AWS): sleep = random(0, min(cap, base * 2^attempt))
 }
 ```
@@ -1155,7 +1226,7 @@ Error classification drives behaviour:
 | Network unreachable | Transient | Park queue, register a connectivity listener, resume on reconnect |
 | `401` | Auth | Refresh token once; if that fails → `SyncAuthRequired`, surface to user, stop |
 | `403 storageQuotaExceeded` | Terminal-ish | Stop uploads, surface `CloudQuotaExceeded`, keep downloads running |
-| `404` on a known `remote_id` | Remote deleted | Mark `cloud_objects.state = MISSING`; if we hold the blob, re-upload; if not, mark the version unavailable and raise a conflict |
+| `404` on a known `remote_id` | Remote deleted | Mark `cloud_objects.state = MISSING`; if we hold the blob, re-upload; if not, mark the version unavailable and raise a conflict. *(As built, revised 2026-12-27: a deletion that finds nothing is done. A download stays queued, first with backoff, then once a day, and is taken back when its item is deleted)* |
 | Ciphertext hash mismatch | Integrity | Mark `TAMPERED`, quarantine, never decrypt, alert |
 
 **Leases** (`lease_owner`, `lease_expires_at`) stop a foreground sync and a WorkManager job from processing the same op. Claiming an op is a conditional `UPDATE ... WHERE state='PENDING' AND ...` inside a transaction.
@@ -1168,22 +1239,48 @@ Error classification drives behaviour:
 
 **Download:** stream to `files/tmp/<uuid>.part`, verify `ciphertext_sha256` against `cloud_objects`, then verify the AEAD tags via `BlobStore.verify`, then atomically rename into `blobs/`. A partially downloaded file is never visible under a real blob path, so an interrupted download can never be mistaken for a corrupt blob.
 
-**Deletion and GC:** `TombstoneOp` marks the entity deleted everywhere. A remote blob is only deleted from Drive when (a) its tombstone is older than `TOMBSTONE_TTL` (180 days) and (b) every device in `devices` has a `sync_cursor` past the tombstone's HLC. If a device has been silent for longer than a configured horizon, the user is asked to forget it explicitly. Deleting a blob a peer still references is unrecoverable; waiting is free. *v1 implements the local half only* (`TombstoneGc`: rows and files go after 180 days); devices do not yet publish cursors, so no remote object is ever deleted.
+**Deletion and GC** *(rewritten 2026-12-27, ADR 0012)*. `TombstoneOp` marks the entity deleted everywhere. After `TOMBSTONE_TTL` (30 days; 180 until 2026-12-30) each phone purges its own rows and files (`TombstoneGc`, on every vault open). In the same transaction it notes in `remote_garbage` which files the cloud may still hold, with their Drive ids where it knows them. A blob that another asset still uses is not among them.
+
+A copy in the cloud goes only when all of this holds (`SharedLogView.mayDelete`):
+
+1. This phone has purged the item.
+2. Every other phone in `devices`, unless the user removed it, has the deletion too, and its own log says so: with the `TombstoneOp` it wrote, or with an `AckTombstonesOp` for one it received (`tombstone_acks`).
+3. This phone has read every log to its end. The cycle ran without a failure, its listing names exactly the segments held here, all of them are replayed, and each phone's numbers run from 1 without a gap.
+4. Its own deletion is in the cloud's log already. Otherwise a phone restored from that log would show the item without its files.
+
+Deleting a blob a peer still references is unrecoverable; waiting is free. So every unclear case keeps the file. The copies are looked up by name as well as by id, because another phone may have uploaded them. A deletion that fails is retried (§9.7).
+
+*Acknowledgements, not cursors.* This section used to ask for every device's `sync_cursor` to have passed the tombstone. A cursor says that a phone has read a deletion, not that it carried it out: one that kept the item because of a newer edit (§9.5) has read it as well, and still needs the file. An acknowledgement is written only where the deletion holds, and it stays true, because a deleted item never comes back. App versions that do not know the op never write it, and beside such a phone nothing is deleted.
+
+*A phone that is gone for good* (replaced, sold, or left behind on an old Google account) would hold back every deletion it has not confirmed. Settings lists the other phones with the date of their last change, and the user can remove one (`devices.forgotten_at`). dokki never does that by itself. A removed phone that writes again is back on the list.
+
+*What stays in the cloud:*
+
+- **The log.** It is append-only, so the sealed names, notes and tags of deleted items stay in it, and so do the details and small photos of deleted people. Only deleting the whole backup removes them; compacting the log is future work.
+- **Files of discarded versions** (§10.3), until their item is purged.
+- **Everything in the old account** after a move to another one.
+
+The 30 days run on each phone from the day it learned of the deletion, so they are the shortest wait, not the exact one. They protect no phone that is offline for longer; the acknowledgements do. An item deleted while the wait was still 180 days goes 30 days after the update at the latest (the step to schema v3).
 
 ### 9.9 Bootstrap on a new device
 
 ```
 1. Sign in to Google, grant drive.appdata.
 2. list('v1/') → find keyring.bin. If absent, this is a fresh vault.
-3. Download keyring.bin → prompt for recovery passphrase → Argon2id → unwrap MK.
+3. Download keyring.bin → its own recovery secret (ADR 0011; a PIN or words
+   for a backup made before 2026-12-22) → Argon2id → unwrap MK.
 4. Generate a device Keystore KEK; rewrap MK under it; write key_epochs locally.
-5. Register this device (new deviceId) and append a DeviceJoinedOp.
+5. Register this device (new deviceId), append a DeviceJoinedOp, and upload it
+   before reading anything: from then on no other phone deletes a file without
+   this one's word (§9.8; order revised 2026-12-27).
 6. list('v1/logs/') → download ALL segments → replay in HLC order → full metadata.
 7. Blobs download lazily: thumbnails first (small, makes the grid usable in
    seconds), then originals on demand or on a background "download all" toggle.
 ```
 
 Step 7 is what makes restore feel fast. Downloading 4 GB of originals before showing anything is technically simpler and a terrible experience.
+
+*As built (revised 2026-12-27):* step 7 has no toggle. Every file that a version in use or in the history needs is queued, the current versions first, and cycles follow one another until all are here. The log also names files that are gone from Drive because their item was deleted. A phone that replays it knows of the deletion too, so it never asks for them.
 
 ---
 
@@ -1538,6 +1635,7 @@ final class InvalidExportDimensions extends VaultFailure { final String constrai
 final class SizeUnattainable        extends VaultFailure { final int bestBytes, maxBytes; }
 final class PdfGenerationFailed     extends VaultFailure { final int? pageIndex; }
 final class ImageProcessingFailed   extends VaultFailure { final String opId; }
+final class NobodyInPicture         extends VaultFailure { }
 
 // ── Sync ───────────────────────────────────────────────────────────────
 final class SyncAuthRequired      extends VaultFailure {}
@@ -1731,6 +1829,8 @@ expect(sim.device('A').conflicts.single.provisionalWinner,
 ```
 
 Scenarios in the suite: offline→online, three-way divergence, delete-vs-edit, upload interrupted at 40% then resumed, duplicate upload of an identical blob, download of a corrupted blob, a device that is 6 months stale, quota exhaustion mid-sync, a peer running a newer op schema, and clock running backwards.
+
+*(Added 2026-12-27.)* `app/test/backup_test.dart` runs whole phones against one in-memory Drive, with the app's real database, encryption, file store, use cases and sync engine: restore, deletion, restore after a deletion, a stale phone and a removed one. The fakes in `vault_sync/test` accept what the database refuses, and that hid a restore that never worked.
 
 ### 13.6 Test doubles
 
@@ -1960,7 +2060,7 @@ Every entry below answers: why, alternatives, maturity, maintenance risk, securi
 
 **`pdf` (DavBfr) behind `PdfComposer`** — **Why:** pure Dart, no native build, good control over page geometry and image embedding, widely used. **Alternatives:** Android's `PdfDocument` (native, limited API, poor image compression control), PDFBox-Android (large, Apache, powerful, heavier), iText (AGPL/commercial — **rejected on license grounds** for a closed-source app). **Maturity:** high. **Risk:** medium (small maintainer team); mitigated entirely by the `PdfComposer` port, which is ~5 methods. **Security:** generates locally, no network; we must ensure no metadata (author, producer, creation path) leaks document names. **License:** Apache 2.0.
 
-**`pdfrx` or `pdfx` for rendering** — only if PDF import is added. Deferred; not a Phase 0–7 dependency.
+**`pdfrx` or `pdfx` for rendering** — only if PDF import is added. Deferred; not a Phase 0–7 dependency. *(2026-12-28: PDF import came in without either. Android's own `PdfRenderer` draws the pages, in an isolated process, and `PdfUnlocker` opens locked files, which Android does only from version 15 on.)*
 
 ### 15.7 Background work
 
@@ -1991,7 +2091,7 @@ Every entry below answers: why, alternatives, maturity, maintenance risk, securi
 | `hive` / `shared_preferences` for anything sensitive | `hive` boxes are unencrypted by default and its encryption story is weaker than SQLCipher; `shared_preferences` is plaintext XML |
 | `dio` | `http` plus the `googleapis` client covers our needs; `dio` interceptors are a tempting place for someone to log request bodies |
 | iText | AGPL or paid commercial license |
-| Any OCR/AI SDK | Brief's rule 14 and the privacy requirement. Designed for (§17, Phase 8+) but not shipped |
+| Any OCR/AI SDK | Brief's rule 14 and the privacy requirement. Designed for (§17, Phase 8+) but not shipped. *(Still true on 2026-12-29: the networks in the app are plain model files run by LiteRT on the CPU. No SDK, no download at run time, nothing sent. ML Kit was turned down because it sends device details and usage diagnostics to Google ([source](https://developers.google.com/ml-kit/android-data-disclosure)).)* |
 
 
 ---
@@ -2002,7 +2102,7 @@ Scored L (likelihood) × I (impact), each 1–5. Anything at 12+ needs a mitigat
 
 | ID | Risk | L | I | Score | Mitigation | Phase |
 |---|---|---|---|---|---|---|
-| R1 | **Key loss → permanent data loss.** Keystore invalidated by biometric re-enrolment, factory reset, or app data clear | 4 | 5 | **20** | Mandatory recovery passphrase before any data is stored; enrolment is blocking, not a prompt. Recovery blob stored locally *and* in Drive. Periodic "verify your passphrase" reminder. Explicit irreversibility copy | 2 |
+| R1 | **Key loss → permanent data loss.** Keystore invalidated by biometric re-enrolment, factory reset, or app data clear | 4 | 5 | **20** | Mandatory recovery passphrase before any data is stored; enrolment is blocking, not a prompt *(revised 2026-12-22: a secret dokki makes itself, ADR 0011)*. Recovery blob stored locally *and* in Drive. Periodic "verify your passphrase" reminder. Explicit irreversibility copy | 2 |
 | R2 | **OOM on large images on low-end devices.** A 108 MP capture at 4 bytes/px is ~430 MB decoded | 4 | 4 | **16** | Native decode with `inSampleSize`; a hard ceiling on decoded pixels (default 40 MP, configurable down); streaming chunked crypto; no full-res bitmap ever in the Dart heap; test on a 2 GB API 26 device from Phase 4 | 4 |
 | R3 | **Sync data loss from a merge bug.** Silent, discovered weeks later, unrecoverable | 3 | 5 | **15** | Immutable blobs (nothing to overwrite); append-only per-device logs; property tests P5/P6 (commutativity + idempotence); the simulation harness built before the first real sync; ship sync behind a flag to internal devices for 4 weeks | 7 |
 | R4 | **Google OAuth verification delay.** `drive.appdata` is a sensitive scope needing review | 4 | 3 | **12** | Start verification 8 weeks before Phase 7 ships. Prepare the privacy policy, demo video, and scope justification in Phase 0. Fallback: ship v1.0 offline-only, sync in v1.1 | 0 |
@@ -2105,7 +2205,7 @@ Each phase lists goals, modules, dependencies, tests, acceptance criteria, and a
 - **Dependencies:** OpenCV (decision gate: measure APK impact first).
 - **Tests:** detection accuracy against a labelled fixture set (target ≥90% IoU on well-lit documents); graceful degradation to manual corners; that non-deterministic versions are correctly marked and never silently re-materialized; APK size regression gate.
 - **Acceptance:** auto edge detection + perspective correction on a typical document photo, with manual correction always available. APK growth within the agreed budget.
-- **NOT YET:** OCR, classification, any ML model that requires uploading content anywhere.
+- **NOT YET:** OCR, classification, any ML model that requires uploading content anywhere. *(Reading and telling the kind of paper came on 2026-12-28, on the phone alone.)*
 - *Implementation note (2026-09-21):* delivered with hand-written kernels (no OpenCV, so no ABI-split decision was forced): detector, perspective, denoise, the corner editor as the manual path, the labelled fixture set as synthetic document photos, and the APK gate. `BackgroundOp` is not shipped: the designed op is a subject cut-out that needs an on-device segmentation model; the recipe type and the non-deterministic handling are in place for it.
 
 ### Phase 9 — Security hardening
@@ -2126,7 +2226,7 @@ Each phase lists goals, modules, dependencies, tests, acceptance criteria, and a
 
 The release mechanics live in `docs/RELEASE.md`: upload key and signing config, the App Bundle build and its tags-only CI job, the Play listing and data-safety answers, the OAuth clients one per signing certificate, and the consent-screen verification that removes the 100-test-user cap — that cap, not any API quota, is what bounds how many people can sign in.
 
-**Onboarding now opens on sign-in (§9.9 read forwards).** First launch asks for the Google account before the vault exists: the email it answers with is the Drive every later upload goes to, and signing in re-runs the keyring look-up with that grant, so a reinstall is offered its own vault to restore instead of quietly creating a second one. A vault created while signed in publishes its keyring on first open rather than waiting for a trip to Settings. "Use without an account" still creates a local-only vault — the §1 promise that nothing leaves the device unless sync is on survives, because sign-in by itself uploads nothing.
+**Onboarding now opens on sign-in (§9.9 read forwards).** First launch asks for the Google account before the vault exists: the email it answers with is the Drive every later upload goes to, and signing in re-runs the keyring look-up with that grant, so a reinstall gets its own vault back (since 2026-12-22 at once, with nothing to type) instead of quietly creating a second one. A vault created while signed in publishes its keyring on first open rather than waiting for a trip to Settings. "Use without an account" still creates a local-only vault — the §1 promise that nothing leaves the device unless sync is on survives, because sign-in by itself uploads nothing.
 
 ---
 
@@ -2276,7 +2376,7 @@ These are ordered by how expensive they are to reverse once shipped. Each one is
 
 **Why it is fatal:** Device B has been offline for three weeks and still references version `v12`. Device A deletes the entry, the tombstone syncs, and the GC removes the blob from Drive immediately. Device B comes online, replays, and finds a dangling reference to data that no longer exists anywhere. That data is gone permanently, and the user did nothing wrong.
 
-**What we do instead:** Two-stage deletion everywhere. Stage one is a tombstone plus `deleted_at`, immediate and reversible. Stage two purges only after the tombstone TTL has elapsed **and** every known device's `sync_cursor` has passed the tombstone's HLC. Devices silent past a horizon must be explicitly forgotten by the user. Waiting costs storage; not waiting costs data. See §6.5, §9.8.
+**What we do instead:** Two-stage deletion everywhere. Stage one is a tombstone plus `deleted_at`, immediate and synced. Stage two purges only after the tombstone TTL has elapsed. The copy in Drive goes after that, **and** only when every known device has said in its own log that it has the deletion too *(revised 2026-12-27; the plan was to compare `sync_cursor`s, ADR 0012)*. A device that is gone for good must be explicitly forgotten by the user. Waiting costs storage; not waiting costs data. See §6.5, §9.8.
 
 ---
 

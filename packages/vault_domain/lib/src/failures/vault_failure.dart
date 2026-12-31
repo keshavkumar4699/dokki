@@ -280,6 +280,15 @@ final class ImageProcessingFailed extends VaultFailure {
   final String opId;
 }
 
+/// A backdrop was asked for, and there is nobody in the picture to put it
+/// behind.
+final class NobodyInPicture extends VaultFailure {
+  const NobodyInPicture({super.cause, super.trace});
+
+  @override
+  String get code => 'NOBODY_IN_PICTURE';
+}
+
 // ── Sync ───────────────────────────────────────────────────────────────────
 
 /// Drive auth is required and cannot be refreshed automatically.

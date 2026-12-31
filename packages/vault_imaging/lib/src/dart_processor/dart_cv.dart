@@ -17,8 +17,14 @@ import 'package:vault_domain/vault_domain.dart';
 
 /// Output size for a warp: the quad's mean horizontal and vertical edge
 /// lengths in source pixels, so a recipe recorded at any decode scale
-/// yields a proportional rectangle.
-({int width, int height}) warpOutputSize(Quad quad, int w, int h) {
+/// yields a proportional rectangle. With an [aspect] (width ÷ height) the
+/// edge that is too short for it grows; no detail is thrown away.
+({int width, int height}) warpOutputSize(
+  Quad quad,
+  int w,
+  int h, {
+  double? aspect,
+}) {
   final c = quad.corners;
   double dist(int i, int j) {
     final dx = (c[j].x - c[i].x) * w;
@@ -26,8 +32,15 @@ import 'package:vault_domain/vault_domain.dart';
     return math.sqrt(dx * dx + dy * dy);
   }
 
-  final width = (dist(0, 1) + dist(3, 2)) / 2;
-  final height = (dist(0, 3) + dist(1, 2)) / 2;
+  var width = (dist(0, 1) + dist(3, 2)) / 2;
+  var height = (dist(0, 3) + dist(1, 2)) / 2;
+  if (aspect != null && aspect > 0) {
+    if (width < height * aspect) {
+      width = height * aspect;
+    } else {
+      height = width / aspect;
+    }
+  }
   return (
     width: math.max(1, width.round()),
     height: math.max(1, height.round()),
@@ -79,13 +92,13 @@ List<double> homography(List<double> src, List<double> dst) {
 /// Perspective-corrects [image] to [quad] (normalised, clockwise from
 /// top-left). Out-of-frame samples are opaque white, like the native
 /// warp.
-img.Image perspective(img.Image image, Quad quad) {
+img.Image perspective(img.Image image, Quad quad, {double? aspect}) {
   final w = image.width;
   final h = image.height;
   final quadPx = <double>[
     for (final p in quad.corners) ...[p.x * w, p.y * h],
   ];
-  final out = warpOutputSize(quad, w, h);
+  final out = warpOutputSize(quad, w, h, aspect: aspect);
   final dst = <double>[
     0,
     0,

@@ -9,6 +9,7 @@ import 'package:platform_android/platform_android.dart'
         NativeEnvelopeFormat,
         NativeFailure,
         NativeLocked,
+        NativeNobody,
         NativeOutOfMemory,
         NativeStorageIo,
         NativeTagVerificationFailed,
@@ -93,6 +94,7 @@ VaultFailure _translateNative(String op, NativeFailure e, StackTrace s) =>
         cause: e,
         trace: s,
       ),
+      NativeNobody() => NobodyInPicture(cause: e, trace: s),
       NativeStorageIo() => StorageIoFailure(op, cause: e, trace: s),
       NativeCancelled() => OperationCancelled(cause: e, trace: s),
       NativeLocked() => KeyUnavailable(

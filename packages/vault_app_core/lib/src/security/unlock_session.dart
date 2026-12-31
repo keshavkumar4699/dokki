@@ -55,7 +55,8 @@ final class UnlockSession {
   // ── Vault lifecycle ────────────────────────────────────────────────────
 
   /// Creates a brand-new vault and leaves it unlocked. The recovery
-  /// passphrase is mandatory and blocking (assumption A3, risk R1).
+  /// passphrase is one dokki made itself (`SyncSetup.newRecoverySecret`):
+  /// nobody is asked for anything but the phone's own lock.
   Future<Result<void, VaultFailure>> createVault({
     required String recoveryPassphrase,
   }) async {
@@ -72,13 +73,18 @@ final class UnlockSession {
   Future<Result<void, VaultFailure>> unlock() => _unlock(_keyManager.unlock);
 
   /// After the phone's screen lock changed (its hardware key is gone):
-  /// re-creates this phone's key from the recovery words and opens.
-  Future<Result<void, VaultFailure>> recover(String recoveryPassphrase) =>
-      _unlock(
-        () => _keyManager.recoverOnThisDevice(
-          recoveryPassphrase: recoveryPassphrase,
-        ),
-      );
+  /// re-creates this phone's key from the vault's recovery secret and
+  /// opens. [keyring] is the copy in Drive, for when this phone's own
+  /// copy opens with an older secret.
+  Future<Result<void, VaultFailure>> recover(
+    String recoveryPassphrase, {
+    RecoveryKeyringBlob? keyring,
+  }) => _unlock(
+    () => _keyManager.recoverOnThisDevice(
+      recoveryPassphrase: recoveryPassphrase,
+      keyring: keyring,
+    ),
+  );
 
   Future<Result<void, VaultFailure>> _unlock(
     Future<Result<void, VaultFailure>> Function() attempt,

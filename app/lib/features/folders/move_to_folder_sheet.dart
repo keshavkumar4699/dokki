@@ -12,6 +12,7 @@ import '../../core_ui/insets.dart';
 import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
 import '../../l10n/l10n.dart';
+import '../kit/kit_providers.dart';
 import 'person_avatar.dart';
 import 'person_sheet.dart';
 
@@ -93,6 +94,7 @@ class _MoveSheetState extends ConsumerState<_MoveSheet> {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final folders = ref.watch(foldersProvider).valueOrNull ?? const [];
+    final faces = ref.watch(facesProvider);
     final current = widget.entry.folderId;
 
     Widget trailing(Object id, {required bool selected}) => AnimatedSwitcher(
@@ -150,7 +152,11 @@ class _MoveSheetState extends ConsumerState<_MoveSheet> {
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: DokkiSpace.gutter,
                       ),
-                      leading: PersonAvatar(folder: folder, size: 44),
+                      leading: PersonAvatar(
+                        folder: folder,
+                        size: 44,
+                        fallback: faces[folder.id],
+                      ),
                       title: Text(folder.name),
                       subtitle: switch (personDetails(context, folder)) {
                         final details? => Text(details),

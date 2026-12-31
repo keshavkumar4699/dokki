@@ -99,6 +99,30 @@ void main() {
     expect((await syncState.openSegment('dev-a')).okOrNull, isNull);
   });
 
+  test('an op added while the file is being written goes into the next '
+      'segment', () async {
+    final now = clock.now().millisecondsSinceEpoch;
+    await syncState.appendLogOp(op('e1', now), now: clock.now());
+    blobStore.whileWriting = () async {
+      blobStore.whileWriting = null;
+      await syncState.appendLogOp(op('e2', now + 1), now: clock.now());
+    };
+    List<String> idsIn(LogSegmentRecord segment) => [
+      for (final op in decodeSegmentPayload(
+        utf8.decode(blobStore.blobs[segment.blobId]!),
+      ).ops.cast<UpsertEntryOp>())
+        op.id,
+    ];
+
+    final first = (await sealer.sealIfDue('dev-a', force: true)).okOrNull!;
+    expect(idsIn(first), ['e1']);
+    expect(first.opCount, 1);
+    final second = (await sealer.sealIfDue('dev-a', force: true)).okOrNull!;
+    expect(idsIn(second), ['e2']);
+    expect(second.seq, first.seq + 1);
+    expect((await syncState.pendingOps()).okOrNull, hasLength(2));
+  });
+
   test('a payload at the size cap seals regardless of age', () async {
     final nowMs = clock.now().millisecondsSinceEpoch;
     final big = 'x' * 1024;
@@ -125,6 +149,7 @@ void main() {
 
 final class _MemBlobStore implements BlobStore {
   final Map<String, List<int>> blobs = {};
+  Future<void> Function()? whileWriting;
   int _n = 0;
 
   @override
@@ -137,6 +162,7 @@ final class _MemBlobStore implements BlobStore {
   }) async {
     final bytes = <int>[];
     await source.forEach(bytes.addAll);
+    await whileWriting?.call();
     final id = 'blob-${++_n}';
     blobs[id] = bytes;
     return Ok(

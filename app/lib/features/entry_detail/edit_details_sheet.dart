@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vault_app_core/vault_app_core.dart';
 import 'package:vault_domain/vault_domain.dart';
 
 import '../../bootstrap/providers.dart';
@@ -12,19 +13,24 @@ import '../../core_ui/motion.dart';
 import '../../core_ui/tokens.dart';
 import '../../l10n/l10n.dart';
 
-Future<void> showEditDetailsSheet(BuildContext context, VaultEntry entry) =>
-    showModalBottomSheet<void>(
-      context: context,
-      sheetAnimationStyle: DokkiMotion.sheet,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => _EditDetailsSheet(entry: entry),
-    );
+/// [note]: the cursor starts in the note, not in the name.
+Future<void> showEditDetailsSheet(
+  BuildContext context,
+  VaultEntry entry, {
+  bool note = false,
+}) => showModalBottomSheet<void>(
+  context: context,
+  sheetAnimationStyle: DokkiMotion.sheet,
+  isScrollControlled: true,
+  useSafeArea: true,
+  builder: (_) => _EditDetailsSheet(entry: entry, note: note),
+);
 
 class _EditDetailsSheet extends ConsumerStatefulWidget {
-  const _EditDetailsSheet({required this.entry});
+  const _EditDetailsSheet({required this.entry, required this.note});
 
   final VaultEntry entry;
+  final bool note;
 
   @override
   ConsumerState<_EditDetailsSheet> createState() => _EditDetailsSheetState();
@@ -33,7 +39,9 @@ class _EditDetailsSheet extends ConsumerStatefulWidget {
 class _EditDetailsSheetState extends ConsumerState<_EditDetailsSheet> {
   late final _title = TextEditingController(text: widget.entry.title ?? '');
   late final _note = TextEditingController(text: widget.entry.note ?? '');
-  late final _tags = TextEditingController(text: widget.entry.tags.join(', '));
+  late final _tags = TextEditingController(
+    text: visibleTags(widget.entry.tags).join(', '),
+  );
   bool _saving = false;
 
   @override
@@ -53,7 +61,11 @@ class _EditDetailsSheetState extends ConsumerState<_EditDetailsSheet> {
           widget.entry.id,
           title: _title.text,
           note: _note.text,
-          tags: _tags.text.split(',').map((t) => t.trim()).toList(),
+          tags: [
+            ..._tags.text.split(',').map((t) => t.trim()),
+            // The form kits it is in: not on show here, and not lost.
+            ...widget.entry.tags.where(KitMark.isMark),
+          ],
         );
     if (!mounted) {
       return;
@@ -68,11 +80,11 @@ class _EditDetailsSheetState extends ConsumerState<_EditDetailsSheet> {
   @override
   Widget build(BuildContext context) {
     final bottom = sheetBottomInset(context);
-    return Padding(
+    return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
-        DokkiSpace.lg,
+        DokkiSpace.gutter,
         0,
-        DokkiSpace.lg,
+        DokkiSpace.gutter,
         DokkiSpace.xl + bottom,
       ),
       child: Column(
@@ -81,7 +93,7 @@ class _EditDetailsSheetState extends ConsumerState<_EditDetailsSheet> {
         children: [
           Text(
             context.l10n.detailSectionDetails,
-            style: Theme.of(context).textTheme.titleLarge,
+            style: Theme.of(context).textTheme.headlineSmall,
           ),
           const SizedBox(height: DokkiSpace.lg),
           TextField(
@@ -90,11 +102,12 @@ class _EditDetailsSheetState extends ConsumerState<_EditDetailsSheet> {
             decoration: InputDecoration(
               labelText: context.l10n.detailsFieldTitle,
             ),
-            autofocus: true,
+            autofocus: !widget.note,
           ),
           const SizedBox(height: DokkiSpace.md),
           TextField(
             controller: _note,
+            autofocus: widget.note,
             minLines: 2,
             maxLines: 5,
             textCapitalization: TextCapitalization.sentences,

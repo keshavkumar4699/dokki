@@ -16,6 +16,7 @@ import 'package:platform_android/platform_android.dart'
 import 'package:vault_domain/vault_domain.dart';
 
 import '../error_boundary.dart';
+import 'recovery_sources.dart';
 
 final class KeyManagerImpl implements KeyManager {
   KeyManagerImpl({
@@ -104,19 +105,22 @@ final class KeyManagerImpl implements KeyManager {
   @override
   Future<Result<void, VaultFailure>> recoverOnThisDevice({
     required String recoveryPassphrase,
+    RecoveryKeyringBlob? keyring,
   }) => guardCrypto('recoverOnThisDevice', () async {
     await _ensureRestored();
-    final active = _activeOrThrow();
+    // The local keyring's recovery wraps are intact; only the device
+    // wraps died with the old hardware key. Re-wrap every epoch — from
+    // the keyring handed in, when there is one.
+    final sources = recoverySources(_epochs, keyring);
+    final active = sources.firstWhere((e) => e.isActive);
     if (!await bridge.verifyRecoveryPassphrase(
       recoveryPassphrase,
       _material(active),
     )) {
       throw const PersistenceException(AuthenticationFailed(-1));
     }
-    // The local keyring's recovery wraps are intact; only the device
-    // wraps died with the old hardware key. Re-wrap every epoch.
     await _importEpochs(
-      _epochs,
+      sources,
       recoveryPassphrase: recoveryPassphrase,
       activeEpoch: active.epoch,
     );
